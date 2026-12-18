@@ -60,6 +60,14 @@ export class InvitationConflictError extends Error {
   }
 }
 
+export interface StoredTheme {
+  readonly id: string;
+  readonly name: string;
+  /** The parsed theme file as it was stored. */
+  readonly theme: unknown;
+  readonly createdAt: Date;
+}
+
 export interface TotpRecord {
   readonly secret: Buffer | null;
   readonly pendingSecret: Buffer | null;
@@ -182,6 +190,43 @@ export class PgAuthStore {
 
   async setRememberDays(userId: string, days: number): Promise<void> {
     await sql`SELECT auth_remember_days_set(${userId}, ${days})`.execute(this.#db);
+  }
+
+  // --- themes of a person (ADR-0061) -----------------------------------------------------------
+
+  async listThemes(userId: string): Promise<StoredTheme[]> {
+    const rows = await this.#rows(sql<{ id: string; name: string; theme: unknown; created_at: Date }>`SELECT * FROM auth_theme_list(${userId})`);
+    return rows.map((row) => ({ id: row.id, name: row.name, theme: row.theme, createdAt: row.created_at }));
+  }
+
+  /** The id of the new theme, or null when the person already has `limit` themes. */
+  async createTheme(userId: string, name: string, theme: unknown, limit: number): Promise<string | null> {
+    const [row] = await this.#rows(sql<{ id: string | null }>`SELECT auth_theme_create(${userId}, ${name}, ${JSON.stringify(theme)}::jsonb, ${limit}) AS id`);
+    return row?.id ?? null;
+  }
+
+  /** False when the person has no such theme. */
+  async renameTheme(userId: string, themeId: string, name: string): Promise<boolean> {
+    const [row] = await this.#rows(sql<{ ok: boolean }>`SELECT auth_theme_rename(${userId}, ${themeId}, ${name}) AS ok`);
+    return row?.ok === true;
+  }
+
+  /** Deletes an own theme; when it was the chosen one, nothing is chosen afterwards. False when the person has no such theme. */
+  async deleteTheme(userId: string, themeId: string): Promise<boolean> {
+    const [row] = await this.#rows(sql<{ ok: boolean }>`SELECT auth_theme_delete(${userId}, ${themeId}) AS ok`);
+    return row?.ok === true;
+  }
+
+  /** `builtin:<key>` or the id of an own theme, null for nothing chosen. */
+  async themeChoice(userId: string): Promise<string | null> {
+    const [row] = await this.#rows(sql<{ choice: string | null }>`SELECT auth_theme_choice_get(${userId}) AS choice`);
+    return row?.choice ?? null;
+  }
+
+  /** False when the choice names an own theme the person does not have (a built-in key is checked by the caller). */
+  async setThemeChoice(userId: string, choice: string | null): Promise<boolean> {
+    const [row] = await this.#rows(sql<{ ok: boolean }>`SELECT auth_theme_choice_set(${userId}, ${choice}) AS ok`);
+    return row?.ok === true;
   }
 
   async setPassword(userId: string, passwordHash: string, now: Date): Promise<void> {

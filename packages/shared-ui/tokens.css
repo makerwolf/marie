@@ -61,6 +61,33 @@
   --guide: #0087a3;
 }
 
+/* High contrast (ADR-0061 section 6): a person who chose no theme and asks the system for more contrast gets the built-in theme "high-contrast".
+   The same values stand in theme.ts (a test holds them equal); a chosen theme (data-theme-chosen) is applied by a script instead. */
+@media (prefers-contrast: more) {
+  :root:not([data-theme-chosen]) {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-sunken: #f0f0f0;
+    --line: #767676;
+    --line-strong: #4d4d4d;
+    --text: #000000;
+    --text-muted: #3d3d3d;
+    --accent: #0a3cc7;
+    --accent-hover: #082e99;
+    --on-accent: #ffffff;
+    --accent-soft: #e6edff;
+    --danger: #8a0000;
+    --danger-soft: #ffe9e7;
+    --ok: #0b5a24;
+    --ok-soft: #e3f4e8;
+    --warn: #5c3500;
+    --warn-soft: #fff0cf;
+    --focus: #0a3cc7;
+    --backdrop: #000000b3;
+    --shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 8px 24px rgb(0 0 0 / 10%);
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
@@ -109,4 +136,54 @@
   --focus: #7ab4ff;
   --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 50%);
   --backdrop: rgb(0 0 0 / 60%);
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme-chosen]) {
+    --bg: #000000;
+    --surface: #121212;
+    --surface-sunken: #000000;
+    --line: #6b6b6b;
+    --line-strong: #bdbdbd;
+    --text: #ffffff;
+    --text-muted: #d0d0d0;
+    --accent: #8fc1ff;
+    --accent-hover: #b5d6ff;
+    --on-accent: #000000;
+    --accent-soft: #0d2650;
+    --danger: #ffa39b;
+    --danger-soft: #3d0f0c;
+    --ok: #8ee6a6;
+    --ok-soft: #0e3a1a;
+    --warn: #ffd27a;
+    --warn-soft: #402c00;
+    --focus: #ffdd33;
+    --backdrop: #000000cc;
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 50%);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme='dark']:not([data-theme-chosen]) {
+    --bg: #000000;
+    --surface: #121212;
+    --surface-sunken: #000000;
+    --line: #6b6b6b;
+    --line-strong: #bdbdbd;
+    --text: #ffffff;
+    --text-muted: #d0d0d0;
+    --accent: #8fc1ff;
+    --accent-hover: #b5d6ff;
+    --on-accent: #000000;
+    --accent-soft: #0d2650;
+    --danger: #ffa39b;
+    --danger-soft: #3d0f0c;
+    --ok: #8ee6a6;
+    --ok-soft: #0e3a1a;
+    --warn: #ffd27a;
+    --warn-soft: #402c00;
+    --focus: #ffdd33;
+    --backdrop: #000000cc;
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 50%);
+  }
 }

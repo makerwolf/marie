@@ -6,7 +6,7 @@ import { SetupClosedError, runSetup } from './setup.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from './testing.js';
 
 const BULK_SECRET_FUNCTIONS = ['auth_totp_secrets', 'auth_totp_reseal', 'auth_invitation_enrolment_secrets', 'auth_invitation_enrolment_reseal'];
-const CREDENTIAL_TABLES = ['user_credential', 'recovery_code', 'user_session', 'pending_sign_in', 'sign_in_throttle', 'setup_token'];
+const CREDENTIAL_TABLES = ['user_credential', 'recovery_code', 'user_session', 'pending_sign_in', 'sign_in_throttle', 'setup_token', 'user_theme'];
 const T0 = new Date('2026-03-01T10:00:00Z');
 const at = (seconds: number): Date => new Date(T0.getTime() + seconds * 1000);
 const hash = (): Buffer => randomBytes(32);
@@ -197,6 +197,39 @@ describe.skipIf(!databaseTestsEnabled)('sign-in tables and the login lookup (mig
       await expect(store.setRememberDays(alice.ownerUserId, 0)).rejects.toThrow();
       await expect(store.setRememberDays(alice.ownerUserId, 91)).rejects.toThrow();
       expect(await store.rememberDays(alice.ownerUserId)).toBe(14);
+    });
+
+    it('keeps themes and the choice of a person apart from every other person (migration 0101)', async () => {
+      const file = (name: string): unknown => ({ format: 'marie-theme', version: 1, name, light: { accent: '#1f6b3a' } });
+      expect(await store.listThemes(alice.ownerUserId)).toEqual([]);
+      expect(await store.themeChoice(alice.ownerUserId)).toBeNull();
+      const one = (await store.createTheme(alice.ownerUserId, 'Wald', file('Wald'), 2)) as string;
+      const two = (await store.createTheme(alice.ownerUserId, 'Tanne', file('Tanne'), 2)) as string;
+      expect(await store.createTheme(alice.ownerUserId, 'Drei', file('Drei'), 2)).toBeNull();
+      expect((await store.listThemes(alice.ownerUserId)).map((row) => row.name)).toEqual(['Wald', 'Tanne']);
+      expect((await store.listThemes(bob.ownerUserId))).toEqual([]);
+
+      // another person's id is refused, built-in keys pass through, nothing is chosen on a refusal
+      expect(await store.setThemeChoice(bob.ownerUserId, one)).toBe(false);
+      expect(await store.setThemeChoice(bob.ownerUserId, '00000000-0000-4000-8000-000000000000')).toBe(false);
+      expect(await store.themeChoice(bob.ownerUserId)).toBeNull();
+      expect(await store.setThemeChoice(alice.ownerUserId, 'builtin:forest')).toBe(true);
+      expect(await store.themeChoice(alice.ownerUserId)).toBe('builtin:forest');
+      expect(await store.setThemeChoice(alice.ownerUserId, one)).toBe(true);
+
+      // the name column and the name in the file stay one; another person cannot rename or delete
+      expect(await store.renameTheme(bob.ownerUserId, one, 'Mine')).toBe(false);
+      expect(await store.renameTheme(alice.ownerUserId, one, 'Buche')).toBe(true);
+      expect((await store.listThemes(alice.ownerUserId))[0]).toMatchObject({ id: one, name: 'Buche', theme: { name: 'Buche', light: { accent: '#1f6b3a' } } });
+      expect(await store.deleteTheme(bob.ownerUserId, one)).toBe(false);
+
+      // deleting the chosen one leaves nothing chosen; deleting another one keeps the choice
+      expect(await store.deleteTheme(alice.ownerUserId, two)).toBe(true);
+      expect(await store.themeChoice(alice.ownerUserId)).toBe(one);
+      expect(await store.deleteTheme(alice.ownerUserId, one)).toBe(true);
+      expect(await store.themeChoice(alice.ownerUserId)).toBeNull();
+      expect(await store.listThemes(alice.ownerUserId)).toEqual([]);
+      await expect(t.app.query('SELECT * FROM user_theme')).rejects.toThrow(/permission denied/);
     });
 
     it('resolves a session until its idle or absolute lifetime ends, and moves last_seen only now and then', async () => {

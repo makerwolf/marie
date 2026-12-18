@@ -645,6 +645,100 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(capped.json()).toMatchObject({ rememberDays: 3, rememberMaxDays: 3 });
     });
 
+    describe('themes of a person (ADR-0061)', () => {
+      const FOREST = { format: 'marie-theme', version: 1, name: 'Wald', light: { accent: '#1f6b3a', bg: '#faf9f5' }, dark: { accent: '#7fd39a' } };
+
+      it('lists the four built-in themes with their palettes, and nothing chosen at first', async () => {
+        const client = await signedIn(await addAccount({ email: 'themes-a@example.test', organizationId: orgA, role: 'member' }));
+        expect((await newClient().get('/api/me/themes')).status).toBe(401);
+        const reply = await client.get('/api/me/themes');
+        expect(reply.status).toBe(200);
+        const body = reply.json();
+        expect(body.choice).toBeNull();
+        expect(body.themes.map((x: { id: string }) => x.id)).toEqual(['builtin:standard', 'builtin:high-contrast', 'builtin:forest', 'builtin:graphite']);
+        expect(body.themes[0]).toMatchObject({ builtin: true, name: 'Standard', createdAt: null, contrastProblems: [] });
+        expect(body.themes[0].resolved.light.bg).toBe('#fbfaf8');
+        expect(body.themes[0].resolved.dark.bg).toBe('#141311');
+        expect(body.themes[0].file).toMatchObject({ format: 'marie-theme', version: 1 });
+      })
+
+      it('uploads, renames, exports, chooses and deletes an own theme', async () => {
+        const client = await signedIn(await addAccount({ email: 'themes-b@example.test', organizationId: orgA, role: 'member' }));
+        const made = await client.post('/api/me/themes', FOREST);
+        expect(made.status).toBe(201);
+        const created = made.json().theme;
+        expect(created).toMatchObject({ builtin: false, name: 'Wald', contrastProblems: [] });
+        expect(created.resolved.light.accent).toBe('#1f6b3a');
+        expect(created.resolved.light.text).toBe('#1d1c1a'); // from the standard palette
+        expect(created.file.light).toEqual({ accent: '#1f6b3a', bg: '#faf9f5' });
+        const id = created.id as string;
+
+        expect((await client.send('PATCH', `/api/me/themes/${id}`, { name: '  Tannen ' })).json().theme).toMatchObject({ name: 'Tannen', file: { name: 'Tannen' } });
+        for (const bad of [{}, { name: '' }, { name: 'x'.repeat(61) }, { name: 5 }]) expect((await client.send('PATCH', `/api/me/themes/${id}`, bad)).status).toBe(400);
+        expect((await client.send('PATCH', '/api/me/themes/builtin:forest', { name: 'X' })).json().error.code).toBe('theme_builtin');
+        expect((await client.send('PATCH', '/api/me/themes/00000000-0000-4000-8000-000000000000', { name: 'X' })).status).toBe(404);
+
+        const own = await client.get(`/api/me/themes/${id}/export`);
+        expect(own.status).toBe(200);
+        expect(own.headers['content-disposition']).toContain('filename="tannen.marie-theme.json"');
+        expect(JSON.parse(own.body.toString('utf8'))).toMatchObject({ format: 'marie-theme', version: 1, name: 'Tannen', light: { accent: '#1f6b3a', bg: '#faf9f5' } });
+        const builtin = await client.get('/api/me/themes/builtin:forest/export');
+        expect(builtin.headers['content-disposition']).toContain('filename="forest.marie-theme.json"');
+        expect((await client.get('/api/me/themes/builtin%3Agraphite/export')).status).toBe(200);
+        expect((await client.get('/api/me/themes/builtin:nope/export')).status).toBe(404);
+
+        expect((await client.put('/api/me/theme-choice', { choice: id })).json()).toEqual({ choice: id });
+        expect((await client.get('/api/me/themes')).json().choice).toBe(id);
+        expect((await client.put('/api/me/theme-choice', { choice: 'builtin:graphite' })).json()).toEqual({ choice: 'builtin:graphite' });
+        expect((await client.put('/api/me/theme-choice', { choice: id })).status).toBe(200);
+        expect((await client.send('DELETE', `/api/me/themes/${id}`)).json()).toEqual({ choice: null });
+        expect((await client.send('DELETE', `/api/me/themes/${id}`)).status).toBe(404);
+        expect((await client.send('DELETE', '/api/me/themes/builtin:standard')).json().error.code).toBe('theme_builtin');
+        expect((await client.put('/api/me/theme-choice', { choice: null })).json()).toEqual({ choice: null });
+        for (const bad of [{}, { choice: 5 }, { choice: 'builtin:nope' }, { choice: 'nonsense' }, { choice: id }]) {
+          expect([400, 404], JSON.stringify(bad)).toContain((await client.put('/api/me/theme-choice', bad)).status);
+        }
+        expect((await client.get('/api/me/themes')).json().themes).toHaveLength(4);
+      })
+
+      it('refuses an invalid file, a file that is hard to read, and the twenty-first theme', async () => {
+        const client = await signedIn(await addAccount({ email: 'themes-c@example.test', organizationId: orgA, role: 'member' }));
+        const invalid = await client.post('/api/me/themes', { ...FOREST, light: { accent: 'green', gradient: '#000000' } });
+        expect(invalid.status).toBe(400);
+        expect(invalid.json().error).toMatchObject({ code: 'theme_invalid' });
+        expect(invalid.json().error.problems.map((p: { code: string; path: string }) => `${p.code}:${p.path}`).sort()).toEqual(['bad_color:light.accent', 'unknown_key:light.gradient']);
+
+        const pale = await client.post('/api/me/themes', { format: 'marie-theme', version: 1, name: 'Pale', light: { text: '#cccccc' } });
+        expect(pale.status).toBe(400);
+        expect(pale.json().error.code).toBe('theme_contrast');
+        expect(pale.json().error.problems).toContainEqual({ mode: 'light', foreground: 'text', background: 'bg', ratio: 1.53, needed: 4.5 });
+
+        expect((await client.post('/api/me/themes', { name: 'x'.repeat(20_000) })).status).toBeGreaterThanOrEqual(400);
+        expect((await client.get('/api/me/themes')).json().themes).toHaveLength(4);
+
+        for (let i = 1; i <= 20; i += 1) expect((await client.post('/api/me/themes', { ...FOREST, name: `Wald ${i}` })).status).toBe(201);
+        const over = await client.post('/api/me/themes', FOREST);
+        expect(over.status).toBe(400);
+        expect(over.json().error).toMatchObject({ code: 'theme_limit', limit: 20 });
+      })
+
+      it('never shows or lets one person touch another person\'s theme, and keeps them apart from the organization', async () => {
+        const alice = await signedIn(await addAccount({ email: 'themes-d@example.test', organizationId: orgA, role: 'member' }));
+        const bob = await signedIn(await addAccount({ email: 'themes-e@example.test', organizationId: orgA, role: 'member' }));
+        const id = (await alice.post('/api/me/themes', FOREST)).json().theme.id as string;
+        expect((await bob.get('/api/me/themes')).json().themes).toHaveLength(4);
+        expect((await bob.get(`/api/me/themes/${id}/export`)).status).toBe(404);
+        expect((await bob.send('PATCH', `/api/me/themes/${id}`, { name: 'Mine' })).status).toBe(404);
+        expect((await bob.send('DELETE', `/api/me/themes/${id}`)).status).toBe(404);
+        expect((await bob.put('/api/me/theme-choice', { choice: id })).status).toBe(404);
+        expect((await bob.get('/api/me/themes')).json().choice).toBeNull();
+        // still there for the owner of it
+        expect((await alice.get('/api/me/themes')).json().themes).toHaveLength(5);
+        // a state-changing call needs the app's own headers like every other
+        expect((await alice.raw('POST', '/api/me/themes', { headers: { 'content-type': 'application/json' }, body: JSON.stringify(FOREST) })).status).toBe(403);
+      })
+    });
+
     it('signs out: the cookie is cleared and the old one is dead', async () => {
       const client = await signedIn(owner);
       const old = client.cookie;

@@ -26,6 +26,15 @@ export interface AppUserTable {
   email: string;
   display_name: string;
   remember_days: number | null;
+  theme_choice: string | null;
+  created_at: Created;
+}
+
+export interface UserThemeTable {
+  id: Generated<string>;
+  user_id: string;
+  name: string;
+  theme: unknown;
   created_at: Created;
 }
 
@@ -1328,6 +1337,7 @@ export interface Database {
   user_credential: UserCredentialTable;
   recovery_code: RecoveryCodeTable;
   user_session: UserSessionTable;
+  user_theme: UserThemeTable;
   pending_sign_in: PendingSignInTable;
   sign_in_throttle: SignInThrottleTable;
   setup_token: SetupTokenTable;
