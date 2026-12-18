@@ -1335,8 +1335,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - The clearly best movement chosen beforehand in "Beleg buchen" (ADR-0020
   "As built (2026-12-18): the clearly best movement ...", web only): equal
   amount, no tie, no payment of several documents, at most 60 days unless
-  the number stands in the text. The rule lives in the web app (an agent
-  gets no hint), the 60 days are a constant, no e2e, not seen on screen;
+  the number stands in the text; a till receipt always at most 7 days (the
+  date in the movement's text counts as the day itself). The rule lives in the web app (an agent
+  gets no hint), the 60 and 7 days are constants, no e2e, not seen on screen;
   the handbook sentences were not read by the owner.
 
 - The supplier history before the content (built 2026-12-18, no migration,
