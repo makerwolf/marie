@@ -316,7 +316,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         createdAt: record.createdAt,
         supplierName: record.supplierName,
         supplierVatId: record.supplierVatId,
-        lines: lines.map((line) => ({ position: line.position, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax })),
+        lines: lines.map((line) => ({ position: line.position, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, description: line.description })),
       });
     }
     return pickHistory(input.supplier, candidates);

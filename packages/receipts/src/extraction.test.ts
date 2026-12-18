@@ -278,7 +278,7 @@ describe('the subject of a line and its category (ADR-0057 sections 3 and 5)', (
     },
   });
   const earlier = (accountId: string, taxCodeKey: string, net = 50_00, tax = 10_00): SupplierHistoryReceipt => ({
-    id: 'h1', issueDate: '2026-06-01', createdAt: '2026-06-01T10:00:00Z', supplierName: 'Papier GmbH', supplierVatId: null, lines: [{ position: 1, accountId, taxCodeKey, net, tax }],
+    id: 'h1', issueDate: '2026-06-01', createdAt: '2026-06-01T10:00:00Z', supplierName: 'Papier GmbH', supplierVatId: null, lines: [{ position: 1, accountId, taxCodeKey, net, tax, description: null }],
   });
 
   it('uses the subject as the description, cut and trimmed, and the rate text where there is none', () => {

@@ -16,6 +16,8 @@ export interface HistoryLine {
   readonly taxCodeKey: string | null;
   readonly net: number;
   readonly tax: number;
+  /** The description text of the line; null when the store has none. */
+  readonly description: string | null;
 }
 
 /** An earlier receipt of the same supplier that counts (booked or imported, same direction). */
@@ -295,4 +297,27 @@ export function proposeTaxCode(
 
 function taxCodeFor(line: ProposalLineInput, accountId: string, history: readonly SupplierHistoryReceipt[], environment: ProposalEnvironment): string | null {
   return proposeTaxCode(line, accountId, history, environment).taxCodeKey;
+}
+
+/** A bare rate text ("20 %", "13,5 %", "13.5 %"), the dash of a line without a whole rate, or nothing: no real description. */
+export function isRealDescription(text: string | null | undefined): text is string {
+  if (text === null || text === undefined) return false;
+  const trimmed = text.trim();
+  return trimmed !== '' && !/^[–—-]$/u.test(trimmed) && !/^\d+(?:[.,]\d+)?\s*%$/u.test(trimmed);
+}
+
+/**
+ * Descriptions for the proposed lines from the newest earlier receipt of the supplier that is the same document again: the same number of lines and,
+ * position by position, the same net and tax. Each line takes the description of the earlier line at its position when that is a real text
+ * (`isRealDescription`); an entry is null where it is not. Null when no earlier receipt fits. `history` is newest first.
+ */
+export function describeFromHistory(lines: readonly { readonly net: number; readonly tax: number }[], history: readonly SupplierHistoryReceipt[]): (string | null)[] | null {
+  if (lines.length === 0) return null;
+  for (const earlier of history) {
+    if (earlier.lines.length !== lines.length) continue;
+    const ordered = [...earlier.lines].sort((a, b) => a.position - b.position);
+    if (!ordered.every((line, index) => line.net === lines[index]?.net && line.tax === lines[index]?.tax)) continue;
+    return ordered.map((line) => (isRealDescription(line.description) ? line.description : null));
+  }
+  return null;
 }

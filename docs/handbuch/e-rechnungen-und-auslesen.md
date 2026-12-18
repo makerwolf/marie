@@ -340,7 +340,15 @@ Sie können der Belegerkennung in einem Satz sagen, was für ein Beleg das ist, 
 oder „Hosting für die Website“ (höchstens 200 Zeichen, freiwillig). Der Hinweis hilft nur beim **Zuordnen**: Der zweite
 Aufruf bekommt ihn als Angabe von Ihnen zu diesem Beleg, deutlich als Text und nicht als Anweisung abgesetzt; das Lesen
 des Bildes kennt ihn nicht. Hat das Modell zu einem Steuersatz keine Worte gelesen, dient der Hinweis als Text dieser
-Zeile, sodass die Zuordnung trotzdem läuft. Er wird nicht gebucht und ist nicht die Beschreibung einer Zeile.
+Zeile, sodass die Zuordnung trotzdem läuft. Er wird nicht gebucht.
+
+Hat der gelesene Beleg **genau eine Zeile**, trägt MARIE den Hinweis auch als **Beschreibung** dieser Zeile ein (gekürzt auf
+300 Zeichen); bei mehreren Zeilen ändert der Hinweis die Beschreibungen nicht. Ohne Hinweis übernimmt MARIE die
+Beschreibungen von einem früheren Beleg desselben Lieferanten, wenn er dieselbe Zahl von Zeilen mit denselben Netto- und
+Steuerbeträgen hatte, etwa bei einer Leasingrate, die jeden Monat gleich kommt. Eine frühere Beschreibung, die nur „20 %“
+oder „–“ lautet, zählt dabei nicht. Eine Markierung auf der Seite, woher die Beschreibung stammt, gibt es nicht; Sie können
+sie im Feld **Beschreibung** der Zeile jederzeit ändern. Bereits gelesene Belege behalten ihren Text, bis Sie sie noch
+einmal lesen lassen.
 
 - Beim **Hochladen** auf der Seite **Belege** steht das Feld **Was ist das für ein Beleg?** über der Liste. Sein Text gilt
   für alle Dateien dieses einen Hochladens; danach ist das Feld wieder leer, damit der Text nicht versehentlich für die
