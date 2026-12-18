@@ -194,6 +194,7 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.import': ['import:write', 'irreversible'],
       'receipt.import_open': ['import:write', 'irreversible'],
       'receipt.list': ['receipts:read', 'read'],
+      'receipt.extraction_hints': ['receipts:read', 'read'],
       'receipt.get': ['receipts:read', 'read'],
       // ADR-0057: proposals from the supplier history, nothing stored
       'receipt.line_proposals': ['receipts:read', 'read'],
@@ -914,6 +915,50 @@ describe('receipt.capture with a structured e-invoice (ADR-0029)', () => {
       const out = await env.executor.execute('receipt.category_candidates', { receiptId: receipt['id'] }, context(user, 'job'));
       expect(out).toMatchObject({ status: 'executed', output: { extractionHint: 'Tankrechnung' } });
       expect(JSON.stringify(env.audit.events(ORG).filter((event) => event.command === 'receipt.category_candidates'))).not.toContain('Tankrechnung');
+    });
+  });
+
+  describe('receipt.extraction_hints (the hints used before)', () => {
+    const later = () => new Promise((resolve) => setTimeout(resolve, 5));
+    const hintsOf = async (env: Env, input: Record<string, unknown> = {}) => ((await run(env, 'receipt.extraction_hints', input))['hints'] as Array<{ text: string; count: number }>);
+
+    it('lists each text once with its count: most used first, ties by the newest receipt, none for receipts without a hint', async () => {
+      const env = setup();
+      const a = await capture(env, samplePdf('eh-1'), { extractionHint: 'Parkbeleg' });
+      await later();
+      await capture(env, samplePdf('eh-2'), { extractionHint: 'Hosting' });
+      await later();
+      await capture(env, samplePdf('eh-3'), { extractionHint: 'Tankrechnung' });
+      await later();
+      await capture(env, samplePdf('eh-4'), { extractionHint: 'Parkbeleg' });
+      await capture(env, samplePdf('eh-5'));
+      await later();
+      await capture(env, samplePdf('eh-6'), { extractionHint: 'parkbeleg' });
+      expect(await hintsOf(env)).toEqual([
+        { text: 'Parkbeleg', count: 2 },
+        { text: 'parkbeleg', count: 1 },
+        { text: 'Tankrechnung', count: 1 },
+        { text: 'Hosting', count: 1 },
+      ]);
+      expect(await hintsOf(env, { limit: 2 })).toHaveLength(2);
+      // a hint no receipt holds any more is gone
+      await run(env, 'receipt.update', { id: a['receipt']['id'], extractionHint: null });
+      expect((await hintsOf(env)).find((hint) => hint.text === 'Parkbeleg')?.count).toBe(1);
+    });
+
+    it('is empty without hints, refuses a limit above 100, and the audit log never holds the texts', async () => {
+      const env = setup();
+      expect(await hintsOf(env)).toEqual([]);
+      await capture(env, samplePdf('eh-7'), { extractionHint: 'Geheimer Hinweis' });
+      await hintsOf(env);
+      await refused(env, 'receipt.extraction_hints', { limit: 101 });
+      expect(JSON.stringify(env.audit.events(ORG))).not.toContain('Geheimer');
+    });
+
+    it('needs receipts:read', async () => {
+      const env = setup();
+      const result = await env.executor.execute('receipt.extraction_hints', {}, context({ ...user, scopes: new Set(['ledger:read']) }));
+      expect(result.status).toBe('rejected');
     });
   });
 

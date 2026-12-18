@@ -241,6 +241,7 @@ function ReadAgain({ receiptId, unsaved, storedHint, first = false }: { receiptI
       setOpen(false);
       client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+      await client.invalidateQueries({ queryKey: ['command', 'receipt.extraction_hints'] });
     },
   });
   return (
@@ -294,6 +295,7 @@ function ExtractButton({ receiptId, label }: { receiptId: string; label: string 
     onSuccess: async (updated) => {
       client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+      await client.invalidateQueries({ queryKey: ['command', 'receipt.extraction_hints'] });
     },
   });
   return (

@@ -91,6 +91,23 @@ export function registerReceiptProposalCommands(registry: CommandRegistry, count
 
   registry.register(
     defineCommand({
+      name: 'receipt.extraction_hints',
+      description:
+        'The hints of the person for the reading of a document ("Was ist das für ein Beleg?") that receipts of the organization hold, each text once with the number of receipts that hold it: ' +
+        'most used first, ties by the newest receipt, at most 100 (`limit` asks for fewer). The web app offers them as suggestions while a person types a hint. ' +
+        'Nothing is stored: a hint no receipt holds any more is gone from the list. The audit log keeps the count only, never the texts.',
+      input: z.object({ limit: z.number().int().min(1).max(100).optional() }),
+      output: z.object({ hints: z.array(z.object({ text: z.string(), count: z.number().int() })) }),
+      scope: 'receipts:read',
+      risk: 'read',
+      // The hints are text written by the person: the audit log keeps how many there were.
+      auditOutput: (output) => ({ hintCount: output.hints.length }),
+      handler: async ({ limit }, context) => ({ hints: [...(await repository(context).extractionHints(limit ?? 100))] }),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
       name: 'receipt.category_candidates',
       description:
         'For the extraction job of the server only (channel job): the categories a model may choose from when it assigns what was bought to a category (ADR-0057 section 3): ' +
