@@ -1550,6 +1550,46 @@ describe('receipt.list by date and amount (ADR-0053)', () => {
     expect(await ids({ order: 'newest' })).toEqual([e, b, c, a, d]);
   });
 
+  it('sorts by name, number and amount, receipts without the value last in both orders, and pages without loss or repeat', async () => {
+    // Six receipts made for this test only; the filter `ids` keeps the others of the file out.
+    const r1 = await make('m1', { supplierName: 'Émile', documentNumber: 'b-2', issueDate: '2026-03-01', ...line(500_00) }, true);
+    const r2 = await make('m2', { supplierName: 'emile', documentNumber: 'B-2', issueDate: '2026-03-01', ...line(300_00) }, true);
+    const r3 = await make('m3', { supplierName: 'Zeta', documentNumber: null, issueDate: '2026-03-01', ...line(500_00) }, true);
+    const r4 = await make('m4', { supplierName: null, documentNumber: 'c-3', issueDate: '2026-03-01', ...line(100_00) }, true);
+    const r5 = await make('m5', { supplierName: 'alpha', documentNumber: 'A-1' });
+    const r6 = await make('m6', { supplierName: null, documentNumber: null });
+    const only = [r1, r2, r3, r4, r5, r6];
+    // Ties go by id in the direction of the order (receipts without the value last, among themselves by id too).
+    const tie = (order: 'oldest' | 'newest', ...group: string[]) => (order === 'oldest' ? [...group].sort() : [...group].sort().reverse());
+    const expected = (sort: 'name' | 'number' | 'amount', order: 'oldest' | 'newest') => {
+      const t = (...group: string[]) => tie(order, ...group);
+      if (sort === 'name') return order === 'oldest' ? [r5, ...t(r1, r2), r3, ...t(r4, r6)] : [r3, ...t(r1, r2), r5, ...t(r4, r6)];
+      if (sort === 'number') return order === 'oldest' ? [r5, ...t(r1, r2), r4, ...t(r3, r6)] : [r4, ...t(r1, r2), r5, ...t(r3, r6)];
+      return order === 'oldest' ? [r4, r2, ...t(r1, r3), ...t(r5, r6)] : [...t(r1, r3), r2, r4, ...t(r5, r6)];
+    };
+    for (const sort of ['name', 'number', 'amount'] as const) {
+      for (const order of ['oldest', 'newest'] as const) {
+        const whole = await ids({ ids: only, sort, order });
+        expect(whole, `${sort} ${order}`).toEqual(expected(sort, order));
+        for (const limit of [1, 2, 3]) {
+          const paged: string[] = [];
+          let afterId: string | null = null;
+          for (let guard = 0; guard < 20; guard += 1) {
+            const page: Record<string, any> = await listed({ ids: only, sort, order, limit, ...(afterId !== null && { afterId }) });
+            paged.push(...page['receipts'].map((receipt: { id: string }) => receipt.id));
+            afterId = page['nextAfterId'];
+            if (afterId === null) break;
+          }
+          expect(paged, `${sort} ${order} by ${limit}`).toEqual(whole);
+        }
+      }
+    }
+    // a filter beside a sort: only receipts with a gross total of at least 300,00, sorted by name
+    expect(await ids({ ids: only, sort: 'name', amountFrom: 300_00 })).toEqual([...tie('oldest', r1, r2), r3]);
+    // a cursor the filter does not show is no cursor
+    expect(await ids({ ids: only, sort: 'name', amountFrom: 300_00, afterId: r5 })).toEqual([]);
+  });
+
   it('pages through equal and missing dates in both orders without loss or repeat', async () => {
     const all = [
       await make('1', { issueDate: '2026-03-10' }),

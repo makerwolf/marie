@@ -278,3 +278,108 @@
     flex-wrap: wrap;
   }
 }
+
+/* The sort buttons over the rows: on a wide screen over their columns (the same grid as .row), on a narrow one in one wrapping line. */
+/* One grid for the sort buttons and every row (subgrid), so that a column is as wide in the head as in the rows whatever a row holds. */
+.table {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 7rem 8rem minmax(8rem, auto);
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
+}
+
+.table > .sortBar,
+.table > .list,
+.table > .list > li,
+.table .row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+
+.table > .list {
+  row-gap: 0;
+}
+
+.sortBar {
+  align-items: center;
+  padding: 0 calc(var(--space-4) + 1px);
+}
+
+.sortLabel {
+  display: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.sortMain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  min-width: 0;
+}
+
+.sortAmount {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  /* The label, not the edge of the button, stands over the text of the column. */
+  margin-inline: calc(-1 * var(--space-2));
+}
+
+.sortButton:hover {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.sortButton[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 650;
+}
+
+@media (max-width: 48rem) {
+  .table {
+    display: block;
+  }
+
+  .table > .list,
+  .table > .list > li {
+    display: block;
+  }
+
+  .table .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .table > .sortBar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-5);
+    padding: 0 var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .sortLabel {
+    display: inline;
+  }
+
+  .sortSpacer {
+    display: none;
+  }
+}
