@@ -74,6 +74,53 @@ describe('two tax rates', () => {
   });
 });
 
+describe('rows of an item table that print base, rate, tax and sum', () => {
+  const header = 'Leistungsbeschreibung  Nettobetrag  Umsatzsteuersatz  Umsatzsteuerbetrag  Gesamtbetrag';
+  /** A row with each value under the header of its column. */
+  const at = (name: string, net: string, tax: string, gross: string): string =>
+    [
+      [name, 'Leistungsbeschreibung'],
+      [net, 'Nettobetrag'],
+      ['20,00  %', 'Umsatzsteuersatz'],
+      [tax, 'Umsatzsteuerbetrag'],
+      [gross, 'Gesamtbetrag'],
+    ].reduce((line, [value, column]) => `${line.padEnd(header.indexOf(column as string))}${value}`, '');
+  const LEASING = ['RECHNUNG Nr. B12345  Wien, 01.12.2026', header, at('Servicepauschale', '2,45', '0,49', '2,94'), at('Leasingentgelt', '121,17', '24,23', '145,40'), 'TOTAL in EUR  148,34'];
+
+  it('adds two rows of one rate to the total, not the first row alone', () => {
+    const f = read(LEASING);
+    expect(f.gross).toEqual({ value: 14834, confidence: 0.95, reasons: ['grounded', 'arithmetic_ok', 'role_confirmed'] });
+    expect(f.net?.value).toBe(12362);
+    expect(f.tax?.value).toBe(2472);
+    expect(f.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 12362, tax: 2472 }]);
+  });
+
+  it('the same without a header over the sums', () => {
+    const f = read(['Rechnung', 'Servicepauschale  2,45  20 %  0,49  2,94', 'Leasingentgelt  121,17  20 %  24,23  145,40', 'Gesamtbetrag  148,34']);
+    expect(f.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 12362, tax: 2472 }]);
+  });
+
+  it('keeps one row per rate with rows of two rates', () => {
+    const f = read(['Rechnung', 'Ware  100,00  20 %  20,00  120,00', 'Zubehör  10,00  20 %  2,00  12,00', 'Buch  50,00  10 %  5,00  55,00', 'Gesamtbetrag  187,00']);
+    expect(f.taxBreakdown?.value).toEqual([
+      { rateBp: 1000, base: 5000, tax: 500 },
+      { rateBp: 2000, base: 11000, tax: 2200 },
+    ]);
+    expect(f.gross?.value).toBe(18700);
+  });
+
+  it('states no breakdown when the rows do not add up to the total', () => {
+    const f = read(['Rechnung', 'Servicepauschale  2,45  20 %  0,49  2,94', 'Leasingentgelt  121,17  20 %  24,23  145,40', 'Gesamtbetrag  150,00']);
+    expect(f.taxBreakdown).toBeUndefined();
+    expect(f.gross?.value).toBe(15000);
+  });
+
+  it('a summary row beside the item rows is the same breakdown', () => {
+    const f = read(['Rechnung', 'Ware  100,00  20 %  20,00  120,00', 'Zubehör  10,00  20 %  2,00  12,00', 'Nettobetrag  110,00', 'Umsatzsteuer 20 %  22,00', 'Gesamtbetrag  132,00']);
+    expect(f.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 11000, tax: 2200 }]);
+  });
+});
+
 describe('zero tax', () => {
   const MARKETPLACE = [
     'Rechnung',
@@ -708,7 +755,7 @@ describe('recognised text of a scan or photo (ADR-0060 slice 4)', () => {
   });
 
   it('has its own version', () => {
-    expect(TEXT_RULES_VERSION).toBe('text-rules-5');
+    expect(TEXT_RULES_VERSION).toBe('text-rules-6');
   });
 });
 

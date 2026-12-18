@@ -591,3 +591,20 @@ long.
 Limits: the list of document words is MARIE's own ("Ticket" counts as a document); a card number without any label and a glued
 compound the label list does not know are not covered; tested with invented lines, not with the ticket that showed it and not on the
 benchmark splits. That a small-amount invoice needs no number is § 11 Abs 6 UStG (not read again at the source for this change).
+
+## As built (2026-12-18, rows of an item table)
+
+A leasing invoice with two rows of one rate ("Servicepauschale", "Leasingentgelt"; each with net, rate, tax and sum under the headers
+"Nettobetrag … Gesamtbetrag") and a line "TOTAL in EUR" was read with the first row as the whole invoice: the column header
+"Gesamtbetrag" made the sum of the first row a total, and a breakdown took one row per rate at most, so the rows together were never
+tried. Since `text-rules-6` a line with exactly one printed rate that carries a base, its tax and their sum is a row of an item table.
+When there are two or more such rows and all of them together are an amount beside the label of a total, they are the breakdown,
+added up to one row per rate, and a breakdown made only of some of them is dropped. The base and the tax of such a breakdown are sums
+that the document does not print.
+
+Limits: the rows need all three amounts on their line (a table with net and tax only, or with the rate in the header, is read as
+before); a line that can be read as two different rows, or more than 200 rows, switches the rule off; a summary row that itself
+prints base, tax and sum on a line with the rate counts as a row, so the sums no longer meet the total and the rule does nothing;
+the receipt gets one line per rate, not one per row of the table; the tax of an added row can differ from base times rate by more
+than a cent. Tried on the leasing invoices of the owner's export by a script that prints no values (25 of 25 read with the total),
+with invented lines in the tests; the benchmark splits were not run again.

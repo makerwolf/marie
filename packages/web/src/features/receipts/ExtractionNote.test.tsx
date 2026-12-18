@@ -322,7 +322,7 @@ const rules = (overrides: Record<string, unknown> = {}) =>
   ({
     method: 'rules' as const,
     outcome: 'applied' as const,
-    pipelineVersion: 'text-rules-5',
+    pipelineVersion: 'text-rules-6',
     durationMs: 8,
     problems: [],
     fields: [field('documentNumber', 'supported'), field('issueDate', 'check', ['role_unknown']), field('grossTotal', 'supported')],
