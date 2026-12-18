@@ -256,7 +256,10 @@ export interface HistoryProposals {
 export function proposeFromHistory(lines: readonly ProposalLineInput[], history: readonly SupplierHistoryReceipt[], environment: ProposalEnvironment): HistoryProposals {
   let mixed = false;
   const proposed = lines.map((line): ProposalLine => {
-    const categories = history.map((earlier) => standIn(earlier, line)?.accountId ?? null);
+    // An earlier receipt whose category cannot be proposed today (archived, other direction) no longer votes; one without a category still does.
+    const categories = history
+      .map((earlier) => standIn(earlier, line)?.accountId ?? null)
+      .filter((accountId) => accountId === null || environment.categoryUsable(accountId));
     const { agreed, disagree } = agreedCategory(categories);
     if (disagree) mixed = true;
     if (agreed === null || !environment.categoryUsable(agreed)) return { position: line.position, accountId: null, taxCodeKey: null };

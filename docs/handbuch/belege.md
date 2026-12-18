@@ -191,9 +191,15 @@ Liest ein lokales Modell den Beleg ([e-rechnungen-und-auslesen.md](e-rechnungen-
 „Kfz-Kosten“ und deren üblichem **Steuercode** an. Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs
 vorgeschlagen, bitte prüfen**, ein Steuercode aus der Kategorie den Hinweis **Aus der Kategorie vorgeschlagen, bitte
 prüfen**; beide zählen im Kasten oben (**Bitte prüfen Sie # Felder.**). Haben frühere Belege desselben Lieferanten
-dieselbe Kategorie, steht statt des Inhaltshinweises der ruhige **Wie bei früheren Belegen dieses Lieferanten**. Die
-Hinweise verschwinden, sobald Sie das Feld ändern. Der Vorschlag aus dem Inhalt kommt vor dem aus früheren Belegen;
-dieser füllt nur, was dem Inhalt nach leer blieb.
+dieselbe Kategorie, übernimmt MARIE diese Kategorie, auch wenn der Inhalt eine andere nahelegt (ein Parkschein, den Sie
+bisher als „Kfz-Kosten“ gebucht haben, bleibt dort und landet nicht bei „Reisekosten“); die Zeile trägt dann den ruhigen
+Hinweis **Wie bei früheren Belegen dieses Lieferanten**, auch nach dem Neuladen der Seite. Stimmen die früheren Belege
+nicht überein, entscheidet der Inhalt. Frühere Belege, deren Kategorie es nicht mehr gibt (archiviert), zählen dabei
+nicht mit. Die Hinweise verschwinden, sobald Sie das Feld ändern.
+
+Ändern Sie die **Kategorie** einer Zeile, folgt der **Steuercode** mit, solange er nur vorgeschlagen und nicht von Ihnen
+gewählt war: Er wird durch den üblichen Code der neuen Kategorie ersetzt, wenn dieser zur Zeile passt, sonst geleert. Ein
+Code, den Sie selbst gewählt haben, bleibt unverändert.
 
 ### Speichern, bereit, buchen
 

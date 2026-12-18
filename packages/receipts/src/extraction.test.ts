@@ -321,6 +321,20 @@ describe('the subject of a line and its category (ADR-0057 sections 3 and 5)', (
     expect(proposal.fields.find((field) => field.name === 'lineTaxCodes')).toMatchObject({ reasons: ['from_history'] });
   });
 
+  it('takes the category of the supplier history over the model\'s, and without any model assignment', () => {
+    const history = [earlier('kfz', 'AT:vat.standard', 100_00, 20_00)];
+    const over = proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['food'], history));
+    expect(over.lines[0]).toMatchObject({ accountId: 'kfz' });
+    expect(over.fields.find((field) => field.name === 'lineCategories')).toMatchObject({ value: [{ position: 1, accountId: 'kfz', source: 'history' }], reasons: ['from_history'] });
+    const none = proposeFromPrediction(diesel, 'invoice', 'expense', assignment([], history));
+    expect(none.lines[0]).toMatchObject({ accountId: 'kfz' });
+    // the stored field tells the page after a reload
+    const field = none.fields.find((candidate) => candidate.name === 'lineCategories') as never;
+    expect(heldLinePositions({ lines: [{ position: 1, accountId: 'kfz', taxCodeKey: null }] } as unknown as ReceiptDetail, field)).toEqual([{ position: 1, reason: 'from_history' }]);
+    // no agreement: the model's category stands
+    expect(proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['food'])).lines[0]).toMatchObject({ accountId: 'food' });
+  });
+
   it('proposes no code when the default does not fit the rate, or the category has none (rule c)', () => {
     const reduced = proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['food']));
     expect(reduced.lines[0]).toMatchObject({ accountId: 'food', taxCodeKey: null });
