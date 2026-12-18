@@ -147,7 +147,7 @@ export function lineMarksOf(extraction: Extraction | null, state: LineState = UN
   for (const entry of categories?.held ?? []) {
     if (!state.untouched(entry.position, 'lineCategories')) continue;
     held.add(entry.position);
-    result.set(entry.position, { account: state.historyAgrees(entry.position) ? 'history' : 'content' });
+    result.set(entry.position, { account: entry.reason === 'from_history' || state.historyAgrees(entry.position) ? 'history' : 'content' });
   }
   for (const entry of codes?.held ?? []) {
     if (!state.untouched(entry.position, 'lineTaxCodes')) continue;
