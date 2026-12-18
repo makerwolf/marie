@@ -1327,7 +1327,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   gone; no way to remove an entry from the list; an agent with
   `receipts:read` reads the texts too (the audit log keeps the count);
   Escape closing the list only was tested in a form, not inside the native
-  dialog; not seen by eye, on a phone, in dark mode or in English; the
+  dialog; the list is fixed to the window (`useFloatingList`) so that a
+  dialog does not cut it, never seen by me in a browser; the lists of
+  `Combobox` are still cut by a dialog; not seen by eye, on a phone, in dark mode or in English; the
   handbook sentences were not read by the owner.
 
 ## Waiting for the owner
