@@ -102,3 +102,66 @@ describe('the receipt list filters (ADR-0053)', () => {
     await waitFor(() => expect(row).toHaveTextContent('08.03.2026'));
   });
 });
+
+describe('the sort buttons of the receipt list', () => {
+  const sortOf = (api: ReturnType<typeof mockApi>) => {
+    const body = api.callsTo('POST /api/commands/receipt.list').at(-1)?.body;
+    return { sort: body.sort, order: body.order };
+  };
+
+  it('sorts by date, newest first, and keeps that out of the address', async () => {
+    const api = mockApi(routes(() => page([receipt('1')])));
+    const { history } = renderApp('/receipts?status=booked');
+    await screen.findByText('Lieferant 1');
+    expect(sortOf(api)).toEqual({ sort: 'date', order: 'newest' });
+    const group = screen.getByRole('group', { name: 'Sortieren nach' });
+    expect(within(group).getByRole('button', { name: /Belegdatum/u })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getByRole('button', { name: /Belegdatum: absteigend/u })).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: 'Name' })).toHaveAttribute('aria-pressed', 'false');
+    expect(history.location.search).not.toContain('sort');
+    expect(history.location.search).not.toContain('order');
+  });
+
+  it('a click on another column sorts by it with its first direction, a second click turns it; the address carries it through tabs and filters', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes(() => page([receipt('1')])));
+    const { history } = renderApp('/receipts?status=booked');
+    await screen.findByText('Lieferant 1');
+    const group = screen.getByRole('group', { name: 'Sortieren nach' });
+    await user.click(within(group).getByRole('button', { name: 'Name' }));
+    await waitFor(() => expect(sortOf(api)).toEqual({ sort: 'name', order: 'oldest' }));
+    expect(history.location.search).toContain('sort=name');
+    expect(history.location.search).not.toContain('order');
+    await user.click(within(screen.getByRole('group', { name: 'Sortieren nach' })).getByRole('button', { name: /Name: aufsteigend/u }));
+    await waitFor(() => expect(sortOf(api)).toEqual({ sort: 'name', order: 'newest' }));
+    expect(history.location.search).toContain('order=desc');
+    await user.click(within(screen.getByRole('group', { name: 'Sortieren nach' })).getByRole('button', { name: 'Betrag' }));
+    await waitFor(() => expect(sortOf(api)).toEqual({ sort: 'amount', order: 'newest' }));
+    expect(history.location.search).toContain('sort=amount');
+    expect(history.location.search).not.toContain('order');
+    // a tab and a filter keep the sort
+    await user.click(screen.getByRole('tab', { name: 'Bereit' }));
+    await waitFor(() => expect(history.location.search).toContain('status=ready'));
+    expect(history.location.search).toContain('sort=amount');
+    // back to the default: the address is clean again
+    await user.click(within(screen.getByRole('group', { name: 'Sortieren nach' })).getByRole('button', { name: /Beleg(datum)?$/u }));
+    await waitFor(() => expect(sortOf(api)).toEqual({ sort: 'date', order: 'newest' }));
+    expect(history.location.search).not.toContain('sort=');
+  });
+
+  it('reads the sort from the address and sends the page cursor with it', async () => {
+    const api = mockApi(routes(() => page([receipt('1')])));
+    renderApp('/receipts?status=booked&sort=number&order=desc');
+    await screen.findByText('Lieferant 1');
+    expect(sortOf(api)).toEqual({ sort: 'number', order: 'newest' });
+  });
+
+  it('names the date of the filter on its button, and warns about currencies under the amount sort', async () => {
+    mockApi(routes(() => page([receipt('1'), receipt('2', { currency: 'USD' })])));
+    renderApp('/receipts?status=booked&period=2026-03&date=payment&sort=amount');
+    await screen.findByText('Lieferant 1');
+    expect(screen.getByRole('button', { name: 'Zahlungsdatum' })).toBeInTheDocument();
+    expect(screen.getByText(/ohne Umrechnung verglichen/u)).toBeInTheDocument();
+  });
+});
+

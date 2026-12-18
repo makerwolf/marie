@@ -17,6 +17,7 @@ import { ExtractionHintField } from './ExtractionHintField';
 import { INBOX_STATUSES, RECEIPT_FILTER_OPTIONS, fileMarkOf, missingOf, type InboxStatus, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
+import { clickSort, receiptSortParams, receiptSortToSearch, type ReceiptSort, type ReceiptSortKey } from './receiptSort';
 import { UploadPanel } from './UploadPanel';
 import { useUploadQueue } from './useUploadQueue';
 
@@ -78,19 +79,54 @@ function Row({ receipt, tabIndex, onFocusRow, marks, bySupply }: { receipt: Rece
   );
 }
 
+const SORT_COLUMNS: readonly ReceiptSortKey[] = ['name', 'number', 'date', 'amount'];
+
+/**
+ * One button per sortable column above the rows. On a wide screen the buttons stand over their columns (name and number share the
+ * first); on a narrow one they wrap in one line after the label. The active button shows an arrow and names its direction.
+ */
+function SortBar({ sort, onSort, dateLabel }: { sort: ReceiptSort; onSort: (next: ReceiptSort) => void; dateLabel: string }) {
+  const { t } = useI18n();
+  const button = (key: ReceiptSortKey) => {
+    const active = sort.key === key;
+    const label = key === 'date' ? dateLabel : t(`receipts.sort.${key}`);
+    return (
+      <button key={key} type="button" className={styles['sortButton']} aria-pressed={active} data-sort={key} onClick={() => onSort(clickSort(sort, key))}>
+        <span>{label}</span>
+        {active && <Icon name={sort.dir === 'asc' ? 'chevronUp' : 'chevronDown'} size={14} />}
+        {active && <span className="visually-hidden">: {t(`receipts.sort.${sort.dir}`)}</span>}
+      </button>
+    );
+  };
+  return (
+    <div className={styles['sortBar']} role="group" aria-labelledby="receipts-sort-label" data-testid="receipts-sort">
+      <span id="receipts-sort-label" className={styles['sortLabel']}>
+        {t('receipts.sort.label')}
+      </span>
+      <span className={styles['sortSpacer']} aria-hidden="true" />
+      <span className={styles['sortMain']}>
+        {button('name')}
+        {button('number')}
+      </span>
+      <span className={styles['sortDate']}>{button('date')}</span>
+      <span className={styles['sortAmount']}>{button('amount')}</span>
+    </div>
+  );
+}
+
 /** The receipts of one status, newest first, with the keyboard: arrows move, Home and End jump, Enter opens (it is a link). */
-function Items({ status, filters, offered, withInquiry, onChange }: { status: InboxStatus; filters: ListFilters; offered: readonly SecondDate[] | undefined; withInquiry: boolean; onChange: (next: ListFilters) => void }) {
+function Items({ status, filters, sort, onSort, offered, withInquiry, onChange }: { status: InboxStatus; filters: ListFilters; sort: ReceiptSort; onSort: (next: ReceiptSort) => void; offered: readonly SecondDate[] | undefined; withInquiry: boolean; onChange: (next: ListFilters) => void }) {
   const { t } = useI18n();
   const params = filterParams(filters, offered);
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('receipt', withInquiry);
   const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
-    queryKey: ['command', 'receipt.list', 'pages', status, filters.direction ?? 'all', params, ids ?? null],
+    queryKey: ['command', 'receipt.list', 'pages', status, filters.direction ?? 'all', params, sort, ids ?? null],
     enabled: !withInquiry || ids !== undefined,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('receipt.list', { status, order: 'newest', limit: PAGE_SIZE, ...params, ...(filters.direction === 'expense' || filters.direction === 'income' ? { direction: filters.direction } : {}), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('receipt.list', { status, ...receiptSortParams(sort), limit: PAGE_SIZE, ...params, ...(filters.direction === 'expense' || filters.direction === 'income' ? { direction: filters.direction } : {}), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -159,6 +195,8 @@ function Items({ status, filters, offered, withInquiry, onChange }: { status: In
     <div className="stack">
       {notices}
       {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && receipts.some((receipt) => receipt.currency !== null && receipt.currency !== 'EUR') && <FilterCurrencyNote />}
+      {sort.key === 'amount' && new Set(receipts.map((receipt) => receipt.currency ?? 'EUR')).size > 1 && <FilterCurrencyNote message={t('receipts.sort.currency')} />}
+      <SortBar sort={sort} onSort={onSort} dateLabel={t(params.dateField === undefined ? 'receipts.filter.dateLabel' : `filters.date.${params.dateField}`)} />
       <ul ref={list} className={styles['list']} aria-label={t(`receipts.tab.${status}`)} onKeyDown={move}>
         {receipts.map((receipt, index) => (
           <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} bySupply={params.dateField === 'supply'} />
@@ -184,7 +222,7 @@ function Items({ status, filters, offered, withInquiry, onChange }: { status: In
 }
 
 /** The inbox: upload by button or by dropping files anywhere on the page, and the receipts by status. */
-export function ReceiptList({ status, filters }: { status: InboxStatus; filters: ListFilters }) {
+export function ReceiptList({ status, filters, sort }: { status: InboxStatus; filters: ListFilters; sort: ReceiptSort }) {
   const { t } = useI18n();
   const changeFilters = useRouteFilterChange('/receipts');
   const offered = useVatDateChoices(periodRange(filters.period, todayIso()));
@@ -195,9 +233,20 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
     directionLabels: { expense: t('receipts.filter.expense'), income: t('receipts.filter.income') },
     allDirectionsLabel: t('receipts.filter.all'),
   };
-  const filterSearch = listFiltersToSearch(filters);
-  const client = useQueryClient();
   const navigate = useNavigate();
+  const filterSearch = { ...listFiltersToSearch(filters), ...receiptSortToSearch(sort) };
+  const onSort = (next: ReceiptSort): void => {
+    void navigate({
+      to: '/receipts',
+      search: ((previous: Record<string, unknown>) => {
+        const rest: Record<string, unknown> = { ...previous };
+        delete rest['sort'];
+        delete rest['order'];
+        return { ...rest, ...receiptSortToSearch(next) };
+      }) as never,
+    } as never);
+  };
+  const client = useQueryClient();
   const canWrite = useCan('receipts:write');
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -324,7 +373,7 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
         </div>
         <ListToolbar filters={{ value: filters, onChange: changeFilters, options: barOptions, secondDates: offered }} extras={[inquiryFilter]} />
         <div id="receipts-panel" role="tabpanel" aria-labelledby={`receipts-tab-${status}`}>
-          <Items status={status} filters={filters} offered={offered} withInquiry={withInquiry} onChange={changeFilters} />
+          <Items status={status} filters={filters} sort={sort} onSort={onSort} offered={offered} withInquiry={withInquiry} onChange={changeFilters} />
         </div>
         <p>
           <Link to="/receipts/series" data-testid="series-link">

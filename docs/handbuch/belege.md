@@ -33,9 +33,21 @@ Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferan
 Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
 **Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
 **Wiederkehrend**, ein Einnahmebeleg die Marke **Einnahme** (Ausgaben tragen keine Marke; bei einem Einnahmebeleg
-steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit. Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
+steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist zunächst nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit (andere Ordnungen: siehe „Die Liste sortieren“). Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
 **Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
 Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
+
+### Die Liste sortieren
+
+Über den Zeilen steht für jede Spalte eine Schaltfläche: **Name**, **Nummer**, das Datum (es heißt wie das Datum, nach dem die
+Liste filtert: **Belegdatum**, **Zahlungsdatum** oder **Leistungsdatum**) und **Betrag**. Auf einem schmalen Bildschirm stehen sie
+in einer Zeile nach „Sortieren nach“. Ein Klick sortiert nach dieser Spalte: **Name** und **Nummer** aufsteigend (A bis Z),
+**Datum** und **Betrag** absteigend (neueste und größte zuerst). Ein zweiter Klick auf die gewählte Schaltfläche kehrt die
+Richtung um; ein Pfeil zeigt, wonach und wie herum sortiert ist (ein Screenreader liest „aufsteigend“ oder „absteigend“ dazu).
+Namen werden ohne Rücksicht auf Groß- und Kleinschreibung und auf Akzente verglichen, Beträge mit Vorzeichen und in der Währung
+des Belegs ohne Umrechnung (haben die gezeigten Belege verschiedene Währungen, sagt die Seite es). Belege, denen der Name, die
+Nummer oder der Betrag fehlt, stehen in jeder Richtung am Ende. Die Wahl steht in der Adresse (`sort` und `order`, ohne sie gilt
+das Belegdatum, neueste oben) und bleibt beim Wechsel der Reiter und beim Filtern erhalten.
 
 ### Nach Zeitraum und Betrag filtern
 
