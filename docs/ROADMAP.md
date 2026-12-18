@@ -92,6 +92,9 @@ Built:
 - The web app ([ADR-0018](adr/0018-web-app-first-slice.md),
   [notes](spikes/0019-web-shell-notes.md)): shell with command palette,
   German (Austria) and English, light and dark, tested in a real browser
+- Themes ([ADR-0061](adr/0061-themes-as-files-of-the-person.md)): a theme
+  is a file of colours that belongs to the person, checked for contrast on
+  upload; four built-in themes; the editor is open
 - Tax profile as dated history, validated against the country module;
   rules are chosen by date ([ADR-0017](adr/0017-rules-by-date-and-imported-years.md),
   [notes](spikes/0012-cash-basis-posting-notes.md))

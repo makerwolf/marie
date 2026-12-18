@@ -1332,7 +1332,28 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `Combobox` are still cut by a dialog; not seen by eye, on a phone, in dark mode or in English; the
   handbook sentences were not read by the owner.
 
+- Themes (ADR-0061 slice 1, built 2026-12-19, migration 0101, limits in
+  its "As built"): a theme is a file of colours of the person, reached
+  through `/api/me/...` routes, not commands; uploading does not choose
+  the theme; the copy of the colours in the browser shows the last
+  person's theme on the sign-in page; the three new palettes were checked
+  by numbers and on the settings page only; no editor (slice 2), no
+  default of the installation; not seen by the owner, on a phone or with a
+  screen reader; the sentences were not read by the owner. In this
+  worktree `pnpm test:e2e:only themes` matches every spec (the path holds
+  the word); name the file: `e2e/themes.spec.ts`.
+
 ## Waiting for the owner
+
+- Themes (ADR-0061, 2026-12-19): `pnpm install`, `pnpm db:migrate`
+  (migration 0101), `pnpm web:build`, restart the server; the
+  installations: `deploy/marie update`. Under "Einstellungen,
+  Erscheinungsbild" choose "Wald", "Graphit" and "Hoher Kontrast" in light
+  and dark and look at a few pages (receipts, an invoice draft, the bank
+  page); download a template under "Vorlagen", change colours, upload it
+  and choose it; upload one with a pale text colour and read the refusal.
+  Say which colours of the three palettes should change, and read the
+  sentences.
 
 - Hints used before (2026-12-18): `pnpm web:build`, restart the server (no
   migration); the installation on port 3950: `deploy/marie update`. Open
