@@ -685,6 +685,11 @@ export interface ReceiptRepository {
    * `HISTORY_RECEIPTS` by document date, then creation, newest first, each with its lines.
    */
   supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]>;
+  /**
+   * The distinct hints of the person for the reading (`extractionHint`) of the organization's receipts, grouped by exact text: most used first,
+   * ties by the newest receipt (creation), then by text; at most `limit`. A hint no receipt holds any more is not listed.
+   */
+  extractionHints(limit: number): Promise<readonly ExtractionHintUse[]>;
   /** How many receipts are in each status (a status without receipts is absent). One aggregate query. */
   countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>>;
   /** Without lines and entries, oldest first unless the filter says otherwise. */
@@ -778,3 +783,9 @@ export interface ReceiptRepository {
 }
 
 export const RECEIPT_STORE = storeKey<ReceiptRepository>('receipt');
+
+/** A hint of the person for the reading and how many receipts hold exactly this text. */
+export interface ExtractionHintUse {
+  readonly text: string;
+  readonly count: number;
+}

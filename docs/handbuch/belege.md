@@ -82,6 +82,9 @@ ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorth
    ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)). Die Zeile einer Datei, die es schon gab,
    sagt „Hinweis nicht übernommen“, außer Sie haben die Frage nach dem Hochladen beantwortet: dann steht dort, dass
    der Hinweis beim Beleg gespeichert ist.
+   Das Feld für den Hinweis (ebenso bei „Noch einmal lesen lassen“) schlägt Hinweise vor, die Sie schon bei anderen
+   Belegen verwendet haben, die häufigsten zuerst. Mit den ersten Buchstaben engt sich die Liste ein; Pfeiltasten und
+   Enter oder ein Klick übernehmen einen Vorschlag, Escape schließt die Liste. Sie können weiter frei schreiben.
 4. **Fertige entfernen** räumt den Kasten auf (offene Fragen bleiben stehen), das × bei einer Zeile nimmt nur diese Datei heraus.
 
 Ist die Datei eine strukturierte E-Rechnung oder liest ein lokales Modell sie, trägt MARIE Werte als Vorschlag ein

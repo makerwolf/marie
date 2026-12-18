@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 277 Befehle in 48 Gruppen.
+Stand: 278 Befehle in 48 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -65,7 +65,7 @@ Stand: 277 Befehle in 48 Gruppen.
 | [`overview.*`](overview.md) | 1 | [Übersicht](../uebersicht.md) |
 | [`private.*`](private.md) | 1 | [Privat](../privat.md) |
 | [`recapitulative_statement.*`](recapitulative_statement.md) | 3 | – |
-| [`receipt.*`](receipt.md) | 16 | [Belege](../belege.md) |
+| [`receipt.*`](receipt.md) | 17 | [Belege](../belege.md) |
 | [`receipt_series.*`](receipt_series.md) | 12 | [Wiederkehrende Belege](../wiederkehrende-belege.md) |
 | [`setup.*`](setup.md) | 3 | [Erste Schritte](../erste-schritte.md) |
 | [`tax_account.*`](tax_account.md) | 1 | [Steuerkonto](../steuerkonto.md) |
@@ -115,7 +115,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `mail_settings:write` | 2 | ja | – | – | – |
 | `members:read` | 2 | ja | – | – | – |
 | `members:write` | 5 | ja | – | – | – |
-| `receipts:read` | 8 | ja | ja | ja | ja |
+| `receipts:read` | 9 | ja | ja | ja | ja |
 | `receipts:write` | 15 | ja | ja | – | ja |
 | `setup:write` | 2 | ja | ja | – | – |
 
@@ -366,6 +366,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`receipt.derive_amounts`](receipt.md#receiptderive_amounts) | `receipts:read` | `read` |
 | [`receipt.extract`](receipt.md#receiptextract) | `receipts:write` | `draft` |
 | [`receipt.extract_inbox`](receipt.md#receiptextract_inbox) | `receipts:write` | `draft` |
+| [`receipt.extraction_hints`](receipt.md#receiptextraction_hints) | `receipts:read` | `read` |
 | [`receipt.get`](receipt.md#receiptget) | `receipts:read` | `read` |
 | [`receipt.get_file`](receipt.md#receiptget_file) | `files:read` | `read` |
 | [`receipt.import`](receipt.md#receiptimport) | `import:write` | `irreversible` |
