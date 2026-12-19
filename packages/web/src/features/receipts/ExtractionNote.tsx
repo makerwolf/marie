@@ -33,13 +33,18 @@ const PROBLEM_KEYS = {
   timeout: 'extraction.problem.timeout',
   provider_refused: 'extraction.problem.provider_refused',
   provider_error: 'extraction.problem.provider_error',
+  provider_auth: 'extraction.problem.provider_auth',
+  model_unavailable: 'extraction.problem.model_unavailable',
+  provider_budget: 'extraction.problem.provider_budget',
+  rate_limited: 'extraction.problem.rate_limited',
+  request_too_large: 'extraction.problem.request_too_large',
   invalid_output: 'extraction.problem.invalid_output',
   file_unreadable: 'extraction.problem.file_unreadable',
   extraction_error: 'extraction.problem.extraction_error',
 } as const;
 
 /** Reasons of a failed run that lie with the provider, not with the document: the owner may want to look at the setting. */
-const PROVIDER_PROBLEMS: ReadonlySet<string> = new Set(['provider_unreachable', 'provider_refused']);
+const PROVIDER_PROBLEMS: ReadonlySet<string> = new Set(['provider_unreachable', 'provider_refused', 'provider_auth', 'model_unavailable', 'provider_budget']);
 
 const isKnownProblem = (code: string): code is keyof typeof PROBLEM_KEYS => Object.hasOwn(PROBLEM_KEYS, code);
 
@@ -186,7 +191,7 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
   if (run.outcome === 'failed') {
     return (
       <Alert kind="warn" title={t('extraction.failed.title')} live={false}>
-        <span data-testid="extraction-from">{t('extraction.failed.body', { model: run.model })}</span>
+        <span data-testid="extraction-from">{run.providerHost == null ? t('extraction.failed.body', { model: run.model }) : t('extraction.failed.bodyExternal', { model: run.model, host: run.providerHost })}</span>
         <ProblemList problems={run.problems} />
         {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && (
           <p>
@@ -201,11 +206,20 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
     );
   }
   const applied = run.outcome === 'applied';
+  const host = run.providerHost ?? undefined;
   const lineState: LineState | undefined = historyAgrees === undefined ? undefined : { untouched: () => true, historyAgrees: (position) => historyAgrees.has(position) };
   const look = fieldsToLookAt(run, lineState);
   return (
-    <Alert kind="info" title={t('extraction.model.title')} live={false}>
-      <span data-testid="extraction-from">{applied ? t('extraction.model.body', { model: run.model }) : t('extraction.model.notApplied', { model: run.model })}</span>
+    <Alert kind="info" title={t(host === undefined ? 'extraction.model.title' : 'extraction.model.titleExternal')} live={false}>
+      <span data-testid="extraction-from">
+        {host === undefined
+          ? applied
+            ? t('extraction.model.body', { model: run.model })
+            : t('extraction.model.notApplied', { model: run.model })
+          : applied
+            ? t('extraction.model.bodyExternal', { model: run.model, host })
+            : t('extraction.model.notAppliedExternal', { model: run.model, host })}
+      </span>
       {applied && run.fields.length > 0 && (
         <span data-testid="extraction-look" data-count={look}>
           {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}

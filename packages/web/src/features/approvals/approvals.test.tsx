@@ -350,6 +350,21 @@ describe('the approvals screen', () => {
     expect(await screen.findByText('An den Angaben ändert sich nichts.')).toBeInTheDocument();
   });
 
+  it('names the new state, the host, the model and the reasoning effort when an agent moves the reading to an external service', async () => {
+    const would = {
+      from: { state: 'ollama', url: 'http://127.0.0.1:11434', model: 'qwen-vision:7b', trustedNetwork: false, reasoningEffort: null },
+      to: { state: 'openai_compatible', url: 'https://inference.hetzner.com/v1', model: 'zai-org/GLM-5.3-Flash', trustedNetwork: false, reasoningEffort: 'low' },
+    };
+    mockApi(routes(() => [pending('p-22', 'extraction_settings.set', { state: 'openai_compatible' }, { wouldChange: would })]));
+    renderApp('/approvals');
+    const view = await screen.findByTestId('extraction-change-preview');
+    expect(within(view).getByText('Lokales Modell (Ollama) → Externer Dienst')).toBeInTheDocument();
+    expect(within(view).getByText('127.0.0.1:11434 → inference.hetzner.com')).toBeInTheDocument();
+    expect(within(view).getByText('qwen-vision:7b → zai-org/GLM-5.3-Flash')).toBeInTheDocument();
+    expect(within(view).getByText('(leer) → low')).toBeInTheDocument();
+    expect(view).toHaveTextContent('ein Agent kann sie nicht geben');
+  });
+
   it('is in English when the language is English', async () => {
     mockApi(routes(() => [POST_ACTION]));
     renderApp('/approvals', { locale: 'en' });
