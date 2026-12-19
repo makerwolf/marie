@@ -27,7 +27,7 @@ Reitern, `Pos1` und `Ende` springen zum ersten und letzten.
 | **Gebucht** | Die Buchung steht im Journal. Der Beleg ist gesperrt. |
 | **Abgelehnt** | Mit Begründung aus dem Weg geräumt; lässt sich wieder öffnen. |
 | **Übernommen** | Aus dem alten System als bereits gebucht übernommen (Abschnitt unten). Hat keinen eigenen Reiter. |
-| **Doppelt** | Kommt in der Statusanzeige vor; MARIE setzt ihn heute von sich aus nicht. Gleiche Dateien erkennt MARIE beim Hochladen (siehe unten). |
+| **Doppelt** | Kommt in der Statusanzeige vor; MARIE setzt ihn heute von sich aus nicht. Gleiche Dateien erkennt MARIE beim Hochladen, dasselbe Dokument in einer anderen Datei beim Prüfen (siehe [Doppelte Belege](#doppelte-belege)). |
 
 Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferanten (ohne Lieferant den
 Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
@@ -104,6 +104,27 @@ Ist die Datei eine strukturierte E-Rechnung oder liest ein lokales Modell sie, t
 und setzt den Beleg auf **Zu prüfen**. Das steht in
 [e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md). Ohne beides bleibt der Beleg im **Eingang**, und Sie
 tippen die Angaben selbst ein. Weitere Wege in den Eingang sind angebundene Agenten ([agenten.md](agenten.md)).
+
+## Doppelte Belege
+
+MARIE schützt auf zwei Wegen davor, dasselbe Dokument zweimal zu verbuchen:
+
+- **Dieselbe Datei beim Hochladen.** Sind die Bytes schon einmal gespeichert, entsteht kein zweiter Beleg; der Kasten
+  **Hochladen** zeigt **Schon vorhanden** mit dem Link zum vorhandenen Beleg (siehe oben).
+- **Dasselbe Dokument in einer anderen Datei.** Ein Scan, ein Foto oder eine neu heruntergeladene PDF hat andere Bytes. Das
+  erkennt MARIE erst, wenn die Angaben des Belegs gelesen oder eingetippt sind, und nur an diesen Angaben, nicht am Bild.
+  Dann steht oben auf der Prüfseite der Hinweis **Diesen Beleg gibt es vielleicht schon**. Er nennt jeden anderen Beleg
+  mit Lieferant, Nummer, Datum, Betrag und Stand als Link und den Grund:
+  - **Gleicher Lieferant und gleiche Belegnummer** (starker Hinweis);
+  - **Gleiches Datum und gleicher Betrag** (schwächerer Hinweis; Datum, Brutto und Währung stimmen überein, der Lieferant
+    ist nicht ein anderer und die Nummern widersprechen sich nicht).
+
+  Verglichen werden nur Belege derselben Richtung (Ausgabe oder Einnahme); abgelehnte Belege zählen nicht. Dazu kommt die
+  Prüfung **Mögliches Duplikat** als Warnung; sie hält **Als bereit markieren** nie auf.
+
+Ist es dasselbe Dokument, öffnen Sie den anderen Beleg zum Vergleich und legen den neuen mit **Ablehnen …** beiseite
+(Begründung zum Beispiel „Doppelt“). Ist es ein anderes Dokument (etwa zwei gleich teure Quittungen vom selben Tag),
+bearbeiten Sie den Beleg wie gewohnt. Der Stand **Doppelt** wird dabei nicht gesetzt.
 
 ## Beleg prüfen
 
@@ -505,7 +526,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Privatanteil: je Belegzeile, mit Vorgabe je Kategorie (nur beim Wählen der Kategorie, nie rückwirkend); nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
 - Vorschlag aus früheren Belegen: nur Kategorie und Steuercode; die Vorschläge werden einmal beim Öffnen eingetragen (nicht erneut, wenn Sie ein Feld leeren) und der Hinweis ist nach dem Neuladen der Seite weg; höchstens 300 Belege mit ähnlichem Namen werden durchsucht; die Seite wurde nicht auf einem Telefon angesehen.
 - Mehrere Belege auf einmal buchen oder Massenaktionen gibt es nicht; auch keine Zähler auf den Reitern.
-- Der Stand **Doppelt** wird von keinem Befehl gesetzt; Duplikate erkennt MARIE nur an identischen Dateien.
+- Der Stand **Doppelt** wird von keinem Befehl gesetzt. MARIE erkennt identische Dateien beim Hochladen und weist beim Prüfen auf einen möglichen zweiten Beleg desselben Dokuments hin ([Doppelte Belege](#doppelte-belege)); ein Scan oder Foto wird nur an den gelesenen Werten erkannt, nicht am Bild.
 - Ein gebuchter Beleg wird nur über das Stornieren seiner Buchung wieder änderbar ([journal.md](journal.md)); in
   einem abgeschlossenen Jahr geht auch das nicht.
 - Belege aus dem alten System: nicht mit dem echten Export ausprobiert; die Quelle zeigt nur sevdesk als Namen.

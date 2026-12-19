@@ -186,6 +186,16 @@ Eingabe:
       message: string;
       line?: number;
     }[];
+    duplicates: {
+      receiptId: string;
+      reason: "same_number" | "same_values";
+      status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      supplierName: string | null;
+      documentNumber: string | null;
+      issueDate: string | null;
+      grossTotal: number | null;
+      currency: string | null;
+    }[];
     importedFrom: {
       sourceSystem: string;
       sourceKind: string;
@@ -510,6 +520,16 @@ Eingabe:
       severity: "error" | "warning";
       message: string;
       line?: number;
+    }[];
+    duplicates: {
+      receiptId: string;
+      reason: "same_number" | "same_values";
+      status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      supplierName: string | null;
+      documentNumber: string | null;
+      issueDate: string | null;
+      grossTotal: number | null;
+      currency: string | null;
     }[];
     importedFrom: {
       sourceSystem: string;
