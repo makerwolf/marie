@@ -1522,7 +1522,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   typed tax stays as before; component tests only, no e2e, not seen in a
   browser; the handbook sentence was not read by the owner.
 
+- A parking ticket without tax (built 2026-12-19, no migration, ADR-0057 "A parking ticket without tax", `text-rules-7`): one line over the
+  whole amount, vehicle costs, `AT:vat.input.none`, when the text names parking and shows no sign of a tax; parking words in German only; a
+  ticket with a VAT id or "0 %" is read as before; no code before the knowledge of the country module (2024); other fees of authorities
+  are not recognised; invented tickets only, the benchmark not run again, no e2e, not seen by eye; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Parking tickets without tax (2026-12-19): `pnpm web:build`, restart the server (no migration); the installation on port 3950:
+  `deploy/marie update`. Open a ticket of Stadt Salzburg and use "Noch einmal lesen lassen" (or upload it again): one line with
+  "Kfz-Kosten" and "Ohne Vorsteuer (keine Umsatzsteuer ausgewiesen)". If not, say which words stand on the ticket, above all whether it
+  prints a UID.
 
 - Tax code and rate (2026-12-19): `pnpm web:build`, restart the server (no
   migration); the installation on port 3950: `deploy/marie update`. Open a

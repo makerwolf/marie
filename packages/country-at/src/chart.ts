@@ -13,11 +13,12 @@
 import type {
   ChartAccountKind,
   ChartTemplateAccount,
+  PurchaseProposal,
   ReportLineRef,
   SourceRef,
   SystemRole,
 } from '@marie/country-api';
-import { ESTG_URL, e2Note, source } from './sources.js';
+import { ESTG_URL, USTG_URL, e2Note, source } from './sources.js';
 
 export const E1A = 'AT:E1a';
 /** Form version of the U 30 lines and of the E 1a lines of business year 2026. */
@@ -183,6 +184,17 @@ export function chartTemplate(schemeKey: string, on: string): readonly ChartTemp
   }));
   return [...system, ...visible];
 }
+
+/**
+ * A parking ticket that shows no tax, such as that of a municipal short-stay zone: a cost of the car, and nothing to deduct, because only
+ * a tax shown on the invoice is input tax (§ 12 Abs 1 Z 1 lit a UStG). That holds whatever the reason is why no tax is shown. Both
+ * vehicle categories feed the same E 1a line; the general one is proposed. Not reviewed by a tax advisor.
+ */
+export const PARKING_WITHOUT_TAX: PurchaseProposal = {
+  categoryKey: 'AT:ea.vehicle_costs',
+  taxCodeKey: TAX_NONE,
+  source: source('§ 12 Abs 1 Z 1 lit a UStG', USTG_URL('12')),
+};
 
 export function systemAccounts(schemeKey: string): Readonly<Partial<Record<SystemRole, string>>> {
   assertScheme(schemeKey);

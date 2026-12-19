@@ -306,6 +306,38 @@ wrong code until the person changes it. A structured e-invoice gets none
 charge, export, small business) are not read. The phrases were tried on the
 text of one real invoice (German); not run against a real model; the sentence was not read by the owner.
 
+## A parking ticket without tax (2026-12-19)
+
+The owner's case: the parking ticket of a municipal short-stay zone prints one amount and no tax at all. The run ended with "no tax
+breakdown was found" and no line. The owner wants category vehicle costs and the code without input tax.
+
+**Sources.** The UFS (RV/0057-K/04, read on 2026-12-19) holds that providing parking as a fee-charging "Kurzparkzone" is
+"jedenfalls als hoheitliche Tätigkeit" to be qualified. The proposal does not rest on this: input tax is only the tax shown on an
+invoice (§ 12 Abs 1 Z 1 lit a UStG), so a ticket that shows none gives none, whoever issued it. The Salzburg act itself and the UStR
+were not read. No tax advisor reviewed it.
+
+**What is built** (no migration; `text-rules-7`, `joint-2`).
+
+- `packages/extraction/src/text-rules/parking.ts`: the rules state `taxNote: parking_without_tax` when the text has a word of parking
+  ("Parkschein", "Parkticket", "Parkgebühr", "Kurzparkzone", ...) and no sign of a tax anywhere: no tax word, no percent sign, no VAT
+  id. On such a ticket the fee ("Parkgebühr 3,00", not a tariff per hour), one total beside any label, or the only amount is the
+  gross. Net and tax stay unstated. The word found is the subject when the model read none.
+- `proposeFromPrediction` makes one line from it (net = gross, tax 0, reason `no_tax_shown`, never quiet), for expense receipts and only
+  while no tax was read: a model may see on a photo what the text recognition missed. "Gross alone gives no line" stands for every
+  other document.
+- Category and code come from the country module (`chart.parkingWithoutTax`), by key; Austria names `AT:ea.vehicle_costs` and
+  `AT:vat.input.none`. The supplier history goes before this category, this category before the model's choice. The code has the
+  source `no_tax_shown` and a mark of its own on the review page.
+
+**Why parking only.** An invoice of a foreign supplier without any tax word may be a reverse charge; "no tax shown" alone must not
+propose "no input tax" there.
+
+**Limits.** German words only. A ticket that prints a VAT id or "0 %" is read as before. Two possible amounts give none. A tax that the
+text recognition and the model both missed gives a wrong line, which is marked. A document dated before the knowledge of the country
+module gets no code. With only zero-emission vehicles the general vehicle category is proposed all the same (same line of the E 1a).
+Other fees of authorities are not recognised. Tested with invented tickets only: the owner's ticket was not read, the benchmark not
+run again, nothing seen by eye; the sentences were not read by the owner.
+
 ## Order of building
 
 1. Section 1 (lines from the totals, stated totals, the count).

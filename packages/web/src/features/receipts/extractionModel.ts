@@ -19,6 +19,7 @@ export type FieldLevel = ModelField['level'];
  */
 export const LOWERING_REASONS = [
   'readers_differ',
+  'no_tax_shown',
   'derived_from_totals',
   'kind_sign_mismatch',
   'arithmetic_failed',
@@ -105,7 +106,7 @@ export interface FieldMarkInfo {
    * `category` (the tax code from the default of the category). `books`: the supplier's name was taken from the contacts or earlier receipts of the
    * organization, not found in the document (ADR-0060 section 5). Absent for a value read from the document.
    */
-  readonly source?: 'content' | 'category' | 'document' | 'books' | undefined;
+  readonly source?: 'content' | 'category' | 'document' | 'noTax' | 'books' | undefined;
   /** How many lines carry this mark (the two line fields have one mark per line, and each counts). Absent: one. */
   readonly lines?: number | undefined;
 }
@@ -129,7 +130,7 @@ const UNTOUCHED: LineState = { untouched: () => true, historyAgrees: () => false
 /** The marks of one line: of its category and of its tax code. `history` is the quiet mark of the supplier history. */
 export interface LineMark {
   readonly account?: 'content' | 'history' | undefined;
-  readonly code?: 'category' | 'history' | 'document' | undefined;
+  readonly code?: 'category' | 'history' | 'document' | 'noTax' | undefined;
 }
 
 /**
@@ -151,8 +152,8 @@ export function lineMarksOf(extraction: Extraction | null, state: LineState = UN
   }
   for (const entry of codes?.held ?? []) {
     if (!state.untouched(entry.position, 'lineTaxCodes')) continue;
-    if (entry.reason === 'from_document_note') {
-      result.set(entry.position, { ...result.get(entry.position), code: 'document' });
+    if (entry.reason === 'from_document_note' || entry.reason === 'no_tax_shown') {
+      result.set(entry.position, { ...result.get(entry.position), code: entry.reason === 'no_tax_shown' ? 'noTax' : 'document' });
       continue;
     }
     if (!held.has(entry.position)) continue;
@@ -194,7 +195,10 @@ export function marksOf(extraction: Extraction | null, untouched: (name: FieldNa
   const category = lineMarks.filter((mark) => mark.code === 'category').length;
   if (content > 0) marks.lineCategories = { level: 'check', reason: undefined, source: 'content', lines: content };
   const document = lineMarks.filter((mark) => mark.code === 'document').length;
-  if (category + document > 0) marks.lineTaxCodes = { level: 'check', reason: undefined, source: category > 0 ? 'category' : 'document', lines: category + document };
+  const noTax = lineMarks.filter((mark) => mark.code === 'noTax').length;
+  if (category + document + noTax > 0) {
+    marks.lineTaxCodes = { level: 'check', reason: undefined, source: category > 0 ? 'category' : document > 0 ? 'document' : 'noTax', lines: category + document + noTax };
+  }
   return marks;
 }
 

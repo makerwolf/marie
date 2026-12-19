@@ -388,7 +388,7 @@ describe('a tax note on the document (ADR-0057 "A tax note on the document")', (
   const noted = (breakdown: { rateBp: number; base: number; tax: number }[], note: 'intra_community_supply' | null = 'intra_community_supply'): ModelPrediction => ({
     fields: { taxBreakdown: { value: breakdown, confidence: 0.9, reasons: ['grounded', 'arithmetic_ok'] }, ...(note !== null && { taxNote: { value: note } }) },
   });
-  const code = { taxCodeKey: 'XX:acquisition' };
+  const code = { note: 'intra_community_supply' as const, taxCodeKey: 'XX:acquisition' };
   const assignment = (history: SupplierHistoryReceipt[] = []): LineAssignment => ({
     categories: ['cat', 'cat'],
     history,
