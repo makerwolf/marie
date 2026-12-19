@@ -611,10 +611,14 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(page.getByRole('tab', { name: 'Felder' })).toHaveAttribute('aria-selected', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  // A longer fields form (the description of each line) moves what the sticky bar covers: put the date into clear view.
+  // The sticky bar covers what scrolls under it, and a half-covered field fails the target-size check. Which field that
+  // is depends on the height of everything above it (in some full runs it was the tax code of a line, 2026-12-10 to
+  // 2026-12-19), so the window is made as tall as the form: the check is about the width of a phone.
   await captureScreen(page, 'phone-34-review-model-marks', {
     settle: async () => {
-      await form.getByLabel(/^(Belegdatum|Issue date)$/u).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      await page.setViewportSize({ width: 360, height: 740 });
+      const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width: 360, height: Math.min(Math.max(tall + 40, 740), 4000) });
     },
   });
   await page.setViewportSize({ width: 1280, height: 800 });
