@@ -9,6 +9,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { Field, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { IdentifierHint } from '../contacts/IdentifierHint';
 import { COUNTRIES, countryName, localized } from '../contacts/model';
 import { useDebounced } from '../receipts/useDebounced';
@@ -463,7 +464,8 @@ export function CompanyPage() {
   const { t } = useI18n();
   return (
     <>
-      <PageHeader title={t('company.title')} lead={t('company.lead')} actions={<Link to="/settings" className="btn btn-sm">{t('company.back')}</Link>} />
+      <SettingsBreadcrumb current={t('company.title')} />
+      <PageHeader title={t('company.title')} lead={t('company.lead')} />
       <div className="stack-lg">
         <section className="card" aria-labelledby="company-profile">
           <h2 id="company-profile" className="h3">

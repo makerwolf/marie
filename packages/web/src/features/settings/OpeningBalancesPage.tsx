@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/errors';
 import { callCommand, type CommandOutput } from '../../api/client';
@@ -11,6 +10,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { useRefreshBank } from '../bank/bankQueries';
 import { commandPeriod, periodName, refOfVatPeriod, type PeriodRef } from '../vat/vatModel';
 import styles from './OpeningBalances.module.css';
@@ -367,11 +367,9 @@ export function OpeningBalancesPage() {
   const targets: readonly Target[] = data === undefined ? [] : [...(data.cash === null ? [] : [data.cash]), ...data.bankAccounts];
   return (
     <>
+      <SettingsBreadcrumb current={t('opening.title')} />
       <PageHeader title={t('opening.title')} lead={t('opening.lead')} />
       <div className="stack">
-        <p>
-          <Link to="/settings">‹ {t('nav.settings')}</Link>
-        </p>
         {overview.isError && <ErrorNotice error={overview.error} />}
         {overview.isPending && !overview.isError && (
           <p role="status" className="muted">

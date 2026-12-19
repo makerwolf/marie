@@ -1,8 +1,6 @@
 /** Categories in the settings (ADR-0052): German (Austria), formal "Sie". */
 export const categoriesDe = {
   'categories.title': 'Kategorien',
-  'categories.open': 'Kategorien öffnen',
-  'categories.settingsLead': 'Der Privatanteil, der für eine Kategorie vorgegeben ist, und wo eine eigene Kategorie im Jahresabschluss zählt.',
   'categories.lead': 'Die Kategorien Ihrer Ausgaben. Hier sehen und ändern Sie die Vorgabe für den Privatanteil und, bei einer eigenen Kategorie, wo sie im Jahresabschluss zählt.',
   'categories.list': 'Ausgabenkategorien',
   'categories.search': 'Name oder Nummer suchen',

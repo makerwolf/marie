@@ -1,8 +1,6 @@
 /** Vehicles of the organization (ADR-0038, section 8): German (Austria), formal "Sie". */
 export const vehiclesDe = {
   'vehicles.title': 'Fahrzeuge',
-  'vehicles.open': 'Fahrzeuge öffnen',
-  'vehicles.settingsLead': 'Die Fahrzeuge Ihres Unternehmens und wann Sie sie genutzt haben.',
   'vehicles.lead': 'Die Art des Fahrzeugs entscheidet, ob die Vorsteuer aus seinen Kosten abgezogen werden darf. Nichts davon wurde von einer Steuerberatung geprüft.',
   'vehicles.list': 'Fahrzeuge',
   'vehicles.empty': 'Noch kein Fahrzeug.',

@@ -9,8 +9,8 @@ Sonst macht ein Skript auf dem Server das Backup, nicht diese Seite.
 
 ## Wo Sie es finden
 
-- Navigation: **Einstellungen**, Karte **Backup** ("Backups Ihrer Installation machen, herunterladen und
-  wiederherstellen; der Backup-Schlüssel und das Wiederherstellungsblatt.") mit der Schaltfläche **Backup öffnen**.
+- Navigation: **Einstellungen**, Gruppe **Daten**, Zeile **Backup** ("Sichern, herunterladen und
+  wiederherstellen").
 - Adresse: `/settings/backup`.
 - Solange kein Schlüssel besteht, zeigt die Einrichtungsliste der [Übersicht](uebersicht.md) dem
   Inhaber der Installation die Zeile **Backup-Schlüssel**: "Offen, Backups sind nicht

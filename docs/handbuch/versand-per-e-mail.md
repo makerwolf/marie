@@ -6,9 +6,9 @@ Klick auf **Per E-Mail senden**. Jeder Versand wird beim Dokument festgehalten.
 
 ## Wo Sie es finden
 
-- Mailserver einrichten: **Einstellungen**, Karte **E-Mail-Versand** mit der Schaltfläche **E-Mail-Versand
-  einrichten**; Pfad `/settings/mail`. Die Karte sehen nur Personen, die die Mail-Einstellungen lesen dürfen
-  (Eigentümerinnen und Eigentümer). Zurück geht es mit **Zurück zu den Einstellungen**.
+- Mailserver einrichten: **Einstellungen**, Gruppe **Bank und Belege**, Zeile **E-Mail-Versand**; Pfad
+  `/settings/mail`. Die Zeile sehen nur Personen, die die Mail-Einstellungen lesen dürfen
+  (Eigentümerinnen und Eigentümer). Zurück geht es mit dem Pfad **Einstellungen** über der Überschrift.
 - Dokument senden: **Per E-Mail senden** oben auf der Seite einer ausgestellten Rechnung, eines Stornobelegs oder
   eines Angebots ([Rechnungen](rechnungen.md), [Angebote](angebote.md)).
 

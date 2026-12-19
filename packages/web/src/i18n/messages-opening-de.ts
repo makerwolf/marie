@@ -3,7 +3,6 @@ export const openingDe = {
   'palette.action.openingBalances': 'Eröffnungssalden verwalten',
   'opening.title': 'Eröffnungssalden',
   'opening.open': 'Eröffnungssalden öffnen',
-  'opening.settingsLead': 'Was auf Ihren Bankkonten und in der Kassa am ersten Tag war, ab dem MARIE Ihre Bücher führt.',
   'opening.lead': 'Der Eröffnungssaldo ist der Kontostand am ersten Tag, ab dem MARIE die Bücher führt. Sie entnehmen ihn dem Kontoauszug oder dem Kassasturz. Er ändert weder den Gewinn noch die Umsatzsteuer.',
   'opening.carryOver': 'Stichtag: {date}, aus dem Import.',
   'opening.noCarryOver': 'Es gibt noch keinen Import und damit keinen Stichtag. Bei jedem Bankkonto gilt dessen Startdatum, für die Kassa geben Sie den ersten Tag selbst an.',

@@ -211,6 +211,7 @@ describe('the shell', () => {
     expect(within(nav).queryByRole('link', { name: 'Freigaben' })).not.toBeInTheDocument();
     expect(screen.getByText('Nur Lesen')).toBeInTheDocument();
     await user.click(within(nav).getByRole('link', { name: 'Einstellungen' }));
+    await user.click(await screen.findByTestId('account-link'));
     expect(await screen.findByText('Sie haben Lesezugriff')).toBeInTheDocument();
     expect(screen.getByText('ledger:read, receipts:read')).toBeInTheDocument();
   });
@@ -264,9 +265,9 @@ describe('the shell', () => {
   it('the language can be switched and is remembered', async () => {
     mockApi(signedInRoutes());
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/appearance');
     await user.selectOptions(await screen.findByLabelText('Sprache'), 'en');
-    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Appearance', level: 1 })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('en');
     expect(localStorage.getItem('marie.locale')).toBe('en');
   });
@@ -274,7 +275,7 @@ describe('the shell', () => {
   it('the theme switch sets and clears data-theme', async () => {
     mockApi(signedInRoutes());
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/appearance');
     await user.selectOptions(await screen.findByLabelText('Hell / Dunkel'), 'dark');
     expect(document.documentElement.dataset['theme']).toBe('dark');
     await user.selectOptions(screen.getByLabelText('Hell / Dunkel'), 'system');
@@ -331,7 +332,7 @@ describe('command palette and shortcuts', () => {
     await user.click(within(screen.getByRole('dialog', { name: 'Tastenkürzel' })).getByRole('button', { name: 'Schließen' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tastenkürzel' })).not.toBeInTheDocument());
     // In a text field a `g` is a letter.
-    await user.click((await screen.findAllByLabelText('Aktuelles Passwort', { selector: 'input' }))[0] as HTMLElement);
+    await user.click(await screen.findByRole('searchbox', { name: 'Einstellungen durchsuchen' }));
     await user.keyboard('gj');
     expect(history.location.pathname).toBe('/settings');
   });

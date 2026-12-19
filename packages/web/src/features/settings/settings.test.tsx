@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, mockApi, ok, signedInRoutes } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
-import { summarizeAgent } from './Settings';
+import { summarizeAgent } from './sessionsModel';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,7 +31,7 @@ describe('settings', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/sessions');
     const sessions = await screen.findByRole('list', { name: 'Angemeldete Geräte' });
     expect(within(sessions).getAllByRole('listitem')).toHaveLength(2);
     expect(within(sessions).getByText('Diese Sitzung')).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe('settings', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/sessions');
     const button = await screen.findByRole('button', { name: 'Alle anderen beenden' });
     await waitFor(() => expect(button).toBeEnabled());
     await user.click(button);
@@ -70,7 +70,7 @@ describe('settings', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/sessions');
     const field = await screen.findByLabelText('Angemeldet bleiben für (Tage)');
     expect(field).toHaveValue(30);
     expect(screen.getByText(/Höchstens 90 Tage/u)).toBeInTheDocument();
@@ -89,8 +89,10 @@ describe('settings', () => {
   it('changing the password asks for the old one and a code, and checks the rules first', async () => {
     const api = mockApi(signedInRoutes({ 'POST /api/auth/password': () => ok({ endedSessions: 2 }) }));
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/security');
     const section = within(await screen.findByRole('region', { name: 'Passwort ändern' }));
+    expect(section.queryByLabelText('Aktuelles Passwort')).not.toBeInTheDocument();
+    await user.click(section.getByRole('button', { name: 'Passwort ändern' }));
     await user.click(section.getByRole('button', { name: 'Passwort ändern' }));
     expect(section.getAllByText('Bitte füllen Sie dieses Feld aus.').length).toBeGreaterThanOrEqual(2);
     await user.type(section.getByLabelText('Aktuelles Passwort'), 'altes-passwort-123');
@@ -110,8 +112,9 @@ describe('settings', () => {
   it('a wrong current password is a sentence', async () => {
     mockApi(signedInRoutes({ 'POST /api/auth/password': () => fail(403, 'reauthentication_failed', 'Nope.') }));
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/security');
     const section = within(await screen.findByRole('region', { name: 'Passwort ändern' }));
+    await user.click(section.getByRole('button', { name: 'Passwort ändern' }));
     await user.type(section.getByLabelText('Aktuelles Passwort'), 'x');
     await user.type(section.getByLabelText('Code aus der App oder Wiederherstellungscode'), '000000');
     await user.type(section.getByLabelText('Neues Passwort'), 'ein-neues-langes-passwort');
@@ -127,8 +130,9 @@ describe('settings', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/security');
     const section = within(await screen.findByRole('region', { name: 'Authenticator neu verbinden' }));
+    await user.click(section.getByRole('button', { name: 'Authenticator neu verbinden' }));
     await user.type(section.getByLabelText('Aktuelles Passwort'), 'mein-passwort-123');
     await user.type(section.getByLabelText('Code aus der App oder Wiederherstellungscode'), '654321');
     await user.click(section.getByRole('button', { name: 'Neuen Schlüssel erzeugen' }));
@@ -144,8 +148,9 @@ describe('settings', () => {
   it('new recovery codes are shown once and have to be acknowledged', async () => {
     mockApi(signedInRoutes({ 'POST /api/auth/recovery-codes': () => ok({ recoveryCodes: ['aaaaa-bbbbb'] }) }));
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/security');
     const section = within(await screen.findByRole('region', { name: 'Neue Wiederherstellungscodes' }));
+    await user.click(section.getByRole('button', { name: 'Neue Codes erzeugen' }));
     await user.type(section.getByLabelText('Aktuelles Passwort'), 'mein-passwort-123');
     await user.type(section.getByLabelText('Code aus der App oder Wiederherstellungscode'), '654321');
     await user.click(section.getByRole('button', { name: 'Neue Codes erzeugen' }));
@@ -154,5 +159,50 @@ describe('settings', () => {
     await user.click(section.getByLabelText('Ich habe die Codes gespeichert.'));
     await user.click(section.getByRole('button', { name: 'Fertig' }));
     expect(section.queryByTestId('recovery-codes')).not.toBeInTheDocument();
+  });
+
+  it('a form of the security page opens only on its button and closes again with "Abbrechen"', async () => {
+    mockApi(signedInRoutes());
+    const user = userEvent.setup();
+    renderApp('/settings/security');
+    await screen.findByRole('heading', { name: 'Anmeldung und Sicherheit', level: 1 });
+    // Nothing asks for a password before a button is pressed.
+    expect(screen.queryByLabelText('Aktuelles Passwort')).not.toBeInTheDocument();
+    for (const [region, opener] of [
+      ['Passwort ändern', 'Passwort ändern'],
+      ['Authenticator neu verbinden', 'Authenticator neu verbinden'],
+      ['Neue Wiederherstellungscodes', 'Neue Codes erzeugen'],
+    ] as const) {
+      const section = within(screen.getByRole('region', { name: region }));
+      await user.click(section.getByRole('button', { name: opener }));
+      expect(section.getByLabelText('Aktuelles Passwort')).toBeInTheDocument();
+      await user.click(section.getByRole('button', { name: 'Abbrechen' }));
+      expect(section.queryByLabelText('Aktuelles Passwort')).not.toBeInTheDocument();
+      expect(section.getByRole('button', { name: opener })).toBeInTheDocument();
+    }
+  });
+
+  it('the password dialog closes after success and says what happened', async () => {
+    mockApi(signedInRoutes({ 'POST /api/auth/password': () => ok({ endedSessions: 1 }) }));
+    const user = userEvent.setup();
+    renderApp('/settings/security');
+    const section = within(await screen.findByRole('region', { name: 'Passwort ändern' }));
+    await user.click(section.getByRole('button', { name: 'Passwort ändern' }));
+    await user.type(section.getByLabelText('Aktuelles Passwort'), 'altes-passwort-123');
+    await user.type(section.getByLabelText('Code aus der App oder Wiederherstellungscode'), '123456');
+    await user.type(section.getByLabelText('Neues Passwort'), 'ein-neues-langes-passwort');
+    await user.click(section.getByRole('button', { name: 'Passwort ändern' }));
+    expect(await section.findByText('Das Passwort ist geändert. Eine andere Sitzung wurde beendet.')).toBeInTheDocument();
+    expect(section.queryByLabelText('Aktuelles Passwort')).not.toBeInTheDocument();
+  });
+
+  it('every page below the settings has a way back', async () => {
+    mockApi(signedInRoutes({ 'GET /api/auth/sessions': () => ok({ sessions: [] }) }));
+    const user = userEvent.setup();
+    const { history } = renderApp('/settings/sessions');
+    const crumb = await screen.findByRole('navigation', { name: 'Pfad' });
+    expect(within(crumb).getByText('Sitzungen')).toHaveAttribute('aria-current', 'page');
+    await user.click(within(crumb).getByRole('link', { name: 'Einstellungen' }));
+    await waitFor(() => expect(history.location.pathname).toBe('/settings'));
   });
 });

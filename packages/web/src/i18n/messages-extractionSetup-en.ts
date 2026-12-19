@@ -2,9 +2,6 @@
 export const extractionSetupEn = {
   'extractionSetup.title': 'Receipt recognition',
   'extractionSetup.lead': 'A model on your own computer can read receipts and fill in the values as a proposal. Every value stays a proposal that you check.',
-  'extractionSetup.settingsLead': 'Whether and how MARIE reads receipts with a local model.',
-  'extractionSetup.open': 'Open receipt recognition',
-  'extractionSetup.back': 'Back to settings',
   'extractionSetup.state.title': 'Status',
   'extractionSetup.state.undecided': 'Not decided yet. Until then MARIE reads only the text of PDFs, without a model.',
   'extractionSetup.state.undecidedOcr': 'Not decided yet. Until then MARIE reads the text of PDFs itself and, with the text recognition of this server, the text of photos and scans, without a model.',

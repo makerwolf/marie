@@ -39,7 +39,7 @@ describe('Erscheinungsbild', () => {
     const state = { themes: [...BUILTINS, viewOf(OWN_ID, false, OWN_FILE)], choice: null as string | null };
     const api = mockApi(routes(state));
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/appearance');
     const select = await screen.findByLabelText('Farbschema');
     await waitFor(() => expect(select).toBeEnabled());
     const options = within(select).getAllByRole('option').map((option) => option.textContent);
@@ -65,7 +65,7 @@ describe('Erscheinungsbild', () => {
   it('applies the chosen theme after sign-in and disables the mode for a theme with one palette', async () => {
     const state = { themes: [...BUILTINS, viewOf(OWN_ID, false, OWN_FILE)], choice: OWN_ID as string | null };
     mockApi(routes(state));
-    renderApp('/settings');
+    renderApp('/settings/appearance');
     const mode = await screen.findByLabelText('Hell / Dunkel');
     await waitFor(() => expect(mode).toBeDisabled());
     expect(screen.getByText(/nur in einer Variante: Hell/)).toBeInTheDocument();
@@ -78,7 +78,7 @@ describe('Erscheinungsbild', () => {
     const weak: ThemeFile = { format: 'marie-theme', version: 1, name: 'Blass', light: { 'text-muted': '#cccccc' } };
     const state = { themes: [...BUILTINS, viewOf(OWN_ID, false, weak)], choice: OWN_ID as string | null };
     mockApi(routes(state));
-    renderApp('/settings');
+    renderApp('/settings/appearance');
     expect(await screen.findByText('Dieses Farbschema ist schwer lesbar')).toBeInTheDocument();
     expect(screen.getAllByText(/Hell: text-muted auf bg, gefunden \d,\d\d : 1, nötig 4,5 : 1/).length).toBe(1);
   });
@@ -102,7 +102,7 @@ describe('Erscheinungsbild', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/appearance');
     const input = (await screen.findByLabelText('Farbschema hochladen')) as HTMLInputElement;
 
     await user.upload(input, uploadFile('{ nope'));
@@ -144,7 +144,7 @@ describe('Erscheinungsbild', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/settings');
+    renderApp('/settings/appearance');
     const list = await screen.findByRole('list', { name: 'Ihre Farbschemata' });
     expect(within(list).getByText('Gewählt')).toBeInTheDocument();
     expect(within(list).getByRole('link', { name: 'Farbschema „Mein Blau“ herunterladen' })).toHaveAttribute('href', `/api/me/themes/${OWN_ID}/export`);
@@ -171,7 +171,7 @@ describe('Erscheinungsbild', () => {
 
   it('English', async () => {
     mockApi(routes({ themes: [...BUILTINS], choice: null }));
-    renderApp('/settings', { locale: 'en' });
+    renderApp('/settings/appearance', { locale: 'en' });
     expect(await screen.findByLabelText('Colour theme')).toBeInTheDocument();
     expect(screen.getByLabelText('Light / dark')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
