@@ -38,6 +38,10 @@ import {
   type ReceiptPatch,
   type ReceiptProposal,
   type ReceiptRecord,
+  DUPLICATE_CANDIDATE_LIMIT,
+  normalizeDocumentNumber,
+  type DuplicateCandidate,
+  type DuplicateSubject,
   type ReceiptRepository,
   type ReceiptStatus,
   type ExtractionHintUse,
@@ -469,6 +473,39 @@ export class PgReceiptRepository implements ReceiptRepository {
       rows: rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCodeKey: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) })),
       foreignCurrencyDocuments: parseSafeInteger(foreign[0]?.n ?? '0'),
     };
+  }
+
+  async duplicateCandidates(receipt: DuplicateSubject): Promise<readonly DuplicateCandidate[]> {
+    const number = normalizeDocumentNumber(receipt.documentNumber);
+    const conditions: Array<RawBuilder<boolean>> = [];
+    if (number !== null) conditions.push(sql<boolean>`upper(regexp_replace(receipt.document_number, '[[:space:]]+', '', 'g')) = ${number}`);
+    if (receipt.issueDate !== null && receipt.grossTotal !== null && receipt.currency !== null) {
+      conditions.push(sql<boolean>`(receipt.issue_date = ${receipt.issueDate} AND receipt.gross_total = ${receipt.grossTotal} AND receipt.currency = ${receipt.currency})`);
+    }
+    if (conditions.length === 0) return [];
+    const rows = await this.#db
+      .selectFrom('receipt')
+      .select(['id', 'status', 'kind', 'direction', 'supplier_name', 'supplier_vat_id', 'document_number', 'issue_date', 'gross_total', 'currency'])
+      .where('direction', '=', receipt.direction)
+      .where('status', 'not in', ['rejected', 'duplicate'])
+      .where('id', '<>', receipt.id)
+      .where(sql<boolean>`(${sql.join(conditions, sql` OR `)})`)
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(DUPLICATE_CANDIDATE_LIMIT)
+      .execute();
+    return rows.map((row) => ({
+      id: row.id,
+      status: row.status,
+      kind: row.kind,
+      direction: row.direction,
+      supplierName: row.supplier_name,
+      supplierVatId: row.supplier_vat_id,
+      documentNumber: row.document_number,
+      issueDate: row.issue_date,
+      grossTotal: row.gross_total,
+      currency: row.currency,
+    }));
   }
 
   async supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]> {

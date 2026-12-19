@@ -1,6 +1,7 @@
 export * from './checks.js';
 export * from './commands.js';
 export * from './derive-amounts.js';
+export * from './duplicates.js';
 export * from './extraction.js';
 export * from './extraction-setting.js';
 export * from './file-content.js';

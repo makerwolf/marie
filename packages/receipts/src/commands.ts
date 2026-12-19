@@ -60,6 +60,7 @@ import {
   predictionInput,
   receiptChecks,
   receiptWithStateOutput,
+  auditWithoutDuplicates,
   redactReceiptForAudit,
   repository,
   requireReceipt,
@@ -100,7 +101,7 @@ export async function markReceiptReady(context: HandlerContext, receiptId: strin
   const receipt = await requireReceipt(context, receiptId);
   if (receipt.status === 'ready') return;
   assertEditable(receipt);
-  const errors = (await receiptChecks(context, receipt, countries)).filter((check) => check.severity === 'error');
+  const errors = (await receiptChecks(context, receipt, countries, [])).filter((check) => check.severity === 'error');
   if (errors.length > 0) {
     throw new ReceiptError('not_ready', `The receipt cannot be marked ready: ${errors.map((check) => check.message).join(' ')}`);
   }
@@ -135,7 +136,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note ' +
         'in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). ' +
         'Reading the document never changes the direction. The type of the file is decided from the content, ' +
-        'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
+        'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). The same document in another file (a scan, a photo) has other bytes: it is stored, and the `duplicates` of receipt.get name the other receipts once its values are read. ' +
         'If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values ' +
         'are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), ' +
         'and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model the rules of MARIE read the text of the document on the server (a PDF with a text layer; a photo, a scan or a PDF without text only when the server has the model files of its text recognition, see extraction_settings.get textRecognition): the receipt then goes to needs_review with a run of the method rules, or stays in the inbox when nothing useful was read; otherwise enter the values with receipt.update. ' +
@@ -651,6 +652,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         })
         .refine((value) => Object.keys(value).some((key) => key !== 'id'), { message: 'Give at least one field to change.' }),
       output: receiptWithStateOutput,
+      auditOutput: (output) => auditWithoutDuplicates(output),
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.update',
@@ -763,6 +765,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it.',
       input: z.object({ id }),
       output: receiptWithStateOutput,
+      auditOutput: (output) => auditWithoutDuplicates(output),
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.update',
@@ -779,6 +782,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       description: 'Set a receipt aside with a reason (not a business document, wrong organization, unreadable). It is kept; receipt.reopen brings it back.',
       input: z.object({ id, reason: z.string().min(1).max(500) }),
       output: receiptWithStateOutput,
+      auditOutput: (output) => auditWithoutDuplicates(output),
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.reopen',
@@ -796,6 +800,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       description: 'Take a rejected receipt back: it returns to needs_review (to inbox if nothing was entered).',
       input: z.object({ id }),
       output: receiptWithStateOutput,
+      auditOutput: (output) => auditWithoutDuplicates(output),
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.reject',
@@ -841,6 +846,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         entry: entryOutput,
         warnings: z.array(z.object({ code: z.string(), lineIndex: z.int().min(0), message: z.string() })),
       }),
+      auditOutput: (output) => ({ ...output, receipt: auditWithoutDuplicates(output.receipt) }),
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'journal.draft.discard',

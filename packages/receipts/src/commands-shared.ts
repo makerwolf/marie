@@ -3,6 +3,7 @@ import { OutsideKnowledgeError } from '@marie/country-api';
 import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type CheckContext, type ReceiptCheck } from './checks.js';
+import { DUPLICATE_REASONS, findDuplicates, type DuplicateMatch } from './duplicates.js';
 import { EXTRACTION_SETTING_STORE, viewOf, type ProbeResult } from './extraction-setting.js';
 import { FIELD_LEVELS, fieldLevel, fieldUnchanged, heldLinePositions, type ModelPrediction } from './extraction.js';
 import {
@@ -282,6 +283,20 @@ export const receiptDetailOutput = receiptOutput.extend({
   extraction: extractionOutput.nullable(),
   /** What stands in the way of `mark_ready` (errors) and what to look at (warnings). */
   checks: z.array(checkOutput),
+  /**
+   * Other receipts that may be the same document in another file (a scan, a photo, a newly downloaded PDF): computed from the values when the receipt is
+   * shown, never stored. Empty for a rejected, duplicate or imported receipt. Newest first, at most 20. The same bytes are found by `receipt.capture` (`duplicateOf`).
+   */
+  duplicates: z.array(z.object({
+    receiptId: id,
+    reason: z.enum(DUPLICATE_REASONS),
+    status,
+    supplierName: z.string().nullable(),
+    documentNumber: z.string().nullable(),
+    issueDate: z.string().nullable(),
+    grossTotal: z.number().int().nullable(),
+    currency: z.string().nullable(),
+  })),
   /** The system the receipt was imported from (a code such as `sevdesk`) and the kind of record it was made of (`voucher`, or `invoice_receipt`: an issued invoice of the old system, not an invoice of MARIE), for a receipt of origin `import`; null for any other, or when the import store does not know the receipt. */
   importedFrom: z.object({ sourceSystem: z.string(), sourceKind: z.string() }).nullable(),
 });
@@ -545,15 +560,26 @@ export async function checkContextOf(context: HandlerContext, detail: ReceiptDet
 }
 
 /** The checks of a receipt (the same list `receipt.get` shows and `receipt.mark_ready` and `receipt.book` stop at). */
-export async function receiptChecks(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<ReceiptCheck[]> {
-  return checkReceipt(detail, await checkContextOf(context, detail, countries));
+export async function receiptChecks(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry, duplicates?: readonly DuplicateMatch[]): Promise<ReceiptCheck[]> {
+  const found = duplicates ?? (await duplicatesOf(context, detail));
+  return checkReceipt(detail, { ...(await checkContextOf(context, detail, countries)), possibleDuplicates: found.length });
+}
+
+/** Statuses whose receipt is not looked at for a second copy: it was set aside or comes from another system as booked. */
+const NO_DUPLICATE_LOOKUP: readonly string[] = ['rejected', 'duplicate', 'imported'];
+
+/** The other receipts that may be the same document, from the values of this one (one query; never run per row of a list). */
+export async function duplicatesOf(context: HandlerContext, detail: ReceiptDetail): Promise<DuplicateMatch[]> {
+  if (NO_DUPLICATE_LOOKUP.includes(detail.status)) return [];
+  return findDuplicates(detail, await repository(context).duplicateCandidates(detail));
 }
 
 export async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<DetailOutput> {
   // The checks are about booking a receipt; an imported one is kept as booked elsewhere and is never booked here.
-  const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : await receiptChecks(context, detail, countries);
+  const duplicates = await duplicatesOf(context, detail);
+  const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : await receiptChecks(context, detail, countries, duplicates);
   const reference = detail.origin === 'import' ? await context.tx.tryGet?.(IMPORT_STORE)?.findReferenceByTarget({ targetType: 'receipt', targetId: detail.id }) : undefined;
-  return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks, importedFrom: reference === undefined ? null : { sourceSystem: reference.sourceSystem, sourceKind: reference.sourceKind } });
+  return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks, duplicates, importedFrom: reference === undefined ? null : { sourceSystem: reference.sourceSystem, sourceKind: reference.sourceKind } });
 }
 
 /** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). Every command that answers with the receipt uses it. */
@@ -621,6 +647,12 @@ export function retainUntilSafe(countries: CountryRegistry, country: string, dat
   }
 }
 
+/** A receipt output for the audit log without the list of possible duplicates (it names other receipts and is recomputed at every read): only its count stays. */
+export function auditWithoutDuplicates<T extends { readonly duplicates: readonly unknown[] }>(output: T): Omit<T, 'duplicates'> & { readonly duplicateCount: number } {
+  const { duplicates, ...rest } = output;
+  return { ...rest, duplicateCount: duplicates.length };
+}
+
 /** Non-content receipt metadata for audit outputs on capture/extract (ADR-0030). */
 export function redactReceiptForAudit(receipt: z.output<typeof receiptWithStateOutput>) {
   return {
@@ -632,6 +664,7 @@ export function redactReceiptForAudit(receipt: z.output<typeof receiptWithStateO
     currency: receipt.currency,
     fileIds: receipt.files.map((file) => file.id),
     lineCount: receipt.lines.length,
+    duplicateCount: receipt.duplicates.length,
     extraction:
       receipt.extraction === null
         ? null
