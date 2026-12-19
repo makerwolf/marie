@@ -88,7 +88,8 @@ nichts verändert." oder „Der Stand der Installation kann verändert sein."):
 | Neuere Version | Die Sicherung stammt von einer neueren MARIE-Version |
 | Anderer `MARIE_SECRET_KEY` | Die Sicherung stammt von einer Installation mit einem anderen Schlüssel für die Geheimnisse |
 | Server nicht ruhig | Es lief noch etwas; später noch einmal versuchen |
-| Abgebrochen | Der Vorgang wurde mittendrin gestoppt; der Server muss angesehen werden, dort hilft `deploy/marie restore` |
+| Datenbank nicht einzuspielen | Die Datenbank der Sicherung ließ sich nicht einspielen |
+| Abgebrochen | Der Vorgang wurde mittendrin gestoppt; auf dem Server nennt `deploy/marie logs backup`, wo der vorige Stand liegt, und `deploy/marie restore` stellt wieder her |
 
 Ein unverschlüsseltes oder fremdes Archiv und ein leerer Rechner brauchen weiter die Kommandozeile
 (`deploy/marie restore`, siehe [betrieb.md](betrieb.md)).
@@ -146,7 +147,10 @@ Die Seite hat keinen Befehl: Schlüssel, Sicherung und Wiederherstellung sind Sa
 Menschen, nicht eines Agenten. Sie laufen über Routen der Sitzung (`GET /api/installation/backup`,
 `POST /api/installation/backup-key`, `/api/installation/backups…`, `/api/installation/restore…`),
 die ein Agent mit seinem Token nicht erreicht; kein Befehl gibt einen Schlüssel heraus. Dem Änderungsprotokoll der Organisation fügt MARIE
-den Eintrag `installation.backup_key_create` mit der Kennung hinzu. Es gibt deshalb keine Seite unter
+den Eintrag `installation.backup_key_create` mit der Kennung hinzu, dazu `installation.backup_start`,
+`backup_download`, `backup_delete`, `backup_upload` und `restore_start` (mit dem Namen des Archivs). Der Eintrag
+zum Start einer Wiederherstellung liegt in dem Stand, der ersetzt wird; er bleibt in der Sicherung, die MARIE
+davor macht. Der wiederhergestellte Stand nennt die Wiederherstellung in der Karte **Stand**. Es gibt deshalb keine Seite unter
 [befehle/README.md](befehle/README.md).
 
 ## Grenzen
@@ -160,6 +164,10 @@ den Eintrag `installation.backup_key_create` mit der Kennung hinzu. Es gibt desh
   getippt (der Smoke-Test nimmt die Umgebung); das Druckbild des Blatts wurde nicht angesehen.
 - `deploy/marie update` sichert mit dem alten Abbild; kann es keinen Schlüssel erfragen, ist die
   Sicherung vor dem Update nicht verschlüsselt, und das Skript sagt es.
+- Die Sicherungen der Seite liegen in einem eigenen Volume auf demselben Rechner; nichts kopiert sie an einen
+  anderen Ort und nichts räumt alte weg. Die nächtlichen Sicherungen des Skripts zeigt die Seite nicht.
+- Bleibt der Sicherungsdienst mitten in einer Wiederherstellung für immer stehen, bleibt MARIE in der Wartung,
+  bis er wieder läuft.
 - Nicht auf einer echten Installation ausprobiert; die neuen Teile der Seite (Sicherungen, Wiederherstellung)
   wurden nur in Komponententests gegen einen nachgebauten Server gesehen.
 

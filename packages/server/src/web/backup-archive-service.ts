@@ -305,6 +305,9 @@ export class BackupArchiveService {
     const path = await this.#archivePath(name);
     const info = await lstat(path).catch(() => undefined);
     if (info === undefined || !info.isFile()) throw notFound();
+    // A job in flight may be reading this archive (a restore) or about to list it: nothing is deleted under it.
+    const current = await this.#job();
+    if (current !== null && (current.status === 'queued' || current.status === 'running')) throw busy();
     await rm(path, { force: true });
     await this.#audit(context, 'installation.backup_delete', { archiveName: name }, { recorded: true });
   }
