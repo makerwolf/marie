@@ -16,12 +16,14 @@ import { MAX_LAYOUT_FILE_BYTES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, readLogo
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { pipeline } from 'node:stream/promises';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
 import { checkRange } from '../handover/commands.js';
 import { handoverBusy, handoverSlots } from '../handover/limit.js';
 import { buildPlan } from '../handover/plan.js';
 import { ZipStreamWriter } from '../handover/zip.js';
 import type { ImportDraftService } from '../import-draft-service.js';
+import type { BackupArchiveService } from './backup-archive-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
@@ -69,6 +71,8 @@ export interface ApiOptions {
   readonly agentConnection?: (() => AgentConnectionInfo | undefined) | undefined;
   /** The backup key of the installation (ADR-0034); absent: its routes answer 404. */
   readonly backupKeys?: BackupKeyService | undefined;
+  /** Backups started and downloaded in the web app; absent (no MARIE_BACKUP_DIR): `server` of the status is null and the routes answer 409 `backup_service_unavailable`. */
+  readonly backupArchives?: BackupArchiveService | undefined;
   readonly onCommandError?: ((report: CommandErrorReport) => void) | undefined;
   readonly log?: ((line: string) => void) | undefined;
 }
@@ -387,7 +391,52 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   };
   route('GET', '/api/installation/backup', async (req, res) => {
     const signed = await authenticate(req);
-    sendJson(res, 200, await backupKeys().status(signed), { 'Cache-Control': 'no-store' });
+    const status = await backupKeys().status(signed);
+    const server = options.backupArchives === undefined ? null : await options.backupArchives.serverView(status.isInstallationOwner);
+    sendJson(res, 200, { ...status, server }, { 'Cache-Control': 'no-store' });
+  });
+  const backupArchives = (): BackupArchiveService => {
+    if (options.backupArchives === undefined) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
+    return options.backupArchives;
+  };
+  const ARCHIVE_REF = '([^/]{1,200})';
+  const archiveNameOf = (raw: string): string => {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return '';
+    }
+  };
+  route('POST', '/api/installation/backups', async (req, res) => {
+    const signed = await authenticate(req);
+    await readJson(req, SMALL_BODY_LIMIT);
+    sendJson(res, 202, { job: await backupArchives().start(signed) }, { 'Cache-Control': 'no-store' });
+  });
+  route('GET', `/api/installation/backups/${ARCHIVE_REF}`, async (req, res, info) => {
+    const signed = await authenticate(req);
+    const name = archiveNameOf(info.segments[4] as string);
+    const { handle, sizeBytes } = await backupArchives().openDownload(signed, name);
+    try {
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': sizeBytes,
+        'Content-Disposition': contentDisposition('attachment', name),
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
+      await pipeline(handle.createReadStream({ autoClose: false }), res);
+    } catch {
+      // The client went away or the read failed after the first byte: the connection is all that is left to end.
+      res.destroy();
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+  });
+  route('DELETE', `/api/installation/backups/${ARCHIVE_REF}`, async (req, res, info) => {
+    const signed = await authenticate(req);
+    await backupArchives().delete(signed, archiveNameOf(info.segments[4] as string));
+    res.writeHead(204, { 'Cache-Control': 'no-store' });
+    res.end();
   });
   route('POST', '/api/installation/backup-key', async (req, res, info) => {
     const signed = await authenticate(req);
