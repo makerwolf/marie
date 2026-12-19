@@ -21,9 +21,9 @@ export interface CheckContext {
   /** Account id to its kind (`income`, `expense`, ...). Given for an income receipt: its categories must be income accounts. */
   readonly accountKinds?: ReadonlyMap<string, string> | undefined;
   /** Tax code key to its direction, for the codes valid on the day of the receipt. Given for an income receipt: a code of the input direction is refused. A code not in the map is not judged here (the booking decides). */
+  readonly taxDirections?: ReadonlyMap<string, 'input' | 'output' | 'both'> | undefined;
   /** How many other receipts may be the same document in another file (`duplicates` of the detail output). A warning when above zero. */
   readonly possibleDuplicates?: number | undefined;
-  readonly taxDirections?: ReadonlyMap<string, 'input' | 'output' | 'both'> | undefined;
 }
 
 /** A difference of one minor unit per line is rounding; more is reported (as in the posting policy). */
