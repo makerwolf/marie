@@ -198,6 +198,7 @@ Das Handbuch ist deutsch, die übrigen Dokumente sind englisch.
 | [TAX_ADVISOR_QUESTIONS.md](docs/TAX_ADVISOR_QUESTIONS.md) | Fragen an eine Steuerberatung, mit dem Stand der eigenen Recherche |
 | [adr/](docs/adr/README.md) | Architekturentscheidungen (ADR), warum etwas so gebaut ist |
 | [spikes/](docs/spikes/) | Notizen je Ausbaustufe, mit bekannten Grenzen |
+| [site/](site/README.md) | die Website (GitHub Pages): Vorstellung, Rundgang in Bildern, Handbuch und Entwicklerdokumente, gebaut aus diesem Repository |
 | [CODE_REVIEW.md](docs/CODE_REVIEW.md) | offene Punkte aus den Code-Reviews |
 | [CHANGELOG.md](CHANGELOG.md) | Versionen und was sie enthalten |
 

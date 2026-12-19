@@ -184,6 +184,7 @@ Use dummy data only. Proxmox, HTTPS, updates, backup and restore:
 | [TAX_ADVISOR_QUESTIONS.md](docs/TAX_ADVISOR_QUESTIONS.md) | questions for a tax advisor, with the state of our own research |
 | [docs/adr/](docs/adr/README.md) | architecture decision records: why it is built this way |
 | [docs/spikes/](docs/spikes/) | notes per slice, with known limits |
+| [site/](site/README.md) | the website (GitHub Pages): presentation, a tour in pictures, the handbook and the developer documents, built from this repository |
 | [CODE_REVIEW.md](docs/CODE_REVIEW.md) | open points of the code reviews |
 | [CHANGELOG.md](CHANGELOG.md) | versions and what they contain |
 
