@@ -40,6 +40,13 @@ Built on 2026-12-05, before the owner's first real import:
   empty machine asks for it
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
   "As built" has the limits). Not tried on a real installation
+- Backups and restores from the web app: a service of its own makes an
+  encrypted archive on request of the page "Sicherung", the owner of the
+  installation downloads it, uploads one and restores the installation
+  from one
+  ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
+  amendment of 2026-12-19 with its limits). Not tried on a real
+  installation
 
 What stands between this state and the MVP, in this order:
 

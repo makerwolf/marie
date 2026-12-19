@@ -1453,7 +1453,33 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   was not tried; seen in the preview at desktop and phone width, light and
   dark, in one browser.
 
+- Backups and restores from the web app (ADR-0034 "Amendment (2026-12-19)",
+  built 2026-12-19, migration 0102, limits in its "As built"): the Compose
+  service `backup` holds the admin role; archives lie in the volume
+  `backups` on the same machine, nothing prunes them and the page does not
+  show the nightly ones; a worker that stops for good in the middle of a
+  restore leaves the server in maintenance; a server restarted before the
+  worker waits for it does not watch the job (`server_not_quiet`); no route
+  test through the HTTP server; a request may take an hour once
+  `MARIE_BACKUP_DIR` is set; the development server has no worker, so the
+  new parts of the page were seen in component tests and through
+  `deploy/smoke-test.sh` (API) only, never in a browser, on a phone, in dark
+  mode or in English; the sentences were not read by the owner. In this
+  worktree `vitest run src/features/settings/backup` matched nothing (the
+  path held the word): name the files.
+
 ## Waiting for the owner
+
+- Backups in the web app (ADR-0034, 2026-12-19): the installation on port
+  3950: `deploy/marie update` (it builds the image with the PostgreSQL
+  client, applies migration 0102 and starts the service `backup`; the local
+  server needs `pnpm db:migrate` and `pnpm web:build` and shows the page as
+  before). On "Einstellungen, Sicherung" start a backup, download it, upload
+  it again, delete the upload; then restore from the backup (password and
+  code; MARIE restarts and asks for a new sign-in) and look at "Zuletzt
+  wiederhergestellt" and the archive "Vor einer Wiederherstellung gemacht".
+  Read the sentences. Say whether old archives should be removed by
+  themselves and whether the nightly archives should show on the page.
 
 - Website (2026-12-19): `pnpm install`, then `pnpm site:dev` and read the home
   page, "Rundgang", the four pages under "Hintergründe", "Ausprobieren" and

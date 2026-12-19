@@ -1,6 +1,6 @@
 # ADR-0034: The backup key and a recovery sheet in the web app
 
-- Status: Accepted (built 2026-12-05; not tried on a real installation)
+- Status: Accepted (built 2026-12-05; amended 2026-12-19; not tried on a real installation)
 - Date: 2026-12-05
 - Decided by: project owner (2026-12-05)
 
@@ -142,6 +142,100 @@ Known limits:
 - `MARIE_BACKUP_KEY_PREVIOUS` is no longer read by `backup-crypto.js`
   (removed 2026-12-10; nothing passed it).
 - The memory server has no backup key; the routes answer 404 there.
+
+## Amendment (2026-12-19): backups and restores from the web app
+
+Decided by the project owner on 2026-12-19: a backup is started and
+downloaded on the page "Sicherung", and the installation is restored from an
+archive there. This replaces point 7 of the decision and the last
+alternative ("Let the server make the backup"); the script on the host stays
+and does what it did.
+
+1. **A service of its own makes them.** The Compose service `backup` (the
+   same image, `backup-worker-main.js`) holds the admin and owner roles of
+   the database and `MARIE_SECRET_KEY`, and runs `pg_dump`, `pg_restore`,
+   `psql` and `tar`. The server (`marie`) keeps the application role and
+   gets no tool and no credential.
+2. **The two talk through files** on the volume `backups`
+   (`MARIE_BACKUP_DIR`, `/data/backups`): the server writes a request
+   (`jobs/<id>.json`), the worker writes its state (`state/<id>.json`), a
+   heartbeat and the archives (`archives/`). Files, not a table, because a
+   restore replaces the database in the middle of the job. A state holds
+   an id, a step and an error code, never a key or the output of a tool.
+3. **Archives made here are always encrypted**, with the current backup
+   key, in the format of the script (`deploy/marie restore` reads them).
+   Without a key no backup starts.
+4. **Only the owner of the installation** starts, downloads, uploads,
+   deletes and restores, through routes of the session (no command, no
+   agent). A restore needs the current password and an authenticator code.
+5. **A restore here takes only an encrypted archive that a stored backup
+   key opens.** A plain archive, one of another installation and an empty
+   machine stay with `deploy/marie restore`.
+6. **Nothing of the installation is touched before everything is
+   checked.** The worker opens the archive (checksums, only files and
+   directories with relative paths), makes a backup of the current state
+   (`marie-before-restore-…`), restores the dump into a database beside the
+   live one, refuses a dump with migrations this version does not know,
+   applies the missing migrations, opens every sealed value with the
+   configured key (an archive of another `MARIE_SECRET_KEY` is refused
+   here), ends the sign-in sessions and records the restore
+   (`restore_run`, migration 0102), and extracts the files beside the live
+   ones. Then it waits for the server.
+7. **The server goes quiet, the worker swaps, the server starts again.**
+   When the state says `waiting_for_server`, the server answers 503
+   `maintenance` to everything but the health check and the status of the
+   restore, lets requests and work in flight end, ends its database
+   connections and writes `quiet/<id>`. The worker moves the files and
+   renames the databases, with the roll-back of the script. When the job
+   has ended the server exits and Docker starts it again. A server that
+   starts while a restore is at this step starts in maintenance without
+   using the database.
+
+### As built (2026-12-19)
+
+- Routes: `GET /api/installation/backup` (adds `server` with the archives
+  and the newest job, and `lastRestore`), `POST /api/installation/backups`,
+  `GET` and `DELETE /api/installation/backups/<name>`,
+  `POST /api/installation/backups/upload`, `POST /api/installation/restore`,
+  `GET /api/installation/restore/<job id>` (no session: the id is the
+  secret, and the sessions are replaced during the job).
+- Audit events in an organization the person owns:
+  `installation.backup_start`, `backup_download`, `backup_delete`,
+  `backup_upload`, `restore_start`. The last one lies in the database that
+  is replaced; it survives in the backup made before the restore, and the
+  restored database holds the row of `restore_run`.
+- The image carries the PostgreSQL 18 client from the PGDG repository.
+- The development server (`pnpm server`) has no worker: the page shows
+  what it showed before.
+- `deploy/smoke-test.sh` makes a backup through the API, downloads and
+  uploads it, restores it and restores the worker's archive with the
+  script.
+
+Known limits:
+
+- The archives lie on the machine of the installation, on a volume of
+  their own; nothing copies them elsewhere and nothing removes old ones.
+  The nightly script of the VM writes to its own folder, which the page
+  does not show.
+- The worker is a long-lived container with the admin role of the
+  database. Who takes over the server can write a request file, but an
+  archive is restored only if a stored backup key opens it.
+- If the worker stops for good while a restore waits for the server or
+  swaps, the server stays in maintenance; a restore stopped in the swap
+  ends as `interrupted` and leaves the previous files in
+  `.restore-old-<id>` and the previous database as `marie_restore_old`,
+  named in the worker's log only.
+- A server restarted before the worker waits for it does not watch the
+  job; the restore then ends with `server_not_quiet` and changes nothing.
+- The row of `backup_run` for the backup made before a restore is in the
+  replaced database; the archive itself stays in the list.
+- An upload is limited by `MARIE_BACKUP_UPLOAD_MAX_MB` (20 GB), and a
+  request may take an hour once the backup folder is set.
+- No route has a test through the HTTP server; the worker has unit tests
+  with stand-ins for the tools and the smoke test with the real ones.
+- Not tried on a real installation; the page was not seen by the owner,
+  on a phone, in dark mode or in English; the sentences were not read by
+  the owner.
 
 ## Consequences
 

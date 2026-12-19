@@ -76,6 +76,12 @@ export class PgBackupKeyStore {
     };
   }
 
+  /** The newest restore made from the web app (migration 0102); null if none was made. */
+  async lastRestore(): Promise<{ readonly finishedAt: Date; readonly archiveName: string } | null> {
+    const row = (await sql<{ finished_at: Date; archive_name: string }>`SELECT * FROM restore_last()`.execute(this.#db)).rows[0];
+    return row === undefined ? null : { finishedAt: row.finished_at, archiveName: row.archive_name };
+  }
+
   /** Stores a new key as the current one. Throws `NotInstallationOwnerError` unless `userId` owns the installation. */
   async addKey(userId: string, key: { readonly id: string; readonly keySealed: Buffer; readonly fingerprint: string }, now: Date): Promise<void> {
     try {
@@ -117,4 +123,13 @@ export async function recordBackupRun(
   now: Date = new Date(),
 ): Promise<void> {
   await sql`SELECT backup_run_record(${run.archiveName}, ${run.encrypted}, ${run.keyFingerprint}, ${now})`.execute(db);
+}
+
+/** Records a finished restore (`restore_run_record`, owner role only). `requestedBy` is the id of the person in the database the restore ran from. */
+export async function recordRestoreRun(
+  db: Kysely<Database>,
+  run: { readonly archiveName: string; readonly requestedBy: string | null },
+  now: Date = new Date(),
+): Promise<void> {
+  await sql`SELECT restore_run_record(${run.archiveName}, ${run.requestedBy}, ${now})`.execute(db);
 }
