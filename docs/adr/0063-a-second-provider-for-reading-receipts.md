@@ -1,8 +1,10 @@
 # ADR-0063: A second provider for reading receipts: an OpenAI-compatible API, with the Hetzner Inference API as the first tested destination
 
-- Status: Proposed (2026-12-19). Nothing is built. The owner answered the
-  seven questions of section 9 on 2026-12-19; whether the provider is built
-  at all is decided after the measurement of stage A.
+- Status: Proposed (2026-12-19). The client and the bench extension
+  (tickets 1 and 2) are built for the measurement, see "As built" at the
+  end; nothing of it is in the server or the web app. The owner answered
+  the seven questions of section 9 on 2026-12-19; whether the provider is
+  built at all is decided after the measurement of stage A.
 - Decided by: the owner (the design questions); the build itself is open
 - Date: 2026-12-19
 - Builds on: [ADR-0030](0030-model-extraction-and-confidence-on-review.md)
@@ -741,3 +743,58 @@ and with it a consent that is stored, a secret per organization and the
 first retries of an external model call. If the measurement shows no gain
 over the local model and the rules, tickets 1 and 2 stay as a bench
 extractor and the rest is not built.
+
+## As built (2026-12-19, tickets 1 and 2)
+
+No migration, nothing in the server, the commands or the web app. No request
+was sent to a real provider.
+
+- `packages/extraction/src/openai-chat/`: `OpenAiClient` (`GET /models`,
+  `POST /chat/completions`) and `createOpenAiVision`, with the prompts,
+  schema, rendering, conversion and confidence of `ollama-vision/`, which
+  was not moved or changed (the move of ticket 1 waits for the decision to
+  build the provider). The schema is sent as a strict `json_schema`, a copy
+  with `additionalProperties: false` on every object.
+- Networks: `public` (https only; a DNS answer that is not a public address
+  is dropped), `private` and `loopback` (http or https). No redirect, no
+  proxy, the answer capped at 8 MB, one deadline of 180 s over a call with
+  its retries.
+- Error codes of the client: `provider_auth`, `model_unavailable`,
+  `provider_budget`, `rate_limited`, `request_too_large`, `bad_request`,
+  `provider_unavailable`, `timeout`, `answer_cut`, `not_json`,
+  `address_not_allowed`. A 401 of the chat call reads the model list once:
+  readable means `model_unavailable`, else `provider_auth`. At most two
+  retries, for a rate limit and 5xx; `Retry-After` in seconds, at most 20 s.
+- Bench: extractor `openai-vision` (`--base-url`, `--model`,
+  `--reasoning-effort`), `--reader ollama|openai` for `joint`, the token
+  from `MARIE_BENCH_TOKEN` only, `usage` per document and a `performance`
+  block in the result, time and tokens in the report, and
+  `packages/bench/src/compare.ts` (`--price-in`, `--price-cached`,
+  `--price-out`, `--local`, `--external`). The privacy guard is unchanged
+  and there is no `allowedHosts` (question 1): a public host is refused on
+  every set that is not synthetic, for `joint` too.
+
+Limits:
+
+- Which 429 is the consumption cap is told from the words of the answer
+  (token limit, consumption, budget, cap, quota, credit, spending): a guess
+  until stage A shows Hetzner's text. A 429 that is not recognised stays a
+  rate limit after the retries; point 5 of section 5 wanted the budget
+  there.
+- `max_tokens` is 4096 by default (reasoning counts against it), not the
+  2048 of the Ollama reader.
+- A host name other than `localhost` counts as public in the bench, so a
+  server in the own network is named by its address. The bench asks for the
+  token also for a local server.
+- In `joint`, a document where the model failed and the rules stood in has
+  no usage, although the provider may have billed it.
+- The definitions of `compare` are MARIE's own: "high confidence" from 0.9
+  (`--high`); a document "leaves" when the local reading failed or a
+  labelled booking-critical field is below `--target-confidence` (0.9) or
+  has none; cost is prompt minus cached at the input price, cached at its
+  own, completion (reasoning included) at the output price.
+- Not tested: `node:https` against a real TLS host and real DNS (the mock
+  is plain HTTP on loopback; the rules for a public host are tested through
+  the URL check and an injected resolver); the flags `--base-url`,
+  `--reasoning-effort` and `--reader` from the command line against the
+  mock; rendering, the OCR path and `reasoning_effort` with a real model.
