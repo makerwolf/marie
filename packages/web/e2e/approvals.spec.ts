@@ -83,7 +83,7 @@ async function captureOauth(target: Page, name: string, options: { languages?: b
     if (options.languages !== false) await select(locale);
     await painted(target);
     await saveScreenshot(target, `${locale}-${theme}`, name);
-    await expectAccessible(target, `${name} (${locale}, ${theme})`);
+    await expectAccessible(target, `${name} (${locale}, ${theme})`, { coloursOnly: theme === 'dark' });
   }
   await target.emulateMedia({ colorScheme: 'light' });
   if (options.languages !== false) await select('de-AT');

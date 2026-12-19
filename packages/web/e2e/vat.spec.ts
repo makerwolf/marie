@@ -268,7 +268,13 @@ test('keyboard only: the overview, a period, the drill-down, prepare, export', a
   await page.keyboard.press('Space');
   await expect(page.getByRole('region', { name: /Buchungen hinter Kz/u })).toBeVisible();
   await tabsTo(page, (name) => /Neu vorbereiten|^Vorbereiten$/u.test(name));
+  // "Vorbereitet" stands there already from the tests before, so the sentence does not say that the new preparation
+  // is done: in busy runs the export then named the old one, which the new one had discarded (2026-12-19). A person
+  // sees the button busy; the test waits for the answer and for the page to have read the period again.
+  const prepared = page.waitForResponse((response) => response.url().endsWith('/api/commands/vat_return.prepare'));
   await page.keyboard.press('Enter');
+  expect((await prepared).ok()).toBe(true);
+  await page.waitForLoadState('networkidle');
   await expect(page.getByText('Vorbereitet: Der Stand ist festgehalten.')).toBeVisible();
   await tabsTo(page, (name) => name.startsWith('Datei exportieren'));
   await page.keyboard.press('Enter');

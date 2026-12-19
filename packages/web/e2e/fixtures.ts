@@ -79,8 +79,16 @@ export function expectNoForeignRequests(requests: readonly string[], origin: str
 }
 
 /** The contrast of the page's colours is checked in a real browser: zero serious or critical violations, whatever the theme. */
-export async function expectAccessible(page: Page, label: string): Promise<void> {
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+/**
+ * The rules of the check whose result depends on colours. A theme is a set of colours and changes nothing else, so a
+ * page that passed every rule in the light theme needs only these in the dark one (`coloursOnly`): about a third less
+ * time per check, and the checks are some 40 % of the run (2026-12-19).
+ */
+const COLOUR_RULES = ['color-contrast', 'link-in-text-block'];
+
+export async function expectAccessible(page: Page, label: string, options: { coloursOnly?: boolean } = {}): Promise<void> {
+  const builder = new AxeBuilder({ page });
+  const results = await (options.coloursOnly === true ? builder.withRules(COLOUR_RULES) : builder.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])).analyze();
   const serious = results.violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical');
   const summary = serious.map((violation) => `${violation.id} (${violation.impact}): ${violation.nodes.map((node) => node.target.join(' ')).slice(0, 3).join(' | ')}`);
   expect(summary, `serious accessibility violations on ${label}`).toEqual([]);
@@ -112,8 +120,8 @@ async function applyPreferences(page: Page, locale: Locale, theme: Theme): Promi
 }
 
 /**
- * The page as it is now, in both languages and both themes: the accessibility check in each, and a screenshot of each
- * if screenshots were asked for.
+ * The page as it is now, in both languages and both themes: the accessibility check in each (all rules in the light
+ * theme, the colour rules in the dark one), and a screenshot of each if screenshots were asked for.
  * Afterwards the page is back in German, light. `locales` limits the languages (a test about widths, not about words).
  */
 export async function captureScreen(page: Page, name: string, options: { fullPage?: boolean; accessibility?: boolean; settle?: () => Promise<void>; locales?: readonly Locale[] } = {}): Promise<void> {
@@ -124,7 +132,8 @@ export async function captureScreen(page: Page, name: string, options: { fullPag
     // (sticky bars cover what scrolls under them, and a half-covered control fails the target-size check).
     if (options.settle !== undefined) await options.settle();
     await saveScreenshot(page, `${locale}-${theme}`, name, options.fullPage ?? true);
-    if (options.accessibility !== false) await expectAccessible(page, `${name} (${locale}, ${theme})`);
+    // Every language is checked in full in the light theme first (COMBOS), the dark theme adds the colours.
+    if (options.accessibility !== false) await expectAccessible(page, `${name} (${locale}, ${theme})`, { coloursOnly: theme === 'dark' });
   }
   await applyPreferences(page, 'de-AT', 'light');
 }
