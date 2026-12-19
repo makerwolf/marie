@@ -1527,7 +1527,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   ticket with a VAT id or "0 %" is read as before; no code before the knowledge of the country module (2024); other fees of authorities
   are not recognised; one real ticket tried by script (it says "Handyparken", not "Parkschein"), the benchmark not run again, no e2e, not seen by eye; the sentences were not read by the owner.
 
+- Restore during the first-run setup (ADR-0034 "Amendment (2026-12-20)", migration 0104, limits in its "As built"): never run on a real
+  installation, only through `deploy/smoke-test.sh` (API); the page has component tests and was looked at with invented answers only; no e2e; archives
+  from before the move open only on another empty installation or with the script; over plain HTTP the page warns and does not refuse; the sentences
+  were not read by the owner. `resealSecrets` covers the signing keys since then: a new kind of sealed value must be added there, or the server
+  does not start after such a restore.
+
 ## Waiting for the owner
+
+- Restore during the setup (ADR-0034, 2026-12-20): the installation on port 3950: `deploy/marie update` (migration 0104). To try it, set up a second,
+  empty installation (own folder, `deploy/setup.sh` with another port), open it, choose "Aus einem Backup wiederherstellen", and give the setup token,
+  a downloaded backup and the two keys of the recovery sheet; sign in with the old access and look at the warning about the old sheet. Read the
+  sentences, and the new steps on the recovery sheet.
 
 - Parking tickets without tax (2026-12-19): `pnpm web:build`, restart the server (no migration); the installation on port 3950:
   `deploy/marie update`. Open a ticket of Stadt Salzburg and use "Noch einmal lesen lassen" (or upload it again): one line with

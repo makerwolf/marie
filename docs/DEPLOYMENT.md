@@ -80,8 +80,10 @@ same machine: download what should survive it.
 A restore from the web app takes an encrypted archive that a stored backup key
 opens. It makes a backup of the current state first, prepares the database and
 the files beside the live ones, and only then replaces them; the server
-answers 503 for that time and restarts by itself. A plain archive, one of
-another installation and an empty machine need `deploy/marie restore`. If a
+answers 503 for that time and restarts by itself. A plain archive, and one
+of another installation once this one is set up, need `deploy/marie restore`.
+A new machine restores during the first-run setup
+([Restore on a new machine](#restore-on-a-new-machine)). If a
 restore ends as "interrupted", look at `deploy/marie logs backup`: it names
 where the previous files (`/data/files/.restore-old-<id>`) and the previous
 database (`marie_restore_old`) are.
@@ -429,6 +431,20 @@ in your env file (`deploy/.env`, or `/opt/marie/marie.env` on a VM) and run
 ### Restore on a new machine
 
 You need the archive and the recovery sheet.
+
+**In the browser.** Install and start MARIE as for a new installation
+(`deploy/setup.sh`, `deploy/marie up`), open it and choose "Aus einem Backup
+wiederherstellen" above the setup form. Enter the setup token
+(`deploy/marie setup-token`), the archive (`.tar.enc`), and the backup key and
+`MARIE_SECRET_KEY` of the sheet. The env file keeps its own, new
+`MARIE_SECRET_KEY`: the restored secrets are sealed again with it. The old
+sheet therefore no longer fits the new installation. Sign in as before, set a
+new backup key for a new sheet and make a new backup. Keep the old sheet for
+the old archives. The two keys are typed into the page: use HTTPS or the
+machine itself. This works only until the setup is complete, and only with an
+encrypted archive.
+
+**On the command line:**
 
 1. Install as above (Docker, the source), then create the configuration from
    the sheet instead of with fresh keys:

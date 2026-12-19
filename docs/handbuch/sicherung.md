@@ -92,8 +92,10 @@ nichts verändert." oder „Der Stand der Installation kann verändert sein."):
 | Datenbank nicht einzuspielen | Die Datenbank des Backups ließ sich nicht einspielen |
 | Abgebrochen | Der Vorgang wurde mittendrin gestoppt; auf dem Server nennt `deploy/marie logs backup`, wo der vorige Stand liegt, und `deploy/marie restore` stellt wieder her |
 
-Ein unverschlüsseltes oder fremdes Archiv und ein leerer Rechner brauchen weiter die Kommandozeile
-(`deploy/marie restore`, siehe [betrieb.md](betrieb.md)).
+Auf einem neuen, leeren Rechner stellen Sie statt der Einrichtung aus dem Backup wieder her, siehe
+[erste-schritte.md](erste-schritte.md). Ein unverschlüsseltes Archiv und ein Archiv einer anderen
+Installation, wenn diese schon eingerichtet ist, brauchen die Kommandozeile (`deploy/marie restore`,
+siehe [betrieb.md](betrieb.md)).
 
 ### Nach einer Wiederherstellung aus einem Backup
 
@@ -102,7 +104,9 @@ Wurde die Installation bei der Einrichtung aus einem Backup wiederhergestellt (s
 Seite zeigt oben die Warnung **Das Wiederherstellungsblatt passt nicht mehr**, und die
 Einrichtungsliste der Übersicht führt den Backup-Schlüssel wieder als offen. Setzen Sie einen neuen
 Backup-Schlüssel: Dazu gibt es ein neues Blatt. Bewahren Sie das alte Blatt trotzdem auf, es öffnet die
-alten Backups.
+alten Backups. Die Backups von vor dem Umzug lassen sich auf dieser Seite nicht mehr wiederherstellen,
+weil sie zum alten `MARIE_SECRET_KEY` gehören; dafür brauchen Sie eine neue, leere Installation oder
+die Kommandozeile. Machen Sie deshalb gleich ein neues Backup.
 
 ## Backup-Schlüssel erstellen
 
@@ -131,9 +135,9 @@ Nach dem Erstellen meldet die Seite **Der Backup-Schlüssel wurde gesetzt.** und
 - **Backup-Schlüssel (aktuell)** mit **Kennung**: öffnet die Backups, die ab jetzt gemacht werden,
 - **Frühere Backup-Schlüssel**, wenn es welche gibt: für Backups, die noch mit einem früheren
   Schlüssel gemacht wurden,
-- **So stellen Sie auf einem leeren Rechner wieder her**: vier Schritte (Dateien von MARIE
-  installieren, `deploy/setup.sh --recovery` mit dem `MARIE_SECRET_KEY` des Blatts, `deploy/marie
-  restore <Archiv>` mit dem Backup-Schlüssel, anmelden wie bisher).
+- **So stellen Sie auf einem leeren Rechner wieder her**: MARIE installieren, bei
+  der Einrichtung **Aus einem Backup wiederherstellen** wählen und beide Schlüssel eingeben, anmelden
+  wie bisher und ein neues Blatt erzeugen; dazu der Weg über die Kommandozeile.
 
 Das Blatt kann nicht noch einmal angezeigt werden; sichern Sie es sofort.
 

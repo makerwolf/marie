@@ -47,6 +47,10 @@ Built on 2026-12-05, before the owner's first real import:
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
   amendment of 2026-12-19 with its limits). Not tried on a real
   installation
+- Restore during the first-run setup of a new machine, with the two keys of
+  the recovery sheet
+  ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
+  amendment of 2026-12-20). Not tried on a real installation
 
 What stands between this state and the MVP, in this order:
 

@@ -76,10 +76,10 @@ export class PgBackupKeyStore {
     };
   }
 
-  /** The newest restore made from the web app (migration 0102); null if none was made. */
-  async lastRestore(): Promise<{ readonly finishedAt: Date; readonly archiveName: string; readonly secretKeyChanged: boolean } | null> {
-    const row = (await sql<{ finished_at: Date; archive_name: string; secret_key_changed: boolean }>`SELECT * FROM restore_last()`.execute(this.#db)).rows[0];
-    return row === undefined ? null : { finishedAt: row.finished_at, archiveName: row.archive_name, secretKeyChanged: row.secret_key_changed };
+  /** The newest restore made from the web app (migrations 0102, 0104) and when one last changed MARIE_SECRET_KEY; null if none was made. */
+  async lastRestore(): Promise<{ readonly finishedAt: Date; readonly archiveName: string; readonly secretKeyChangedAt: Date | null } | null> {
+    const row = (await sql<{ finished_at: Date; archive_name: string; secret_key_changed_at: Date | null }>`SELECT * FROM restore_last()`.execute(this.#db)).rows[0];
+    return row === undefined ? null : { finishedAt: row.finished_at, archiveName: row.archive_name, secretKeyChangedAt: row.secret_key_changed_at };
   }
 
   /** Stores a new key as the current one. Throws `NotInstallationOwnerError` unless `userId` owns the installation. */

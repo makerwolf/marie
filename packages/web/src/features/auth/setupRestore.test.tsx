@@ -199,12 +199,13 @@ describe('restore during the first-run setup', () => {
     expect(screen.getByTestId('backup-restore-progress')).toBeInTheDocument();
   }, 15_000);
 
-  it('the restored installation does not know the job any more: that is the end of the restore', async () => {
+  it('a job the server does not know claims nothing: the setup status is asked again, and a set-up installation leads to the sign-in', async () => {
     window.sessionStorage.setItem('marie.restoreJob', 'job-1');
-    mockApi({ 'GET /api/installation/restore/job-1': () => fail(404, 'not_found', 'Unknown.') });
+    mockApi({ 'GET /api/installation/restore/job-1': () => fail(404, 'not_found', 'Unknown.'), 'GET /api/setup': () => ok({ needed: false, stage: 'complete', restore: 'none' }), 'GET /api/auth/session': () => fail(401, 'unauthenticated', 'No session.') });
     renderApp('/setup');
-    expect(await screen.findByTestId('backup-restore-done', undefined, { timeout: 8000 })).toBeInTheDocument();
-    expect(screen.getByTestId('backup-restore-signin')).toBeInTheDocument();
+    expect(await screen.findByLabelText('E-Mail-Adresse', undefined, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByTestId('backup-restore-done')).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem('marie.restoreJob')).toBeNull();
   }, 15_000);
 });
 

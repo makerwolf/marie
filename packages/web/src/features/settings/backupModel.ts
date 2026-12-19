@@ -7,9 +7,9 @@ type I18n = ReturnType<typeof useI18n>;
 export function restoreSteps(t: I18n['t'], archive: string): readonly string[] {
   return [
     t('backup.sheet.restore.1'),
-    t('backup.sheet.restore.2'),
-    t('backup.sheet.restore.3', { archive }),
-    t('backup.sheet.restore.4'),
+    t('backup.sheet.restore.2', { archive }),
+    t('backup.sheet.restore.3'),
+    t('backup.sheet.restore.4', { archive }),
   ];
 }
 

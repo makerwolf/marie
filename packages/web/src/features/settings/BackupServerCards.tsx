@@ -322,13 +322,8 @@ export function RestoreProgress({ jobId, initial, onLeave, mode = 'settings', on
         .catch((caught: unknown) => {
           if (stopped) return;
           if (caught instanceof ApiError && caught.status === 404) {
-            // The new installation does not know the job: the restore is over.
+            // The server does not know the job (the states outlive a restore): whether it worked is not known, so nothing is claimed.
             window.sessionStorage.removeItem(RESTORE_JOB_STORAGE);
-            if (setup) {
-              // In the setup nobody could have left this screen on purpose: the restored installation has no such job, so it has been restored.
-              setJob({ id: jobId, kind: 'restore', status: 'done', step: null, archiveName: null, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), error: null });
-              return;
-            }
             onLeave();
             return;
           }

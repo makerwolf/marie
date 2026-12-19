@@ -110,7 +110,7 @@ type State =
   | { readonly step: 'signin'; readonly account: Account; readonly pendingToken: string };
 
 /** First-run setup: account, authenticator, recovery codes, the first sign-in. The organization's tax settings follow on /start. */
-export function SetupPage({ stage, restore = 'none', resumeJobId, onSignedIn }: { stage: SetupStage; restore?: SetupRestoreState; resumeJobId?: string | undefined; onSignedIn: (session: SessionView) => void }) {
+export function SetupPage({ stage, restore = 'none', resumeJobId, onRestoreLeft, onSignedIn }: { stage: SetupStage; restore?: SetupRestoreState; resumeJobId?: string | undefined; /** The progress of a restore was left: the setup status may have changed. */ onRestoreLeft?: () => void; onSignedIn: (session: SessionView) => void }) {
   const { t } = useI18n();
   const [state, setState] = useState<State>(resumeJobId !== undefined ? { step: 'restore' } : { step: 'account' });
   const signIn = useMutation({
@@ -118,7 +118,7 @@ export function SetupPage({ stage, restore = 'none', resumeJobId, onSignedIn }: 
     onSuccess: (answer, account) => setState({ step: 'signin', account, pendingToken: answer.pendingToken }),
   });
 
-  if (state.step === 'restore') return <SetupRestore availability={restore} resumeJobId={resumeJobId} onBack={() => setState({ step: 'account' })} />;
+  if (state.step === 'restore') return <SetupRestore availability={restore} resumeJobId={resumeJobId} onLeft={onRestoreLeft} onBack={() => setState({ step: 'account' })} />;
 
   const titles: Record<Exclude<State['step'], 'restore'>, string> = {
     account: t('setup.account.title'),

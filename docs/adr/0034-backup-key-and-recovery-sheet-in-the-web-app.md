@@ -1,6 +1,6 @@
 # ADR-0034: The backup key and a recovery sheet in the web app
 
-- Status: Accepted (built 2026-12-05; amended 2026-12-19; not tried on a real installation)
+- Status: Accepted (built 2026-12-05; amended 2026-12-19 and 2026-12-20; not tried on a real installation)
 - Date: 2026-12-05
 - Decided by: project owner (2026-12-05)
 
@@ -236,6 +236,68 @@ Known limits:
 - Not tried on a real installation; the page was not seen by the owner,
   on a phone, in dark mode or in English; the sentences were not read by
   the owner.
+
+## Amendment (2026-12-20): restore during the first-run setup
+
+Decided by the project owner on 2026-12-20: a new, empty installation is
+restored from a backup on its setup page. This replaces "an empty machine
+stays with `deploy/marie restore`" in point 5 of the amendment of 2026-12-19;
+the script stays.
+
+1. **The setup page offers both ways.** Above the account form stands "Aus
+   einem Backup wiederherstellen" when the installation has a backup service.
+   The person gives the setup token, an archive (uploaded, or one that lies
+   on the volume) and two keys of the recovery sheet: the backup key and the
+   `MARIE_SECRET_KEY` of the old installation.
+2. **The new installation keeps its own `MARIE_SECRET_KEY`.** The worker opens
+   every sealed value of the restored database with the old key, seals it
+   with the new one, and then opens everything once more with the configured
+   keys alone. This includes the signing keys of the authorization server,
+   which would otherwise keep the server from starting.
+3. **Only while setup is not complete.** The routes ask for the setup token
+   (throttled). The boundary is in the worker: it reads the setup state of the
+   live database itself, at the start and again when the server is quiet. A
+   server that was taken over can therefore not replace a working
+   installation with an archive of its own this way.
+4. **The typed keys go to the worker sealed** with the installation's key and
+   bound to the job, in the request file, which the worker removes when it
+   takes the job. They are in no state file, log or audit entry.
+5. **No backup before the restore:** there is nothing to keep. An abandoned,
+   unconfirmed setup is replaced.
+6. **The old sheet is outdated afterwards**, because it names the old
+   `MARIE_SECRET_KEY`. The page "Sicherung" and the set-up list say so to the
+   installation owner until a new backup key is set.
+
+### As built (2026-12-20)
+
+- Routes: `GET /api/setup` (adds `restore`: `none`, `starting`,
+  `available`), `POST /api/setup/restore/archives`, `.../upload` (token in
+  the header `X-Marie-Setup-Token`) and `POST /api/setup/restore`; the
+  progress through `GET /api/installation/restore/<job id>`. Setup answers
+  409 `backup_busy` while a restore runs. `GET /api/installation/backup`
+  adds `sheetOutdated`.
+- Migration 0104: `restore_run.secret_key_changed`.
+- `pnpm secrets:reseal` and the container `reseal` now seal the signing keys
+  again too.
+- The recovery sheet names this way first and the command line second.
+- `deploy/smoke-test.sh` restores onto an empty installation with another
+  secret key, after two attempts with a wrong key.
+
+Known limits:
+
+- Archives from before the move belong to the old secret key: the page
+  "Sicherung" of the new installation refuses them
+  (`secret_key_mismatch`). They need another empty installation, or the
+  script with the old key in the env file.
+- The two keys are typed into a page. Over plain HTTP they cross the network
+  readable; the page warns, it does not refuse.
+- The start of such a restore has no audit entry (no organization exists);
+  `restore_run` records it in the restored database.
+- Retired signing keys stay sealed with the old key; nothing opens them.
+- An uploaded archive stays on the volume, also after a failed attempt.
+- Sheets printed before name the command line only.
+- No e2e test; not tried on a real installation; the sentences were not read
+  by the owner.
 
 ## Consequences
 
