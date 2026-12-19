@@ -4,9 +4,6 @@ import type { layoutsDe } from './messages-layouts-de';
 export const layoutsEn: Record<keyof typeof layoutsDe, string> = {
   'layouts.title': 'Layouts',
   'layouts.lead': 'How your invoices and estimates look: type, colour, letterhead, table and footer. A layout never changes what the document says.',
-  'layouts.settingsLead': 'Type, colour, letterhead, table and footer of your invoices and estimates.',
-  'layouts.open': 'Open Layouts',
-  'layouts.back': 'Back to settings',
   'layouts.backToList': 'Back to the layouts',
   'layouts.readOnlyRole': 'You may look at layouts but not change them.',
   'layouts.list.title': 'Your layouts',

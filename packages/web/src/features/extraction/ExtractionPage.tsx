@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { useId, useState, type FormEvent } from 'react';
 import { useCan, useCommandMutation, useCommandQuery } from '../../api/hooks';
 import type { CommandOutput } from '../../api/client';
@@ -7,6 +6,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { DEFAULT_OLLAMA_URL, failureKey, type CheckAnswer } from './extractionSetupModel';
 
 type Setting = CommandOutput<'extraction_settings.get'>;
@@ -325,15 +325,8 @@ export function ExtractionPage() {
   const setting = useCommandQuery('extraction_settings.get', {}, { staleTime: 0 });
   return (
     <>
-      <PageHeader
-        title={t('extractionSetup.title')}
-        lead={t('extractionSetup.lead')}
-        actions={
-          <Link to="/settings" className="btn btn-sm">
-            {t('extractionSetup.back')}
-          </Link>
-        }
-      />
+      <SettingsBreadcrumb current={t('extractionSetup.title')} />
+      <PageHeader title={t('extractionSetup.title')} lead={t('extractionSetup.lead')} />
       {setting.isError && <ErrorNotice error={setting.error} />}
       {setting.isPending && (
         <p role="status" className="muted">

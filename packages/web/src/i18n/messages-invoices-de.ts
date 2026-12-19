@@ -77,9 +77,6 @@ export const invoicesDe = {
   // --- Meine Firma
   'company.title': 'Meine Firma',
   'company.lead': 'Ihre Daten, wie sie auf Rechnungen stehen, und die Nummernkreise der Rechnungen.',
-  'company.settingsLead': 'Name, Anschrift, UID-Nummer, Bankverbindung und Nummernkreise, wie sie auf Ihren Rechnungen stehen.',
-  'company.open': 'Meine Firma öffnen',
-  'company.back': 'Zu den Einstellungen',
   'company.profile': 'Firmendaten',
   'company.printed.title': 'Diese Daten stehen auf Ihren Rechnungen',
   'company.printed.body': 'Alles hier wird auf Rechnungen gedruckt. Mit dem Ausstellen wird der jeweilige Stand in die Rechnung eingefroren: Spätere Änderungen betreffen nur neue Rechnungen, nie bereits ausgestellte.',

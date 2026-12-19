@@ -6,6 +6,7 @@ import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { grantState } from '../agents/AgentsPage';
 import { FilteredEmpty, ListToolbar, emptyListFilters, instantRangeOf, periodIsSet, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
 import { todayIso } from '../../i18n/format';
@@ -84,15 +85,8 @@ export function AccessLogPage({ period = emptyListFilters(), onPeriod = () => un
 
   return (
     <>
-      <PageHeader
-        title={t('accessLog.title')}
-        lead={t('accessLog.lead')}
-        actions={
-          <Link to="/settings" className="btn btn-sm">
-            {t('company.back')}
-          </Link>
-        }
-      />
+      <SettingsBreadcrumb current={t('accessLog.title')} />
+      <PageHeader title={t('accessLog.title')} lead={t('accessLog.lead')} />
       {!canRead ? (
         <Alert kind="info" live={false}>
           <span>{t('accessLog.noScope')}</span>

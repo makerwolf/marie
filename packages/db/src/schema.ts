@@ -1238,6 +1238,13 @@ export interface BackupRunTable {
   archive_name: string;
 }
 
+export interface RestoreRunTable {
+  seq: Generated<number>;
+  finished_at: Generated<Date>;
+  archive_name: string;
+  requested_by: string | null;
+}
+
 export interface OAuthRecordTable {
   model: string;
   id_hash: string;
@@ -1344,6 +1351,7 @@ export interface Database {
   installation: InstallationTable;
   backup_key: BackupKeyTable;
   backup_run: BackupRunTable;
+  restore_run: RestoreRunTable;
   oauth_record: OAuthRecordTable;
   oauth_signing_key: OAuthSigningKeyTable;
   schema_migration: SchemaMigrationTable;

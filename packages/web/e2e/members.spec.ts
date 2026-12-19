@@ -117,8 +117,10 @@ test('the advisor signs in, sees Belege with its upload button, but no way to is
   await advisorPage.goto('/settings');
   await expect(advisorPage.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
   await expect(advisorPage.getByTestId('members-link')).toHaveCount(0);
-  await expect(advisorPage.getByText('Sie haben Zugang als Steuerberatung, die bucht')).toBeVisible();
   await expectAccessible(advisorPage, 'settings of an advisor who books');
+  await advisorPage.getByTestId('account-link').click();
+  await expect(advisorPage.getByText('Sie haben Zugang als Steuerberatung, die bucht')).toBeVisible();
+  await expectAccessible(advisorPage, 'profile of an advisor who books');
 });
 
 test('the advisor uploads a receipt; the owner sees the new entries on the overview and on Personen, reads them in the list, and the count is gone afterwards', async () => {

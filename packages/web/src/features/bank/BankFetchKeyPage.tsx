@@ -8,6 +8,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { PasswordField, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { useRefreshBank } from './bankQueries';
 import type { KeyBackTarget } from './connectionModel';
 import styles from './Bank.module.css';
@@ -182,6 +183,7 @@ export function BankFetchKeyPage({ back }: { back?: KeyBackTarget | undefined })
   const state = useQuery(commandQuery('bank_fetch_key.get', {}, 0));
   return (
     <>
+      <SettingsBreadcrumb current={t('bankKey.title')} />
       <PageHeader
         title={t('bankKey.title')}
         lead={t('bankKey.lead')}
@@ -197,9 +199,6 @@ export function BankFetchKeyPage({ back }: { back?: KeyBackTarget | undefined })
                 {t('bankKey.backTo.bank-accounts')}
               </Link>
             )}
-            <Link to="/settings" className="btn btn-sm">
-              {t('bankKey.back')}
-            </Link>
           </>
         }
       />

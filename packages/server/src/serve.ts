@@ -19,7 +19,9 @@ import { InquiryMailSchedule } from './inquiry-mail-schedule.js';
 import { EcbFxRateSource } from './ecb-rates.js';
 import { externalCalls } from './external-calls.js';
 import { ExtractionJob } from './extraction-job.js';
+import { readActiveRestore } from './backup-files.js';
 import { stopPdfIsolation } from './pdf-isolation.js';
+import { RestoreMaintenance } from './web/maintenance.js';
 import { ConfigError, ignoredExtractionVariables, readServeConfig } from './web/config.js';
 import { SecretBox, SecretBoxError } from './web/secret-box.js';
 import { startWebServer } from './web/server.js';
@@ -43,6 +45,21 @@ try {
 } catch (error) {
   fail(error instanceof SecretBoxError ? error.message : String(error));
   throw error;
+}
+
+// A restore from the web app (the backup worker): while it replaces the installation the server answers 503 and uses no database. If one is at that step
+// when this process starts (the server was restarted in the middle of it), it stays in maintenance until the job ends, then ends too and is started again.
+let drain: () => Promise<void> = async () => undefined;
+const maintenance =
+  settings.backupDirectory === undefined
+    ? undefined
+    : new RestoreMaintenance({ directory: settings.backupDirectory, quiesce: () => drain(), exit: (code) => process.exit(code), log: (line) => console.log(line) });
+const activeRestore = settings.backupDirectory === undefined ? undefined : await readActiveRestore(settings.backupDirectory);
+if (maintenance !== undefined && settings.backupDirectory !== undefined && activeRestore !== undefined) {
+  const { startMaintenanceServer } = await import('./web/maintenance-server.js');
+  await startMaintenanceServer({ directory: settings.backupDirectory, maintenance, state: activeRestore, host: settings.host, port: settings.port, log: (line) => console.log(line) });
+  // Nothing below runs: the process ends when the restore ends.
+  await new Promise<never>(() => undefined);
 }
 
 const fileStore = new DiskFileStore({ root: settings.fileDirectory });
@@ -69,6 +86,8 @@ const app = await startWebServer({
   ...(settings.mailCaptureDirectory !== undefined && { mailCaptureDirectory: settings.mailCaptureDirectory }),
   mailAllowPrivateAddresses: settings.mailAllowPrivateAddresses,
   ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
+  ...(settings.backupDirectory !== undefined && { backupDirectory: settings.backupDirectory, backupUploadMaxBytes: settings.backupUploadMaxBytes }),
+  ...(maintenance !== undefined && { restoreMaintenance: maintenance }),
   extraction,
   ...(bankFetch.setup !== undefined && { bankFetch: bankFetch.setup }),
   ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ gate: externalCalls, log: (line) => console.warn(line) }) }),
@@ -123,6 +142,16 @@ if (app.setupToken !== undefined) {
   console.log('');
 }
 
+let poolEnded: Promise<void> | undefined;
+const endPool = (): Promise<void> => (poolEnded ??= pool.end());
+// What a restore asks of the server before it swaps the database: no background work, no connection.
+drain = async () => {
+  await Promise.all([bankFetchSchedule?.stop(), inquiryMailSchedule.stop()]);
+  await app.quiesce();
+  await stopPdfIsolation();
+  await endPool();
+};
+
 let stopping = false;
 function shutdown(): void {
   if (stopping) return;
@@ -130,7 +159,7 @@ function shutdown(): void {
   void Promise.all([bankFetchSchedule?.stop(), inquiryMailSchedule.stop()])
     .then(() => app.stop())
     .then(() => stopPdfIsolation())
-    .then(() => pool.end())
+    .then(() => endPool())
     .then(
       () => process.exit(0),
       (error: unknown) => {

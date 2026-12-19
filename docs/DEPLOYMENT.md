@@ -67,6 +67,28 @@ After each backup the script tells the server (file name and, for an encrypted
 one, the fingerprint of the key). The page "Sicherung" shows the last run. If
 that call fails, the backup stays and the script warns on stderr.
 
+**Backups and restores from the web app** (ADR-0034, amendment of 2026-12-19).
+The Compose service `backup` makes them: it holds the admin and owner roles of
+the database and `MARIE_SECRET_KEY`, the server holds neither. The owner of the
+installation starts a backup on the page "Sicherung", downloads it, uploads an
+archive and restores from one. The archives lie in the volume `backups`
+(`/data/backups/archives` in both containers), not in the folder of
+`deploy/marie backup`; they have the same format, so `deploy/marie restore`
+reads them. Nothing removes old archives from the volume, and they are on the
+same machine: download what should survive it.
+
+A restore from the web app takes an encrypted archive that a stored backup key
+opens. It makes a backup of the current state first, prepares the database and
+the files beside the live ones, and only then replaces them; the server
+answers 503 for that time and restarts by itself. A plain archive, one of
+another installation and an empty machine need `deploy/marie restore`. If a
+restore ends as "interrupted", look at `deploy/marie logs backup`: it names
+where the previous files (`/data/files/.restore-old-<id>`) and the previous
+database (`marie_restore_old`) are.
+
+`MARIE_BACKUP_UPLOAD_MAX_MB` in the env file limits an uploaded archive
+(default 20480).
+
 **Changing `MARIE_SECRET_KEY`.** Put the new key into `MARIE_SECRET_KEY` and the
 old one into `MARIE_SECRET_KEY_PREVIOUS` (several old keys: comma-separated),
 then run `deploy/marie up` (an update does the same). The `reseal` service

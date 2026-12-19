@@ -2,9 +2,6 @@
 export const bankFetchKeyDe = {
   'bankKey.title': 'Bankabruf',
   'bankKey.lead': 'Der automatische Abruf von Kontobewegungen über YAXI. Er ist optional; Kontoauszüge als Datei einlesen funktioniert weiter wie bisher.',
-  'bankKey.settingsLead': 'Der Schlüssel Ihres YAXI-Kontos für den automatischen Abruf von Kontobewegungen.',
-  'bankKey.open': 'Bankabruf einrichten',
-  'bankKey.back': 'Zurück zu den Einstellungen',
   'bankKey.env.integration': 'Entwicklungshinweis: Diese Installation spricht mit der Integrationsumgebung von YAXI (Demo-Banken). Der Schlüssel muss aus der Integrationsumgebung stammen.',
   'bankKey.about.title': 'Dem stimmen Sie damit zu',
   'bankKey.about.passes': 'Die Bankdaten verbundener Konten (Kontonamen, IBAN, Umsätze, Salden) laufen auf dem Weg von Ihrer Bank zu MARIE durch die Server von YAXI.',

@@ -7,39 +7,45 @@ Bereiche haben eine eigene Seite im Handbuch; hier stehen die Verweise.
 
 ## Wo Sie es finden
 
-- Navigation: **Einstellungen**, Gruppe "System"; auch im Benutzermenü.
+- Navigation: **Einstellungen**, Gruppe "System"; auch im Benutzermenü und in der Befehlspalette (`Strg+K`: Profil, Erscheinungsbild, Passwort und Authenticator, Sitzungen).
 - Adresse: `/settings`; Unterseiten `/settings/company`, `/settings/vehicles`,
-  `/settings/access-log`, `/settings/bank-accounts` und weitere (siehe Tabelle).
+  `/settings/access-log`, `/settings/bank-accounts`, `/settings/account` und weitere (siehe Tabelle).
 - Tastenkürzel: `g` dann `s`.
 
-Die Seite zeigt oben Karten mit einem Link je Bereich, darunter Ihren Zugang. Eine Karte erscheint
-nur, wenn Ihre Rolle den Bereich sehen darf.
+Die Seite ist eine Übersicht: Über der Liste steht ein Suchfeld **Einstellungen durchsuchen**, darunter
+vier Gruppen mit je einer Liste. Jede Zeile ist ein Link auf eine eigene Seite und zeigt Titel und einen
+kurzen Satz. Eine Zeile erscheint nur, wenn Ihre Rolle den Bereich sehen darf; eine Gruppe ohne Zeile
+fehlt ganz. Auf jeder Seite darunter führt oben der Pfad **Einstellungen / Name der Seite** zurück.
 
-| Karte | Seite | Beschrieben in |
-|---|---|---|
-| **Meine Firma** | `/settings/company` | unten |
-| **Layouts** | `/settings/layouts` | [layouts.md](layouts.md) |
-| **E-Mail-Versand** | `/settings/mail` (nur Inhaber) | [versand-per-e-mail.md](versand-per-e-mail.md) |
-| **Bankabruf** | `/settings/bank-fetch` (nur Inhaber) | [bankabruf.md](bankabruf.md) |
-| **Bankkonten** | `/settings/bank-accounts` | unten, [bank.md](bank.md) |
-| **Fahrzeuge** | `/settings/vehicles` | unten |
-| **Kategorien** | `/settings/categories` | unten |
-| **Belegerkennung** | `/settings/extraction` (Stand für alle, ändern nur Inhaber) | [e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md) |
-| **Eröffnungssalden** | `/settings/opening-balances` | [eroeffnung.md](eroeffnung.md) |
-| **Import aus dem alten System** | `/settings/import` | [import-sevdesk.md](import-sevdesk.md) |
-| **Einrichtung** | nur wenn die Einrichtungsliste ausgeblendet ist | [erste-schritte.md](erste-schritte.md) |
-| **Personen** | `/settings/members` (nur Inhaber) | [personen.md](personen.md) |
-| **Sicherung** | `/settings/backup` | [sicherung.md](sicherung.md) |
-| **Zugriffsprotokoll** | `/settings/access-log` (nur Inhaber) | unten |
+Das Suchfeld findet Zeilen nach Titel, Satz und einigen Stichwörtern (Groß- und Kleinschreibung und
+Akzente zählen nicht); es sagt, wie viele Einstellungen es gefunden hat. Mit Escape leeren Sie es.
 
-Danach folgen die Abschnitte zu Ihrem Zugang: **Zugang**, **Sprache und Darstellung**,
-**Angemeldete Geräte**, **Passwort ändern**, **Authenticator neu verbinden** und **Neue
-Wiederherstellungscodes**.
+| Gruppe | Zeile | Seite | Beschrieben in |
+|---|---|---|---|
+| **Unternehmen** | **Meine Firma** | `/settings/company` | unten |
+| | **Layouts** | `/settings/layouts` | [layouts.md](layouts.md) |
+| | **Kategorien** | `/settings/categories` | unten |
+| | **Fahrzeuge** | `/settings/vehicles` | unten |
+| | **Personen** | `/settings/members` (nur Inhaber) | [personen.md](personen.md) |
+| **Bank und Belege** | **Bankkonten** | `/settings/bank-accounts` | unten, [bank.md](bank.md) |
+| | **Bankabruf** | `/settings/bank-fetch` (nur Inhaber) | [bankabruf.md](bankabruf.md) |
+| | **Belegerkennung** | `/settings/extraction` (Stand für alle, ändern nur Inhaber) | [e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md) |
+| | **E-Mail-Versand** | `/settings/mail` (nur Inhaber) | [versand-per-e-mail.md](versand-per-e-mail.md) |
+| **Daten** | **Import aus dem alten System** | `/settings/import` | [import-sevdesk.md](import-sevdesk.md) |
+| | **Eröffnungssalden** | `/settings/opening-balances` | [eroeffnung.md](eroeffnung.md) |
+| | **Übergabepaket** | `/handover` | [uebergabepaket.md](uebergabepaket.md) |
+| | **Backup** | `/settings/backup` | [sicherung.md](sicherung.md) |
+| | **Zugriffsprotokoll** | `/settings/access-log` (nur Inhaber) | unten |
+| | **Einrichtung** | nur wenn die Einrichtungsliste ausgeblendet ist; die Zeile hat statt des Links den Knopf **Einrichtungsliste wieder anzeigen** | [erste-schritte.md](erste-schritte.md) |
+| **Mein Konto** | **Profil** (rechts Ihr Name) | `/settings/account` | [Ihr Zugang](#ihr-zugang) |
+| | **Erscheinungsbild** | `/settings/appearance` | [unten](#erscheinungsbild-und-farbschemata) |
+| | **Anmeldung und Sicherheit** | `/settings/security` | [Ihr Zugang](#ihr-zugang) |
+| | **Sitzungen** | `/settings/sessions` | [Ihr Zugang](#ihr-zugang) |
 
 ## Meine Firma
 
 Die Seite **Meine Firma** ("Ihre Daten, wie sie auf Rechnungen stehen, und die Nummernkreise der
-Rechnungen") hat fünf Teile; **Zu den Einstellungen** führt zurück. Ändern dürfen Sie mit dem Recht,
+Rechnungen") hat fünf Teile. Ändern dürfen Sie mit dem Recht,
 Rechnungen zu bearbeiten; wer nur lesen darf, sieht die Felder gesperrt.
 
 ### Firmendaten
@@ -166,7 +172,7 @@ Die Grenzen wirken nur auf die Vorschläge des Imports. Hintergrund: [ADR-0038](
 
 Unter **Kategorien** (`/settings/categories`; auch über die Befehlspalette, `Strg+K`) stehen die Ausgabenkategorien Ihres
 Kontenplans: alle Ausgabenkonten, die keine Systemkonten sind. Einnahmenkategorien und andere Konten stehen hier nicht.
-Die Karte erscheint für alle, die das Hauptbuch lesen dürfen. Oben sagt die Seite, dass eine Vorgabe nur für künftige
+Die Zeile erscheint für alle, die das Hauptbuch lesen dürfen. Oben sagt die Seite, dass eine Vorgabe nur für künftige
 Belege gilt und keinen Beleg ändert, der schon erfasst ist.
 
 Jede Kategorie ist eine Zeile mit Name, Nummer und den Marken **Eigene** (selbst angelegt), **Importiert** und
@@ -242,25 +248,31 @@ laden** holt mehr.
 
 ## Ihr Zugang
 
-- **Zugang**: Name, E-Mail-Adresse, Organisation und **Rolle** (**Inhaber**, **Mitarbeit**, **Nur Lesen
-  (Steuerberatung)**). Wer nur lesen darf, sieht den Hinweis **Sie haben Lesezugriff** und die Liste
-  seiner Berechtigungen.
-- **Erscheinungsbild**: Sprache, Farbschema und Hell oder Dunkel; siehe den nächsten Abschnitt.
-- **Angemeldete Geräte**: die Sitzungen, mit Gerät, Adresse und letzter Aktivität. **Beenden** meldet
-  ein Gerät ab, **Alle anderen beenden** alle außer diesem. **Angemeldet bleiben für (Tage)**
-  bestimmt, wie lange eine Anmeldung mit "Angemeldet bleiben" gilt (höchstens der angezeigte Wert); es
-  gilt ab der nächsten solchen Anmeldung.
-- **Passwort ändern**: mit **Aktuelles Passwort** und dem **Code aus der App oder
-  Wiederherstellungscode** (MARIE fragt zur Sicherheit noch einmal). Alle anderen Geräte werden
-  abgemeldet.
-- **Authenticator neu verbinden**: zum Beispiel bei einem neuen Telefon. **Neuen Schlüssel erzeugen**,
-  neue App einrichten, **Neue App bestätigen**. Bis dahin gilt die alte App. Danach bekommen Sie neue
-  Wiederherstellungscodes, und alle anderen Geräte werden abgemeldet.
-- **Neue Wiederherstellungscodes**: **Neue Codes erzeugen**; die bisherigen werden ungültig.
+Die Gruppe **Mein Konto** hat vier Seiten:
+
+- **Profil** (`/settings/account`): Name, E-Mail-Adresse, Organisation und **Rolle** (**Inhaber**,
+  **Mitarbeit**, **Nur Lesen (Steuerberatung)**). Wer nur lesen darf, sieht den Hinweis **Sie haben
+  Lesezugriff** und die Liste seiner Berechtigungen.
+- **Erscheinungsbild** (`/settings/appearance`): Sprache, Farbschema und Hell oder Dunkel; siehe den
+  nächsten Abschnitt.
+- **Anmeldung und Sicherheit** (`/settings/security`): drei Abschnitte, jeder mit einem Knopf. Das
+  Formular mit **Aktuelles Passwort** und dem **Code aus der App oder Wiederherstellungscode** (MARIE
+  fragt zur Sicherheit bei jeder Änderung noch einmal) erscheint erst nach dem Knopf, an Ort und Stelle;
+  **Abbrechen** schließt es wieder.
+  - **Passwort ändern**: mit **Neues Passwort**. Alle anderen Geräte werden abgemeldet. Danach zeigt der
+    Abschnitt, dass das Passwort geändert ist.
+  - **Authenticator neu verbinden**: zum Beispiel bei einem neuen Telefon. **Neuen Schlüssel erzeugen**,
+    neue App einrichten, **Neue App bestätigen**. Bis dahin gilt die alte App. Danach bekommen Sie neue
+    Wiederherstellungscodes, und alle anderen Geräte werden abgemeldet.
+  - **Neue Wiederherstellungscodes**: **Neue Codes erzeugen**; die bisherigen werden ungültig.
+- **Sitzungen** (`/settings/sessions`): die angemeldeten Geräte, mit Gerät, Adresse und letzter
+  Aktivität. **Beenden** meldet ein Gerät ab, **Alle anderen beenden** alle außer diesem. Im Abschnitt
+  **Angemeldet bleiben** bestimmt **Angemeldet bleiben für (Tage)**, wie lange eine Anmeldung mit
+  "Angemeldet bleiben" gilt (höchstens der angezeigte Wert); es gilt ab der nächsten solchen Anmeldung.
 
 ## Erscheinungsbild und Farbschemata
 
-Der Abschnitt **Erscheinungsbild** hat drei Wahlfelder:
+Die Seite **Erscheinungsbild** hat drei Wahlfelder:
 
 - **Sprache**: gilt nur für diesen Browser.
 - **Hell / Dunkel** (**Wie das System**, **Hell**, **Dunkel**): gilt nur für diesen Browser. Auf dem Laptop

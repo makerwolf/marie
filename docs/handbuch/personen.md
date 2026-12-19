@@ -8,8 +8,8 @@ Inhaber der Organisation (Rechte `members:read` und `members:write`, siehe
 
 ## Wo Sie es finden
 
-- Navigation: **Einstellungen**, Karte **Personen** ("Personen mit Zugang, Einladungen und der
-  Zugang für die Steuerberatung.") mit der Schaltfläche **Personen öffnen**.
+- Navigation: **Einstellungen**, Gruppe **Unternehmen**, Zeile **Personen** ("Zugang, Einladungen und
+  Steuerberatung").
 - Adresse: `/settings/members`.
 - Die Seite der eingeladenen Person liegt unter `/invitation/<Kennung>` und ist ohne Anmeldung
   erreichbar (siehe unten).
@@ -20,7 +20,7 @@ Beim Einladen wählen Sie die Stufe. Unter dem Feld steht jeweils ein Satz, was 
 
 | Stufe | Was sie darf |
 |---|---|
-| **Mitglied** | Arbeitet im Unternehmen mit: Belege, Bank, Rechnungen und Buchungen. Ändert nicht die Personen, die Bankanbindung, den Mailversand, die Sicherung und den Import. |
+| **Mitglied** | Arbeitet im Unternehmen mit: Belege, Bank, Rechnungen und Buchungen. Ändert nicht die Personen, die Bankanbindung, den Mailversand, das Backup und den Import. |
 | **Steuerberatung, liest** | Sieht alles in allen Jahren, auch Belegdateien, Bank und Privates. Ändert nichts. Stellt keine Rechnungen aus. |
 | **Steuerberatung, bucht** | Sieht alles und führt die Buchhaltung: Belege erfassen und buchen, Bank zuordnen, stornieren, Anlagen, Umsatzsteuer vorbereiten, Jahr abschließen. Stellt keine Rechnungen aus und ändert nicht Ihre Firmendaten, die Bankanbindung und die Personen. |
 

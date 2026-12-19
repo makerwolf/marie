@@ -7,6 +7,7 @@ import { todayIso } from '../../i18n/format';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { defaultYear, downloadHref, isNoteCode, megabytes, ownPeriod, samePeriod, yearChoices, yearPeriod, type NoteCode, type Period } from './handoverModel';
 
 const OTHER = 'other';
@@ -51,6 +52,7 @@ export function HandoverPage() {
 
   return (
     <>
+      <SettingsBreadcrumb current={t('handover.title')} />
       <PageHeader title={t('handover.title')} lead={t('handover.lead')} />
       <div className="stack-lg">
         <section className="card stack" aria-labelledby="handover-period">
