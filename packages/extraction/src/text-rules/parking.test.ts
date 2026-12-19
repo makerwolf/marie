@@ -38,6 +38,15 @@ describe('a parking ticket that shows no tax', () => {
     expect(parkingWithoutTax([...TICKET, 'August', 'Internet', 'Taxistand', 'Privat'])).toBe('PARKSCHEIN');
   });
 
+  it('knows a ticket that only says how to lay it out and "Handyparken", with its date', () => {
+    const f = read(['STADT : MUSTERSTADT', 'Ticket von auBen gut', 'lesbar hinter die', 'Windschutzscheibe legen', 'Musterstr. 1 gegenüber', 'bezahlt:  2,00 EUR', '31.01.2026  11:26', '1234567890', '31.01.2026', 'EUR  2,00', 'Handyparken', 'CODE : 001234']).fields;
+    expect(f).toMatchObject({ taxNote: { value: 'parking_without_tax' }, gross: { value: 200 }, subject: { value: 'Parkschein' }, issueDate: { value: '2026-01-31' } });
+    expect(parkingWithoutTax(['Ticket gut lesbar hinter die', 'Windschutzscheibe legen'])).toBe('Parkschein');
+    expect(parkingWithoutTax(['Handyparken'])).toBe('Parkschein');
+    // a repair of the windscreen is none
+    expect(parkingWithoutTax(['Windschutzscheibe getauscht', 'Betrag 300,00'])).toBeNull();
+  });
+
   it('needs a word of parking', () => {
     expect(parkingWithoutTax(['Parkhotel', 'Parkhaus Mitte', 'Betrag 3,00'])).toBeNull();
     expect(read(['Invoice', 'Hosting', 'Total 20,00'], 'text_layer').fields.taxNote).toBeUndefined();
