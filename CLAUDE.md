@@ -68,6 +68,10 @@ practice allows is designed in, also when the owner's data has none.
 - `private/` and `bench-private/` hold real receipts and the sevdesk export.
   They stay local and out of the repository. No model reads their contents;
   scripts print structure and aggregates only. Subagents do not touch them.
+  One exception (the owner, 2026-12-19, ADR-0063): the bench may send a
+  private set to the host its manifest names in `allowedHosts`, and the
+  owner allowed `inference.hetzner.com` for receipts exported from his
+  MARIE. No session and no subagent reads such a set or adds a host.
 - No record counts, sums or sizes of the owner's sevdesk account in
   repository files (shares are fine).
 - The sevdesk token lives only in `private/sevdesk.env`: never print it; use
@@ -1491,6 +1495,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   tests hit their 1 s wait (bank connection, three import pages, advance
   editor, BookDialog); all passed in the next run.
 
+- Export of booked receipts into a bench set and the host exception of
+  the bench guard (ADR-0063 "Stage B allowed", built 2026-12-19): never run
+  against a real MARIE or with a real session cookie; the truth is the
+  receipt as booked (address, service date, due date, IBAN and lines are
+  not scored), and a value first proposed by `gemma4:12b` favours it (tag
+  `read_by_model`); `imported` receipts are left out; all files are held in
+  memory until the end; `--allow-host` of the exporter writes the entry the
+  ADR first wanted written by hand.
+
 ## Waiting for the owner
 
 - Settings overview (2026-12-19): `pnpm web:build`, restart the server (no
@@ -1499,16 +1512,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Sitzungen", and go back with the line above the heading. Say whether the
   groups and the order fit, and read the row descriptions.
 
-- A second provider for the Belegerkennung (ADR-0063; client and bench
-  built, stage A measured on 2026-12-19, tables in its "Stage A, measured":
-  GLM 5.3 Flash read the 20 synthetic documents without a fault at about
-  0.04 cent each, nothing in the server): decide whether real receipts may
-  go to Hetzner for stage B (the rule on `bench-private/` and the guard of
-  the bench forbid it today; the data processing agreement in the Hetzner
-  account comes first) and from which set (the existing private set, or
-  verified receipts exported from MARIE), and then whether the provider is
-  built. The bench extractors return no `lines` (scored as missing for
-  every reader).
+- A second provider for the Belegerkennung (ADR-0063; stage A measured,
+  exporter and host exception built 2026-12-19, nothing in the server):
+  for stage B copy the session cookie of the MARIE with the verified
+  receipts into `MARIE_EXPORT_COOKIE` (own terminal, never a file or a
+  chat), run `pnpm --filter @marie/bench export:marie -- --server <url>
+  --out bench-private/marie-export --allow-host inference.hetzner.com`,
+  then the three runs (`gemma4:12b`, GLM 5.3 Flash, and `joint` with each)
+  on that set and `compare.js`; give the result files to a session. Then
+  decide whether the provider is built.
 
 - Backups in the web app (ADR-0034, 2026-12-19): the installation on port
   3950: `deploy/marie update` (it builds the image with the PostgreSQL
