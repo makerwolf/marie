@@ -3,7 +3,7 @@ import { AGENT_GRANT_STORE, COMMIT_HOOKS, HANDOVER_READER, INQUIRY_STORE, MEMBER
 import { ASSET_STORE, AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, FX_RATE_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_SETUP_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, VAT_CARRY_OVER_STORE, VEHICLE_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, FONT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
-import { EXTRACTION_SETTING_STORE, RECEIPT_STORE } from '@marie/receipts';
+import { EXTRACTION_SETTING_STORE, EXTRACTION_TOKEN_STORE, RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAgentGrantStore } from './agent-grant-repository.js';
 import { PgHandoverReader } from './handover-repository.js';
@@ -15,6 +15,7 @@ import { PgBankAccountRepository } from './bank-account-repository.js';
 import { PgBankConnectionRepository } from './bank-connection-repository.js';
 import { PgBankFetchKeyRepository } from './bank-fetch-key-repository.js';
 import { PgExtractionSettingRepository } from './extraction-setting-repository.js';
+import { PgExtractionTokenRepository } from './extraction-token-repository.js';
 import { PgOrganizationSetupRepository } from './organization-setup-repository.js';
 import { PgBankStatementRepository } from './bank-statement-repository.js';
 import { PgFileAccessLog } from './file-access-log.js';
@@ -113,6 +114,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [BANK_FETCH_KEY_STORE, new PgBankFetchKeyRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],
           [EXTRACTION_SETTING_STORE, new PgExtractionSettingRepository(trx, context.organizationId)],
+          [EXTRACTION_TOKEN_STORE, new PgExtractionTokenRepository(trx, context.organizationId)],
           [ORGANIZATION_SETUP_STORE, new PgOrganizationSetupRepository(trx, context.organizationId)],
           [COMMIT_HOOKS, hooks],
           [SAVEPOINTS, savepointsOf(trx)],

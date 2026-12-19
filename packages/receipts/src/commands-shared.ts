@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { checkReceipt, type CheckContext, type ReceiptCheck } from './checks.js';
 import { DUPLICATE_REASONS, findDuplicates, type DuplicateMatch } from './duplicates.js';
 import { EXTRACTION_SETTING_STORE, viewOf, type ProbeResult } from './extraction-setting.js';
+import type { ExtractionTokenSealer } from './extraction-token.js';
 import { FIELD_LEVELS, fieldLevel, fieldUnchanged, heldLinePositions, type ModelPrediction } from './extraction.js';
 import {
   EXTRACTION_FIELD_NAMES,
@@ -308,7 +309,7 @@ export const extractionStateOutput = z.object({
   provider: z.string().nullable(),
   model: z.string().nullable(),
   /** The organization's setting: `undecided` (nothing was chosen yet), `off` (chosen) or `ollama`. */
-  setting: z.enum(['undecided', 'off', 'ollama']),
+  setting: z.enum(['undecided', 'off', 'ollama', 'openai_compatible']),
   /** A job is queued or working for this receipt. When it ends the receipt has a new run (the page asks again until then). */
   jobRunning: z.boolean(),
 });
@@ -462,6 +463,8 @@ export interface ReceiptCommandOptions {
   readonly ownIdentity?: ((context: HandlerContext) => Promise<OwnIdentity>) | undefined;
   /** The contacts of the organization (name and VAT id, not archived) for the supplier name that a reading by rules looks up; absent: no contacts. */
   readonly knownContacts?: ((context: HandlerContext) => Promise<readonly { readonly name: string; readonly vatId: string | null }[]>) | undefined;
+  /** Seals the token of an OpenAI-compatible provider for storage (ADR-0063); absent: `extraction_token.set` is refused with `extraction_token_unavailable`. */
+  readonly tokenSealer?: ExtractionTokenSealer | undefined;
 }
 
 /** Types a model can read: pages as images. An XML file without a structured invoice is not one. */

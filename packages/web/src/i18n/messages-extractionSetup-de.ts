@@ -68,5 +68,7 @@ export const extractionSetupDe = {
   'error.domain.extraction_busy': 'MARIE ruft gerade zu viele andere Server auf. Versuchen Sie es in einer Minute noch einmal.',
   'error.domain.extraction_model_unavailable': 'Dieses Modell steht bei Ollama nicht zur Verfügung oder liest keine Bilder. Prüfen Sie die Verbindung noch einmal und wählen Sie eines der angezeigten Modelle.',
   'error.domain.extraction_trust_needed': 'Für einen anderen Rechner als diesen brauchen wir Ihre Bestätigung, dass er Ihnen gehört und das Netz vertrauenswürdig ist.',
+  'error.domain.extraction_consent_needed': 'Für diesen öffentlichen Anbieter fehlt Ihre Zustimmung. Sie müssen bestätigen, dass Ihre Belege dorthin gesendet werden dürfen und dass der Vertrag zur Auftragsverarbeitung abgeschlossen ist.',
+  'error.domain.extraction_token_unavailable': 'Dieser Server kann das Token des Anbieters nicht speichern.',
   'error.domain.no_provider': 'Dieser Server kann Belege nicht mit einem Modell lesen.',
 } as const;
