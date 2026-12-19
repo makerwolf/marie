@@ -909,3 +909,71 @@ Limits:
   tests use a mock built from the generated types); the full run of
   `openai-vision` on a set with `allowedHosts` (the guard alone is tested).
 
+## Stage B, measured (2026-12-19)
+
+Booked receipts exported from the owner's MARIE (shares only here; about
+six of seven are digital PDFs, one of seven a scan, a handful photos; one
+in twenty had its values first proposed by the local model). Each reader
+alone, prompt 3, no rules and no text recognition beside it. The owner ran
+both runs; the main session read the result files, which hold outcomes and
+reason codes only.
+
+| Right against the booked value | `gemma4:12b`, local | GLM 5.3 Flash, `low` | both | only local | only GLM | neither |
+|---|---|---|---|---|---|---|
+| Supplier name | 37.6 % | 34.6 % | 32.1 % | 5.5 % | 2.5 % | 59.9 % |
+| Supplier VAT id | 80.7 % | 93.8 % | 79.5 % | 1.1 % | 14.2 % | 5.1 % |
+| Document number | 74.3 % | 67.5 % | 63.3 % | 11.0 % | 4.2 % | 21.5 % |
+| Issue date | 87.8 % | 89.0 % | 86.9 % | 0.8 % | 2.1 % | 10.1 % |
+| Net | 75.5 % | 70.0 % | 69.2 % | 6.3 % | 0.8 % | 23.6 % |
+| Tax | 64.6 % | 67.9 % | 64.1 % | 0.4 % | 3.8 % | 31.6 % |
+| Gross | 88.6 % | 89.5 % | 86.9 % | 1.7 % | 2.5 % | 8.9 % |
+| Breakdown per rate | 42.6 % | 41.4 % | 40.9 % | 1.7 % | 0.4 % | 57.0 % |
+| Document kind | 71.3 % | 80.6 % | 70.0 % | 1.3 % | 10.5 % | 18.1 % |
+
+| | `gemma4:12b`, local | GLM 5.3 Flash |
+|---|---|---|
+| Weighted field accuracy | 70.8 % | 71.4 % |
+| Booking-critical fields right | 64.1 % | 63.6 % |
+| Failed documents | 0.4 % | none |
+| Seconds per document, median / 90th percentile | 6.1 / 11.2 | 3.0 / 3.7 |
+| Tokens per document, prompt / completion | not recorded | 4 191 / 233 |
+| Cost per document at the list prices, without VAT | none | about 0.05 cent |
+
+What it says:
+
+- On these receipts the two readers are equally good. Neither is ahead by
+  more than the noise of the set in the fields a booking needs.
+- GLM 5.3 Flash reads the supplier's VAT id and the kind of document
+  better, and takes half the time with little spread. `gemma4:12b` gives
+  the document number and the net more often; GLM leaves them out rather
+  than stating them wrong (net: 4 % wrong and 26 % missing, against 15 %
+  and 9 %).
+- On scans GLM states the document number for one in four, the local
+  model for four in five; GLM reads the date of a scan more often (76 %
+  against 64 %). On digital PDFs the two are level in gross, date, number
+  and net.
+- "Local first, external only where a booking-critical field of the local
+  reading is below 0.9" would have sent three of four receipts out and
+  changed the share of right fields by less than a point. A fallback chain
+  is not worth building on this evidence (section 5, point 8).
+- With `low`, GLM 5.3 Flash spent a few reasoning tokens on some documents
+  (seven per document on average): "does not reason" holds nearly, not
+  strictly. Nothing was cached again.
+
+What it cannot say:
+
+- The truth is "as booked", not "as printed". Where both readers miss, they
+  mostly miss on the same receipts (supplier name: both in 60 %, breakdown
+  per rate: both in 57 %), which points at the booked value and not at the
+  reading: a contact's short name against the printed company name, a
+  booking of a reverse charge or a foreign currency against the figures of
+  the document. This was concluded from the pattern, no receipt was looked
+  at. The absolute figures are therefore no accuracy of a model, and the
+  one field in six that is "wrong with a confidence of 0.9 or more" for
+  both readers is no measure of the confidence either.
+- No receipt with two rates was tagged; whether the set has none or the
+  exporter misses them was not checked.
+- The readers ran alone. The server merges the model with the rules
+  (`joint`); that run was not made.
+- Three photos are no measurement of photos.
+
