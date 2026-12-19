@@ -330,6 +330,43 @@ function PolicyPreview({ would }: { would: Json }) {
   );
 }
 
+/** An agent's change of the receipt recognition (ADR-0063): the old and the new state, the host the pages would go to, the model and the reasoning effort. */
+function ExtractionChangePreview({ would }: { would: Json }) {
+  const { t } = useI18n();
+  const side = (value: unknown): Json => (isRecord(value) ? value : {});
+  const hostOf = (url: unknown): string | undefined => {
+    try {
+      return typeof url === 'string' && url !== '' ? new URL(url).host : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const from = side(would['from']);
+  const to = side(would['to']);
+  const stateText = (value: Json): string => {
+    const state = str(value['state']) ?? 'undecided';
+    return state === 'off' || state === 'undecided' || state === 'ollama' || state === 'openai_compatible' ? t(`approvals.extraction.state.${state}`) : state;
+  };
+  const text = (value: unknown): string => (value === null || value === undefined || value === '' ? t('approvals.profile.empty') : String(value));
+  const rows: [string, string][] = [];
+  const add = (label: string, a: string, b: string): void => {
+    if (a !== b) rows.push([label, t('approvals.profile.change', { from: a, to: b })]);
+  };
+  add(t('approvals.extraction.state'), stateText(from), stateText(to));
+  add(t('approvals.extraction.address'), text(from['url']), text(to['url']));
+  add(t('approvals.extraction.host'), text(hostOf(from['url'])), text(hostOf(to['url'])));
+  add(t('approvals.extraction.model'), text(from['model']), text(to['model']));
+  add(t('approvals.extraction.effort'), text(from['reasoningEffort']), text(to['reasoningEffort']));
+  add(t('approvals.extraction.trusted'), from['trustedNetwork'] === true ? t('approvals.generic.yes') : t('approvals.generic.no'), to['trustedNetwork'] === true ? t('approvals.generic.yes') : t('approvals.generic.no'));
+  return (
+    <div className="stack-sm" data-testid="extraction-change-preview">
+      <p>{t('approvals.extraction.lead')}</p>
+      {rows.length === 0 ? <p className="muted">{t('approvals.extraction.none')}</p> : <Facts rows={rows} />}
+      {str(to['state']) === 'openai_compatible' && <p>{t('approvals.extraction.external')}</p>}
+    </div>
+  );
+}
+
 function ProfileChangePreview({ would }: { would: Json }) {
   const { t } = useI18n();
   const changes = Array.isArray(would['changes']) ? would['changes'].filter(isRecord) : [];
@@ -450,6 +487,7 @@ export function PreviewView({ command, input, preview }: { command: string; inpu
       if (command === 'invoice.reopen.cancel' && isRecord(preview['wouldRestore'])) return <InvoiceRestorePreview would={preview['wouldRestore']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'invoice_policy.set' && isRecord(preview['wouldChangePolicy'])) return <PolicyPreview would={preview['wouldChangePolicy']} />;
       if (command === 'organization_profile.set' && isRecord(preview['wouldChange'])) return <ProfileChangePreview would={preview['wouldChange']} />;
+      if (command === 'extraction_settings.set' && isRecord(preview['wouldChange'])) return <ExtractionChangePreview would={preview['wouldChange']} />;
       if (command === 'vat_return.mark_submitted' || command === 'vat_return.start_correction' || command === 'vat_return.record_external' || command === 'vat_return.withdraw_external') {
         const filing = asFilingPreview(command, preview);
         if (filing !== undefined) return <FilingPreviewView command={command} filing={filing} />;

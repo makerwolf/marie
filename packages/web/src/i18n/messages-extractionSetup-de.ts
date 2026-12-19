@@ -1,7 +1,7 @@
 /** The setting "Belegerkennung" of an organization and its hints (ADR-0056). */
 export const extractionSetupDe = {
   'extractionSetup.title': 'Belegerkennung',
-  'extractionSetup.lead': 'Ein Modell auf Ihrem eigenen Rechner kann Belege lesen und die Werte als Vorschlag eintragen. Jeder Wert bleibt ein Vorschlag, den Sie prüfen.',
+  'extractionSetup.lead': 'Ein Modell auf Ihrem eigenen Rechner oder bei einem externen Anbieter kann Belege lesen und die Werte als Vorschlag eintragen. Jeder Wert bleibt ein Vorschlag, den Sie prüfen.',
   'extractionSetup.state.title': 'Stand',
   'extractionSetup.state.undecided': 'Noch nicht entschieden. Bis dahin liest MARIE nur den Text von PDFs, ohne Modell.',
   'extractionSetup.state.undecidedOcr': 'Noch nicht entschieden. Bis dahin liest MARIE den Text von PDFs und, mit der Texterkennung dieses Servers, den Text von Fotos und Scans selbst, ohne Modell.',

@@ -502,3 +502,36 @@ describe('ExtractionNote, text recognised from a photo or scan (ADR-0060 slice 4
     expect(running).not.toHaveTextContent('nur einen Moment');
   });
 });
+
+describe('ExtractionNote, run at an external provider', () => {
+  const external = { providerOn: true, provider: 'openai_compatible', model: 'zai-org/GLM-5.3-Flash', setting: 'openai_compatible' as const, jobRunning: false };
+  it('says where the receipt was read when the run names a host', () => {
+    renderIn(<ExtractionNote extraction={model({ provider: 'openai_compatible', model: 'zai-org/GLM-5.3-Flash', providerHost: 'inference.hetzner.com' })} state={external} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite />);
+    expect(screen.getByText('Von einem externen Modell gelesen')).toBeInTheDocument();
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Gelesen von zai-org/GLM-5.3-Flash bei inference.hetzner.com.');
+  });
+
+  it('keeps the sentence of a local model without a host', () => {
+    renderIn(<ExtractionNote extraction={model({ providerHost: null })} state={idle} />);
+    expect(screen.getByText('Von einem lokalen Modell gelesen')).toBeInTheDocument();
+  });
+
+  it('has a sentence for each new code of a failed run, in both languages, and links the setting for the three that pause', async () => {
+    const codes = ['provider_auth', 'model_unavailable', 'provider_budget', 'rate_limited', 'request_too_large'];
+    const failed = model({ outcome: 'failed', provider: 'openai_compatible', providerHost: 'inference.hetzner.com', fields: [], problems: codes.map((code) => ({ code, message: `raw ${code}` })) });
+    const { unmount } = renderIn(<ExtractionNote extraction={failed} state={external} canSetUp />, { router: true });
+    await screen.findByTestId('extraction-settings-link');
+    const list = within(screen.getByTestId('extraction-problems'));
+    for (const code of codes) expect(list.queryByText(`raw ${code}`)).not.toBeInTheDocument();
+    expect(list.getByText(/Anbieter hat das Token nicht angenommen/u)).toBeInTheDocument();
+    expect(list.getByText(/Das Modell gibt es beim Anbieter nicht mehr/u)).toBeInTheDocument();
+    expect(list.getByText(/Limit Ihres Tokens/u)).toBeInTheDocument();
+    expect(list.getByText(/zu viele Anfragen gebremst/u)).toBeInTheDocument();
+    expect(list.getByText(/zu groß/u)).toBeInTheDocument();
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('bei inference.hetzner.com');
+    expect(screen.getByTestId('extraction-settings-link')).toBeInTheDocument();
+    unmount();
+    renderIn(<ExtractionNote extraction={failed} state={external} />, { locale: 'en' });
+    expect(screen.getByText(/did not accept the token/u)).toBeInTheDocument();
+  });
+});
