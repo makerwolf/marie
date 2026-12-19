@@ -154,7 +154,17 @@ test('nothing moves while the preview is drawn again', async () => {
     let release = (): void => undefined;
     const held = new Promise<void>((resolve) => { release = resolve; });
     await page.route('**/api/commands/layout.preview', async (route) => { await held; await route.continue(); });
-    const before = await tops();
+    // After a change of the window the preview is fitted once more a moment later (the apply bar lay 8 px lower in
+    // some full runs, 2026-12-19): the places count once two readings agree.
+    let before = await tops();
+    await expect
+      .poll(async () => {
+        const next = await tops();
+        const same = JSON.stringify(next) === JSON.stringify(before);
+        before = next;
+        return same;
+      })
+      .toBe(true);
     await page.getByTestId('layout-sample').selectOption(width === 960 ? 'short' : 'several_pages');
     await expect(state).toHaveText('Die Vorschau wird neu gezeichnet …');
     expect(await tops(), `at ${width} px`).toEqual(before);
