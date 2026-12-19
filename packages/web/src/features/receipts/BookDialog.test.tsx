@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENTRY, fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
@@ -260,6 +260,22 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     const call = api.callsTo('POST /api/commands/bank_transaction.match')[0];
     expect(call?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1' } });
     expect(api.callsTo('POST /api/commands/receipt.book')).toHaveLength(0);
+  });
+
+  it('moves the keyboard to the movement that is chosen when the suggestions arrive, away from the option it stood on', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': async () => { await gate; return ok(answer({ suggestions: [strongSuggestion] })); } }));
+    const { dialog } = await openDialog();
+    expect(await within(dialog).findByTestId('book-payment-loading')).toBeInTheDocument();
+    // Where the dialog puts the keyboard when it opens: the first option, which is not the chosen one.
+    within(dialog).getByRole('radio', { name: /Andere Kontobewegung suchen/u }).focus();
+    release();
+    const radio = await within(dialog).findByRole('radio', { name: /Passt sehr wahrscheinlich/u });
+    await waitFor(() => expect(radio).toHaveFocus());
+    expect(radio).toBeChecked();
   });
 
   it('does not override a choice the person made when the suggestions arrive later', async () => {

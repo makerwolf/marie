@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n/translator';
@@ -122,6 +122,15 @@ export function BookPayment({
   const covered = selected.kind === 'account' && selected.bankAccountId !== undefined ? answer?.accounts.find((entry) => entry.bankAccountId === selected.bankAccountId) : undefined;
   const hint = covered === undefined ? undefined : accountHint(covered.lastBookingDate, paymentIso);
   const maybe = offered && selected.kind === 'account';
+  // The dialog opens before the movements are known and puts the keyboard on the first option there is ("search another movement").
+  // When the choice then moves to an option that arrived later, the keyboard follows it: the focus ring and the chosen option are
+  // one place, and Tab goes on from there. A click or an arrow key leaves the focus on the chosen option, so nothing moves then.
+  const group = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement) || active.type !== 'radio' || active.checked || group.current?.contains(active) !== true) return;
+    group.current.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
+  }, [choice.value]);
   const radios = (value: string, label: string, hintText: string) => (
     <label key={value} className="choice">
       <input type="radio" name="paymentAccount" value={value} checked={choice.value === value} onChange={() => choice.choose(value)} />
@@ -132,7 +141,7 @@ export function BookPayment({
     </label>
   );
   return (
-    <fieldset data-testid="book-payment">
+    <fieldset ref={group} data-testid="book-payment">
       <legend>{w('book.account')}</legend>
       <div className="stack-sm">
         {data.loading && (
