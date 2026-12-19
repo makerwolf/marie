@@ -393,7 +393,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const signed = await authenticate(req);
     const status = await backupKeys().status(signed);
     const server = options.backupArchives === undefined ? null : await options.backupArchives.serverView(status.isInstallationOwner);
-    sendJson(res, 200, { ...status, server }, { 'Cache-Control': 'no-store' });
+    const lastRestore = options.backupArchives === undefined ? null : await options.backupArchives.lastRestore();
+    sendJson(res, 200, { ...status, server, lastRestore }, { 'Cache-Control': 'no-store' });
   });
   const backupArchives = (): BackupArchiveService => {
     if (options.backupArchives === undefined) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
@@ -411,6 +412,37 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const signed = await authenticate(req);
     await readJson(req, SMALL_BODY_LIMIT);
     sendJson(res, 202, { job: await backupArchives().start(signed) }, { 'Cache-Control': 'no-store' });
+  });
+  // The archive of a person's own computer, as the raw body (the name of their file is informational, in a percent-encoded header).
+  route('POST', '/api/installation/backups/upload', async (req, res) => {
+    const signed = await authenticate(req);
+    const declared = req.headers['content-length'] === undefined ? undefined : Number(req.headers['content-length']);
+    const rawName = firstHeader(req.headers['x-marie-file-name']);
+    let fileName: string | undefined;
+    try {
+      fileName = rawName === undefined ? undefined : decodeURIComponent(rawName);
+    } catch {
+      fileName = undefined;
+    }
+    const archive = await backupArchives().upload(signed, req, declared !== undefined && Number.isFinite(declared) ? declared : undefined, fileName);
+    sendJson(res, 201, { archive }, { 'Cache-Control': 'no-store' });
+  });
+  route('POST', '/api/installation/restore', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const job = await backupArchives().restoreStart(signed, {
+      archiveName: stringField(body, 'archiveName', 200),
+      currentPassword: stringField(body, 'currentPassword', 1024),
+      code: stringField(body, 'code', 64),
+      address: info.address,
+    });
+    sendJson(res, 202, { job }, { 'Cache-Control': 'no-store' });
+  });
+  // The state of a restore needs no session and no database: it is read from the volume by the id nobody can guess, and it has to answer while
+  // the installation is being replaced and nobody can sign in.
+  route('GET', '/api/installation/restore/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})', async (_req, res, info) => {
+    if (options.backupArchives === undefined) throw new HttpError(404, 'not_found', 'No such endpoint.');
+    sendJson(res, 200, { job: await options.backupArchives.restoreJob(info.segments[4] as string) }, { 'Cache-Control': 'no-store' });
   });
   route('GET', `/api/installation/backups/${ARCHIVE_REF}`, async (req, res, info) => {
     const signed = await authenticate(req);
