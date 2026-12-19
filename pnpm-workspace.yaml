@@ -1,5 +1,8 @@
 packages:
   - "packages/*"
-# Install scripts that are not run. protobufjs (through onnxruntime-web) only prints a version hint in its script.
+  - "site"
+# Install scripts that are not run. protobufjs (through onnxruntime-web) only prints a version hint in its script;
+# esbuild (through VitePress of the website, site/) only checks its binary, which comes as an optional dependency.
 allowBuilds:
   protobufjs: false
+  esbuild: false

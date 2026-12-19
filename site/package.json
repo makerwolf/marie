@@ -1,0 +1,18 @@
+{
+  "name": "@marie/site",
+  "private": true,
+  "version": "0.0.0",
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "The public website of MARIE (GitHub Pages): presentation, handbook, background, developer documentation",
+  "scripts": {
+    "prepare-content": "node scripts/prepare.mjs",
+    "dev": "node scripts/prepare.mjs && vitepress dev",
+    "build": "node scripts/prepare.mjs && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "vitepress": "^1.6.4"
+  }
+}

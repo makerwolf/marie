@@ -1,0 +1,345 @@
+/* MARIE's colours and type on the default theme, and the parts of the home page. */
+
+:root {
+  --vp-font-family-base: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --vp-c-brand-1: #1d4ed8;
+  --vp-c-brand-2: #2563eb;
+  --vp-c-brand-3: #2563eb;
+  --vp-c-brand-soft: rgb(37 99 235 / 0.1);
+  --vp-button-brand-bg: #2563eb;
+  --vp-button-brand-hover-bg: #1d4ed8;
+  --vp-button-brand-active-bg: #1e40af;
+  --vp-home-hero-name-color: #1d4ed8;
+  --m-ink: #0f172a;
+  --m-muted: #475569;
+  --m-line: #e2e8f0;
+  --m-wash: #f5f8ff;
+  --m-warn-bg: #fff7e6;
+  --m-warn-line: #f0c36d;
+  --m-warn-ink: #5c3d00;
+}
+
+.dark {
+  --vp-c-brand-1: #93b4ff;
+  --vp-c-brand-2: #6d97f7;
+  --vp-c-brand-3: #2563eb;
+  --vp-c-brand-soft: rgb(109 151 247 / 0.16);
+  --m-ink: #f1f5f9;
+  --m-muted: #a3b1c6;
+  --m-line: #2b3442;
+  --m-wash: #151b26;
+  --m-warn-bg: #2e2410;
+  --m-warn-line: #7a5a17;
+  --m-warn-ink: #f6dfa8;
+}
+
+/* The notice above every handbook page. */
+.m-alpha {
+  margin: 0 0 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--m-warn-line);
+  border-radius: 10px;
+  background: var(--m-warn-bg);
+  color: var(--m-warn-ink);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.m-alpha a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Screenshots. */
+.m-shot {
+  margin: 1.5rem 0;
+}
+.m-shot-frame {
+  overflow: hidden;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--vp-c-bg-soft);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 12px 32px -12px rgb(15 23 42 / 0.18);
+}
+.m-shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.m-shot-dark,
+.dark .m-shot-light {
+  display: none !important;
+}
+.dark .m-shot-dark {
+  display: block !important;
+}
+.m-shot figcaption {
+  margin-top: 0.6rem;
+  color: var(--m-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+}
+.m-shot-phone {
+  max-width: 300px;
+  margin-inline: auto;
+}
+.m-shot-phone .m-shot-frame {
+  border-radius: 22px;
+}
+
+/* The home page. Its sections are written as HTML in site/pages/index.md. */
+.m-home {
+  color: var(--m-ink);
+}
+.m-home section {
+  margin: 0 0 5rem;
+}
+.m-hero {
+  padding: 3.5rem 0 0;
+  text-align: center;
+}
+.m-kicker {
+  margin: 0 0 1rem;
+  color: var(--vp-c-brand-1);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.m-kicker b {
+  font-weight: 800;
+}
+.m-home .m-hero h1 {
+  max-width: 18ch;
+  margin: 0 auto;
+  font-size: clamp(2.25rem, 6vw, 3.75rem);
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+.m-lead {
+  max-width: 46rem;
+  margin: 1.5rem auto 0;
+  color: var(--m-muted);
+  font-size: clamp(1.05rem, 2vw, 1.25rem);
+  line-height: 1.6;
+}
+.m-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+  margin: 2rem 0 0;
+}
+.m-home a.m-button {
+  display: inline-block;
+  padding: 0.7rem 1.3rem;
+  border: 1px solid var(--m-line);
+  border-radius: 999px;
+  background: var(--vp-c-bg);
+  color: var(--m-ink);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.m-home a.m-button:hover {
+  border-color: var(--vp-c-brand-2);
+}
+.m-home a.m-button-primary {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+.m-home a.m-button-primary:hover {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+}
+.m-status {
+  max-width: 46rem;
+  margin: 2rem auto 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--m-warn-line);
+  border-radius: 10px;
+  background: var(--m-warn-bg);
+  color: var(--m-warn-ink);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  text-align: left;
+}
+.m-hero .m-shot {
+  margin: 3rem 0 0;
+}
+
+.m-home h2 {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  font-size: clamp(1.6rem, 3.2vw, 2.2rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.m-home .m-intro {
+  max-width: 44rem;
+  margin: 0 0 2rem;
+  color: var(--m-muted);
+  font-size: 1.075rem;
+  line-height: 1.65;
+}
+
+/* The five stages. */
+.vp-doc .m-flow,
+.m-flow {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vp-doc .m-flow li,
+.m-flow li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-wash);
+}
+.m-flow-letter {
+  color: var(--vp-c-brand-1);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.m-flow-name {
+  margin-top: 0.4rem;
+  font-weight: 700;
+}
+.m-flow-word {
+  color: var(--m-muted);
+  font-size: 0.8rem;
+}
+.m-flow-text {
+  margin-top: 0.4rem;
+  color: var(--m-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+/* A text beside a screenshot. */
+.m-split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 2.5rem;
+  align-items: center;
+}
+.m-split.m-flip {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+.m-split.m-flip > :first-child {
+  order: 2;
+}
+.m-split .m-shot {
+  margin: 0;
+}
+.m-split p {
+  color: var(--m-muted);
+  line-height: 1.65;
+}
+.m-split ul {
+  margin: 1rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--m-muted);
+  line-height: 1.6;
+}
+.m-split li + li {
+  margin-top: 0.35rem;
+}
+.m-more {
+  font-weight: 600;
+}
+
+/* Cards. */
+.m-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+.m-card {
+  padding: 1.25rem;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--vp-c-bg);
+}
+.m-home .m-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.m-card p {
+  margin: 0;
+  color: var(--m-muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.m-card p + p {
+  margin-top: 0.6rem;
+}
+
+/* The invitation at the end. */
+.m-invite {
+  padding: 2.5rem;
+  border-radius: 18px;
+  background: var(--m-wash);
+  border: 1px solid var(--m-line);
+}
+.m-invite .m-cards {
+  margin-top: 1.5rem;
+}
+.m-invite .m-actions {
+  justify-content: flex-start;
+  margin-top: 0.9rem;
+}
+
+@media (max-width: 860px) {
+  .vp-doc .m-flow,
+  .m-flow {
+    grid-template-columns: 1fr;
+  }
+  .m-split,
+  .m-split.m-flip,
+  .m-cards {
+    grid-template-columns: 1fr;
+  }
+  .m-split.m-flip > :first-child {
+    order: 0;
+  }
+  .m-invite {
+    padding: 1.5rem;
+  }
+}
+
+/* The tour: one screenshot after the other, each with a short text. */
+.m-tour h2 {
+  margin-top: 3.5rem;
+}
+.m-phones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.m-phones .m-shot {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .m-phones {
+    grid-template-columns: 1fr;
+  }
+}
