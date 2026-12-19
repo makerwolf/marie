@@ -33,7 +33,7 @@ import { z } from 'zod';
 import { bookReceipt } from './commands-booking.js';
 import { registerExtractionSettingsCommands } from './commands-extraction-settings.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
-import { intraCommunityPurchaseCodeOf, proposalEnvironmentOf, registerReceiptProposalCommands, taxCodeRatesOf } from './commands-proposals.js';
+import { countryModuleOf, intraCommunityPurchaseCodeOf, proposalEnvironmentOf, registerReceiptProposalCommands, taxCodeRatesOf } from './commands-proposals.js';
 import { describeFromHistory, supplierKeyOf } from './supplier-history.js';
 import { namesUnrelated } from './supplier-name.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
@@ -564,8 +564,13 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           const own = (await organizationOf(context)).country.toUpperCase();
           const vatId = (proposal.patch.supplierVatId ?? receipt.supplierVatId ?? '').trim().toUpperCase();
           const key = vatId.startsWith(own) ? null : await intraCommunityPurchaseCodeOf(context, countries, on);
-          if (key !== null) noteCode = { taxCodeKey: key };
+          if (key !== null) noteCode = { note: 'intra_community_supply', taxCodeKey: key };
         }
+        // A parking ticket that shows no tax: category and tax code as the country module knows them (ADR-0057 "A parking ticket without tax").
+        const parking =
+          receipt.direction === 'expense' && prediction.fields.taxNote?.value === 'parking_without_tax' && proposal.lines.some((line) => line.tax === 0 && line.net !== 0)
+            ? ((await countryModuleOf(context, countries)).chart.parkingWithoutTax ?? null)
+            : null;
         // The supplier history serves the categories and the descriptions of the lines (ADR-0057); a receipt of a series has none.
         const supplier = supplierKeyOf({ supplierName: proposal.patch.supplierName ?? receipt.supplierName, supplierVatId: proposal.patch.supplierVatId ?? receipt.supplierVatId });
         const history = supplier === null || receipt.series !== null ? [] : await repo.supplierHistory({ direction: receipt.direction, excludeReceiptId: receipt.id, supplier });
@@ -574,11 +579,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           // the supplier history (ADR-0057 section 5): what earlier receipts of the supplier had, else the default code of the category, never at 0 %.
           const accounts = new Map((await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false })).map((account) => [account.id, account]));
           const rates = await taxCodeRatesOf(context, countries, receipt.direction, on);
+          if (parking !== null && rates.has(parking.taxCodeKey)) noteCode = { note: 'parking_without_tax', taxCodeKey: parking.taxCodeKey };
+          // The words of the ticket decide before the model's choice, the supplier history still goes first (`assignCategories`).
+          const parkingAccount = parking === null ? undefined : [...accounts.values()].find((account) => account.templateKey === parking.categoryKey && account.active)?.id;
+          const categories = parkingAccount === undefined ? (assigned ?? []) : proposal.lines.map((line, index) => (line.tax === 0 ? parkingAccount : (assigned?.[index] ?? null)));
           proposal = proposeFromPrediction(
             prediction,
             receipt.kind,
             receipt.direction,
-            { categories: assigned ?? [], environment: proposalEnvironmentOf(accounts, receipt.direction, rates), history },
+            { categories, environment: proposalEnvironmentOf(accounts, receipt.direction, rates), history },
             noteCode,
           );
         } else if (noteCode !== null) {

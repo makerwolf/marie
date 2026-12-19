@@ -242,3 +242,13 @@ describe('country module AT: chart template and form lines', () => {
     });
   });
 });
+
+describe('a parking ticket that shows no tax (ADR-0057)', () => {
+  it('names an expense category of the template and a code without input tax', () => {
+    const proposal = austria.chart.parkingWithoutTax;
+    for (const scheme of ['AT:standard', 'AT:small_business']) {
+      expect(austria.chart.template(scheme, '2026-06-01').find((account) => account.key === proposal?.categoryKey)?.kind).toBe('expense');
+    }
+    expect(austria.tax.codes('2026-06-01').find((code) => code.key === proposal?.taxCodeKey)).toMatchObject({ direction: 'input', rate: 0 });
+  });
+});

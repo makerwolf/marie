@@ -13,7 +13,7 @@
 import type { Prediction } from '../schema.js';
 
 /** Changes with every change of how the two readings are put together; stored with the run (together with the version of the rules). */
-export const JOINT_VERSION = 'joint-1';
+export const JOINT_VERSION = 'joint-2';
 
 /**
  * The fields of a reading by rules that make it worth keeping (ADR-0060): the same test for a reading without a model and for one next to a model that failed.
@@ -230,6 +230,8 @@ export function mergeReadings(rules: Prediction, model: Prediction): Prediction 
 
   // What only the model knows, and the name: the model's, never the rules' guess.
   for (const name of ['supplierName', 'supplierAddress', 'subject', 'lines']) if (m[name] !== undefined) out[name] = m[name];
+  // What was bought, in the word the rules found (a parking ticket without tax), when the model read none.
+  if (!hasValue(out['subject']) && hasValue(r['subject'])) out['subject'] = r['subject'];
 
   return { fields: out } as Prediction;
 }

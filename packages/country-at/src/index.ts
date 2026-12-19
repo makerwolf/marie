@@ -32,7 +32,7 @@ import { BMR_URL, bgbl2026I37, bmfXsd, ustg2027, E1A_2025_URL, ESTG_URL, USTG_UR
 import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels, u30Parameters } from './uva/form.js';
 import { dueDateOf } from './due-dates.js';
 import { parseTaxOfficeRemittance, recogniseTaxOffice } from './tax-office.js';
-import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
+import { E1A, FORM_YEAR, PARKING_WITHOUT_TAX, chartTemplate, systemAccounts } from './chart.js';
 import { NOTE_EXEMPTION, NOTE_INTRA_COMMUNITY, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
 import { assetRules } from './assets.js';
 import { annualProfitForm } from './annual-profit-form.js';
@@ -1388,6 +1388,7 @@ export const austria: CountryModule = {
       return chartTemplate(schemeKey, on);
     },
     systemAccounts,
+    parkingWithoutTax: PARKING_WITHOUT_TAX,
   },
 
   retention: {

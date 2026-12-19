@@ -352,7 +352,7 @@ daneben der Satz der Prüfung, zum Beispiel **Die gedruckte Bruttosumme weicht v
 strukturierten E-Rechnung zeigt der Kasten die Summen nur, wenn es keine Zeile gibt oder die Zeilen nicht zu ihnen
 passen.
 
-**Warum keine Zeilen.** Entsteht keine Zeile, sagt der Kasten oben den Grund: **Das Modell hat keine Steueraufteilung
+**Warum keine Zeilen.** Entsteht keine Zeile (ein Parkschein ohne Umsatzsteuer bekommt eine, siehe unten), sagt der Kasten oben den Grund: **Das Modell hat keine Steueraufteilung
 gefunden, und aus den Summen ließ sich keine Zeile bilden** oder **Das Modell hat eine Steueraufteilung gefunden, aber
 ihre Rechnung ging nicht auf**. In beiden Fällen erfassen Sie die Zeilen von Hand. Läufe aus der Zeit davor sagen noch
 **Die Zeilen wurden nicht übernommen**.
@@ -376,8 +376,8 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
   MARIE prüft die Antwort noch einmal gegen die Kategorien, die der Beleg wirklich haben darf, bevor sie gespeichert wird.
 - **Steuercode.** Er folgt den Regeln des Abschnitts über frühere Belege ([belege.md](belege.md)): zuerst, was frühere
   Zeilen dieses Lieferanten mit dieser Kategorie und diesem Satz hatten, sonst der übliche Code der Kategorie, wenn
-  sein Satz zur Zeile passt, sonst keiner. Bei 0 % schlägt MARIE aus dem Satz allein nie einen Code vor; die einzige
-  Ausnahme ist der Hinweis auf dem Dokument (siehe unten).
+  sein Satz zur Zeile passt, sonst keiner. Bei 0 % schlägt MARIE aus dem Satz allein nie einen Code vor; Ausnahmen
+  sind der Hinweis auf dem Dokument und der Parkschein ohne Umsatzsteuer (siehe unten).
 - **Marken.** Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen**, der Steuercode
   **Aus der Kategorie vorgeschlagen, bitte prüfen** (wenn er der übliche Code der Kategorie ist). Sind frühere Belege
   desselben Lieferanten zur selben Kategorie gekommen, gilt diese Kategorie (sie geht dem Inhalt vor) und es steht die
@@ -385,6 +385,20 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
 - **Wenn es nicht klappt.** Antwortet das Modell zu spät oder unbrauchbar, bleibt der Lauf gültig; der Kasten sagt
   „Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden; die Zeilen haben keine.“ Ein Vorschlag
   steht nur in Feldern, die Sie noch nicht gesetzt haben.
+
+### Parkscheine ohne Umsatzsteuer
+
+Die Gebühr einer Kurzparkzone ist eine Abgabe der Gemeinde; auf dem Parkschein steht deshalb keine Umsatzsteuer. Findet
+MARIE im Text eines Ausgabenbelegs ein Wort wie „Parkschein“, „Parkticket“, „Parkgebühr“ oder „Kurzparkzone“ und
+**nirgends einen Hinweis auf eine Steuer** (kein Steuerwort, kein Prozentzeichen, keine UID-Nummer), legt es **eine Zeile
+über den ganzen Betrag ohne Steuer** an. Vorgeschlagen werden die Kategorie **Kfz-Kosten** (außer frühere Belege desselben
+Lieferanten hatten übereinstimmend eine andere) und der Steuercode **Ohne Vorsteuer (keine Umsatzsteuer ausgewiesen)** mit
+der Marke **Auf dem Beleg steht keine Umsatzsteuer, bitte prüfen**. Das geht auch ohne Modell, bei PDFs mit Text ebenso wie bei
+Fotos und Scans.
+
+Grenzen: Sehen Sie auf dem Beleg doch eine Umsatzsteuer, hat die Texterkennung sie übersehen; ändern Sie dann Steuercode und
+Beträge. Liest das Modell eine Steuer, legt MARIE diese Zeile nicht an. Stehen mehrere mögliche Beträge auf dem Schein, bleibt
+der Betrag leer. Liegt das Belegdatum vor dem Zeitraum, dessen Steuercodes MARIE kennt, bleibt der Steuercode leer.
 
 ### Ein Hinweis auf dem Dokument
 

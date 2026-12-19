@@ -16,13 +16,14 @@ import { NO_IDENTITY, readCurrency, readIdentifiers, type OwnIdentity } from './
 import { finalKind, readKind, setKind } from './kind.js';
 import { findSupplierName, readCompanyName } from './names.js';
 import { readNumbers } from './numbers.js';
+import { parkingWithoutTax } from './parking.js';
 import { RULE_CONFIDENCE, scored, type ConfidenceSpec, type Fields } from './util.js';
 
 export { vatIdsInText, type OwnIdentity } from './identifiers.js';
 export { hasUsableText } from './context.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
-export const TEXT_RULES_VERSION = 'text-rules-6';
+export const TEXT_RULES_VERSION = 'text-rules-7';
 
 /** Where the text came from: the text layer of a PDF, or the text recognition of a scan or photo (ADR-0059, ADR-0060 slice 4). */
 export type TextSource = 'text_layer' | 'ocr';
@@ -85,11 +86,18 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
   const reading = readKind(ctx);
   // a title that is both an invoice and a credit note: neither the kind nor the amounts are stated
   const note = taxNoteOf(ctx.text);
-  let amounts = reading.conflict ? null : readAmounts(ctx, note !== null);
-  if (recognised && amounts === null && !reading.conflict) amounts = readOnlyAmount(ctx);
+  // a parking ticket that shows no tax (ADR-0057): its word is what was bought
+  const parking = note === null ? parkingWithoutTax(ctx.lines.map((line) => line.text)) : null;
+  let amounts = reading.conflict ? null : readAmounts(ctx, note !== null, parking !== null);
+  if ((recognised || parking !== null) && amounts === null && !reading.conflict) amounts = readOnlyAmount(ctx);
   const kind = reading.conflict ? undefined : finalKind(reading, amounts === null ? 'none' : amounts.printedNegative ? 'negative' : 'positive');
   setKind(kind, fields);
   if (note !== null) fields.taxNote = scored(note, recognised ? unprotected({ confidence: 1, reasons: ['grounded'] }) : { confidence: 1, reasons: ['grounded'] });
+  if (parking !== null) {
+    const spec: ConfidenceSpec = { confidence: RULE_CONFIDENCE.recognisedCap, reasons: ['grounded'] };
+    fields.taxNote = scored('parking_without_tax' as const, recognised ? unprotected(spec) : spec);
+    fields.subject = { value: parking };
+  }
   readDates(ctx, fields);
   readNumbers(ctx, fields, { documentNumber: !recognised });
   const name = findSupplierName(ctx, own);
