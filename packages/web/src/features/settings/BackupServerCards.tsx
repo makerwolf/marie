@@ -233,7 +233,7 @@ function UploadControl({ busy }: { busy: boolean }) {
   );
 }
 
-/** "Sicherungen auf dem Server": start, the running step, the list, upload, delete and the way into a restore. */
+/** "Backups auf dem Server": start, the running step, the list, upload, delete and the way into a restore. */
 export function ServerBackupCard({ status, server, onRestoreStarted }: { status: BackupStatus; server: BackupServer; onRestoreStarted: (job: Job) => void }) {
   const { t } = useI18n();
   const client = useQueryClient();

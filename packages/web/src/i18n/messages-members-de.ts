@@ -22,7 +22,7 @@ export const membersDe = {
   'members.level.member': 'Mitglied',
   'members.level.advisor_reads': 'Steuerberatung, liest',
   'members.level.advisor_books': 'Steuerberatung, bucht',
-  'members.level.member.text': 'Arbeitet im Unternehmen mit: Belege, Bank, Rechnungen und Buchungen. Ändert nicht die Personen, die Bankanbindung, den Mailversand, die Sicherung und den Import.',
+  'members.level.member.text': 'Arbeitet im Unternehmen mit: Belege, Bank, Rechnungen und Buchungen. Ändert nicht die Personen, die Bankanbindung, den Mailversand, das Backup und den Import.',
   'members.level.advisor_reads.text': 'Sieht alles in allen Jahren, auch Belegdateien, Bank und Privates. Ändert nichts. Stellt keine Rechnungen aus.',
   'members.level.advisor_books.text': 'Sieht alles und führt die Buchhaltung: Belege erfassen und buchen, Bank zuordnen, stornieren, Anlagen, Umsatzsteuer vorbereiten, Jahr abschließen. Stellt keine Rechnungen aus und ändert nicht Ihre Firmendaten, die Bankanbindung und die Personen.',
   'members.ended.title': 'Beendeter Zugang',
