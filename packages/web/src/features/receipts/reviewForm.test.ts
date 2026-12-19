@@ -33,6 +33,7 @@ describe('the review form', () => {
       ['12,00', 'gross', '2,00', true, false],
       ['5,50', 'gross', '0,50', true, false],
     ]);
+    expect(form.lines.every((line) => line.taxStored === true)).toBe(true);
     expect(form.override.open).toBe(false);
   });
 
