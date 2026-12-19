@@ -162,7 +162,7 @@ describe('a model and the rules read a photo or scan together', () => {
     expect(recognitions).toBe(1);
     expect(handedText).toMatchObject({ source: 'ocr' });
     expect(receipt['extraction']).toMatchObject({ method: 'model', outcome: 'applied' });
-    expect(receipt['extraction'].pipelineVersion).toBe('fake-1+text-rules-6-ocr-joint-1');
+    expect(receipt['extraction'].pipelineVersion).toBe('fake-1+text-rules-7-ocr-joint-2');
     const fields = fieldsOf(receipt);
     // agreeing values reach the level supported although the rules cap them at 0.8
     expect(fields['issueDate']).toMatchObject({ level: 'supported' });

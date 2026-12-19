@@ -51,15 +51,19 @@ export interface ModelPrediction {
     /** What was bought on the document as a whole; used for the line made from the totals. */
     readonly subject?: PredictedField<string> | undefined;
     /** A note of the text layer that says what kind of supply the document is (ADR-0057 "A tax note on the document"). */
-    readonly taxNote?: PredictedField<'intra_community_supply'> | undefined;
+    readonly taxNote?: PredictedField<DocumentNote> | undefined;
   };
 }
 
-/** Where the tax code of a proposed line comes from: the history, the default of its category, or a note printed on the document. */
-export type LineTaxCodeSource = TaxCodeSource | 'document_note';
+/** What the text of the document says about its tax: an intra-Community supply, or a parking ticket that shows no tax at all. */
+export type DocumentNote = 'intra_community_supply' | 'parking_without_tax';
 
-/** The code a run proposes on the lines without tax when the document says it is an intra-Community supply (resolved by the command from the country module). */
+/** Where the tax code of a proposed line comes from: the history, the default of its category, a note printed on the document, or the fact that a parking ticket shows no tax. */
+export type LineTaxCodeSource = TaxCodeSource | 'document_note' | 'no_tax_shown';
+
+/** The code a run proposes on the lines without tax for what the document says (resolved by the command from the country module). */
 export interface DocumentNoteCode {
+  readonly note: DocumentNote;
   readonly taxCodeKey: string;
 }
 
@@ -156,6 +160,17 @@ function lineFromTotals(
   const confidences = used.map((field) => field.confidence ?? null);
   const reasons = [...new Set(used.flatMap((field) => field.reasons ?? []))];
   return { net: n, tax: difference + 0, rateBp, confidence: confidences.some((c) => c === null) ? null : Math.min(...(confidences as number[])), reasons };
+}
+
+/**
+ * The amount of a parking ticket that shows no tax (ADR-0057 "A parking ticket without tax"): the gross is the whole cost, so the line has it
+ * as its net and no tax. Nothing when a tax was read all the same (a model may see on a photo what the text recognition missed).
+ */
+function grossWithoutTax(f: ModelPrediction['fields'], turn: (value: number) => number): number | undefined {
+  if (f.taxNote?.value !== 'parking_without_tax' || f.gross?.value == null || f.gross.value === 0) return undefined;
+  if ((f.tax?.value ?? 0) !== 0 || (f.taxBreakdown?.value ?? []).some((row) => row.tax !== 0)) return undefined;
+  if (f.net?.value != null && f.net.value !== f.gross.value) return undefined;
+  return turn(f.gross.value) + 0;
 }
 
 /**
@@ -258,6 +273,7 @@ export function proposeFromPrediction(
     add('lines', breakdown, rows.filter((row) => row.base !== 0).map((row) => ({ rateBp: row.rateBp, net: turn(row.base) + 0, tax: turn(row.tax) + 0 })));
   } else {
     const derived = lineFromTotals(f.net, f.tax, f.gross, turn);
+    const untaxedGross = direction === 'expense' ? grossWithoutTax(f, turn) : undefined;
     if (derived !== undefined) {
       const subject = cut(f.subject?.value, DESCRIPTION_MAX) ?? null;
       subjects.push(subject);
@@ -269,12 +285,17 @@ export function proposeFromPrediction(
         confidence: derived.confidence,
         reasons: ['derived_from_totals', ...derived.reasons],
       });
+    } else if (untaxedGross !== undefined) {
+      const subject = cut(f.subject?.value, DESCRIPTION_MAX) ?? null;
+      subjects.push(subject);
+      lines.push({ description: subject ?? '–', accountId: null, taxCodeKey: null, net: untaxedGross, tax: 0, asset: null });
+      fields.push({ name: 'lines', value: [{ rateBp: 0, net: untaxedGross, tax: 0 }], confidence: f.gross?.confidence ?? null, reasons: ['no_tax_shown', ...(f.gross?.reasons ?? [])].slice(0, 16) });
     } else {
       problems.push(problemOf(rows.length > 0 ? 'lines_breakdown_failed' : 'lines_no_breakdown'));
     }
   }
   if (assignment !== undefined) assignCategories(lines, assignment, fields);
-  if (noteCode != null && direction === 'expense' && f.taxNote?.value === 'intra_community_supply') applyDocumentNote(lines, noteCode.taxCodeKey, fields);
+  if (noteCode != null && direction === 'expense' && f.taxNote?.value === noteCode.note) applyDocumentNote(lines, noteCode, fields);
   if (fields.length === 0) problems.push(problemOf('nothing_found'));
 
   return { patch, lines, kind, fields, problems, subjects };
@@ -322,15 +343,16 @@ function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, f
   if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) });
 }
 
-const reasonOfSource = (source: unknown): string => (source === 'history' ? 'from_history' : source === 'document_note' ? 'from_document_note' : 'category_default');
+const reasonOfSource = (source: unknown): string => (source === 'history' ? 'from_history' : source === 'document_note' ? 'from_document_note' : source === 'no_tax_shown' ? 'no_tax_shown' : 'category_default');
 const reasonsOfCodes = (codes: readonly { source: LineTaxCodeSource }[]): string[] => [...new Set(codes.map((code) => reasonOfSource(code.source)))];
 
 /**
  * The tax code a note on the document gives (ADR-0057 "A tax note on the document"): on every proposed line without tax and with an amount, over what the
  * history or the category default proposed there. Lines with tax keep their rules. The amounts of the line stay as read. Recorded in `lineTaxCodes`
- * with the source `document_note`; the field stands also when no category was assigned.
+ * with the source `document_note` (`no_tax_shown` for a parking ticket); the field stands also when no category was assigned.
  */
-function applyDocumentNote(lines: NewReceiptLine[], taxCodeKey: string, fields: StoredExtractionField[]): void {
+function applyDocumentNote(lines: NewReceiptLine[], { note, taxCodeKey }: DocumentNoteCode, fields: StoredExtractionField[]): void {
+  const source = note === 'parking_without_tax' ? ('no_tax_shown' as const) : ('document_note' as const);
   const noted: number[] = [];
   lines.forEach((line, index) => {
     if (line.tax !== 0 || line.net === 0) return;
@@ -340,7 +362,7 @@ function applyDocumentNote(lines: NewReceiptLine[], taxCodeKey: string, fields: 
   if (noted.length === 0) return;
   const at = fields.findIndex((field) => field.name === 'lineTaxCodes');
   const before = at >= 0 && Array.isArray(fields[at]?.value) ? (fields[at]?.value as { position: number; taxCodeKey: string; source: LineTaxCodeSource }[]) : [];
-  const codes = [...before.filter((entry) => !noted.includes(entry.position)), ...noted.map((position) => ({ position, taxCodeKey, source: 'document_note' as const }))].sort((a, b) => a.position - b.position);
+  const codes = [...before.filter((entry) => !noted.includes(entry.position)), ...noted.map((position) => ({ position, taxCodeKey, source }))].sort((a, b) => a.position - b.position);
   const field: StoredExtractionField = { name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) };
   if (at >= 0) fields[at] = field;
   else fields.push(field);
@@ -375,6 +397,8 @@ export function fieldLevel(confidence: number | null, reasons: readonly string[]
   if (confidence === null) return 'check';
   // The rules and the model read different things here (ADR-0060 slice 3): never quiet, and not a doubt either, one of the two is right and the person looks.
   if (reasons.includes('readers_differ')) return 'check';
+  // A line that rests on a tax nobody found is never quiet: the text recognition may have missed it.
+  if (reasons.includes('no_tax_shown') && confidence >= DOUBT_BELOW) return 'check';
   // A line made from the totals is a calculation, not a reading: never quiet, whatever the totals it rests on were worth.
   if (reasons.includes('derived_from_totals') && confidence >= SUPPORTED_AT) return 'check';
   const negative = reasons.some((reason) => OTHER_NEGATIVE_REASONS.has(reason));

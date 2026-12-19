@@ -858,6 +858,13 @@ export interface AnnualProfitForm {
   };
 }
 
+/** What a kind of purchase usually is in the country's books: a category of the chart template and a tax code, both by key. A proposal a person checks. */
+export interface PurchaseProposal {
+  readonly categoryKey: string;
+  readonly taxCodeKey: string;
+  readonly source: SourceRef;
+}
+
 export interface CountryModule {
   readonly meta: CountryMeta;
 
@@ -974,6 +981,8 @@ export interface CountryModule {
     template(schemeKey: string, on: IsoDate): readonly ChartTemplateAccount[];
     /** Which template account plays each system role. */
     systemAccounts(schemeKey: string): Readonly<Partial<Record<SystemRole, string>>>;
+    /** What a parking ticket that shows no tax is proposed as (ADR-0057 "A parking ticket without tax"); absent: the module makes no proposal. */
+    readonly parkingWithoutTax?: PurchaseProposal;
   };
 
   /** The asset register rules on a given date; absent in a module that does not support capitalising (ADR-0028). */

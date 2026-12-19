@@ -19,6 +19,7 @@ import { fold } from '../ollama-vision/labels.js';
 import { amountSpans, moneyAmounts, type Span } from '../ollama-vision/spans.js';
 import type { TaxLine } from '../schema.js';
 import type { TextContext } from './context.js';
+import { statesParkingFee } from './parking.js';
 
 /** More different amounts than any invoice carries: not read. */
 export const MAX_DISTINCT_AMOUNTS = 500;
@@ -196,9 +197,10 @@ function readItemRows(linesOfRate: ReadonlyMap<number, ReadonlySet<number>>, mon
 
 /**
  * Null when the document confirms nothing (or is too big to search): the caller then states no amount.
- * `hasTaxNote`: `taxNoteOf` found a note of an intra-Community supply.
+ * `hasTaxNote`: `taxNoteOf` found a note of an intra-Community supply. `parking`: the document is a parking ticket without any sign of a
+ * tax; its fee counts as a total, and one total may stand alone whatever its label.
  */
-export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReading | null {
+export function readAmounts(ctx: TextContext, hasTaxNote: boolean, parking = false): AmountReading | null {
   // every amount with two decimals, per line; too many different ones is a hard stop
   const values = new Set<number>();
   const moneyOfLine: (Span & Money)[][] = ctx.lines.map((line) => moneyIn(line.text));
@@ -214,7 +216,7 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
       const labelled = governing.filter((g) => g.id === 'gross');
       const lineText = (ctx.lines[index] as { text: string }).text;
       const byCard = governing.length === 0 && CARD_PAYMENT.test(lineText.slice(0, m.start));
-      if (labelled.length === 0 && !byCard) continue;
+      if (labelled.length === 0 && !byCard && !(parking && statesParkingFee(lineText, m.start))) continue;
       const before = totals.get(m.value);
       totals.set(m.value, { negative: (before?.negative ?? true) && m.negative, strong: (before?.strong ?? false) || labelled.some((g) => isStrong(g.text, lineText.slice(0, m.start))) });
     }
@@ -303,7 +305,7 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
   if (solutions.size > 1 || totals.size !== 1) return null;
   const [gross, place] = [...totals][0] as [number, TotalPlace];
   // nothing adds up: a total may stand alone only beside a label that names the total itself
-  if (!place.strong) return null;
+  if (!place.strong && !parking) return null;
   if (linesOfRate.size === 0 && saysZeroTax(ctx.text, hasTaxNote)) {
     return { kind: 'zero_rate', gross, rows: [{ rateBp: 0, base: gross, tax: 0 }], printedNegative: place.negative };
   }
