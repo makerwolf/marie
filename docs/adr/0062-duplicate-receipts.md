@@ -86,7 +86,8 @@ pairs of neither kind).
 ## Open
 
 - Setting `duplicate` as a status, with the receipt it is a duplicate of
-  (a column and a change of the status trigger), instead of "Ablehnen".
+  (a column and a change of the status trigger), instead of "Ablehnen":
+  not wanted for now, "Ablehnen" is enough (the owner, 2026-12-19).
 - "These two are not the same document": a stored pair that silences the
   signal for good. Until then the warning of a legitimate pair stays.
 - A mark in the receipt list and a filter.
