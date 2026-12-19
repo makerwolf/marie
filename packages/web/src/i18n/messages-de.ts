@@ -25,6 +25,7 @@ import { openingDe } from './messages-opening-de';
 import { vehiclesDe } from './messages-vehicles-de';
 import { categoriesDe } from './messages-categories-de';
 import { themesDe } from './messages-themes-de';
+import { settingsHubDe } from './messages-settingsHub-de';
 import { privateDe } from './messages-private-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
@@ -56,6 +57,7 @@ export const de = {
   ...vehiclesDe,
   ...categoriesDe,
   ...themesDe,
+  ...settingsHubDe,
   ...privateDe,
   ...yearEndDe,
   ...privateShareDe,
@@ -299,7 +301,7 @@ export const de = {
 
   // --- settings
   'settings.title': 'Einstellungen',
-  'settings.lead': 'Ihr Zugang, Ihre Sitzungen und die Darstellung.',
+  'settings.lead': 'Firma, Bank, Daten und Ihr Konto an einem Ort.',
   'settings.account.title': 'Zugang',
   'settings.account.name': 'Name',
   'settings.account.organization': 'Organisation',

@@ -209,6 +209,10 @@ function ShellFrame() {
           ]
         : []),
       ...(session.scopes.includes('ledger:read') ? [{ id: 'action:categories', group: 'action' as const, label: t('palette.action.categories'), keywords: 'kategorien categories privatanteil private share vorgabe jahresabschluss ausgaben expense', run: () => void navigate({ to: '/settings/categories' }) }] : []),
+      { id: 'action:own-account', group: 'action' as const, label: t('palette.action.account'), keywords: 'profil profile konto account name email rolle role', run: () => void navigate({ to: '/settings/account' }) },
+      { id: 'action:own-appearance', group: 'action' as const, label: t('palette.action.appearance'), keywords: 'erscheinungsbild appearance sprache language dark light dunkel hell farbschema colour theme', run: () => void navigate({ to: '/settings/appearance' }) },
+      { id: 'action:own-security', group: 'action' as const, label: t('palette.action.security'), keywords: 'passwort password authenticator totp wiederherstellungscodes recovery codes sicherheit security anmeldung sign-in', run: () => void navigate({ to: '/settings/security' }) },
+      { id: 'action:own-sessions', group: 'action' as const, label: t('palette.action.sessions'), keywords: 'sitzungen sessions geräte devices abmelden sign out angemeldet bleiben remember', run: () => void navigate({ to: '/settings/sessions' }) },
       { id: 'action:theme', group: 'action', label: t('palette.action.theme'), keywords: 'theme dark light dunkel hell design', run: () => setChoice(choice === 'dark' ? 'light' : 'dark') },
       { id: 'action:language', group: 'action', label: t('palette.action.language'), keywords: 'language english deutsch sprache', run: () => i18n.setLocale(i18n.locale === 'en' ? 'de-AT' : 'en') },
       { id: 'action:shortcuts', group: 'action', label: t('shortcuts.title'), keywords: 'keyboard help tastatur hilfe', hint: '?', run: openHelp },
