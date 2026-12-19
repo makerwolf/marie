@@ -43,7 +43,8 @@ function labelled(dates: readonly PlacedDate[], label: LabelId): string | undefi
   return onlyOne(dates.filter((d) => has(d, label)).map((d) => d.iso));
 }
 
-export function readDates(ctx: TextContext, fields: Fields): void {
+/** `parking`: a parking ticket prints its date under anything ("bezahlt: 2,00 EUR"), so the only date counts whatever label stands near it. */
+export function readDates(ctx: TextContext, fields: Fields, parking = false): void {
   const dates = placedDates(ctx);
 
   // specific before generic: a label that names the document wins over a bare "Datum"; two different specific dates are none
@@ -57,7 +58,7 @@ export function readDates(ctx: TextContext, fields: Fields): void {
     if (issue !== undefined) fields.issueDate = scored(issue, RULE_CONFIDENCE.bareLabel);
   } else {
     // no label for the issue date anywhere: the only date of the whole document, with no label of any kind
-    const only = dates.every((d) => d.labels.length === 0) ? onlyOne(dates.map((d) => d.iso)) : undefined;
+    const only = parking || dates.every((d) => d.labels.length === 0) ? onlyOne(dates.map((d) => d.iso)) : undefined;
     if (only !== undefined) fields.issueDate = scored(only, RULE_CONFIDENCE.unlabelledDate);
   }
 
