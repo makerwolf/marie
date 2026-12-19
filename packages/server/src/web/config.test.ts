@@ -34,4 +34,12 @@ describe('readServeConfig', () => {
     expect(readServeConfig(env, '/repo').bankFetch).toEqual({ state: 'ready', environment: 'production', ignoredVariables: [] });
     expect(readServeConfig({ ...env, ...old }, '/repo').bankFetch).toMatchObject({ state: 'ready', ignoredVariables: ['MARIE_BANK_FETCH', 'MARIE_YAXI_KEY_ID', 'MARIE_YAXI_SECRET'] });
   });
+
+  it('reads the limit of an uploaded backup archive in MB, 20 GB by default', () => {
+    const env = { MARIE_DATABASE_URL: 'postgres://app@localhost/marie' };
+    expect(readServeConfig(env, '/repo').backupUploadMaxBytes).toBe(20 * 1024 * 1024 * 1024);
+    expect(readServeConfig({ ...env, MARIE_BACKUP_UPLOAD_MAX_MB: '500' }, '/repo').backupUploadMaxBytes).toBe(500 * 1024 * 1024);
+    expect(readServeConfig({ ...env, MARIE_BACKUP_UPLOAD_MAX_MB: '' }, '/repo').backupUploadMaxBytes).toBe(20 * 1024 * 1024 * 1024);
+    expect(() => readServeConfig({ ...env, MARIE_BACKUP_UPLOAD_MAX_MB: 'lots' }, '/repo')).toThrow(/MARIE_BACKUP_UPLOAD_MAX_MB/u);
+  });
 });

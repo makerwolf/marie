@@ -129,6 +129,8 @@ services:
       MARIE_IMPORT_DIR: /data/import
       # The folder shared with the `backup` service: requests go in, archives and states come out (the web app starts and downloads backups).
       MARIE_BACKUP_DIR: /data/backups
+      # The largest archive that may be uploaded on the page "Sicherung" (default 20480 = 20 GB).
+      MARIE_BACKUP_UPLOAD_MAX_MB: ${MARIE_BACKUP_UPLOAD_MAX_MB:-}
     ports:
       - "${MARIE_LISTEN_ADDRESS:-127.0.0.1}:${MARIE_HTTP_PORT:-3950}:3940"
     volumes:
@@ -139,9 +141,12 @@ services:
       reseal:
         condition: service_completed_successfully
 
-  # The backups the web app starts. A service of its own, so that `marie` keeps the application role only: this one holds the owner and admin database
-  # credentials and MARIE_SECRET_KEY (to open the backup key) and runs pg_dump and tar. The two talk through files on the volume `backups` (requests,
-  # states, a heartbeat, the finished archives); `marie` offers no way to give this service a command other than a request file for a backup.
+  # The backups and restores the web app starts. A service of its own, so that `marie` keeps the application role only: this one holds the owner and admin
+  # database credentials and MARIE_SECRET_KEY (to open the backup key) and runs pg_dump, pg_restore, psql and tar. The two talk through files on the volume
+  # `backups` (requests, states, a heartbeat, the finished archives, and `quiet/<job>` when `marie` has stopped work for a restore); `marie` offers no way
+  # to give this service a command other than a request file for a backup or for a restore of an archive of that volume (which the installation's owner
+  # confirms with password and code). A restore builds the new database and files beside the live ones; when `marie` is quiet it swaps them in, then
+  # `marie` ends and Docker starts it again (restart: unless-stopped).
   backup:
     <<: *image
     restart: unless-stopped

@@ -136,7 +136,7 @@ backup() {
   as_admin pg_dump -U marie_admin -Fc marie > "$work/database.dump"
   tar_status=0
   compose run --rm --no-deps -T --entrypoint tar marie \
-    -C /data/files --warning=no-file-changed --warning=no-file-removed --exclude='.tmp-*' -cf - . > "$work/files.tar" \
+    -C /data/files --warning=no-file-changed --warning=no-file-removed --exclude='.tmp-*' --exclude='.restore-new-*' --exclude='.restore-old-*' -cf - . > "$work/files.tar" \
     || tar_status=$?
   if [ "$tar_status" -ne 0 ] && [ "$tar_status" -ne 1 ]; then
     die "Failed to archive /data/files (tar exited with status $tar_status)."

@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough, Readable } from 'node:stream';
 import type { UnitOfWork } from '@marie/core';
 import type { PgBackupKeyStore } from '@marie/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { dirs, ensureDirs, writeJsonAtomic } from '../backup-files.js';
+import { ARCHIVE_NAME, dirs, ensureDirs, writeJsonAtomic } from '../backup-files.js';
 import type { SignedInContext } from './auth-service.js';
 import { BackupArchiveService } from './backup-archive-service.js';
 import { HttpError } from './http.js';
@@ -24,7 +25,8 @@ describe('BackupArchiveService', () => {
     run: async (_ctx: unknown, work: (scope: { audit: { append: (event: { command: string; input: unknown }) => Promise<void> } }) => Promise<unknown>) =>
       work({ audit: { append: async (event) => void audits.push({ command: event.command, input: event.input }) } }),
   } as unknown as UnitOfWork;
-  const service = () => new BackupArchiveService({ directory: root, store, unitOfWork, clock: () => now });
+  const service = (extra: Partial<ConstructorParameters<typeof BackupArchiveService>[0]> = {}) =>
+    new BackupArchiveService({ directory: root, store, unitOfWork, clock: () => now, auth: { reauthenticate: async () => undefined }, ...extra });
   const code = async (promise: Promise<unknown>): Promise<string> => {
     try {
       await promise;
@@ -156,5 +158,149 @@ describe('BackupArchiveService', () => {
     expect(await readdir(dirs(root).archives)).toEqual([]);
     expect(audits).toEqual([{ command: 'installation.backup_delete', input: { archiveName: name } }]);
     expect(await code(service().delete(context(OWNER), name))).toBe('404 not_found');
+  });
+  describe('upload', () => {
+    const bodyOf = (...parts: string[]): Readable => Readable.from(parts.map((part) => Buffer.from(part)));
+    const names = async () => (await readdir(dirs(root).archives)).sort();
+
+    it('stores an archive that starts with the magic under a name of its own, and audits it', async () => {
+      await heartbeat();
+      const view = await service().upload(context(OWNER), bodyOf('MARIE', 'BK1', ' the rest'), 17, 'my%20file.tar.enc');
+      expect(view).toMatchObject({ kind: 'upload', sizeBytes: 17 });
+      expect(view.name).toMatch(ARCHIVE_NAME);
+      expect(await names()).toEqual([view.name]);
+      expect(await readFile(join(dirs(root).archives, view.name), 'utf8')).toBe('MARIEBK1 the rest');
+      expect(audits).toEqual([{ command: 'installation.backup_upload', input: { archiveName: view.name, fileName: 'my%20file.tar.enc' } }]);
+    });
+
+    it('is for the owner only and needs the service', async () => {
+      expect(await code(service().upload(context(OWNER), bodyOf('MARIEBK1'), undefined, undefined))).toBe('409 backup_service_unavailable');
+      await heartbeat();
+      expect(await code(service().upload(context('someone-else'), bodyOf('MARIEBK1'), undefined, undefined))).toBe('403 not_installation_owner');
+      expect(await names()).toEqual([]);
+    });
+
+    it('refuses a file without the magic, an empty one and a short one, and leaves nothing', async () => {
+      await heartbeat();
+      for (const body of [bodyOf('plain tar content'), bodyOf(''), bodyOf('MARIE')]) {
+        expect(await code(service().upload(context(OWNER), body, undefined, undefined))).toBe('400 not_a_backup');
+      }
+      expect(await names()).toEqual([]);
+      expect(audits).toEqual([]);
+    });
+
+    it('refuses an archive above the limit, declared or not, and removes the partial file', async () => {
+      await heartbeat();
+      const small = { uploadMaxBytes: 20 };
+      expect(await code(service(small).upload(context(OWNER), bodyOf('MARIEBK1'), 21, undefined))).toBe('413 too_large');
+      expect(await code(service(small).upload(context(OWNER), bodyOf('MARIEBK1', ' 123456', '7890123456'), undefined, undefined))).toBe('413 too_large');
+      expect(await names()).toEqual([]);
+      expect((await service(small).upload(context(OWNER), bodyOf('MARIEBK1', ' 12345678901'), 20, undefined)).sizeBytes).toBe(20);
+    });
+
+    it('refuses while a job runs, or another upload is under way', async () => {
+      await heartbeat();
+      const id = '33333333-3333-4333-8333-333333333333';
+      await writeJsonAtomic(join(dirs(root).state, `${id}.json`), { id, kind: 'backup', status: 'running', step: 'dump', archiveName: null, startedAt: NOW.toISOString(), finishedAt: null, error: null });
+      expect(await code(service().upload(context(OWNER), bodyOf('MARIEBK1'), undefined, undefined))).toBe('409 backup_busy');
+      await rm(join(dirs(root).state, `${id}.json`));
+      const slow = new PassThrough();
+      const first = service();
+      const pending = first.upload(context(OWNER), slow, undefined, undefined);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(await code(first.upload(context(OWNER), bodyOf('MARIEBK1'), undefined, undefined))).toBe('409 backup_busy');
+      slow.end('MARIEBK1');
+      await pending;
+      expect(await names()).toHaveLength(1);
+    });
+
+    it('removes the partial file when the connection breaks off', async () => {
+      await heartbeat();
+      const broken = new PassThrough();
+      const pending = service().upload(context(OWNER), broken, undefined, undefined);
+      broken.write('MARIEBK1 half');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      broken.destroy();
+      expect(await code(pending)).toBe('400 upload_interrupted');
+      expect(await names()).toEqual([]);
+    });
+  });
+
+  describe('restore', () => {
+    const NAME = 'marie-backup-20261218T100000Z-aaaaaaaa.tar.enc';
+    const input = { archiveName: NAME, currentPassword: 'pw', code: '123456', address: '127.0.0.1' };
+    let reauthentications: number;
+    let started: string[];
+    const restoring = (failReauthentication = false) =>
+      service({
+        auth: {
+          reauthenticate: async () => {
+            reauthentications += 1;
+            if (failReauthentication) throw new HttpError(403, 'reauthentication_failed', 'No.');
+          },
+        },
+        onRestoreStart: (id) => void started.push(id),
+      });
+    beforeEach(() => {
+      reauthentications = 0;
+      started = [];
+    });
+
+    it('writes a request for the worker after the owner confirmed, audits it and tells the watcher', async () => {
+      await heartbeat();
+      await archive(NAME);
+      const job = await restoring().restoreStart(context(OWNER), input);
+      expect(job).toMatchObject({ kind: 'restore', status: 'queued', archiveName: NAME });
+      const request = JSON.parse(await readFile(join(dirs(root).jobs, `${job.id}.json`), 'utf8')) as Record<string, unknown>;
+      expect(request).toMatchObject({ id: job.id, kind: 'restore', archiveName: NAME, requestedBy: OWNER });
+      expect(audits).toEqual([{ command: 'installation.restore_start', input: { archiveName: NAME } }]);
+      expect(started).toEqual([job.id]);
+      expect(reauthentications).toBe(1);
+      expect(await code(restoring().restoreStart(context(OWNER), input))).toBe('409 backup_busy');
+    });
+
+    it('checks the owner, the service, the archive and busy before it asks for the password, and then the password', async () => {
+      expect(await code(restoring().restoreStart(context(OWNER), input))).toBe('409 backup_service_unavailable');
+      await heartbeat();
+      expect(await code(restoring().restoreStart(context('someone-else'), input))).toBe('403 not_installation_owner');
+      expect(await code(restoring().restoreStart(context(OWNER), input))).toBe('404 backup_not_found');
+      for (const archiveName of ['../x', 'heartbeat', `${NAME}.partial`, '']) {
+        expect(await code(restoring().restoreStart(context(OWNER), { ...input, archiveName })), archiveName).toBe('404 backup_not_found');
+      }
+      await archive(NAME);
+      expect(reauthentications).toBe(0);
+      expect(await code(restoring(true).restoreStart(context(OWNER), input))).toBe('403 reauthentication_failed');
+      expect(await readdir(dirs(root).jobs)).toEqual([]);
+      expect(audits).toEqual([]);
+      expect(started).toEqual([]);
+    });
+
+    it('reads the state of a restore without a session or a database, by its id, for restores only', async () => {
+      const id = '44444444-4444-4444-8444-444444444444';
+      const backup = '55555555-5555-4555-8555-555555555555';
+      const noStore = { owner: async () => { throw new Error('no database here'); }, status: async () => { throw new Error('no database here'); } } as unknown as PgBackupKeyStore;
+      const bare = new BackupArchiveService({ directory: root, store: noStore, unitOfWork, clock: () => now, auth: { reauthenticate: async () => undefined } });
+      await writeJsonAtomic(join(dirs(root).state, `${id}.json`), { id, kind: 'restore', status: 'running', step: 'swap', archiveName: NAME, startedAt: NOW.toISOString(), finishedAt: null, error: null });
+      await writeJsonAtomic(join(dirs(root).state, `${backup}.json`), { id: backup, kind: 'backup', status: 'running', step: 'dump', archiveName: null, startedAt: NOW.toISOString(), finishedAt: null, error: null });
+      expect(await bare.restoreJob(id)).toMatchObject({ id, kind: 'restore', status: 'running', step: 'swap' });
+      expect(await code(bare.restoreJob(backup))).toBe('404 not_found');
+      expect(await code(bare.restoreJob('66666666-6666-4666-8666-666666666666'))).toBe('404 not_found');
+      expect(await code(bare.restoreJob('../state/' + id))).toBe('404 not_found');
+    });
+
+    it('shows a restore job as the job of the page, and a queued one before the worker took it', async () => {
+      await heartbeat();
+      await archive(NAME);
+      const job = await restoring().restoreStart(context(OWNER), input);
+      expect((await service().serverView(true))?.job).toMatchObject({ id: job.id, kind: 'restore', status: 'queued', archiveName: NAME });
+      expect(await service().restoreJob(job.id)).toMatchObject({ id: job.id, status: 'queued' });
+    });
+
+    it('gives the last restore from the database', async () => {
+      const last = { finishedAt: new Date('2026-12-19T09:00:00Z'), archiveName: NAME };
+      const withStore = (value: typeof last | null) => service({ store: { owner: async () => OWNER, status: async () => ({ keyCount }), lastRestore: async () => value } as unknown as PgBackupKeyStore });
+      expect(await withStore(last).lastRestore()).toEqual({ finishedAt: '2026-12-19T09:00:00.000Z', archiveName: NAME });
+      expect(await withStore(null).lastRestore()).toBeNull();
+    });
   });
 });
