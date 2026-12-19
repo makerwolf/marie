@@ -23,7 +23,7 @@ export { vatIdsInText, type OwnIdentity } from './identifiers.js';
 export { hasUsableText } from './context.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
-export const TEXT_RULES_VERSION = 'text-rules-7';
+export const TEXT_RULES_VERSION = 'text-rules-8';
 
 /** Where the text came from: the text layer of a PDF, or the text recognition of a scan or photo (ADR-0059, ADR-0060 slice 4). */
 export type TextSource = 'text_layer' | 'ocr';
@@ -98,7 +98,7 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
     fields.taxNote = scored('parking_without_tax' as const, recognised ? unprotected(spec) : spec);
     fields.subject = { value: parking };
   }
-  readDates(ctx, fields);
+  readDates(ctx, fields, parking !== null);
   readNumbers(ctx, fields, { documentNumber: !recognised });
   const name = findSupplierName(ctx, own);
   readIdentifiers(ctx, own, name, fields);
