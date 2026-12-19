@@ -1,19 +1,19 @@
-# Sicherung
+# Backup
 
-Die Seite **Sicherung** zeigt, ob und wann Ihre Installation gesichert wurde, und verwaltet den
-Backup-Schlüssel, mit dem die Sicherungen verschlüsselt werden. Zum Schlüssel gehört ein
+Die Seite **Backup** zeigt, ob und wann Ihre Installation gesichert wurde, und verwaltet den
+Backup-Schlüssel, mit dem die Backups verschlüsselt werden. Zum Schlüssel gehört ein
 Wiederherstellungsblatt, das Sie ausdrucken oder im Passwortmanager aufbewahren. Hat die Installation
-einen Sicherungsdienst, können Sie hier auch eine Sicherung starten, Sicherungen herunterladen,
-hochladen und löschen und die Installation aus einer Sicherung wiederherstellen (siehe unten).
-Sonst macht ein Skript auf dem Server die Sicherung, nicht diese Seite.
+einen Backup-Dienst, können Sie hier auch ein Backup starten, Backups herunterladen,
+hochladen und löschen und die Installation aus einem Backup wiederherstellen (siehe unten).
+Sonst macht ein Skript auf dem Server das Backup, nicht diese Seite.
 
 ## Wo Sie es finden
 
-- Navigation: **Einstellungen**, Karte **Sicherung** ("Der Backup-Schlüssel Ihrer Installation und das
-  Wiederherstellungsblatt.") mit der Schaltfläche **Sicherung öffnen**.
+- Navigation: **Einstellungen**, Karte **Backup** ("Backups Ihrer Installation machen, herunterladen und
+  wiederherstellen; der Backup-Schlüssel und das Wiederherstellungsblatt.") mit der Schaltfläche **Backup öffnen**.
 - Adresse: `/settings/backup`.
 - Solange kein Schlüssel besteht, zeigt die Einrichtungsliste der [Übersicht](uebersicht.md) dem
-  Inhaber der Installation die Zeile **Backup-Schlüssel**: "Offen, Sicherungen sind nicht
+  Inhaber der Installation die Zeile **Backup-Schlüssel**: "Offen, Backups sind nicht
   verschlüsselt", mit dem Link **Backup-Schlüssel erstellen**.
 
 Den Status sieht jede angemeldete Person. Den Schlüssel setzen kann nur die Person, die diese
@@ -27,56 +27,57 @@ Die Karte **Stand** zeigt:
 
 | Zeile | Inhalt |
 |---|---|
-| **Backup-Schlüssel** | **Vorhanden**, oder "Noch keiner gesetzt. Sicherungen sind bis dahin nicht verschlüsselt." |
+| **Backup-Schlüssel** | **Vorhanden**, oder "Noch keiner gesetzt. Backups sind bis dahin nicht verschlüsselt." |
 | **Gesetzt am** | Zeitpunkt des aktuellen Schlüssels |
 | **Kennung** | Die ersten acht Zeichen einer Prüfsumme des Schlüssels; sie zeigt, welcher Schlüssel gemeint ist, verrät ihn aber nicht |
 | **Schlüssel insgesamt** | Wie viele Schlüssel es gibt (ältere bleiben erhalten) |
-| **Letzte Sicherung** | Zeitpunkt, mit "verschlüsselt" oder "nicht verschlüsselt"; oder "Noch keine Sicherung verzeichnet." |
-| **Zuletzt wiederhergestellt** | Nur wenn diese Installation einmal aus einer Sicherung wiederhergestellt wurde: Zeitpunkt und Name des Archivs |
+| **Letztes Backup** | Zeitpunkt, mit "verschlüsselt" oder "nicht verschlüsselt"; oder "Noch kein Backup verzeichnet." |
+| **Zuletzt wiederhergestellt** | Nur wenn diese Installation einmal aus einem Backup wiederhergestellt wurde: Zeitpunkt und Name des Archivs |
 
-Die Karte **So wird gesichert** erklärt: Die Sicherung macht das Skript `deploy/marie backup` auf dem
-Server (auf einer VM, die mit den Proxmox-Dateien eingerichtet wurde, läuft es jede Nacht). Hat die
-Installation keinen Sicherungsdienst (zum Beispiel ein Entwicklungsserver), startet diese Seite keine
-Sicherung und zeigt nur diesen Stand. Solange kein Backup-Schlüssel besteht, bricht das Skript ab, außer es
-wird mit `--unencrypted` aufgerufen. Sicherung und Wiederherstellung auf der Kommandozeile stehen in
+Die Karte **So wird gesichert** erklärt: Ein Backup starten Sie auf dieser Seite; auf dem Server
+macht es auch das Skript `deploy/marie backup` (auf einer VM, die mit den Proxmox-Dateien
+eingerichtet wurde, läuft es jede Nacht), dessen Archive die Seite nicht zeigt. Hat die
+Installation keinen Backup-Dienst (zum Beispiel ein Entwicklungsserver), startet diese Seite kein
+Backup und zeigt nur diesen Stand. Solange kein Backup-Schlüssel besteht, bricht das Skript ab, außer es
+wird mit `--unencrypted` aufgerufen. Backup und Wiederherstellung auf der Kommandozeile stehen in
 [betrieb.md](betrieb.md) und [../DEPLOYMENT.md](../DEPLOYMENT.md).
 
-## Sicherungen auf dem Server
+## Backups auf dem Server
 
-Nur für den Inhaber der Installation und nur, wenn die Installation einen Sicherungsdienst hat. Die
-Karte **Sicherungen auf dem Server** sagt zuerst: Diese Sicherungen liegen auf demselben Rechner wie
-MARIE. Fällt der Rechner aus, sind sie mit weg. Laden Sie darum Sicherungen herunter und bewahren Sie
+Nur für den Inhaber der Installation und nur, wenn die Installation einen Backup-Dienst hat. Die
+Karte **Backups auf dem Server** sagt zuerst: Diese Backups liegen auf demselben Rechner wie
+MARIE. Fällt der Rechner aus, sind sie mit weg. Laden Sie darum Backups herunter und bewahren Sie
 eine Kopie an einem anderen Ort auf.
 
-- **Sicherung jetzt starten**: Die Schaltfläche ist gesperrt, solange kein Backup-Schlüssel besteht
+- **Backup jetzt starten**: Die Schaltfläche ist gesperrt, solange kein Backup-Schlüssel besteht
   (die Seite nennt den Grund) oder ein Auftrag läuft. Während der Arbeit steht der Schritt in Worten
   da (Datenbank, Dateien, Verschlüsseln, Prüfen); die Seite fragt alle 2 Sekunden nach. Danach steht
   das Ergebnis des letzten Auftrags dort, bei einem Fehler mit dem Grund.
-- **Die Liste**: Jede Sicherung zeigt Zeitpunkt, Größe und Art: **Hier gemacht**, **Vor einer
+- **Die Liste**: Jedes Backup zeigt Zeitpunkt, Größe und Art: **Hier gemacht**, **Vor einer
   Wiederherstellung gemacht** oder **Hochgeladen**; die neueste steht oben. **Herunterladen** lädt
   die Datei. **Löschen** fragt vorher nach und lässt sich nicht rückgängig machen.
-- **Sicherung von einem anderen Ort hochladen**: eine Datei mit der Endung `.tar.enc`, zum Beispiel
-  eine früher heruntergeladene. Ist es keine MARIE-Sicherung oder ist die Datei zu groß, sagt die
+- **Backup von einem anderen Ort hochladen**: eine Datei mit der Endung `.tar.enc`, zum Beispiel
+  eine früher heruntergeladene. Ist es kein MARIE-Backup oder ist die Datei zu groß, sagt die
   Seite es und legt nichts ab.
 
-## Aus einer Sicherung wiederherstellen
+## Aus einem Backup wiederherstellen
 
-Nur für den Inhaber der Installation. Zu jeder Sicherung in der Liste gehört **Wiederherstellen**.
+Nur für den Inhaber der Installation. Zu jedem Backup in der Liste gehört **Wiederherstellen**.
 
 1. Der Dialog nennt, was geschieht: Die Datenbank und alle Dateien der ganzen Installation, mit jeder
-   Organisation darin, werden durch den Stand der Sicherung ersetzt; alles, was Sie seitdem eingegeben
-   haben, geht verloren; vorher macht MARIE eine Sicherung des jetzigen Stands (sie erscheint in der
+   Organisation darin, werden durch den Stand des Backups ersetzt; alles, was Sie seitdem eingegeben
+   haben, geht verloren; vorher macht MARIE ein Backup des jetzigen Stands (es erscheint in der
    Liste als **Vor einer Wiederherstellung gemacht**); alle Personen werden abgemeldet; MARIE startet
    neu und ist einige Sekunden nicht erreichbar.
 2. Geben Sie **Aktuelles Passwort** und **Code aus der App** ein und haken Sie **Ich habe verstanden**
    an. Erst dann ist **Jetzt wiederherstellen** wählbar.
-3. Die Seite zeigt die Schritte als Liste (erledigt, läuft, offen): Sicherung öffnen, Sicherung des
+3. Die Seite zeigt die Schritte als Liste (erledigt, läuft, offen): Backup öffnen, Backup des
    jetzigen Stands, Datenbank ersetzen, Datenbank auf den neuen Stand bringen, Dateien ersetzen,
    Warten auf den Server, Neustart. Lassen Sie die Seite offen. Antwortet der Server beim Neustart
    kurz nicht, sagt die Seite es und fragt weiter. Laden Sie die Seite neu, findet sie den Auftrag
    wieder.
 4. Am Ende steht **Wiederhergestellt. Bitte melden Sie sich neu an.** mit einem Link zur Anmeldung:
-   Alle Sitzungen sind die der Sicherung, Sie müssen sich neu anmelden.
+   Alle Sitzungen sind die des Backups, Sie müssen sich neu anmelden.
 
 Schlägt die Wiederherstellung fehl, nennt die Seite den Grund und ob etwas verändert wurde („Es wurde
 nichts verändert." oder „Der Stand der Installation kann verändert sein."):
@@ -85,10 +86,10 @@ nichts verändert." oder „Der Stand der Installation kann verändert sein."):
 |---|---|
 | Archiv nicht zu öffnen | Kein gespeicherter Backup-Schlüssel öffnet es, oder es ist nicht verschlüsselt: Stellen Sie es mit `deploy/marie restore` auf dem Server wieder her |
 | Archiv beschädigt | Die Datei ist unvollständig oder verändert |
-| Neuere Version | Die Sicherung stammt von einer neueren MARIE-Version |
-| Anderer `MARIE_SECRET_KEY` | Die Sicherung stammt von einer Installation mit einem anderen Schlüssel für die Geheimnisse |
+| Neuere Version | Das Backup stammt von einer neueren MARIE-Version |
+| Anderer `MARIE_SECRET_KEY` | Das Backup stammt von einer Installation mit einem anderen Schlüssel für die Geheimnisse |
 | Server nicht ruhig | Es lief noch etwas; später noch einmal versuchen |
-| Datenbank nicht einzuspielen | Die Datenbank der Sicherung ließ sich nicht einspielen |
+| Datenbank nicht einzuspielen | Die Datenbank des Backups ließ sich nicht einspielen |
 | Abgebrochen | Der Vorgang wurde mittendrin gestoppt; auf dem Server nennt `deploy/marie logs backup`, wo der vorige Stand liegt, und `deploy/marie restore` stellt wieder her |
 
 Ein unverschlüsseltes oder fremdes Archiv und ein leerer Rechner brauchen weiter die Kommandozeile
@@ -98,14 +99,14 @@ Ein unverschlüsseltes oder fremdes Archiv und ein leerer Rechner brauchen weite
 
 Nur für den Inhaber der Installation.
 
-1. Öffnen Sie **Sicherung**. Ist noch kein Schlüssel gesetzt, steht das Formular **Backup-Schlüssel
+1. Öffnen Sie **Backup**. Ist noch kein Schlüssel gesetzt, steht das Formular **Backup-Schlüssel
    erstellen** schon da; sonst wählen Sie **Neuen Backup-Schlüssel setzen** (siehe unten).
 2. Lesen Sie den Kasten **Bitte vorher lesen**:
    - Das Wiederherstellungsblatt wird einmal angezeigt und kann danach nicht mehr angezeigt werden.
-   - Auf dem Blatt stehen der Schlüssel, der die Sicherungen öffnet, und der Schlüssel, der die in
+   - Auf dem Blatt stehen der Schlüssel, der die Backups öffnet, und der Schlüssel, der die in
      MARIE gespeicherten Geheimnisse öffnet.
-   - Bewahren Sie das Blatt im Passwortmanager oder auf Papier auf, getrennt von den Sicherungen.
-   - Ohne das Blatt und ohne die laufende Installation öffnet nichts eine Sicherung.
+   - Bewahren Sie das Blatt im Passwortmanager oder auf Papier auf, getrennt von den Backups.
+   - Ohne das Blatt und ohne die laufende Installation öffnet nichts ein Backup.
    - Verlieren Sie das Blatt, hilft nur ein neuer Schlüssel, solange die Installation noch läuft.
 3. MARIE fragt zur Sicherheit noch einmal nach dem **Aktuellen Passwort** und dem **Code aus der App
    oder Wiederherstellungscode**.
@@ -118,8 +119,8 @@ Nach dem Erstellen meldet die Seite **Der Backup-Schlüssel wurde gesetzt.** und
 
 - **Datum** und **Adresse der Installation**,
 - **MARIE_SECRET_KEY**: öffnet die in der Datenbank gespeicherten Geheimnisse,
-- **Backup-Schlüssel (aktuell)** mit **Kennung**: öffnet die Sicherungen, die ab jetzt gemacht werden,
-- **Frühere Backup-Schlüssel**, wenn es welche gibt: für Sicherungen, die noch mit einem früheren
+- **Backup-Schlüssel (aktuell)** mit **Kennung**: öffnet die Backups, die ab jetzt gemacht werden,
+- **Frühere Backup-Schlüssel**, wenn es welche gibt: für Backups, die noch mit einem früheren
   Schlüssel gemacht wurden,
 - **So stellen Sie auf einem leeren Rechner wieder her**: vier Schritte (Dateien von MARIE
   installieren, `deploy/setup.sh --recovery` mit dem `MARIE_SECRET_KEY` des Blatts, `deploy/marie
@@ -139,17 +140,17 @@ Blatt bleiben** oder **Trotzdem gehen** (dann ist das Blatt verloren und ein neu
 Mit **Neuen Backup-Schlüssel setzen** erzeugen Sie einen weiteren Schlüssel, zum Beispiel wenn das
 Blatt verloren ist. Der Ablauf ist derselbe (Warnung, Passwort und Code, **Neuen Schlüssel setzen und
 Blatt anzeigen**). Ältere Schlüssel werden nie entfernt: Jedes neue Blatt führt alle Schlüssel auf,
-damit auch ältere Sicherungen offen bleiben. Neue Sicherungen verwenden den neuesten.
+damit auch ältere Backups offen bleiben. Neue Backups verwenden den neuesten.
 
 ## Für Agenten
 
-Die Seite hat keinen Befehl: Schlüssel, Sicherung und Wiederherstellung sind Sache der Sitzung eines
+Die Seite hat keinen Befehl: Schlüssel, Backup und Wiederherstellung sind Sache der Sitzung eines
 Menschen, nicht eines Agenten. Sie laufen über Routen der Sitzung (`GET /api/installation/backup`,
 `POST /api/installation/backup-key`, `/api/installation/backups…`, `/api/installation/restore…`),
 die ein Agent mit seinem Token nicht erreicht; kein Befehl gibt einen Schlüssel heraus. Dem Änderungsprotokoll der Organisation fügt MARIE
 den Eintrag `installation.backup_key_create` mit der Kennung hinzu, dazu `installation.backup_start`,
 `backup_download`, `backup_delete`, `backup_upload` und `restore_start` (mit dem Namen des Archivs). Der Eintrag
-zum Start einer Wiederherstellung liegt in dem Stand, der ersetzt wird; er bleibt in der Sicherung, die MARIE
+zum Start einer Wiederherstellung liegt in dem Stand, der ersetzt wird; er bleibt im Backup, die MARIE
 davor macht. Der wiederhergestellte Stand nennt die Wiederherstellung in der Karte **Stand**. Es gibt deshalb keine Seite unter
 [befehle/README.md](befehle/README.md).
 
@@ -163,12 +164,12 @@ davor macht. Der wiederhergestellte Stand nennt die Wiederherstellung in der Kar
 - Die Abfragen von `deploy/marie restore` und `deploy/setup.sh --recovery` wurden nie von Hand
   getippt (der Smoke-Test nimmt die Umgebung); das Druckbild des Blatts wurde nicht angesehen.
 - `deploy/marie update` sichert mit dem alten Abbild; kann es keinen Schlüssel erfragen, ist die
-  Sicherung vor dem Update nicht verschlüsselt, und das Skript sagt es.
-- Die Sicherungen der Seite liegen in einem eigenen Volume auf demselben Rechner; nichts kopiert sie an einen
-  anderen Ort und nichts räumt alte weg. Die nächtlichen Sicherungen des Skripts zeigt die Seite nicht.
-- Bleibt der Sicherungsdienst mitten in einer Wiederherstellung für immer stehen, bleibt MARIE in der Wartung,
+  Backup vor dem Update nicht verschlüsselt, und das Skript sagt es.
+- Die Backups der Seite liegen in einem eigenen Volume auf demselben Rechner; nichts kopiert sie an einen
+  anderen Ort und nichts räumt alte weg. Die nächtlichen Backups des Skripts zeigt die Seite nicht.
+- Bleibt der Backup-Dienst mitten in einer Wiederherstellung für immer stehen, bleibt MARIE in der Wartung,
   bis er wieder läuft.
-- Nicht auf einer echten Installation ausprobiert; die neuen Teile der Seite (Sicherungen, Wiederherstellung)
+- Nicht auf einer echten Installation ausprobiert; die neuen Teile der Seite (Backups, Wiederherstellung)
   wurden nur in Komponententests gegen einen nachgebauten Server gesehen.
 
 ## Siehe auch

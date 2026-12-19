@@ -241,14 +241,14 @@ function HowCard({ service }: { service: boolean }) {
       <h2 id="backup-how" className="h3">
         {t('backup.how.title')}
       </h2>
-      <p>{t('backup.how.script')}</p>
+      <p>{t(service ? 'backup.how.script.service' : 'backup.how.script')}</p>
       {!service && <p>{t('backup.how.page')}</p>}
       <p>{t('backup.how.unencrypted')}</p>
     </section>
   );
 }
 
-/** "Sicherung": the status of the backups for everybody, the backup key and its recovery sheet for the installation owner (ADR-0034). */
+/** "Backup": the status of the backups for everybody, the backup key and its recovery sheet for the installation owner (ADR-0034). */
 export function BackupPage() {
   const { t } = useI18n();
   const client = useQueryClient();

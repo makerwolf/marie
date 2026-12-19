@@ -589,7 +589,7 @@ function SetupListLink() {
   );
 }
 
-/** "Sicherung": the status of the backups and, for the installation owner, the backup key (ADR-0034). */
+/** "Backup": the status of the backups and, for the installation owner, the backup key (ADR-0034). */
 function BackupLink() {
   const { t } = useI18n();
   return (
