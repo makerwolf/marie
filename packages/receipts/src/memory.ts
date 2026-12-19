@@ -577,6 +577,8 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
             provider: run.provider,
             model: run.model,
             modelDigest: run.modelDigest,
+            providerHost: run.providerHost ?? null,
+            tokens: run.tokens ?? null,
             pipelineVersion: run.pipelineVersion,
             durationMs: run.durationMs,
             problems: run.problems,

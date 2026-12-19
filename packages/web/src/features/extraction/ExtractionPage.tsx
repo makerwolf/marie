@@ -111,7 +111,7 @@ function SetupForm({ setting }: { setting: Setting }) {
   const check = useCommandMutation('extraction_settings.check');
   const save = useCommandMutation('extraction_settings.set', {
     onSuccess: async (_, variables) => {
-      setSaved(variables.state);
+      setSaved(variables.state === 'off' ? 'off' : 'ollama');
       await refresh();
     },
   });

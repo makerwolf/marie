@@ -68,5 +68,7 @@ export const extractionSetupEn = {
   'error.domain.extraction_busy': 'MARIE is calling too many other servers at the moment. Try again in a minute.',
   'error.domain.extraction_model_unavailable': 'This model is not available in Ollama or cannot read images. Check the connection again and choose one of the models shown.',
   'error.domain.extraction_trust_needed': 'For a machine other than this one we need your confirmation that it is yours and the network is trusted.',
+  'error.domain.extraction_consent_needed': 'Your consent for this public provider is missing. You have to confirm that your documents may be sent there and that the data processing agreement is concluded.',
+  'error.domain.extraction_token_unavailable': 'This server cannot store the provider token.',
   'error.domain.no_provider': 'This server cannot read receipts with a model.',
 } as const;
