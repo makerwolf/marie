@@ -60,7 +60,7 @@ describe('the extraction setting of an organization', () => {
   it('is not decided at first, and tells the page how many receipts wait', async () => {
     const job = jobFor();
     const env = setup({ extraction: job });
-    expect(await run(env, 'extraction_settings.get', {})).toEqual({ state: 'undecided', url: null, model: null, onThisMachine: false, trustedNetwork: false, textRecognition: false, inboxWaiting: 0, reasoningEffort: null, externalConsent: null, tokenConfigured: false, tokenSetAt: null, destinations: expect.any(Array) });
+    expect(await run(env, 'extraction_settings.get', {})).toEqual({ state: 'undecided', url: null, model: null, onThisMachine: false, trustedNetwork: false, textRecognition: false, inboxWaiting: 0, reasoningEffort: null, externalConsent: null, tokenConfigured: false, tokenSetAt: null, paused: null, usageThisMonth: null, destinations: expect.any(Array) });
     const captured = await capture(env, 'one');
     // no model: the rules read the text layer of the PDF (ADR-0060); a PDF without text leaves the receipt in the inbox
     expect(captured['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: true });

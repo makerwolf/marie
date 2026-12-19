@@ -385,9 +385,9 @@ export interface ModelExtractionSummary {
   readonly model: string;
   readonly modelDigest: string | null;
   /** The host that answered (a public or private OpenAI-compatible provider); null for a run before ADR-0063 and for Ollama. */
-  readonly providerHost?: string | null;
+  readonly providerHost: string | null;
   /** The token counts the provider reported; null when it gave none. */
-  readonly tokens?: RunTokens | null;
+  readonly tokens: RunTokens | null;
   /** The version string of the extractor (prompt, schema, post-processing). */
   readonly pipelineVersion: string;
   readonly durationMs: number;
@@ -749,6 +749,11 @@ export interface ReceiptRepository {
   lockForUpdate(id: string): Promise<void>;
   /** Stores a run of a model or of the rules for the file of a receipt, with one row per proposed field. Never changed afterwards. */
   addModelRun(run: NewModelRun | NewRulesRun): Promise<void>;
+  /**
+   * The runs of a model that named a provider host (ADR-0063 point 6) created at or after `since`, and the token counts they reported (a count a provider did not report adds nothing).
+   * The in-memory store holds the latest run of each receipt only.
+   */
+  modelUsageSince(since: Date): Promise<{ readonly runs: number; readonly prompt: number; readonly cached: number; readonly completion: number; readonly reasoning: number }>;
   /**
    * The supplier names the books know for the supplier name resolution of a rules run (ADR-0060 section 5): the names and VAT ids of the booked and imported
    * receipts of this direction (not `excludeReceiptId`), one row per pair of name and VAT id, the newest first (document date, then creation), at most `limit`.

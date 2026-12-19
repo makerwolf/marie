@@ -836,6 +836,24 @@ export class PgReceiptRepository implements ReceiptRepository {
     return rows.flatMap((row) => (row.supplier_name === null || row.supplier_name.trim() === '' ? [] : [{ supplierName: row.supplier_name, supplierVatId: row.supplier_vat_id }]));
   }
 
+  async modelUsageSince(since: Date): Promise<{ runs: number; prompt: number; cached: number; completion: number; reasoning: number }> {
+    const row = await this.#db
+      .selectFrom('extraction_run')
+      .select((eb) => [
+        eb.fn.countAll<string>().as('runs'),
+        eb.fn.coalesce(eb.fn.sum<string>('tokens_prompt'), sql<string>`0`).as('prompt'),
+        eb.fn.coalesce(eb.fn.sum<string>('tokens_cached'), sql<string>`0`).as('cached'),
+        eb.fn.coalesce(eb.fn.sum<string>('tokens_completion'), sql<string>`0`).as('completion'),
+        eb.fn.coalesce(eb.fn.sum<string>('tokens_reasoning'), sql<string>`0`).as('reasoning'),
+      ])
+      .where('organization_id', '=', this.#organizationId)
+      .where('method', '=', 'model')
+      .where('provider_host', 'is not', null)
+      .where('created_at', '>=', since)
+      .executeTakeFirstOrThrow();
+    return { runs: Number(row.runs), prompt: Number(row.prompt), cached: Number(row.cached), completion: Number(row.completion), reasoning: Number(row.reasoning) };
+  }
+
   async addModelRun(run: NewModelRun | NewRulesRun): Promise<void> {
     const byRules = run.method === 'rules';
     const inserted = await this.#db
