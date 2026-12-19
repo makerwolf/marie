@@ -95,6 +95,15 @@ nichts verändert." oder „Der Stand der Installation kann verändert sein."):
 Ein unverschlüsseltes oder fremdes Archiv und ein leerer Rechner brauchen weiter die Kommandozeile
 (`deploy/marie restore`, siehe [betrieb.md](betrieb.md)).
 
+### Nach einer Wiederherstellung aus einem Backup
+
+Wurde die Installation bei der Einrichtung aus einem Backup wiederhergestellt (siehe
+[erste-schritte.md](erste-schritte.md)), passt das alte Wiederherstellungsblatt nicht mehr zu ihr. Die
+Seite zeigt oben die Warnung **Das Wiederherstellungsblatt passt nicht mehr**, und die
+Einrichtungsliste der Übersicht führt den Backup-Schlüssel wieder als offen. Setzen Sie einen neuen
+Backup-Schlüssel: Dazu gibt es ein neues Blatt. Bewahren Sie das alte Blatt trotzdem auf, es öffnet die
+alten Backups.
+
 ## Backup-Schlüssel erstellen
 
 Nur für den Inhaber der Installation.
