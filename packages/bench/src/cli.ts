@@ -4,7 +4,11 @@
  *          [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision 0.995]
  *          [--limit <n>]   first n documents of the split, in manifest order (smoke runs)
  *        ollama-vision: --model <tag> [--ollama-url http://127.0.0.1:11434] [--max-pages 3] [--max-long-side 1600] [--timeout <seconds>] [--num-ctx <n>] [--prompt <version>] [--ocr <folder of the model files>]
- *        joint: the options of ollama-vision and of text-rules together (rules and model read each document and are merged field by field; the supplier's name is the model's; with --ocr one recognition per document serves both)
+ *        openai-vision: --base-url <url> --model <id> [--reasoning-effort <level>] [--max-pages 3] [--max-long-side 1600] [--timeout <seconds>] [--prompt <version>] [--ocr <folder>]
+ *          an OpenAI-compatible API (ADR-0063). The token is read from the environment variable MARIE_BENCH_TOKEN, never from an argument, and is not printed or stored.
+ *          A public host counts as cloud: it runs on a synthetic data set only (the guard has no override).
+ *        joint: the options of the model reader and of text-rules together (rules and model read each document and are merged field by field; the supplier's name is the model's; with --ocr one recognition per document serves both)
+ *          --reader ollama|openai   which model reader is merged with the rules (default ollama; openai takes the options of openai-vision)
  *        text-rules: [--own-vat <id>]... [--own-vat-from-set] [--no-company-name] [--ocr <folder of the model files>]   (reads the PDF text by rules, no model; with --ocr also the recognised text of scans and photos and of PDFs without text; the own VAT id is never taken for the supplier's)
  * Relative paths are resolved against the directory pnpm was started in.
  */
@@ -14,11 +18,12 @@ import { parseArgs } from 'node:util';
 import { LABEL_MODES, loadDataset, SPLITS, type LabelMode, type Split } from './dataset.js';
 import { inProcessOcr, OCR_VERSION } from '@marie/extraction';
 import { createExtractor, EXTRACTOR_IDS } from './extractors/index.js';
+import { TOKEN_VARIABLE } from './extractors/openai-vision.js';
 import { mostCommonVatId } from './extractors/text-rules.js';
 import { formatMarkdown, formatText } from './report.js';
 import { runBenchmark } from './run.js';
 
-const USAGE = `Usage: bench --dataset <dir> --extractor <${EXTRACTOR_IDS.join('|')}> [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision <0..1>] [--limit <n>]\n  ollama-vision: --model <tag> [--ollama-url <loopback url>] [--max-pages <n>] [--max-long-side <px>] [--timeout <seconds>] [--num-ctx <n>] [--prompt <version>] [--ocr <folder>]\n  text-rules: [--own-vat <id>]... [--own-vat-from-set] [--no-company-name] [--ocr <folder>]\n  joint: the options of both (the supplier's name is the model's)`;
+const USAGE = `Usage: bench --dataset <dir> --extractor <${EXTRACTOR_IDS.join('|')}> [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision <0..1>] [--limit <n>]\n  ollama-vision: --model <tag> [--ollama-url <loopback url>] [--max-pages <n>] [--max-long-side <px>] [--timeout <seconds>] [--num-ctx <n>] [--prompt <version>] [--ocr <folder>]\n  openai-vision: --base-url <url> --model <id> [--reasoning-effort <level>] [--max-pages <n>] [--max-long-side <px>] [--timeout <seconds>] [--prompt <version>] [--ocr <folder>]   (token in the environment variable ${TOKEN_VARIABLE}; a public host runs on a synthetic set only)\n  text-rules: [--own-vat <id>]... [--own-vat-from-set] [--no-company-name] [--ocr <folder>]\n  joint: the options of both (the supplier's name is the model's); --reader ollama|openai chooses the model reader (default ollama)`;
 
 async function main(argv: string[]): Promise<void> {
   const args = argv.filter((a, i) => !(a === '--' && i === 0));
@@ -34,6 +39,9 @@ async function main(argv: string[]): Promise<void> {
       limit: { type: 'string' },
       model: { type: 'string' },
       'ollama-url': { type: 'string' },
+      'base-url': { type: 'string' },
+      'reasoning-effort': { type: 'string' },
+      reader: { type: 'string', default: 'ollama' },
       'max-pages': { type: 'string' },
       'max-long-side': { type: 'string' },
       timeout: { type: 'string' },
@@ -51,6 +59,14 @@ async function main(argv: string[]): Promise<void> {
   if (split !== 'all' && !(SPLITS as readonly string[]).includes(split)) throw new Error(`--split must be dev, heldout or all\n${USAGE}`);
   const labels = values.labels ?? 'original';
   if (!(LABEL_MODES as readonly string[]).includes(labels)) throw new Error(`--labels must be ${LABEL_MODES.join(', ')}\n${USAGE}`);
+  const reader = values.reader ?? 'ollama';
+  if (reader !== 'ollama' && reader !== 'openai') throw new Error(`--reader must be ollama or openai\n${USAGE}`);
+  if (values.reader !== undefined && values.reader !== 'ollama' && values.extractor !== 'joint') throw new Error(`--reader only applies to the joint extractor\n${USAGE}`);
+  // The token: the environment only. A missing one stops the run before any data set is read.
+  const token = process.env[TOKEN_VARIABLE];
+  if ((values.extractor === 'openai-vision' || (values.extractor === 'joint' && reader === 'openai')) && (token === undefined || token === '')) {
+    throw new Error(`The token is read from the environment variable ${TOKEN_VARIABLE} (not from an argument); it is not set.`);
+  }
   const targetPrecision = values['target-precision'] === undefined ? undefined : Number(values['target-precision']);
   if (targetPrecision !== undefined && !(targetPrecision > 0 && targetPrecision <= 1)) throw new Error('--target-precision must be in (0, 1]');
 
@@ -81,6 +97,17 @@ async function main(argv: string[]): Promise<void> {
     textRules: {
       ownVat: ownVat,
       ...(values['no-company-name'] === true ? { companyName: false } : {}),
+    },
+    reader,
+    openai: {
+      ...(values.model === undefined ? {} : { model: values.model }),
+      ...(values['base-url'] === undefined ? {} : { baseUrl: values['base-url'] }),
+      ...(token === undefined ? {} : { token }),
+      ...(values['reasoning-effort'] === undefined ? {} : { reasoningEffort: values['reasoning-effort'] }),
+      ...(maxPages === undefined ? {} : { maxPages }),
+      ...(maxLongSide === undefined ? {} : { maxLongSide }),
+      ...(values.prompt === undefined ? {} : { promptVersion: values.prompt }),
+      ...(timeoutSeconds === undefined ? {} : { timeoutMs: timeoutSeconds * 1000 }),
     },
     ollama: {
       ...(values.model === undefined ? {} : { model: values.model }),
