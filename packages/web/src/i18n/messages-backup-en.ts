@@ -16,6 +16,8 @@ export const backupEn = {
   'backup.status.last.none': 'No backup recorded yet.',
   'backup.status.last.encrypted': '{when}, encrypted',
   'backup.status.last.plain': '{when}, not encrypted',
+  'backup.status.restored': 'Last restored',
+  'backup.status.restored.value': '{when}, from {archive}',
   'backup.how.title': 'How backups are made',
   'backup.how.script': 'The script on the server makes the backup: deploy/marie backup. On a VM set up with the Proxmox files it runs every night.',
   'backup.how.page': 'This page does not start a backup.',

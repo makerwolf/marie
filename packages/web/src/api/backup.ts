@@ -9,6 +9,8 @@ export interface BackupStatus {
   readonly keyFingerprint: string | null;
   readonly keyCount: number;
   readonly lastBackup: { readonly finishedAt: string; readonly encrypted: boolean } | null;
+  /** The newest restore from an archive that this database remembers; missing on a server from before it. */
+  readonly lastRestore?: { readonly finishedAt: string; readonly archiveName: string } | null;
   /** `null` (or missing): this installation has no backup service, the page shows the old card only. */
   readonly server?: BackupServer | null;
 }

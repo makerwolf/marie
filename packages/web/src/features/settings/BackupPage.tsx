@@ -221,6 +221,14 @@ function StatusCard({ status }: { status: BackupStatus }) {
             ? t('backup.status.last.none')
             : t(status.lastBackup.encrypted ? 'backup.status.last.encrypted' : 'backup.status.last.plain', { when: dateTime(status.lastBackup.finishedAt) })}
         </dd>
+        {status.lastRestore != null && (
+          <>
+            <dt>{t('backup.status.restored')}</dt>
+            <dd data-testid="backup-last-restore">
+              {t('backup.status.restored.value', { when: dateTime(status.lastRestore.finishedAt), archive: status.lastRestore.archiveName })}
+            </dd>
+          </>
+        )}
       </dl>
     </section>
   );
