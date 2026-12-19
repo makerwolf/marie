@@ -4,6 +4,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createPool } from '@marie/db';
+import { openStagingDatabase, shippedMigrationNames } from './backup-restore-staging.js';
 import { BackupWorker, type ToolProcess, type ToolRunner } from './backup-worker.js';
 import { backupKeyExists, decryptWithStoredKeys, encryptWithStoredKey, recordFinishedBackup } from './web/backup-admin.js';
 import { SecretBox } from './web/secret-box.js';
@@ -43,7 +44,9 @@ const runner: ToolRunner = {
   },
 };
 
-const pool = createPool(need('MARIE_DATABASE_OWNER_URL'), { max: 2, applicationName: 'marie-backup' });
+const ownerUrl = need('MARIE_DATABASE_OWNER_URL');
+// The worker's own connection to the live database: ended during the swap of a restore (it would keep the database from being renamed) and opened again.
+let pool = createPool(ownerUrl, { max: 2, applicationName: 'marie-backup' });
 const box = SecretBox.fromEnvironment(process.env);
 const worker = new BackupWorker({
   directory: need('MARIE_BACKUP_DIR'),
@@ -56,6 +59,16 @@ const worker = new BackupWorker({
     decrypt: (input, output) => decryptWithStoredKeys(pool, box, input, output),
   },
   record: (run) => recordFinishedBackup(pool, { archiveName: run.archiveName, encrypted: true, keyFingerprint: run.fingerprint }),
+  restore: {
+    shippedMigrations: shippedMigrationNames,
+    openStaging: (database) => openStagingDatabase(ownerUrl, database, box),
+    liveDatabase: {
+      release: () => pool.end(),
+      reopen: () => {
+        pool = createPool(ownerUrl, { max: 2, applicationName: 'marie-backup' });
+      },
+    },
+  },
 });
 
 await worker.recover();

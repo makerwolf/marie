@@ -8,8 +8,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { chmod, mkdir, readdir, rename, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { runRestore, recoverRestore, type RestoreHost, type RestoreOptions } from './backup-restore.js';
 import {
   asJobRequest,
   asJobState,
@@ -18,6 +20,7 @@ import {
   ensureDirs,
   HEARTBEAT_INTERVAL_MS,
   JOB_FILE,
+  readJobState,
   readJsonFile,
   writeJsonAtomic,
   type BackupStep,
@@ -58,9 +61,11 @@ export interface BackupWorkerOptions {
   readonly clock?: () => Date;
   readonly log?: (line: string) => void;
   readonly pollMs?: number;
+  /** What a restore needs besides the above; absent: a restore request fails with `restore_not_available`. */
+  readonly restore?: RestoreOptions;
 }
 
-class JobError extends Error {
+export class JobError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
   }
@@ -109,6 +114,7 @@ export class BackupWorker {
   /** At start: scratch directories of an earlier run go, a job found running failed, partial archives go. */
   async recover(): Promise<void> {
     await ensureDirs(this.#o.directory);
+    // after the loop over the states below, which may still need `.work-` of nothing: scratch goes first
     for (const name of await readdir(this.#o.directory)) {
       if (name.startsWith('.work-')) await rm(join(this.#o.directory, name), { recursive: true, force: true });
     }
@@ -122,11 +128,30 @@ export class BackupWorker {
       }
       const state = asJobState(await readJsonFile(join(this.#dirs.state, name)));
       if (state?.status === 'running') {
-        await writeJsonAtomic(join(this.#dirs.state, name), { ...state, status: 'failed', finishedAt: this.#now().toISOString(), error: { code: 'failed', changed: false } });
-        this.#log(`[backup] job ${state.id} was running when the worker stopped; marked failed`);
+        if (state.kind === 'restore') {
+          await recoverRestore(this.#host(state.id, async () => undefined), state);
+        } else {
+          await writeJsonAtomic(join(this.#dirs.state, name), { ...state, status: 'failed', finishedAt: this.#now().toISOString(), error: { code: 'failed', changed: false } });
+          this.#log(`[backup] job ${state.id} was running when the worker stopped; marked failed`);
+        }
       } else if (state !== undefined && state.finishedAt !== null && this.#now().getTime() - Date.parse(state.finishedAt) > 7 * 86_400_000) {
         await rm(join(this.#dirs.state, name), { force: true });
       }
+    }
+    await this.#removeStaleQuietFiles();
+  }
+
+  /** A quiet file of a job that no longer runs is of no use; the web server writes a new one for the next restore. */
+  async #removeStaleQuietFiles(): Promise<void> {
+    let names: string[];
+    try {
+      names = await readdir(this.#dirs.quiet);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const state = await readJobState(this.#o.directory, name);
+      if (state?.status !== 'running') await rm(join(this.#dirs.quiet, name), { force: true });
     }
   }
 
@@ -154,7 +179,7 @@ export class BackupWorker {
 
   async #run(request: JobRequest): Promise<void> {
     const statePath = join(this.#dirs.state, `${request.id}.json`);
-    let state: JobState = { id: request.id, kind: 'backup', status: 'running', step: null, archiveName: null, startedAt: this.#now().toISOString(), finishedAt: null, error: null };
+    let state: JobState = { id: request.id, kind: request.kind, status: 'running', step: null, archiveName: request.archiveName ?? null, startedAt: this.#now().toISOString(), finishedAt: null, error: null };
     const save = async (patch: Partial<JobState>): Promise<void> => {
       state = { ...state, ...patch };
       await writeJsonAtomic(statePath, state);
@@ -164,7 +189,11 @@ export class BackupWorker {
     await unlink(join(this.#dirs.jobs, `${request.id}.json`)).catch(() => undefined);
     const work = join(this.#o.directory, `.work-${request.id}`);
     try {
-      const archiveName = await this.#backup(request, work, async (step) => save({ step }));
+      if (request.kind === 'restore') {
+        await runRestore(this.#host(request.id, save), request);
+        return;
+      }
+      const archiveName = await this.#backup('backup', request, work, async (step) => save({ step }));
       await save({ status: 'done', step: null, archiveName, finishedAt: this.#now().toISOString() });
     } catch (error) {
       const code = error instanceof JobError ? error.code : 'failed';
@@ -195,7 +224,37 @@ export class BackupWorker {
     return status;
   }
 
-  async #backup(request: JobRequest, work: string, step: (s: BackupStep) => Promise<void>): Promise<string> {
+  /** What a restore job may use of the worker. */
+  #host(id: string, save: (patch: Partial<JobState>) => Promise<void>): RestoreHost {
+    return {
+      id,
+      options: this.#o,
+      directory: this.#o.directory,
+      filesDirectory: this.#o.filesDirectory,
+      now: () => this.#now(),
+      log: (line) => this.#log(line),
+      save,
+      tool: (command, args, io) => this.#tool(command, args, io),
+      lines: (command, args, onLine) => this.#lines(command, args, onLine),
+      spawn: (command, args, env) => this.#spawn(command, args, env),
+      stopping: () => this.#stopping,
+      safetyBackup: (request, work) => this.#backup('before-restore', request, work, async () => undefined),
+    };
+  }
+
+  /** Runs a tool and hands every line of its output to `onLine`; resolves with the exit status. */
+  async #lines(command: string, args: readonly string[], onLine: (line: string) => void): Promise<number> {
+    const proc = this.#spawn(command, args);
+    proc.stdin.end();
+    const reader = createInterface({ input: proc.stdout, crlfDelay: Infinity });
+    const read = (async () => {
+      for await (const line of reader) onLine(line);
+    })();
+    const [status] = await Promise.all([proc.exit, read]);
+    return status;
+  }
+
+  async #backup(kind: 'backup' | 'before-restore', request: JobRequest, work: string, step: (s: BackupStep) => Promise<void>): Promise<string> {
     if (!(await this.#o.keys.exists())) throw new JobError('backup_key_missing', 'No backup key is stored.');
     await mkdir(work, { mode: 0o700 });
     await chmod(work, 0o700);
@@ -210,7 +269,7 @@ export class BackupWorker {
     await step('files');
     const tarStatus = await this.#tool(
       'tar',
-      ['-C', this.#o.filesDirectory, '--warning=no-file-changed', '--warning=no-file-removed', '--exclude=.tmp-*', '-cf', '-', '.'],
+      ['-C', this.#o.filesDirectory, '--warning=no-file-changed', '--warning=no-file-removed', '--exclude=.tmp-*', '--exclude=.restore-new-*', '--exclude=.restore-old-*', '-cf', '-', '.'],
       { stdout: files },
     );
     if (tarStatus !== 0 && tarStatus !== 1) throw new JobError('failed', `tar of the files exited with ${tarStatus}`);
@@ -220,7 +279,7 @@ export class BackupWorker {
     if ((await this.#tool('tar', ['-tf', files], {})) !== 0) throw new JobError('failed', 'the file archive cannot be read back');
     await writeFile(join(work, 'SHA256SUMS'), `${await sha256(dump)}  database.dump\n${await sha256(files)}  files.tar\n`, { mode: 0o600 });
 
-    const name = `marie-backup-${compactUtc(this.#now())}-${randomBytes(4).toString('hex')}.tar.enc`;
+    const name = `marie-${kind}-${compactUtc(this.#now())}-${randomBytes(4).toString('hex')}.tar.enc`;
     const archive = join(this.#dirs.archives, name);
     const partial = `${archive}.partial`;
     try {
