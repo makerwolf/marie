@@ -1,3 +1,5 @@
+import { readdirSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
 /**
@@ -8,20 +10,35 @@ import { defineConfig } from '@playwright/test';
  * `pnpm test:e2e:only <file> ...` runs the named files against the build that is there. A file is the smallest unit
  * that runs alone: its tests are one story, so a `--grep` for single tests leaves out the steps they build on.
  *
- * MARIE_E2E_WORKERS sets the number of files that run at once (default 6; 1 is the old serial run).
+ * MARIE_E2E_WORKERS sets the number of files that run at once (default 8; 1 is the old serial run). Measured on
+ * 16 cores (2026-12-19): 6 workers 2.7 min, 8 about 1.9 min, 10 about 1.6 min, 12 slower again and a test failed. 8 leaves
+ * room for what else runs on the machine.
  * MARIE_E2E_SCREENSHOTS=1 also writes the screenshots (or a directory to write them to); see e2e/fixtures.ts.
  */
 const workers = Number.parseInt(process.env['MARIE_E2E_WORKERS'] ?? '', 10);
+
+/**
+ * The largest spec files start first. Playwright takes the files by name, so the long ones late in the alphabet
+ * (layouts, receipts) used to start last and the run ended with one of them alone on one worker. Files start in the
+ * order of the projects, so every file is a project of its own, largest file first: size is a fair guess of duration
+ * and needs no list that somebody has to keep.
+ */
+const E2E_DIR = fileURLToPath(new URL('e2e/', import.meta.url));
+const specsBySize = readdirSync(E2E_DIR)
+  .filter((name) => name.endsWith('.spec.ts'))
+  .map((name) => ({ name, size: statSync(`${E2E_DIR}${name}`).size }))
+  .sort((a, b) => b.size - a.size || a.name.localeCompare(b.name));
 
 export default defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/global-setup.ts',
   // Files in parallel; inside a file the tests are a story that builds on itself (set up, sign out, sign in, ...).
-  workers: Number.isInteger(workers) && workers > 0 ? workers : 6,
+  workers: Number.isInteger(workers) && workers > 0 ? workers : 8,
   fullyParallel: false,
   timeout: 90_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
+  projects: specsBySize.map(({ name }) => ({ name: name.slice(0, -'.spec.ts'.length), testMatch: `**/${name}` })),
   outputDir: 'test-results',
   use: {
     browserName: 'chromium',

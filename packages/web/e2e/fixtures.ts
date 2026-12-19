@@ -32,6 +32,11 @@ export async function painted(page: Page): Promise<void> {
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 }
 
+/**
+ * The server and database of a worker, for the files that do not start their own (app.spec.ts, dev-proxy.spec.ts).
+ * Only a test that names `harness` may depend on it: an override of `baseURL` used to, and Playwright sets up the
+ * context options for every hook, so each worker started a second server and database that no test used.
+ */
 interface WorkerFixtures {
   readonly harness: Harness;
 }
@@ -47,9 +52,6 @@ export const test = base.extend<object, WorkerFixtures>({
     },
     { scope: 'worker' },
   ],
-  baseURL: async ({ harness }, use) => {
-    await use(harness.origin);
-  },
 });
 
 export { expect };

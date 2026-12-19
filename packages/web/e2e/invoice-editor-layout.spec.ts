@@ -5,7 +5,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, painted, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
@@ -163,9 +163,10 @@ test('the editor uses the whole work area: the positions are a table where the f
   const modes: Record<string, Measured> = {};
   const open = async (width: number, height: number, preview: 'on' | 'off', draft = 'long'): Promise<void> => {
     await page.setViewportSize({ width, height });
-    await page.goto(`/invoices/${ids[draft]}`);
+    // The choice of the preview is read when the editor opens: stored first (on any page of the app), one load per window.
+    if (!page.url().startsWith(harness.origin)) await page.goto('/invoices');
     await page.evaluate((value) => localStorage.setItem('marie.invoice.preview', value), preview);
-    await page.reload();
+    await page.goto(`/invoices/${ids[draft]}`);
     await expect(page.getByTestId('invoice-lines')).toBeVisible();
     await expect(page.getByTestId('line-result-0')).toContainText(/\d/u, { timeout: 15_000 });
     await saved(page);
@@ -218,7 +219,7 @@ test('the editor uses the whole work area: the positions are a table where the f
       {
         const tall = await page.evaluate(() => document.documentElement.scrollHeight);
         await page.setViewportSize({ width, height: Math.min(tall + 40, 3000) });
-        await page.waitForTimeout(300);
+        await painted(page);
         // The widths are about the layout: both themes, in German only (the other screens cover English).
         await captureScreen(page, `92-invoice-editor-${width}-preview-${preview}`, { fullPage: false, locales: ['de-AT'] });
       }
