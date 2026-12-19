@@ -4,6 +4,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createPool } from '@marie/db';
+import { openRestoreKeys } from './backup-restore-keys.js';
 import { openStagingDatabase, shippedMigrationNames } from './backup-restore-staging.js';
 import { BackupWorker, type ToolProcess, type ToolRunner } from './backup-worker.js';
 import { backupKeyExists, decryptWithStoredKeys, encryptWithStoredKey, recordFinishedBackup } from './web/backup-admin.js';
@@ -61,7 +62,15 @@ const worker = new BackupWorker({
   record: (run) => recordFinishedBackup(pool, { archiveName: run.archiveName, encrypted: true, keyFingerprint: run.fingerprint }),
   restore: {
     shippedMigrations: shippedMigrationNames,
-    openStaging: (database) => openStagingDatabase(ownerUrl, database, box),
+    openStaging: (database, oldSecretKey) => openStagingDatabase(ownerUrl, database, box, oldSecretKey),
+    // The live database through the worker's own connection (it is read at call time: the pool is replaced after a swap).
+    liveSetupState: async () => {
+      const state = (await pool.query<{ s: string }>('SELECT auth_setup_state() AS s')).rows[0]?.s;
+      // Anything that is not clearly "no user" or "abandoned setup" counts as set up.
+      return state === 'none' || state === 'pending' ? state : 'complete';
+    },
+    openKeys: (sealed, jobId) => openRestoreKeys(box, jobId, sealed),
+    isCurrentSecretKey: (key) => box.isCurrentKey(key),
     liveDatabase: {
       release: () => pool.end(),
       reopen: () => {
