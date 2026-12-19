@@ -56,6 +56,8 @@ export interface LineForm {
   readonly rateTyped: boolean;
   readonly tax: string;
   readonly taxTyped: boolean;
+  /** The tax text came from the stored receipt and nobody typed it on this page: a new tax code may still replace it. Never sent. */
+  readonly taxStored?: boolean | undefined;
   /** Null: an ordinary expense line. */
   readonly asset: AssetForm | null;
   /** The old system marked the position as an asset (an import): only a hint beside the switch, not sent. */
@@ -137,6 +139,7 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
       mode: 'gross',
       tax: format.amount(line.tax),
       taxTyped: true,
+      taxStored: true,
       importedAsset: line.importedAsset === true,
       privateShare: line.privateShareBp > 0 ? { percent: format.percentBp(line.privateShareBp).replace(/\s*%/u, ''), note: line.privateShareNote ?? '' } : null,
       asset:

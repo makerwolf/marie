@@ -119,14 +119,18 @@ export function AmountBlock(props: AmountBlockProps) {
 
   /** Sets the rate (and therefore the typed side of the pair) of a line to the rate of a code. */
   const withRateOf = (line: LineForm, code: TaxCodeInfo | undefined): Partial<LineForm> =>
-    code === undefined ? {} : { rate: rateText(i18n, code.rateBp), rateTyped: true, taxTyped: false, tax: '' };
+    code === undefined ? {} : { rate: rateText(i18n, code.rateBp), rateTyped: true, taxTyped: false, taxStored: false, tax: '' };
 
   /** The rate text is still the one the previous code gave: nobody typed another, so a new code may replace it. */
   const rateFollowsCode = (line: LineForm): boolean => {
-    if (line.rate.trim() === '' || !line.rateTyped) return line.rate.trim() === '' && !line.taxTyped;
+    if (line.rate.trim() === '' || !line.rateTyped) return line.rate.trim() === '' && (!line.taxTyped || line.taxStored === true);
     const previous = line.taxCodeKey === null ? undefined : codeByKey.get(line.taxCodeKey);
     return previous !== undefined && rateText(i18n, previous.rateBp) === line.rate;
   };
+
+  /** What a new code changes in the pair: its rate, unless the tax stored with the receipt already fits that rate (a stated tax off by a cent stays). */
+  const rateOfCode = (index: number, line: LineForm, code: TaxCodeInfo | undefined): Partial<LineForm> =>
+    !rateFollowsCode(line) || (line.taxStored === true && code !== undefined && rateFitsLine(code.rateBp, derived?.lines[index])) ? {} : withRateOf(line, code);
 
   // The lines (by key) whose tax code was filled in by a category default on this page: not chosen by the person, so a new category may replace it.
   const [autoCodes, setAutoCodes] = useState<ReadonlySet<string>>(() => new Set());
@@ -143,7 +147,7 @@ export function AmountBlock(props: AmountBlockProps) {
     const line = lines[index] as LineForm;
     setAuto(line.key, false);
     const code = key === null ? undefined : codeByKey.get(key);
-    update(index, { taxCodeKey: key, ...(rateFollowsCode(line) ? withRateOf(line, code) : {}) });
+    update(index, { taxCodeKey: key, ...rateOfCode(index, line, code) });
   };
 
   const chooseAccount = (index: number, accountId: string | null): void => {
@@ -165,13 +169,13 @@ export function AmountBlock(props: AmountBlockProps) {
       const fallbackCode = fallback === null ? undefined : codeByKey.get(fallback);
       const fits = fallbackCode !== undefined && rateFitsLine(fallbackCode.rateBp, derived?.lines[index]);
       setAuto(line.key, fits);
-      update(index, { accountId, taxCodeKey: fits ? fallback : null, ...share, ...text, ...(fits && rateFollowsCode(line) ? withRateOf(line, fallbackCode) : {}) });
+      update(index, { accountId, taxCodeKey: fits ? fallback : null, ...share, ...text, ...(fits ? rateOfCode(index, line, fallbackCode) : {}) });
       return;
     }
     // The category brings its usual tax code, unless one was chosen already.
     if (line.taxCodeKey === null && fallback !== null && codeByKey.has(fallback)) {
       setAuto(line.key, true);
-      update(index, { accountId, taxCodeKey: fallback, ...share, ...text, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
+      update(index, { accountId, taxCodeKey: fallback, ...share, ...text, ...rateOfCode(index, line, codeByKey.get(fallback)) });
     } else {
       update(index, { accountId, ...share, ...text });
     }
@@ -185,7 +189,7 @@ export function AmountBlock(props: AmountBlockProps) {
     // 0 %: the purchase code without tax (direction input, category exempt), if the country offers one; else only the rate is set.
     const matching = bp === 0 ? taxCodes.find((code) => code.rateBp === 0 && code.category === 'exempt' && code.direction === 'input') : taxCodes.find((code) => code.rateBp === bp && code.category === 'taxable');
     const keep = line.taxCodeKey !== null && codeByKey.get(line.taxCodeKey)?.rateBp === bp;
-    update(index, { rate: rateText(i18n, bp), rateTyped: true, taxTyped: false, tax: '', ...(!keep && line.taxCodeKey === null && matching !== undefined && { taxCodeKey: matching.key }) });
+    update(index, { rate: rateText(i18n, bp), rateTyped: true, taxTyped: false, taxStored: false, tax: '', ...(!keep && line.taxCodeKey === null && matching !== undefined && { taxCodeKey: matching.key }) });
   };
 
   const totals = derived?.totals ?? null;
@@ -560,7 +564,7 @@ function LineEditor({
             spellCheck={false}
             value={shownRate}
             disabled={disabled}
-            onChange={(event) => onChange({ rate: event.target.value, rateTyped: true, taxTyped: false, tax: '' })}
+            onChange={(event) => onChange({ rate: event.target.value, rateTyped: true, taxTyped: false, taxStored: false, tax: '' })}
             {...(describedByOf([!line.rateTyped && shownRate !== '' && `${id}-rate-calc`, rateError !== undefined && `${id}-rate-error`]))}
             {...(rateError !== undefined && { 'aria-invalid': true })}
           />
@@ -588,7 +592,7 @@ function LineEditor({
             spellCheck={false}
             value={shownTax}
             disabled={disabled}
-            onChange={(event) => onChange({ tax: event.target.value, taxTyped: true, rateTyped: false, rate: '' })}
+            onChange={(event) => onChange({ tax: event.target.value, taxTyped: true, taxStored: false, rateTyped: false, rate: '' })}
             {...(describedByOf([!line.taxTyped && shownTax !== '' && `${id}-tax-calc`, taxError !== undefined && `${id}-tax-error`]))}
             {...(taxError !== undefined && { 'aria-invalid': true })}
           />
