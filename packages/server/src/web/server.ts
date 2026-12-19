@@ -25,6 +25,7 @@ import { ImportRunJob } from '../import-run-job.js';
 import { createMail } from '../mail.js';
 import { ReceiptSeriesJob } from '../receipt-series-job.js';
 import { createAgentLogin } from './agent-login.js';
+import { BackupArchiveService } from './backup-archive-service.js';
 import { BackupKeyService } from './backup-key-service.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
@@ -72,6 +73,8 @@ export interface WebServerOptions {
   readonly mailAllowPrivateAddresses?: boolean;
   /** The folder the exports of another system are put in for the import (MARIE_IMPORT_DIR); absent: the import in the web app is off. */
   readonly importDirectory?: string;
+  /** The volume shared with the backup worker (MARIE_BACKUP_DIR); absent: no backups from the web app. */
+  readonly backupDirectory?: string;
   /** For tests only: the network and the waiting of the fetch of an export (the host itself is fixed in the fetch module). */
   readonly importFetchTesting?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>;
   /** Where exchange rates come from when none is stored (the ECB reference rates); absent: no fetching, rates are entered by hand (ADR-0026). */
@@ -163,6 +166,10 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     unitOfWork,
     auth,
     backupKeys: new BackupKeyService({ store: new PgBackupKeyStore(options.db), secrets: options.secrets, auth, unitOfWork }),
+    backupArchives:
+      options.backupDirectory === undefined
+        ? undefined
+        : new BackupArchiveService({ directory: options.backupDirectory, store: new PgBackupKeyStore(options.db), unitOfWork, clock }),
     publicOrigin: options.publicOrigin,
     trustedProxies: transport.trustedProxies,
     maxFileBytes,

@@ -37,6 +37,8 @@ export interface ServeConfig {
   readonly mailAllowPrivateAddresses: boolean;
   /** The folder the exports of another system are put in for the import (ADR-0024); without it the import in the web app is off. */
   readonly importDirectory: string | undefined;
+  /** The volume shared with the backup worker (MARIE_BACKUP_DIR); without it the web app starts no backups. */
+  readonly backupDirectory: string | undefined;
   /** Whether the server may fetch the reference exchange rates of the ECB (ADR-0026); off with MARIE_FX_FETCH=off. */
   readonly fxFetch: boolean;
   /** MARIE_YAXI_ENVIRONMENT: which environment of YAXI the bank fetch talks to (the key itself is entered per organization). */
@@ -118,6 +120,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     mailCaptureDirectory: env['MARIE_MAIL_CAPTURE_DIR'] === undefined || env['MARIE_MAIL_CAPTURE_DIR'] === '' ? undefined : resolve(env['MARIE_MAIL_CAPTURE_DIR']),
     mailAllowPrivateAddresses: flag(env, 'MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES', false),
     importDirectory: env['MARIE_IMPORT_DIR'] === undefined || env['MARIE_IMPORT_DIR'] === '' ? undefined : resolve(env['MARIE_IMPORT_DIR']),
+    backupDirectory: env['MARIE_BACKUP_DIR'] === undefined || env['MARIE_BACKUP_DIR'] === '' ? undefined : resolve(env['MARIE_BACKUP_DIR']),
     fxFetch: env['MARIE_FX_FETCH']?.toLowerCase() !== 'off',
     bankFetch: readBankFetchSetting(env),
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],

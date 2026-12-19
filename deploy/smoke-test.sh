@@ -76,6 +76,15 @@ case "$archive" in *.tar.enc) ;; *) fail "expected encrypted backup archive (.ta
 [ "$(sql "SELECT count(*) FROM backup_run WHERE NOT encrypted")" -ge 2 ] || fail "the plain runs were not recorded"
 if grep -qF -- "$backup_key" "$archive"; then fail "the backup key appears in the archive in the clear"; fi
 
+step "the backup service of the web app"
+# Its heartbeat file is what the web app trusts (docs: the page "Sicherung" starts and downloads backups through this service).
+heartbeat=
+for _ in $(seq 1 30); do
+  if compose exec -T backup test -f /data/backups/heartbeat 2>/dev/null; then heartbeat=1; break; fi
+  sleep 1
+done
+[ -n "$heartbeat" ] || fail "the backup service wrote no heartbeat"
+
 step "large file archive check with GNU tar"
 compose exec -T marie bash -euo pipefail -c '
   tar --version | head -n 1

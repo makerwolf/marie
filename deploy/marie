@@ -83,7 +83,7 @@ cleanup() {
     as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
   fi
   if [ -n "$restore_stopped" ]; then
-    compose up -d marie >/dev/null 2>&1 || true
+    compose up -d marie backup >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -233,7 +233,8 @@ restore() {
   start_postgres
   as_admin pg_restore --list < "$work/database.dump" >/dev/null \
     || die "The database dump cannot be read back. Nothing was changed."
-  compose stop marie >&2
+  # The backup worker stops too: it must not make a backup in the middle of the swap.
+  compose stop marie backup >&2
   restore_stopped=1
 
   # Stage the restored database and files beside the live installation before replacing either.
