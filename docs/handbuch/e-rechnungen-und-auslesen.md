@@ -89,7 +89,7 @@ im Eingang, und es wird nichts gespeichert.
 
 ## Auslesen durch ein lokales Modell
 
-Ist die **Belegerkennung** eingeschaltet, liest ein Modell Dokumente, die keine strukturierte E-Rechnung sind (PDF,
+Ist die **Belegerkennung** eingeschaltet (lokal oder bei einem externen Dienst), liest ein Modell Dokumente, die keine strukturierte E-Rechnung sind (PDF,
 JPEG, PNG). Das geschieht nach dem Hochladen im Hintergrund; das Hochladen wartet nicht darauf.
 
 ### Einrichten: Einstellungen, Belegerkennung
@@ -103,11 +103,11 @@ Inhaberin oder der Inhaber das einrichtet). Es gibt drei Stände:
 |---|---|
 | **Noch nicht entschieden** | Nichts wurde gewählt. MARIE liest den Text von PDFs ohne Modell, mit der Texterkennung des Servers auch den von Fotos und Scans, und weist die Inhaberin oder den Inhaber darauf hin (siehe unten). |
 | **Aus** | Sie haben gewählt, ohne Modell zu arbeiten. MARIE liest wie eben beschrieben und weist nicht mehr darauf hin. |
-| **Ein** | Ein lokales Modell (Ollama) liest Belege, bei PDFs mit Text liest MARIE den Text zusätzlich selbst und vergleicht beides. Die Seite zeigt Adresse und Modell. |
+| **Ein** | Ein Modell liest Belege, entweder ein lokales (Ollama) oder ein externer Dienst (siehe [unten](#auslesen-durch-einen-externen-dienst)). Bei PDFs mit Text liest MARIE den Text zusätzlich selbst und vergleicht beides. Die Seite zeigt Adresse und Modell. |
 
 So richten Sie die Belegerkennung ein:
 
-1. Wählen Sie **Mit einem lokalen Modell (Ollama)** oder **Ohne Belegerkennung arbeiten**.
+1. Wählen Sie **Mit einem lokalen Modell (Ollama)**, **Mit einem externen Dienst** (eigener Abschnitt unten) oder **Ohne Belegerkennung arbeiten**.
 2. Tragen Sie bei Ollama die Adresse ein (Vorgabe `http://127.0.0.1:11434`, also dieser Rechner) und klicken Sie
    **Verbindung prüfen**. MARIE fragt Ollama dort nach seinen Modellen und schickt dabei kein Dokument.
 3. Wählen Sie aus der Liste ein Modell. Angeboten werden nur Modelle, die bei Ollama lokal installiert sind und Bilder
@@ -140,6 +140,72 @@ Nach dem Speichern bei **Ein** bietet die Seite an, die Belege zu lesen, die sch
 (**N Belege im Eingang lesen lassen**). Gelesen wird erst nach Ihrem Klick, einer nach dem anderen; die Seite sagt,
 wie viele vorgemerkt wurden und ob noch weitere warten (dann klicken Sie später noch einmal). Ändern Sie die
 Einstellung, werden die noch wartenden Lesevorgänge verworfen; die Belege bleiben im Eingang.
+
+### Auslesen durch einen externen Dienst
+
+Statt eines Modells auf Ihrem eigenen Rechner kann ein Anbieter im Internet die Belege lesen. MARIE kennt heute einen
+Anbieter, die Hetzner Inference API von Hetzner Online GmbH; außerdem gibt es **Eine andere Adresse** für jeden Dienst
+mit einer OpenAI-kompatiblen Schnittstelle (öffentlich oder in Ihrem eigenen Netz). Der externe Dienst ist nur für die
+Inhaberin oder den Inhaber der Firma; wer nur den Stand lesen darf, sieht Anbieter, Modell und Verbrauch, aber keine
+Eingabefelder.
+
+**Was Ihren Server verlässt.** Von jedem Beleg, den MARIE lesen lässt, gehen die Bilder der Seiten an den Anbieter. Wenn
+MARIE eine Kategorie vorschlägt, gehen außerdem die Namen Ihrer Kategorien, der Betreff jeder Zeile des Belegs und Ihr
+eigener Hinweis („Was ist das für ein Beleg?“) an den Anbieter. Belege nennen Personen: Ob Sie sie an einen Dienstleister
+senden, entscheiden Sie als Unternehmerin oder Unternehmer; MARIE gibt keine Rechtsauskunft.
+
+So richten Sie ihn ein. Die Seite zeigt die Schritte in dieser Reihenfolge:
+
+1. Wählen Sie **Mit einem externen Dienst** und dann den Anbieter (**Hetzner Online GmbH**) oder **Eine andere Adresse**.
+   Für eine eigene Adresse tragen Sie die Basisadresse ein (zum Beispiel `https://api.example.com/v1`; ein öffentlicher
+   Anbieter braucht `https://`).
+2. **Ihre Zustimmung.** Die Seite zeigt Anbieter, Adresse, Land der Verarbeitung, die Aussage des Anbieters zur
+   Speicherung (englisch, mit dem Tag, an dem MARIE sie gelesen hat) und die Quellen als Links. Das sind Aussagen des
+   Anbieters; MARIE prüft sie nicht und gibt keine Gewähr, der Anbieter kann sie ändern. Mit dem Anbieter muss ein
+   Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) abgeschlossen sein: MARIE kann das nicht prüfen, Sie setzen den Haken
+   und klicken **Zustimmung geben**. Bei einer eigenen öffentlichen Adresse schreiben Sie Anbieter, Land und die Aussage
+   zur Speicherung selbst auf. Die Zustimmung gilt für genau diese Adresse und wird mit Tag und Person gespeichert. Ein
+   Agent kann sie nicht geben. Eine Adresse in Ihrem eigenen Netz braucht keine Zustimmung, aber den Haken **Das ist mein
+   Rechner in einem Netz, dem ich vertraue**; bei dieser Rechner-Adresse (`127.0.0.1`) verlässt nichts den Rechner.
+3. **Zugangsschlüssel (Token).** Legen Sie beim Anbieter ein Token an und tragen Sie es ein. MARIE speichert es
+   verschlüsselt und zeigt es nie wieder, auch Ihnen nicht; die Seite sagt nur, seit wann eines gespeichert ist. **Token
+   ersetzen** und **Token entfernen** gibt es auch.
+4. **Modell und Speichern.** Bei Hetzner wählen Sie aus den Modellen, die MARIE kennt und die Bilder lesen; vorgeschlagen
+   ist GLM 5.3 Flash. Wie viel das Modell nachdenkt, legt MARIE fest. Bei einer eigenen Adresse tragen Sie den Namen des
+   Modells ein und, wenn der Anbieter es vorgibt, den Denkaufwand. Klicken Sie **Speichern**. Fehlt die Zustimmung für
+   eine öffentliche Adresse, sagt die Seite es in einem Satz und speichert nichts.
+5. **Prüfen.** **Anbieter prüfen** fragt den Anbieter nach seinen Modellen und lässt das gespeicherte Modell eine
+   erfundene Seite lesen; ein Beleg wird dabei nicht gesendet. Drei Schritte werden gezeigt (Liste der Modelle,
+   gewähltes Modell, Probeseite lesen), dazu die Modelle, die der Anbieter nennt. Schlägt ein Schritt fehl, steht ein Satz
+   dabei, was zu tun ist (kein Token, Token nicht angenommen, Anbieter nicht erreichbar, Modell nicht mehr verfügbar,
+   Modell liest keine Bilder, Limit erreicht, zu viele Anfragen).
+
+**Kosten.** Der Anbieter berechnet nach Tokens; MARIE kennt die Preise nicht und zeigt keinen Eurobetrag. Die Seite
+zeigt den Verbrauch des Monats in Tokens (Lesen und Zuordnen zusammen). Die einzige harte Grenze für die Kosten ist das
+Limit, das Sie beim Anbieter für Ihr Token festlegen: Legen Sie darum ein Token nur für MARIE an und geben Sie ihm ein
+niedriges Limit pro Monat. MARIE hat kein eigenes Limit.
+
+**Wenn es nicht geht.** Nimmt der Anbieter das Token nicht an, gibt es das Modell nicht mehr oder ist das Limit
+erreicht, pausiert das Lesen durch das Modell: Die Seite zeigt die Ursache und seit wann, und MARIE liest Belege nur mit
+den eigenen Regeln (Text von PDFs, Texterkennung für Fotos und Scans), nichts geht verloren. Die Pause endet, wenn Sie
+die Einstellung speichern, ein Token eintragen oder die Prüfung besteht. Auf der Seite eines Belegs steht bei einem
+gescheiterten Lauf derselbe Grund, mit einem Link zu den Einstellungen.
+
+**Wo ein Beleg gelesen wurde.** Der Hinweiskasten eines Belegs sagt bei einem externen Dienst „Gelesen von
+(Modell) bei (Adresse)“. Das ist auch der Nachweis, an wen die Seiten gingen.
+
+**Widerrufen.** **Zustimmung widerrufen** schaltet die Belegerkennung aus, wenn sie auf diesen Anbieter zeigt, und
+verwirft wartende Lesevorgänge (die Belege bleiben im Eingang); was schon gelesen ist, bleibt. Das Token bleibt
+gespeichert, bis Sie **Token entfernen** klicken. Wollen Sie ganz ohne Modell arbeiten, wählen Sie **Ohne
+Belegerkennung arbeiten**.
+
+**Qualität und Tempo.** In MARIEs eigener Messung an Belegen der Inhaberin lasen das lokale Modell und das Hetzner-Modell
+ungefähr gleich gut, das externe etwa doppelt so schnell (ADR-0063). Prüfen Sie jeden Wert trotzdem wie bisher am
+Dokument.
+
+**Noch nicht gebaut.** Einen Schalter „diesen Beleg nie senden“ je Beleg oder Lieferant gibt es noch nicht: Wollen Sie
+einen Beleg nicht senden, antworten Sie auf die Frage vor dem ersten Lesen mit Nein. Ein eigenes Budget von MARIE gibt es
+nicht. Der Server braucht ausgehend HTTPS zum gewählten Anbieter ([betrieb.md](betrieb.md)).
 
 ### Der Hinweis, solange nichts entschieden ist
 
@@ -412,6 +478,7 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   Lieferanten ist es nicht ausprobiert.
 - Ein PDF, das MARIE aus Speicher- oder Zeitgründen nicht lesen kann, oder eines über 5 MB, gilt als „keine
   E-Rechnung“; die Seite sagt es nicht, nur das Protokoll des Servers.
+- Der externe Dienst: gegen keinen echten Anbieter über den Server ausprobiert außer in MARIEs eigener Messung; die Aussagen des Anbieters zur Speicherung hat niemand mit juristischer Ausbildung gelesen.
 - Das Modell: nicht über den Server mit einer anderen Maschine oder im Docker-Abbild ausprobiert. Die Qualität auf
   echten Belegen ist nur stichprobenartig geprüft.
 - Die Texterkennung für Scans und Fotos kann sich irren wie das Modell: Haben beide eine undeutliche Ziffer gleich
