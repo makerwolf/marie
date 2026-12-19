@@ -41,6 +41,7 @@ import {
   MODEL_READABLE,
   askForRulesReading,
   readingSetting,
+  noProviderMessage,
   ownIdentityOf,
   supplierNameOf,
   type ModelExtractionRequest,
@@ -259,7 +260,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         let asking = false;
         const file = receipt.files[0];
         const userId = personOf(context);
-        const reading = input.readLater !== true && !duplicate && proposal === undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined ? await readingSetting(context, extraction) : undefined;
+        const reading = input.readLater !== true && !duplicate && proposal === undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined ? await readingSetting(context, options) : undefined;
         if (extraction !== undefined && reading !== undefined && file !== undefined && userId !== undefined) {
           if (extraction.reserve(context.organizationId, receipt.id)) {
             asking = true;
@@ -363,8 +364,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       inverse: 'receipt.reject',
       auditOutput: (output) => redactReceiptForAudit(output),
       handler: async ({ id: receiptId, replace, extractionHint: givenHint }, context) => {
-        const reading = await readingSetting(context, extraction);
-        if (extraction === undefined || reading === undefined) throw new ReceiptError('no_provider', 'Reading documents with a model is not turned on for this organization (extraction_settings.get says its state).');
+        const reading = await readingSetting(context, options);
+        if (extraction === undefined || reading === undefined) throw new ReceiptError('no_provider', await noProviderMessage(context, extraction));
         const receipt = await requireReceipt(context, receiptId);
         if (receipt.status !== 'inbox' && receipt.status !== 'needs_review') {
           throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; only a receipt in the inbox or in needs_review can be read by a model.`);
@@ -418,6 +419,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         '(only when the country module has exactly one such code, and not for a supplier whose VAT id starts with the organization\'s own country code). If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) ' +
         'stores a problem code and no values. A rules run takes no provider, model, digest, categories, replaces or failure result (a failed or empty reading stores no run); its supplier name is never the reader\'s guess: the command ' +
         'looks the VAT id up among the contacts and the earlier receipts of the same direction (name_by_vat_id) and, else, the guess (supplierNameGuess, never stored or audited) as a search key (name_by_search); none found, no name. ' +
+        'A model run may carry providerHost (the host of the OpenAI-compatible provider that answered) and tokens (prompt, cached, completion and reasoning counts the provider reported, reading and assigning together); a rules run takes neither. ' +
         'A rules run may carry modelFailure (the code of a model that was asked first and failed): its problem is added to the run, the receipt gets the values of the rules. ' +
         'A model run may carry rulesVersion: the rules read the text of the document (text layer or recognised text) next to the model and the prediction is the merge of both (reasons readers_agree, readers_differ, read_by_rules); the stored pipeline version is then ' +
         '"<pipelineVersion>+<rulesVersion>", and for such a run the VAT id of the merge, when the rules read it, looks up the supplier name in the books first (name_by_vat_id, the model\'s name differing from it adds readers_differ), ' +
@@ -434,6 +436,10 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         model: z.string().min(1).max(200).optional(),
         /** Model runs only. */
         modelDigest: z.string().min(1).max(200).nullable().optional(),
+        /** Model runs only: the host of the OpenAI-compatible provider that answered (ADR-0063 point 7). */
+        providerHost: z.string().min(1).max(253).optional(),
+        /** Model runs only: the token counts the provider reported, reading and assigning together (ADR-0063 point 6). */
+        tokens: z.object({ prompt: z.int().min(0).nullable(), cached: z.int().min(0).nullable(), completion: z.int().min(0).nullable(), reasoning: z.int().min(0).nullable() }).optional(),
         /** What the reader guessed for the supplier's name (rules runs only): a search key for the names of the books, never a value, never stored, never audited. */
         supplierNameGuess: z.string().min(1).max(300).optional(),
         /** Model runs only: the rules read the text of the document next to the model and `result.prediction` is the merge of both (ADR-0060 slice 3). The version of the rules. */
@@ -472,6 +478,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         method: input.method ?? 'model',
         provider: input.provider ?? null,
         model: input.model ?? null,
+        ...(input.providerHost !== undefined && { providerHost: input.providerHost }),
+        ...(input.tokens !== undefined && { tokens: input.tokens }),
         pipelineVersion: input.pipelineVersion,
         ...(input.rulesVersion !== undefined && { rulesVersion: input.rulesVersion }),
         ...(input.modelFailure !== undefined && { modelFailure: input.modelFailure }),
@@ -491,7 +499,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const byRules = input.method === 'rules';
         // Strict per method: each takes only its own fields.
         if (byRules) {
-          if (input.provider !== undefined || input.model !== undefined || input.modelDigest !== undefined || input.assignFailed !== undefined || input.replaces !== undefined || input.rulesVersion !== undefined) {
+          if (input.provider !== undefined || input.model !== undefined || input.modelDigest !== undefined || input.providerHost !== undefined || input.tokens !== undefined || input.assignFailed !== undefined || input.replaces !== undefined || input.rulesVersion !== undefined) {
             throw new ReceiptError('invalid_input', 'A run of the rules has no provider, model, digest, assign flag, replaces or rules version.');
           }
           if (input.result.status !== 'read' || input.result.categories !== undefined) throw new ReceiptError('invalid_input', 'A run of the rules stores values only: a failed or empty reading is no run, and the rules assign no categories.');
@@ -512,6 +520,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
               provider: input.provider as string,
               model: input.model as string,
               modelDigest: input.modelDigest as string | null,
+              ...(input.providerHost !== undefined && { providerHost: input.providerHost }),
+              ...(input.tokens !== undefined && { tokens: input.tokens }),
               // a joint run says that the rules took part: the version of the rules stands behind a plus sign
               pipelineVersion: (input.rulesVersion === undefined ? input.pipelineVersion : `${input.pipelineVersion}+${input.rulesVersion}`).slice(0, 100),
               durationMs: input.durationMs,

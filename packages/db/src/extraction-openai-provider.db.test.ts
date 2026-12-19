@@ -62,6 +62,17 @@ describe.skipIf(!databaseTestsEnabled)('the OpenAI-compatible provider on Postgr
     countries.register(austria);
     const registry = new CommandRegistry();
     registerReceiptCommands(registry, countries, { tokenSealer: sealer });
+    registry.register(
+      defineCommand({
+        name: 'test.usage',
+        description: 'test only',
+        input: z.object({ since: z.string() }),
+        output: z.object({ runs: z.int(), prompt: z.int(), cached: z.int(), completion: z.int(), reasoning: z.int() }),
+        scope: 'receipts:read',
+        risk: 'read',
+        handler: async (input, context) => context.tx.get(RECEIPT_STORE).modelUsageSince(new Date(input.since)),
+      }),
+    );
     // a test-only command that stores a run through the repository, as the job does
     registry.register(
       defineCommand({
@@ -204,5 +215,40 @@ describe.skipIf(!databaseTestsEnabled)('the OpenAI-compatible provider on Postgr
       { provider_host: 'inference.hetzner.com', tokens_prompt: 1200, tokens_cached: 0, tokens_completion: 300, tokens_reasoning: null },
     ]);
     await expect(t.admin.query(`UPDATE extraction_run SET tokens_prompt = -1 WHERE receipt_id = $1`, [receiptId])).rejects.toThrow();
+  });
+
+  it('sums the runs that named a host since a time, per organization, counting a missing count as nothing', async () => {
+    const receiptOf = async (org: Org, name: string) => {
+      const captured = await run(org, 'receipt.capture', { fileName: `${name}.pdf`, contentBase64: encodeBase64(samplePdf(name)), direction: 'expense' });
+      const receiptId = captured['receipt'].id as string;
+      const fileId = (await rows(`SELECT file_id FROM receipt_file WHERE receipt_id = $1`, [receiptId]))[0].file_id as string;
+      return { receiptId, fileId };
+    };
+    const usage = async (org: Org, since: Date) => (await run(org, 'test.usage', { since: since.toISOString() })) as Record<string, number>;
+    const dbNow = async () => new Date((await rows(`SELECT clock_timestamp() AS now`))[0].now as Date);
+    const other = await receiptOf(orgs.other, 'usage-other');
+    const first = await receiptOf(orgs.main, 'usage-1');
+    const long = new Date('2000-01-01T00:00:00Z');
+    const before = await usage(orgs.main, long);
+    await run(orgs.main, 'test.add_run', { ...first, providerHost: 'inference.hetzner.com', tokens: { prompt: 100, cached: 10, completion: 20, reasoning: 5 } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const middle = await dbNow();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // a run without a host (Ollama) and one of another organization are never counted; a run with a host and no counts is a run
+    await run(orgs.main, 'test.add_run', { ...first });
+    await run(orgs.other, 'test.add_run', { ...other, providerHost: 'inference.hetzner.com', tokens: { prompt: 5000, cached: 0, completion: 5000, reasoning: 0 } });
+    await run(orgs.main, 'test.add_run', { ...first, providerHost: 'inference.hetzner.com' });
+    await run(orgs.main, 'test.add_run', { ...first, providerHost: 'inference.hetzner.com', tokens: { prompt: 1000, cached: 0, completion: 300, reasoning: 0 } });
+    const all = await usage(orgs.main, long);
+    expect(all['runs']! - before['runs']!).toBe(3);
+    expect(all['prompt']! - before['prompt']!).toBe(1100);
+    expect(all['cached']! - before['cached']!).toBe(10);
+    expect(all['completion']! - before['completion']!).toBe(320);
+    expect(all['reasoning']! - before['reasoning']!).toBe(5);
+    expect(await usage(orgs.main, middle)).toEqual({ runs: 2, prompt: 1000, cached: 0, completion: 300, reasoning: 0 });
+    expect(await usage(orgs.main, new Date(Date.now() + 86_400_000))).toEqual({ runs: 0, prompt: 0, cached: 0, completion: 0, reasoning: 0 });
+    expect((await usage(orgs.other, long))['prompt']).toBeGreaterThanOrEqual(5000);
+    // the command answers null for no run at all, and the counts otherwise
+    expect(await run(orgs.main, 'extraction_settings.get', {})).toMatchObject({ paused: null, usageThisMonth: { runs: expect.any(Number) } });
   });
 });

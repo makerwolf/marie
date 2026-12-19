@@ -135,3 +135,53 @@ export function withDefaultTag(model: string): string {
   const lastSegment = model.slice(model.lastIndexOf('/') + 1);
   return lastSegment.includes(':') ? model : `${model}:latest`;
 }
+
+/** The codes of the check of an OpenAI-compatible provider (ADR-0063): the step that failed says why. */
+export const PROVIDER_CHECK_FAILURES = [
+  'no_token',
+  'provider_auth',
+  'unreachable',
+  'timeout',
+  'provider_error',
+  'model_unavailable',
+  'model_no_vision',
+  'schema_ignored',
+  'provider_budget',
+  'rate_limited',
+  'request_too_large',
+  'address_not_allowed',
+  'busy',
+] as const;
+export type ProviderCheckFailure = (typeof PROVIDER_CHECK_FAILURES)[number];
+export type ProviderCheckStepResult = 'ok' | 'skipped' | ProviderCheckFailure;
+
+/** Token counts as a provider reported them; null: not reported. */
+export interface UsageCounts {
+  readonly prompt: number | null;
+  readonly cached: number | null;
+  readonly completion: number | null;
+  readonly reasoning: number | null;
+}
+
+/** What the job asks of the check: the stored setting and the opened token (memory only, never returned). */
+export interface ProviderCheckRequest {
+  readonly organizationId: string;
+  readonly url: string;
+  readonly model: string;
+  readonly reasoningEffort: string | null;
+  readonly trustedNetwork: boolean;
+  readonly token: string | undefined;
+  /** Ids spelled as MARIE knows them, for collapsing two ids of one model. */
+  readonly preferredIds: readonly string[];
+}
+
+export interface ProviderCheckResult {
+  readonly status: 'ok' | 'failed';
+  readonly reason: ProviderCheckFailure | null;
+  readonly steps: { readonly models: ProviderCheckStepResult; readonly model: ProviderCheckStepResult; readonly reading: ProviderCheckStepResult };
+  readonly models: readonly string[];
+  readonly modelListed: boolean | null;
+  readonly usage: UsageCounts | null;
+  /** The network class of the address: `loopback` means documents do not leave this machine. */
+  readonly network: 'loopback' | 'private' | 'public';
+}

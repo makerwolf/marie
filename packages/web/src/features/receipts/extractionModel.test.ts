@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsToLookAt, readFromRecognisedText, historyAgreementOf, LOWERING_REASONS, lineMarksOf, marksOf, marksToLookAt, statedTotalsOf, tellingReason, type FieldName, type LineState, type ModelRun } from './extractionModel';
 
-const run = (fields: ModelRun['fields'], outcome: ModelRun['outcome'] = 'applied'): ModelRun => ({ method: 'model', outcome, provider: 'ollama', model: 'm', modelDigest: null, pipelineVersion: 'p', durationMs: 1, problems: [], fields, createdAt: '' });
+const run = (fields: ModelRun['fields'], outcome: ModelRun['outcome'] = 'applied'): ModelRun => ({ method: 'model', outcome, provider: 'ollama', model: 'm', modelDigest: null, providerHost: null, tokens: null, pipelineVersion: 'p', durationMs: 1, problems: [], fields, createdAt: '' });
 const f = (name: ModelRun['fields'][number]['name'], level: ModelRun['fields'][number]['level'], reasons: string[] = [], unchanged = true): ModelRun['fields'][number] => ({ name, confidence: 0.4, level, reasons, unchanged });
 
 describe('tellingReason', () => {

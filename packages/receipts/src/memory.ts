@@ -587,6 +587,20 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
           };
   }
 
+  async modelUsageSince(since: Date): Promise<{ runs: number; prompt: number; cached: number; completion: number; reasoning: number }> {
+    const total = { runs: 0, prompt: 0, cached: 0, completion: 0, reasoning: 0 };
+    for (const stored of this.#receipts) {
+      const run = stored.extraction;
+      if (run === null || run.method !== 'model' || run.providerHost == null || new Date(run.createdAt) < since) continue;
+      total.runs += 1;
+      total.prompt += run.tokens?.prompt ?? 0;
+      total.cached += run.tokens?.cached ?? 0;
+      total.completion += run.tokens?.completion ?? 0;
+      total.reasoning += run.tokens?.reasoning ?? 0;
+    }
+    return total;
+  }
+
   async supplierNames(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly limit: number }): Promise<readonly SupplierNameRecord[]> {
     const rows: { name: string; vat: string | null; issueDate: string; createdAt: string }[] = [];
     for (const stored of this.#receipts) {

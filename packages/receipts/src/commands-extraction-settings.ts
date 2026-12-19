@@ -10,9 +10,10 @@
  */
 import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
-import { MODEL_READABLE_TYPES, ownIdentityOf, personOf, readingSetting, repository, type ModelExtractionRequest, type ReceiptCommandOptions } from './commands-shared.js';
+import { MODEL_READABLE_TYPES, noProviderMessage, openedToken, ownIdentityOf, personOf, readingSetting, repository, type ModelExtractionRequest, type ReceiptCommandOptions } from './commands-shared.js';
 import { EXTRACTION_DESTINATIONS, destinationForHost, networkOfHost } from './extraction-destinations.js';
-import { EXTRACTION_SETTING_STORE, PROBE_FAILURES, hostOf, viewOf, withDefaultTag, type ExtractionSettingRecord, type ProbeResult } from './extraction-setting.js';
+import { EXTRACTION_SETTING_STORE, PROBE_FAILURES, PROVIDER_CHECK_FAILURES, hostOf, viewOf, withDefaultTag, type ExtractionSettingRecord, type ProbeResult } from './extraction-setting.js';
+import { PAUSING_FAILURE_CODES } from './extraction.js';
 import { EXTRACTION_TOKEN_STORE, type ExtractionTokenRepository, type ExtractionTokenSealer } from './extraction-token.js';
 import { ReceiptError, type ReceiptErrorCode } from './repository.js';
 
@@ -91,6 +92,28 @@ const probeOutput = z.discriminatedUnion('status', [
     storedModelUsable: z.null(),
   }),
 ]);
+
+const stepOutput = z.enum(['ok', 'skipped', ...PROVIDER_CHECK_FAILURES]);
+
+/** The check of an OpenAI-compatible provider (the stored setting): three steps, each `ok`, `skipped` or the code that failed. */
+const providerCheckOutput = z.object({
+  provider: z.literal('openai_compatible'),
+  status: z.enum(['ok', 'failed']),
+  /** The code of the first step that did not pass; null when `status` is ok. */
+  reason: z.enum(PROVIDER_CHECK_FAILURES).nullable(),
+  /** True for a loopback address: documents do not leave this machine. */
+  onThisMachine: z.boolean(),
+  /** The models of the provider's list, two ids of one model shown once (the id spelled as MARIE's table of destinations has it, else the first). Empty when the list could not be read. */
+  models: z.array(z.object({ name: z.string() })),
+  /** Whether the stored model is in the list; null when the list could not be read. */
+  storedModelUsable: z.boolean().nullable(),
+  /** `models`: the list could be read with the token; `model`: the stored model is in it; `reading`: a small invented page was read with the real prompt and schema and its gross total was found. */
+  steps: z.object({ models: stepOutput, model: stepOutput, reading: stepOutput }),
+  /** What the test reading cost, as the provider reported it; null when nothing was answered. */
+  usage: z.object({ prompt: z.int().nullable(), cached: z.int().nullable(), completion: z.int().nullable(), reasoning: z.int().nullable() }).nullable(),
+});
+
+const checkOutput = z.union([providerCheckOutput, probeOutput]);
 
 const MESSAGES: Readonly<Record<(typeof PROBE_FAILURES)[number], string>> = {
   address_not_allowed: 'This address is not allowed. Use http:// with this machine (127.0.0.1, localhost) or a machine in your own network (a private address, or a name that resolves to one), without a user name or password.',
@@ -203,7 +226,8 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
         'Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model; openai_compatible: the base URL and the name of a model of an OpenAI-compatible provider, a public host only with a consent), url, model, reasoningEffort, ' +
         'onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server recognises the text of scans and photos itself: the rules read it and the values of the model are checked against it; without a model, photos and scans are read by the rules only when it is true) and inboxWaiting ' +
         '(receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Also: externalConsent (the consent a person gave to send documents to one public host: provider, host, country, storage statement, when and by whom; null if none), ' +
-        'tokenConfigured and tokenSetAt (whether a person stored the provider\'s token; the token is never shown) and destinations (the providers MARIE knows: base URL, host, countries, the provider\'s statement about storage and the day it was checked, sources, models). Reads no document and calls no provider.',
+        'tokenConfigured and tokenSetAt (whether a person stored the provider\'s token; the token is never shown), paused (null, or code provider_auth, model_unavailable or provider_budget with the time since which the model lane is paused: documents are read by the rules only until the setting is saved, a token is stored or a check passes), ' +
+        'usageThisMonth (null, or the runs of this calendar month in UTC that named a provider host with the token counts the provider reported: prompt, cached, completion, reasoning; no price) and destinations (the providers MARIE knows: base URL, host, countries, the provider\'s statement about storage and the day it was checked, sources, models). Reads no document and calls no provider.',
       input: z.object({}),
       output: settingOutput.extend({
         onThisMachine: z.boolean(),
@@ -213,6 +237,10 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
         tokenConfigured: z.boolean(),
         tokenSetAt: z.string().nullable(),
         destinations: z.array(destinationOutput),
+        /** Why the model lane is paused and since when (ISO time); null: it is not. After `provider_auth`, `model_unavailable` or `provider_budget` documents are read by the rules only until the setting is saved, a token is stored or a check passes. Kept in the server's memory: a restart lifts it. */
+        paused: z.object({ code: z.enum(PAUSING_FAILURE_CODES), since: z.string() }).nullable(),
+        /** What the runs of this calendar month (UTC) that named a provider host used, in tokens; null when there was none. Reading and assigning together; no price. */
+        usageThisMonth: z.object({ runs: z.int(), prompt: z.int(), cached: z.int(), completion: z.int(), reasoning: z.int() }).nullable(),
       }),
       scope: 'receipts:read',
       risk: 'read',
@@ -220,6 +248,8 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
         const record = await store(context).current();
         const waiting = await repository(context).listWaitingForModel(MODEL_READABLE_TYPES, 1);
         const token = await tokens(context)?.current();
+        const monthStart = new Date(Date.UTC(context.now.getUTCFullYear(), context.now.getUTCMonth(), 1));
+        const used = await repository(context).modelUsageSince(monthStart);
         return {
           ...shown(record),
           onThisMachine: onThisMachine(record?.url ?? null),
@@ -228,6 +258,8 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
           externalConsent: consentShown(record),
           tokenConfigured: token !== undefined,
           tokenSetAt: token?.setAt ?? null,
+          paused: record?.state === 'openai_compatible' ? (extraction?.paused?.(context.organizationId) ?? null) : null,
+          usageThisMonth: used.runs === 0 ? null : used,
           destinations: EXTRACTION_DESTINATIONS.map((destination) => ({ ...destination, countries: [...destination.countries], sources: [...destination.sources], models: destination.models.map((model) => ({ ...model })) })),
         };
       },
@@ -239,19 +271,56 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
     return extraction.probe(url);
   };
 
+  /** The check of the stored OpenAI-compatible setting (ADR-0063): the token is the stored one, never an input. */
+  const checkProvider = async (stored: ExtractionSettingRecord, context: HandlerContext): Promise<z.output<typeof providerCheckOutput>> => {
+    if (extraction?.checkProvider === undefined) throw new ReceiptError('no_provider', 'This server cannot check a provider.');
+    const host = stored.url === null ? null : hostOf(stored.url);
+    if (stored.url === null || stored.model === null || host === null) throw new ReceiptError('extraction_not_set_up', 'No address and model are stored yet.');
+    const network = networkOfHost(host, stored.trustedNetwork);
+    if (network === 'public' && stored.externalConsent?.host !== host) throw new ReceiptError('extraction_consent_needed', 'There is no consent for this host: a person gives it with extraction_consent.give.');
+    const opened = await openedToken(context, options);
+    const result = await extraction.checkProvider({
+      organizationId: context.organizationId,
+      url: stored.url,
+      model: stored.model,
+      reasoningEffort: stored.reasoningEffort,
+      trustedNetwork: stored.trustedNetwork,
+      token: opened === undefined || opened === 'unreadable' ? undefined : opened.token,
+      preferredIds: EXTRACTION_DESTINATIONS.flatMap((destination) => destination.models.map((model) => model.id)),
+    });
+    // a token that is stored but does not open (another key) is "no token" for the person: they store it again
+    const unreadable = opened === 'unreadable' && result.reason === 'no_token';
+    return {
+      provider: 'openai_compatible',
+      status: result.status,
+      reason: unreadable ? 'no_token' : result.reason,
+      onThisMachine: result.network === 'loopback',
+      models: result.models.map((name) => ({ name })),
+      storedModelUsable: result.modelListed,
+      steps: result.steps,
+      usage: result.usage === null ? null : { ...result.usage },
+    };
+  };
+
   registry.register(
     defineCommand({
       name: 'extraction_settings.check',
       description:
-        'Ask the Ollama at an address which models it has that are local and can read images (owner only). Without url the stored address is asked and storedModelUsable says whether the stored model is still among them. ' +
-        'Changes nothing. The answer is ok (onThisMachine, models) or failed with a reason: address_not_allowed, unreachable, timeout, provider_error, no_vision_model or busy (too many calls to other servers; try again). ' +
-        'The call waits for the answer for a few seconds at most. It sends no document: it only asks Ollama for its list of models.',
+        'Check the reading of this organization (owner only). Without url and with the state openai_compatible stored, the stored provider is checked in three steps, each ok, skipped or a code: models (the list at GET /models with the stored token; no_token, provider_auth, unreachable, timeout, provider_error), ' +
+        'model (the stored model is in the list, else model_unavailable) and reading (one reading of a small invented page with the real prompt, the strict schema and the stored reasoning effort; the answer must be valid and contain the invented gross total: model_no_vision when it does not, ' +
+        'schema_ignored when the answer is no JSON or not the schema, also provider_budget, rate_limited, request_too_large, timeout). The answer has provider openai_compatible, status ok or failed, reason (the first code, null when ok), models (the ids of the list, two ids of one model once), ' +
+        'storedModelUsable, steps and usage (the tokens of the test reading). The token is the stored one and is never an input or an output. The check sends the invented page and no document, runs through the gate of calls to other servers (reason busy when no slot is free) ' +
+        'and lifts the pause of the model lane when it passes. ' +
+        'Otherwise (with url, or any other state) it asks the Ollama at an address which models it has that are local and can read images; without url the stored address is asked and storedModelUsable says whether the stored model is still among them. ' +
+        'The Ollama answer is ok (onThisMachine, models) or failed with a reason: address_not_allowed, unreachable, timeout, provider_error, no_vision_model or busy (too many calls to other servers; try again). ' +
+        'Changes nothing. The call waits for the answer for a few seconds (the provider check up to a minute). A check of Ollama sends no document: it only asks Ollama for its list of models.',
       input: z.object({ url: z.string().trim().min(1).max(500).optional() }),
-      output: probeOutput,
+      output: checkOutput,
       scope: 'extraction_settings:write',
       risk: 'read',
-      handler: async (input, context): Promise<z.output<typeof probeOutput>> => {
+      handler: async (input, context): Promise<z.output<typeof checkOutput>> => {
         const stored = await store(context).current();
+        if (input.url === undefined && stored?.state === 'openai_compatible') return checkProvider(stored, context);
         const storedUrl = stored?.state === 'ollama' ? stored.url : null;
         const wanted = input.url === undefined ? storedUrl : input.url;
         if (wanted === null) throw new ReceiptError('extraction_not_set_up', 'No address is stored yet: give url.');
@@ -318,6 +387,11 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
           next = { url, model: listed.name, trustedNetwork: !result.onThisMachine, reasoningEffort: null };
         }
         const record = await repo.save({ state: input.state, ...next });
+        // A save lifts the pause of the model lane, changed or not (ADR-0063 point 5); the memory of the server is no part of the transaction, so it is done after the commit.
+        if (extraction?.liftPause !== undefined) {
+          const organizationId = context.organizationId;
+          context.tx.get(COMMIT_HOOKS).add(() => extraction.liftPause?.(organizationId));
+        }
         const changed = before === undefined || before.state !== record.state || before.url !== record.url || before.model !== record.model || before.reasoningEffort !== record.reasoningEffort;
         if (changed && extraction !== undefined) {
           const organizationId = context.organizationId;
@@ -407,6 +481,16 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
     }),
   );
 
+  /** After a token was stored or removed: the reads that wait carry the old one and are dropped (their receipts stay in the inbox), and the pause of the model lane lifts. */
+  const afterTokenChange = (context: HandlerContext): void => {
+    if (extraction === undefined) return;
+    const organizationId = context.organizationId;
+    context.tx.get(COMMIT_HOOKS).add(() => {
+      extraction.drop(organizationId);
+      extraction.liftPause?.(organizationId);
+    });
+  };
+
   registry.register(
     defineCommand({
       name: 'extraction_token.set',
@@ -424,6 +508,8 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
         const repo = tokens(context);
         if (repo === undefined || options.tokenSealer === undefined) throw new ReceiptError('extraction_token_unavailable', 'This server cannot store a provider token.');
         const record = await repo.save(options.tokenSealer.seal(input.token, context.organizationId));
+        // The waiting requests hold the old token (in memory), a new one lifts the pause.
+        afterTokenChange(context);
         return { tokenConfigured: true, tokenSetAt: record.setAt };
       },
     }),
@@ -440,6 +526,7 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
       actors: ['user'],
       handler: async (_input, context) => {
         await tokens(context)?.remove();
+        afterTokenChange(context);
         return { tokenConfigured: false, tokenSetAt: null };
       },
     }),
@@ -459,8 +546,8 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
       risk: 'draft',
       inverse: 'receipt.reject',
       handler: async (_input, context) => {
-        const reading = await readingSetting(context, extraction);
-        if (extraction === undefined || reading === undefined) throw new ReceiptError('no_provider', 'Reading documents with a model is not turned on for this organization (extraction_settings.get says its state).');
+        const reading = await readingSetting(context, options);
+        if (extraction === undefined || reading === undefined) throw new ReceiptError('no_provider', await noProviderMessage(context, extraction));
         const userId = personOf(context);
         if (userId === undefined) throw new ReceiptError('invalid_input', 'The model reads as a person; this caller acts for none.');
         const waiting = await repository(context).listWaitingForModel(MODEL_READABLE_TYPES, EXTRACT_INBOX_LIMIT);

@@ -146,6 +146,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -351,6 +358,13 @@ Eingabe:
       provider: string;
       model: string;
       modelDigest: string | null;
+      providerHost: string | null;
+      tokens: {
+        prompt: number | null;
+        cached: number | null;
+        completion: number | null;
+        reasoning: number | null;
+      } | null;
       pipelineVersion: string;
       durationMs: number;
       problems: {
@@ -589,6 +603,13 @@ Eingabe:
       provider: string;
       model: string;
       modelDigest: string | null;
+      providerHost: string | null;
+      tokens: {
+        prompt: number | null;
+        cached: number | null;
+        completion: number | null;
+        reasoning: number | null;
+      } | null;
       pipelineVersion: string;
       durationMs: number;
       problems: {
@@ -865,6 +886,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1109,6 +1137,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1594,6 +1629,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1785,6 +1827,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1975,6 +2024,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -2202,6 +2258,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
