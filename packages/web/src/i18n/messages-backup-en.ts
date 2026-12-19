@@ -2,9 +2,6 @@
 export const backupEn = {
   'backup.title': 'Backup',
   'backup.lead': 'Make, download and restore backups of the whole installation. With them the key that encrypts them, and the recovery sheet.',
-  'backup.settingsLead': 'Make, download and restore backups of your installation; the backup key and the recovery sheet.',
-  'backup.open': 'Open backup',
-  'backup.back': 'Back to settings',
   'backup.status.title': 'Status',
   'backup.status.key': 'Backup key',
   'backup.status.key.set': 'Exists',

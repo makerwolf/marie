@@ -56,7 +56,7 @@ test('the page checks the address, offers the model, saves, and the hints are go
   await expect(page.getByTestId('extraction-check-ok')).toContainText('Ein Modell kann Bilder lesen');
   await expect(page.getByLabel('Modell', { exact: true })).toHaveValue('vision-test:8b');
   await expect(page.getByTestId('extraction-here')).toContainText('verlassen ihn nicht');
-  // The click scrolled the page: back to the top, or the sticky bar covers the link "Zurück zu den Einstellungen" (and a covered link fails the target-size check).
+  // The click scrolled the page: back to the top, or the sticky bar covers the breadcrumb link "Einstellungen" (and a covered link fails the target-size check).
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectAccessible(page, 'receipt recognition page after the check');
   await page.getByTestId('extraction-save').click();

@@ -4,8 +4,6 @@ import type { handoverDe } from './messages-handover-de';
 export const handoverEn: Record<keyof typeof handoverDe, string> = {
   'handover.title': 'Handover package',
   'handover.lead': 'The books of a period as files that need no program: lists as tables, and every document with a list that says which entry it belongs to. The package is made when you download it and kept nowhere. Every download is noted in the access log.',
-  'handover.settingsLead': 'Download the books of a period as files, for example for the tax advisor.',
-  'handover.open': 'Open handover package',
   'handover.overviewLink': 'Download a handover package for a period',
   'handover.period.title': 'Period',
   'handover.period.choice': 'Choose a period',

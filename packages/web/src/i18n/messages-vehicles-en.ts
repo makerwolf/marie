@@ -3,8 +3,6 @@ import type { vehiclesDe } from './messages-vehicles-de';
 
 export const vehiclesEn: Record<keyof typeof vehiclesDe, string> = {
   'vehicles.title': 'Vehicles',
-  'vehicles.open': 'Open vehicles',
-  'vehicles.settingsLead': 'The vehicles your business uses and when you used them.',
   'vehicles.lead': 'The kind of a vehicle decides whether the input tax on its costs may be deducted. None of this was reviewed by a tax advisor.',
   'vehicles.list': 'Vehicles',
   'vehicles.empty': 'No vehicle yet.',

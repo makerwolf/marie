@@ -234,7 +234,7 @@ gilt das laufende Jahr).
 ## Rollen: was wer sieht
 
 Jede Person hat in einer Organisation eine von drei Rollen. Sie steht unter **Einstellungen** im
-Abschnitt **Zugang** (**Rolle**).
+Seite **Profil** (**Rolle**).
 
 | Rolle | Was sie darf |
 |---|---|

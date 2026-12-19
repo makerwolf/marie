@@ -8,8 +8,8 @@ Umsatzsteuer-Erklärung in MARIE. Der Hintergrund steht in
 
 ## Wo Sie es finden
 
-- **Einstellungen**, der Abschnitt **Eröffnungssalden** mit dem Knopf **Eröffnungssalden öffnen**; die Seite
-  selbst liegt unter `/settings/opening-balances`. Ein Rücklink **Einstellungen** führt zurück.
+- **Einstellungen**, Gruppe **Daten**, Zeile **Eröffnungssalden**; die Seite
+  selbst liegt unter `/settings/opening-balances`. Der Pfad **Einstellungen** über der Überschrift führt zurück.
 - In der Befehlspalette die Aktion **Eröffnungssalden verwalten**.
 - Die übernommenen Anlagen: **Anlagen**, Knopf **Anlage übernehmen** (siehe [anlagen.md](anlagen.md)).
 

@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n/translator';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
-import { useReauthFields } from './Settings';
+import { useReauthFields } from './reauth';
 import { POLL_MS, RESTORE_JOB_STORAGE, RESTORE_STEPS, jobActive, restoreStepStates, sizeLabel } from './backupModel';
 import styles from './Backup.module.css';
 

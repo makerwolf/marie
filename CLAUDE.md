@@ -1468,7 +1468,25 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   worktree `vitest run src/features/settings/backup` matched nothing (the
   path held the word): name the files.
 
+- Settings as a grouped overview (built 2026-12-19, web only, no migration):
+  `/settings` is four groups of rows with a search (`settingsRows.ts`); profile,
+  appearance, security and sessions are pages of their own
+  (`/settings/account`, `/appearance`, `/security`, `/sessions`); every page
+  below the settings has the same way back (`ui/SettingsBreadcrumb.tsx`). The
+  groups and the short descriptions are MARIE's own choice; the overview is
+  still about two screens tall on a desktop; a row shows no state (only the
+  profile its name); the search knows the rows, not what is on their pages;
+  seen in e2e screenshots (hub, security, sessions), not on a real phone, with
+  a screen reader, and the English hub not at all; the sentences were not read
+  by the owner.
+
 ## Waiting for the owner
+
+- Settings overview (2026-12-19): `pnpm web:build`, restart the server (no
+  migration); the installation on port 3950: `deploy/marie update`. Open
+  "Einstellungen", type into the search, open "Anmeldung und Sicherheit" and
+  "Sitzungen", and go back with the line above the heading. Say whether the
+  groups and the order fit, and read the row descriptions.
 
 - A second provider for the Belegerkennung (ADR-0063, proposed 2026-12-19,
   nothing built; the owner answered its seven questions that day, ADR

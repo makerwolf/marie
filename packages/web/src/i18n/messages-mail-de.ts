@@ -2,9 +2,6 @@
 export const mailDe = {
   'mail.title': 'E-Mail-Versand',
   'mail.lead': 'Über diesen Mailserver verschickt MARIE Rechnungen, Stornobelege und Angebote. Die Zugangsdaten bleiben in MARIE und werden nie wieder angezeigt.',
-  'mail.settingsLead': 'Der Mailserver, über den Rechnungen und Angebote versendet werden.',
-  'mail.open': 'E-Mail-Versand einrichten',
-  'mail.back': 'Zurück zu den Einstellungen',
   'mail.notConfigured': 'Der E-Mail-Versand ist noch nicht eingerichtet. Speichern Sie die Angaben Ihres Mailservers, dann können Sie Dokumente per E-Mail senden.',
   'mail.group.server': 'Mailserver',
   'mail.group.sender': 'Absender',

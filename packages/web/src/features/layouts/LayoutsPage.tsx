@@ -9,6 +9,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { Field, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { FontsSection } from './FontsSection';
 import { problemWords, warningsOf, type LayoutSummary } from './model';
 import styles from './Layouts.module.css';
@@ -42,6 +43,7 @@ export function LayoutsPage() {
   const layouts = list.data?.layouts ?? [];
   return (
     <>
+      <SettingsBreadcrumb current={t('layouts.title')} />
       <PageHeader
         title={t('layouts.title')}
         lead={t('layouts.lead')}
@@ -57,9 +59,6 @@ export function LayoutsPage() {
                 {t('layouts.file.import')}
               </button>
             )}
-            <Link to="/settings" className="btn btn-sm">
-              {t('layouts.back')}
-            </Link>
           </>
         }
       />

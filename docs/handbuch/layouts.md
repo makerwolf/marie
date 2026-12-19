@@ -10,7 +10,7 @@ sieht die Seiten gesperrt. Die Befehle stehen unter [befehle/layout.md](befehle/
 
 ## Wo Sie es finden
 
-- **Einstellungen**, Karte **Layouts**, Schaltfläche **Layouts öffnen**.
+- **Einstellungen**, Gruppe **Unternehmen**, Zeile **Layouts**.
 - Adresse: `/settings/layouts`; ein Layout im Editor: `/settings/layouts/<Nummer des Layouts>`.
 
 ## Die Liste der Layouts

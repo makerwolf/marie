@@ -2,9 +2,6 @@
 export const backupDe = {
   'backup.title': 'Backup',
   'backup.lead': 'Backups der ganzen Installation machen, herunterladen und wiederherstellen. Dazu der Schlüssel, der sie verschlüsselt, und das Wiederherstellungsblatt.',
-  'backup.settingsLead': 'Backups Ihrer Installation machen, herunterladen und wiederherstellen; der Backup-Schlüssel und das Wiederherstellungsblatt.',
-  'backup.open': 'Backup öffnen',
-  'backup.back': 'Zurück zu den Einstellungen',
   'backup.status.title': 'Stand',
   'backup.status.key': 'Backup-Schlüssel',
   'backup.status.key.set': 'Vorhanden',

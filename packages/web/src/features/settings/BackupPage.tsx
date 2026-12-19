@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useBlocker } from '@tanstack/react-router';
+import { useBlocker } from '@tanstack/react-router';
 import { useRef, useState, type FormEvent } from 'react';
 import { BACKUP_STATUS_KEY, backupApi, type BackupStatus, type Job, type RecoverySheet } from '../../api/backup';
 import { useI18n } from '../../i18n';
@@ -8,7 +8,8 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { useReauthFields } from './Settings';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
+import { useReauthFields } from './reauth';
 import { RestoreProgress, ServerBackupCard, pollInterval } from './BackupServerCards';
 import { RESTORE_JOB_STORAGE, jobActive, restoreSteps, sheetAsText } from './backupModel';
 import styles from './Backup.module.css';
@@ -272,15 +273,10 @@ export function BackupPage() {
   const [sheet, setSheet] = useState<RecoverySheet | undefined>();
   const [replacing, setReplacing] = useState(false);
   const header = (
-    <PageHeader
-      title={t('backup.title')}
-      lead={t('backup.lead')}
-      actions={
-        <Link to="/settings" className="btn btn-sm">
-          {t('backup.back')}
-        </Link>
-      }
-    />
+    <>
+      <SettingsBreadcrumb current={t('backup.title')} />
+      <PageHeader title={t('backup.title')} lead={t('backup.lead')} />
+    </>
   );
   if (activeRestoreId !== null) {
     return (

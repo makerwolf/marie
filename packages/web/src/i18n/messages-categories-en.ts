@@ -3,8 +3,6 @@ import type { categoriesDe } from './messages-categories-de';
 
 export const categoriesEn: Record<keyof typeof categoriesDe, string> = {
   'categories.title': 'Categories',
-  'categories.open': 'Open categories',
-  'categories.settingsLead': 'The default private share of a category, and where an own category counts in the annual report.',
   'categories.lead': 'The categories of your expenses. Here you see and change the default private share and, for an own category, where it counts in the annual report.',
   'categories.list': 'Expense categories',
   'categories.search': 'Search by name or number',
