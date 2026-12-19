@@ -23,6 +23,7 @@ import type { InquiryFilter } from '../features/inquiries/InquiriesPage';
 import { INQUIRY_FILTER_OPTIONS } from '../features/inquiries/inquiryModel';
 import { InvitationPage } from '../features/auth/InvitationPage';
 import { SetupPage } from '../features/auth/Setup';
+import { RESTORE_JOB_STORAGE } from '../features/settings/backupModel';
 import { SignInPage } from '../features/auth/SignIn';
 import { ASSET_FILTER_OPTIONS } from '../features/assets/assetModel';
 import { ACCESS_LOG_FILTER_OPTIONS } from '../features/settings/accessLogModel';
@@ -166,17 +167,23 @@ const setupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/setup',
   beforeLoad: async () => {
+    // A restore that was started in this tab: its progress is shown whatever the server answers meanwhile (503 while it swaps
+    // the database; once it is done the installation is no longer "in setup", and the progress says so).
+    const resumeJobId = window.sessionStorage.getItem(RESTORE_JOB_STORAGE) ?? undefined;
+    if (resumeJobId !== undefined) return { stage: 'none' as const, restore: 'available' as const, resumeJobId };
     const status = await setupApi.status();
     if (!status.needed) throw redirect({ to: '/sign-in' });
-    return { stage: status.stage };
+    return { stage: status.stage, restore: status.restore ?? ('none' as const), resumeJobId: undefined };
   },
   component: function SetupRoute() {
-    const { stage } = setupRoute.useRouteContext();
+    const { stage, restore, resumeJobId } = setupRoute.useRouteContext();
     const updater = useSessionUpdater();
     const navigate = useNavigate();
     return (
       <SetupPage
         stage={stage}
+        restore={restore}
+        resumeJobId={resumeJobId}
         onSignedIn={(session) => {
           updater.set(session);
           void navigate({ to: '/start' });

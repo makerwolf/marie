@@ -43,6 +43,9 @@ export interface TotpEnrolment {
 
 export type SetupStage = 'none' | 'enrolment_pending' | 'complete';
 
+/** Can the first-run setup start from a backup? `starting`: the backup service is not ready yet. Missing on an older server: none. */
+export type SetupRestoreState = 'none' | 'starting' | 'available';
+
 const quiet = { redirectOnUnauthenticated: false } as const;
 
 export const authApi = {
@@ -85,7 +88,7 @@ export const invitationApi = {
 };
 
 export const setupApi = {
-  status: () => apiRequest<{ needed: boolean; stage: SetupStage }>('GET', '/api/setup', undefined, quiet),
+  status: () => apiRequest<{ needed: boolean; stage: SetupStage; restore?: SetupRestoreState }>('GET', '/api/setup', undefined, quiet),
   start: (body: { setupToken: string; email: string; displayName: string; password: string; organizationName: string; country: string }) =>
     apiRequest<{ totp: TotpEnrolment; baseCurrency: string }>('POST', '/api/setup', body, quiet),
   confirm: (body: { setupToken: string; code: string }) => apiRequest<{ recoveryCodes: readonly string[] }>('POST', '/api/setup/confirm', body, quiet),
