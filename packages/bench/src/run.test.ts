@@ -31,6 +31,47 @@ describe('privacy guard', () => {
   });
 });
 
+describe('privacy guard: a host named in the manifest', () => {
+  const HOST = 'inference.example.com';
+  function named(host?: string): Extractor & { extract: ReturnType<typeof vi.fn> } {
+    return { ...stub('cloud'), ...(host === undefined ? {} : { host }) };
+  }
+  it('refuses a private set without allowedHosts, and never calls the extractor', async () => {
+    const dataset = await loadDataset(await makeDataset('private'));
+    const cloud = named(HOST);
+    await expect(runBenchmark({ dataset, extractor: cloud, date: DATE })).rejects.toThrow(/not in allowedHosts/);
+    expect(cloud.extract).not.toHaveBeenCalled();
+  });
+  it('refuses another host than the one named', async () => {
+    const dataset = await loadDataset(await makeDataset('private', { manifest: { allowedHosts: [HOST] } }));
+    await expect(runBenchmark({ dataset, extractor: named('other.example.com'), date: DATE })).rejects.toThrow(PrivacyViolationError);
+    await expect(runBenchmark({ dataset, extractor: named('sub.' + HOST), date: DATE })).rejects.toThrow(PrivacyViolationError);
+  });
+  it('refuses a non-local extractor that states no host, also when the manifest names hosts', async () => {
+    const dataset = await loadDataset(await makeDataset('private', { manifest: { allowedHosts: [HOST] } }));
+    const cloud = named();
+    await expect(runBenchmark({ dataset, extractor: cloud, date: DATE })).rejects.toThrow(/states no host/);
+    expect(cloud.extract).not.toHaveBeenCalled();
+  });
+  it('allows the exact host, records it in the result and keeps private content out', async () => {
+    const dataset = await loadDataset(await makeDataset('private', { manifest: { allowedHosts: [HOST] } }));
+    const failing = named(HOST);
+    failing.extract.mockRejectedValue(new Error('secret supplier text'));
+    const result = await runBenchmark({ dataset, extractor: failing, date: DATE });
+    expect(result.extractor.host).toBe(HOST);
+    const text = JSON.stringify(result);
+    expect(text).not.toContain('secret supplier text');
+    expect(text).not.toContain('Probehandel');
+    const ok = await runBenchmark({ dataset, extractor: named(HOST), date: DATE });
+    expect(ok.extractor.host).toBe(HOST);
+  });
+  it('accepts only plain host names in the manifest', async () => {
+    for (const bad of ['https://x.example.com', 'x.example.com:443', '*.example.com', 'X.example.com', 'x.example.com/v1', 'localhost']) {
+      await expect(loadDataset(await makeDataset('private', { manifest: { allowedHosts: [bad] } }))).rejects.toThrow(/invalid manifest/);
+    }
+  });
+});
+
 describe('result file', () => {
   it('has metadata, the given date, per-field outcomes and durations', async () => {
     const dataset = await loadDataset(await makeDataset('synthetic'));

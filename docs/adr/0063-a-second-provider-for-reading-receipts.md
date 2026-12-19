@@ -863,3 +863,49 @@ Still not stated or tried: the words of a 429 at the cap and at the rate
 limit, `Retry-After`, image formats other than the one the page renderer sends, a limit of tokens per
 minute.
 
+## Stage B allowed, and what was built for it (2026-12-19)
+
+The owner changed two answers of section 9 after stage A, on 2026-12-19:
+verified real receipts exported from his MARIE may be sent to the one host
+`inference.hetzner.com` for the measurement (answer 1), and the ground truth
+is such an export (answer 5). He states that the data processing agreement
+is concluded in his Hetzner account; MARIE cannot check that. Nothing else
+of the rule on `private/` and `bench-private/` changes: no other host, no
+model session reads the documents or their values, the result files of a
+private set hold outcomes and reason codes only.
+
+- The guard of the bench (`assertPrivacyAllowed`): a non-local extractor may
+  read a private set only when it states the host it sends to and
+  `allowedHosts` in the manifest of that set holds exactly that host.
+  Without the entry everything is refused as before. No switch of the bench
+  and no environment variable opens it.
+- The exporter `pnpm --filter @marie/bench export:marie`
+  (`packages/bench/src/marie/`): reads receipts with the status `booked`
+  from a running MARIE as a signed-in browser would (`receipt.list`,
+  `receipt.get`, the file download, the session for the base currency; no
+  command that changes anything) and writes a data set (`privacy: private`,
+  `labelStatus: verified`) into a folder that git ignores. The session
+  cookie comes from `MARIE_EXPORT_COOKIE` only. It prints counts only.
+  `--allow-host` writes `allowedHosts`: this departs from section 3, where
+  the owner writes the entry by hand; the owner runs the exporter himself,
+  and the entry stays visible in the manifest.
+
+Limits:
+
+- The truth is the receipt as booked: supplier name, VAT id, document
+  number, issue date, currency, gross, net, tax and the breakdown per rate
+  from the lines. Address, service date, due date, IBAN, payment reference
+  and lines are unlabelled and not scored. A value that a reading of
+  `gemma4:12b` proposed and the person only confirmed favours that model;
+  such receipts carry the tag `read_by_model` so that the rest can be
+  looked at alone.
+- Receipts with the status `imported` are left out (no person booked them
+  in MARIE), and so is a receipt without a file, name, date, currency or
+  gross.
+- A PDF counts as `scan` below 100 characters of text.
+- Each download stands in the file access log of that MARIE as a download.
+- All files are held in memory until the end of the export.
+- Not tested: a real server, a real session cookie, real receipts (the
+  tests use a mock built from the generated types); the full run of
+  `openai-vision` on a set with `allowedHosts` (the guard alone is tested).
+

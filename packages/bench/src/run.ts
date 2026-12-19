@@ -12,14 +12,21 @@ export class PrivacyViolationError extends Error {
 }
 
 /**
- * Cloud extractors may only run on synthetic data sets (docs/AI.md 6.3).
- * There is deliberately no way to override this. Anything that is not
- * explicitly `local` counts as cloud, so a mislabelled extractor is refused too.
+ * Cloud extractors may only run on synthetic data sets (docs/AI.md 6.3), with one exception the owner of a private set makes in its manifest:
+ * a non-local extractor that states the host it sends to (`host`) may read the set when `allowedHosts` of the manifest holds exactly that host.
+ * There is no command-line switch and no environment variable. Anything that is not explicitly `local` counts as cloud, so a mislabelled extractor is refused too.
  */
-export function assertPrivacyAllowed(location: ExtractorLocation, privacy: Privacy): void {
-  if (location !== 'local' && privacy !== 'synthetic') {
+export function assertPrivacyAllowed(location: ExtractorLocation, privacy: Privacy, target: { readonly host?: string | undefined; readonly allowedHosts?: readonly string[] | undefined } = {}): void {
+  if (location === 'local' || privacy === 'synthetic') return;
+  const { host, allowedHosts } = target;
+  if (host === undefined) {
     throw new PrivacyViolationError(
-      `Refusing to run a cloud extractor on the "${privacy}" data set: only synthetic data sets may be sent to cloud providers.`,
+      `Refusing to run a cloud extractor on the "${privacy}" data set: the extractor states no host it sends documents to, and only synthetic data sets may be sent to an unnamed cloud provider.`,
+    );
+  }
+  if (allowedHosts === undefined || !allowedHosts.includes(host)) {
+    throw new PrivacyViolationError(
+      `Refusing to run a cloud extractor on the "${privacy}" data set: the host "${host}" is not in allowedHosts of the manifest (the manifest of the set must name the host).`,
     );
   }
 }
@@ -59,7 +66,7 @@ export interface BenchResult {
     /** Scored documents whose labels were checked by a person. */
     readonly verified: { readonly count: number; readonly total: number };
   };
-  readonly extractor: { readonly id: string; readonly version: string; readonly location: ExtractorLocation; readonly details?: Readonly<Record<string, unknown>> };
+  readonly extractor: { readonly id: string; readonly version: string; readonly location: ExtractorLocation; readonly host?: string; readonly details?: Readonly<Record<string, unknown>> };
   /** Present when the run covered only the first documents of the selection (`--limit`). */
   readonly limited?: { readonly limit: number; readonly selected: number };
   readonly date: string;
@@ -130,7 +137,7 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
   const { dataset, extractor } = options;
   const privacy = dataset.manifest.privacy;
   // First thing, before any document is read.
-  assertPrivacyAllowed(extractor.location, privacy);
+  assertPrivacyAllowed(extractor.location, privacy, { host: extractor.host, allowedHosts: dataset.manifest.allowedHosts });
 
   const now = options.now ?? (() => performance.now());
   const split = options.split ?? 'all';
@@ -209,7 +216,7 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
       labels: dataset.labels,
       verified: { count: documents.filter((d) => d.verified).length, total: documents.length },
     },
-    extractor: { id: extractor.id, version: extractor.version, location: extractor.location, ...(extractor.describe === undefined ? {} : { details: extractor.describe() }) },
+    extractor: { id: extractor.id, version: extractor.version, location: extractor.location, ...(extractor.host === undefined ? {} : { host: extractor.host }), ...(extractor.describe === undefined ? {} : { details: extractor.describe() }) },
     ...(options.limit !== undefined && options.limit < selected.length ? { limited: { limit: options.limit, selected: selected.length } } : {}),
     date: options.date,
     split,
