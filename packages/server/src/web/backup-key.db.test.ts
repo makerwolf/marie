@@ -160,7 +160,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     const status = await ownerClient.get('/api/installation/backup');
     expect(status.status).toBe(200);
     expect(status.headers.get('cache-control')).toBe('no-store');
-    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null });
+    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null, lastRestore: null, server: null });
   });
 
   it('shows any signed-in person the status, owner or not, and nobody who is not signed in', async () => {
@@ -235,7 +235,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     expect(stored?.fingerprint).toBe(backupKeyFingerprint(key));
     // the status shows no secret
     const status = await ownerClient.get('/api/installation/backup');
-    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: true, keySetAt: now.toISOString(), keyFingerprint: stored?.fingerprint, keyCount: 1, lastBackup: null });
+    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: true, keySetAt: now.toISOString(), keyFingerprint: stored?.fingerprint, keyCount: 1, lastBackup: null, lastRestore: null, server: null });
     expect(status.text).not.toContain(sheet.backupKeys[0].key);
     expect(status.text).not.toContain(sheet.secretKey);
   });

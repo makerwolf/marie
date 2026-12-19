@@ -230,10 +230,12 @@ describe('the page Personen', () => {
   it('is not linked for a tax advisor who books', async () => {
     mockApi(signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ role: 'advisor_books', scopes: ['ledger:read', 'ledger:write', 'receipts:write'] })) }));
     renderApp('/settings');
-    await screen.findByText('Steuerberatung, bucht');
+    await screen.findByTestId('account-link');
     expect(screen.queryByTestId('members-link')).not.toBeInTheDocument();
     expect(screen.queryByTestId('access-log-link')).not.toBeInTheDocument();
-    expect(screen.getByText('Sie haben Zugang als Steuerberatung, die bucht')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('account-link'));
+    expect(await screen.findByText('Sie haben Zugang als Steuerberatung, die bucht')).toBeInTheDocument();
   });
 });
 

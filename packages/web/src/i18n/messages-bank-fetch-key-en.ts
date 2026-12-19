@@ -2,9 +2,6 @@
 export const bankFetchKeyEn = {
   'bankKey.title': 'Bank fetch',
   'bankKey.lead': 'The automatic fetch of account movements through YAXI. It is optional; reading statements from files keeps working as before.',
-  'bankKey.settingsLead': 'The key of your YAXI account for the automatic fetch of account movements.',
-  'bankKey.open': 'Set up bank fetch',
-  'bankKey.back': 'Back to settings',
   'bankKey.env.integration': 'Development note: this installation talks to the integration environment of YAXI (demo banks). The key must come from the integration environment.',
   'bankKey.about.title': 'What you agree to',
   'bankKey.about.passes': 'The bank data of connected accounts (account names, IBANs, movements, balances) passes through the servers of YAXI on its way from your bank to MARIE.',

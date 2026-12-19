@@ -1,15 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useBlocker } from '@tanstack/react-router';
+import { useBlocker } from '@tanstack/react-router';
 import { useRef, useState, type FormEvent } from 'react';
-import { BACKUP_STATUS_KEY, backupApi, type BackupStatus, type RecoverySheet } from '../../api/backup';
+import { BACKUP_STATUS_KEY, backupApi, type BackupStatus, type Job, type RecoverySheet } from '../../api/backup';
 import { useI18n } from '../../i18n';
 import { useCopy } from '../../lib/hooks';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { useReauthFields } from './Settings';
-import { restoreSteps, sheetAsText } from './backupModel';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
+import { useReauthFields } from './reauth';
+import { RestoreProgress, ServerBackupCard, pollInterval } from './BackupServerCards';
+import { RESTORE_JOB_STORAGE, jobActive, restoreSteps, sheetAsText } from './backupModel';
 import styles from './Backup.module.css';
 
 /** Asks before the sheet is left unkept: it cannot be shown again. */
@@ -220,43 +222,70 @@ function StatusCard({ status }: { status: BackupStatus }) {
             ? t('backup.status.last.none')
             : t(status.lastBackup.encrypted ? 'backup.status.last.encrypted' : 'backup.status.last.plain', { when: dateTime(status.lastBackup.finishedAt) })}
         </dd>
+        {status.lastRestore != null && (
+          <>
+            <dt>{t('backup.status.restored')}</dt>
+            <dd data-testid="backup-last-restore">
+              {t('backup.status.restored.value', { when: dateTime(status.lastRestore.finishedAt), archive: status.lastRestore.archiveName })}
+            </dd>
+          </>
+        )}
       </dl>
     </section>
   );
 }
 
-function HowCard() {
+function HowCard({ service }: { service: boolean }) {
   const { t } = useI18n();
   return (
     <section className="card stack-sm" aria-labelledby="backup-how">
       <h2 id="backup-how" className="h3">
         {t('backup.how.title')}
       </h2>
-      <p>{t('backup.how.script')}</p>
-      <p>{t('backup.how.page')}</p>
+      <p>{t(service ? 'backup.how.script.service' : 'backup.how.script')}</p>
+      {!service && <p>{t('backup.how.page')}</p>}
       <p>{t('backup.how.unencrypted')}</p>
     </section>
   );
 }
 
-/** "Sicherung": the status of the backups for everybody, the backup key and its recovery sheet for the installation owner (ADR-0034). */
+/** "Backup": the status of the backups for everybody, the backup key and its recovery sheet for the installation owner (ADR-0034). */
 export function BackupPage() {
   const { t } = useI18n();
   const client = useQueryClient();
-  const status = useQuery({ queryKey: BACKUP_STATUS_KEY, queryFn: ({ signal }) => backupApi.status(signal), staleTime: 0 });
+  const status = useQuery({ queryKey: BACKUP_STATUS_KEY, queryFn: ({ signal }) => backupApi.status(signal), staleTime: 0, refetchInterval: (query) => pollInterval(query.state.data) });
+  // A restore in progress: its id lives in the session storage, so a reload finds it again.
+  const [restoreId, setRestoreId] = useState<string | null>(() => window.sessionStorage.getItem(RESTORE_JOB_STORAGE));
+  const [restoreJob, setRestoreJob] = useState<Job | null>(null);
+  const runningRestore = status.data?.server?.job;
+  const activeRestoreId = restoreId ?? (jobActive(runningRestore) && runningRestore.kind === 'restore' ? runningRestore.id : null);
+  const startedRestore = (job: Job): void => {
+    window.sessionStorage.setItem(RESTORE_JOB_STORAGE, job.id);
+    setRestoreJob(job);
+    setRestoreId(job.id);
+  };
+  const leaveRestore = (): void => {
+    window.sessionStorage.removeItem(RESTORE_JOB_STORAGE);
+    setRestoreId(null);
+    setRestoreJob(null);
+    void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });
+  };
   const [sheet, setSheet] = useState<RecoverySheet | undefined>();
   const [replacing, setReplacing] = useState(false);
   const header = (
-    <PageHeader
-      title={t('backup.title')}
-      lead={t('backup.lead')}
-      actions={
-        <Link to="/settings" className="btn btn-sm">
-          {t('backup.back')}
-        </Link>
-      }
-    />
+    <>
+      <SettingsBreadcrumb current={t('backup.title')} />
+      <PageHeader title={t('backup.title')} lead={t('backup.lead')} />
+    </>
   );
+  if (activeRestoreId !== null) {
+    return (
+      <>
+        {header}
+        <RestoreProgress key={activeRestoreId} jobId={activeRestoreId} initial={restoreJob?.id === activeRestoreId ? restoreJob : null} onLeave={leaveRestore} />
+      </>
+    );
+  }
   if (sheet !== undefined) {
     return (
       <>
@@ -284,7 +313,8 @@ export function BackupPage() {
       {status.data !== undefined && (
         <div className="stack-lg">
           <StatusCard status={status.data} />
-          <HowCard />
+          <HowCard service={status.data.server != null} />
+          {status.data.isInstallationOwner && status.data.server != null && <ServerBackupCard status={status.data} server={status.data.server} onRestoreStarted={startedRestore} />}
           {!status.data.isInstallationOwner && (
             <p className="muted" data-testid="backup-not-owner">
               {t('backup.notOwner')}

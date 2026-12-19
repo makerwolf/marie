@@ -41,7 +41,7 @@ test.afterAll(async () => {
 });
 
 test('keyboard only: "Wald" is chosen, applies at once and is still there after a reload', async () => {
-  await page.goto('/settings');
+  await page.goto('/settings/appearance');
   await expect(themeSelect()).toBeEnabled();
   const standardAccent = await accent();
   expect(standardAccent).not.toBe(FOREST_LIGHT_ACCENT);
@@ -61,7 +61,7 @@ test('keyboard only: "Wald" is chosen, applies at once and is still there after 
   // The browser copy alone is enough for the first paint: no session needed (the sign-in page).
   await page.goto('/sign-in');
   await expect.poll(accent).toBe(FOREST_LIGHT_ACCENT);
-  await page.goto('/settings');
+  await page.goto('/settings/appearance');
 });
 
 test('the mode choice of this browser picks the palette of the theme', async () => {
@@ -78,8 +78,8 @@ for (const [label, key] of [
   ['Wald', 'forest'],
   ['Graphit', 'graphite'],
 ] as const) {
-  test(`the settings page passes the accessibility check in "${label}", light and dark`, async () => {
-    await page.goto('/settings');
+  test(`the appearance page passes the accessibility check in "${label}", light and dark`, async () => {
+    await page.goto('/settings/appearance');
     await themeSelect().selectOption({ label });
     await expect(themeSelect().locator('option:checked')).toHaveText(label);
     const palette = resolveTheme(BUILTIN_THEMES[key]);
@@ -95,7 +95,7 @@ for (const [label, key] of [
 }
 
 test('an own theme is uploaded, chosen, and a file with too little contrast is refused with its pairs', async () => {
-  await page.goto('/settings');
+  await page.goto('/settings/appearance');
   const upload = page.getByLabel('Farbschema hochladen');
   await upload.setInputFiles(json(BLASS));
   const refusal = page.getByRole('alert').filter({ hasText: 'Die Farben sind zu schwer lesbar' });
@@ -120,7 +120,7 @@ test('an own theme is uploaded, chosen, and a file with too little contrast is r
 });
 
 test('the own theme is deleted after asking and nothing is chosen afterwards', async () => {
-  await page.goto('/settings');
+  await page.goto('/settings/appearance');
   const row = page.getByTestId('own-theme');
   await expect(row).toContainText('Gewählt');
   await row.getByRole('button', { name: 'Farbschema „Mein Blau“ löschen' }).click();

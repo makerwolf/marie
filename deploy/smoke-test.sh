@@ -63,8 +63,10 @@ compose exec -T marie sh -c 'cat > /tmp/smoke-key.mjs' < "$here/smoke-key.mjs"
 keys="$(compose exec -T -e SMOKE_SETUP_TOKEN="$token" -e SMOKE_ORIGIN="$origin" marie node /tmp/smoke-key.mjs)" || fail "creating the first person and the backup key"
 backup_key="$(printf '%s\n' "$keys" | sed -n 's/^backup //p')"
 secret_key="$(printf '%s\n' "$keys" | sed -n 's/^secret //p')"
+totp_secret="$(printf '%s\n' "$keys" | sed -n 's/^totp //p')"
 keys=
 [ "$(printf '%s' "$backup_key" | wc -c | tr -d ' ')" = 44 ] || fail "the backup key of the sheet is not 32 bytes of base64"
+[ -n "$totp_secret" ] || fail "no authenticator secret"
 [ "$secret_key" = "$(secret_key_of_env)" ] || fail "the secret key of the sheet is not the one of the env file"
 case "$("$here/marie" backup "$tmp/backups" --unencrypted 2>/dev/null)" in *.tar) ;; *) fail "backup --unencrypted does not work once a key exists" ;; esac
 
@@ -75,6 +77,69 @@ case "$archive" in *.tar.enc) ;; *) fail "expected encrypted backup archive (.ta
 [ "$(sql "SELECT count(*) FROM backup_run WHERE encrypted AND archive_name = '$(basename "$archive")'")" = 1 ] || fail "the encrypted run was not recorded"
 [ "$(sql "SELECT count(*) FROM backup_run WHERE NOT encrypted")" -ge 2 ] || fail "the plain runs were not recorded"
 if grep -qF -- "$backup_key" "$archive"; then fail "the backup key appears in the archive in the clear"; fi
+
+step "the backup service of the web app"
+# Its heartbeat file is what the web app trusts (docs: the page "Sicherung" starts and downloads backups through this service).
+heartbeat=
+for _ in $(seq 1 30); do
+  if compose exec -T backup test -f /data/backups/heartbeat 2>/dev/null; then heartbeat=1; break; fi
+  sleep 1
+done
+[ -n "$heartbeat" ] || fail "the backup service wrote no heartbeat"
+
+step "backup, upload and restore through the web app"
+# The person's part, through the API (smoke-restore.mjs inside the image); the web server restarts during a restore, so what has to outlive it runs out here.
+compose exec -T marie sh -c 'cat > /tmp/smoke-restore.mjs' < "$here/smoke-restore.mjs"
+ui() { compose exec -T -e SMOKE_ORIGIN="$origin" -e SMOKE_TOTP_SECRET="$totp_secret" marie node /tmp/smoke-restore.mjs "$@"; }
+ui_out="$(ui backup)" || fail "backup, download or upload through the API"
+ui_archive="$(printf '%s\n' "$ui_out" | sed -n 's/^archive //p')"
+ui_upload="$(printf '%s\n' "$ui_out" | sed -n 's/^uploaded //p')"
+case "$ui_archive" in marie-backup-*.tar.enc) ;; *) fail "the web app made no archive: $ui_out" ;; esac
+case "$ui_upload" in marie-upload-*.tar.enc) ;; *) fail "the upload made no archive: $ui_out" ;; esac
+[ "$(compose exec -T backup head -c 8 "/data/backups/archives/$ui_archive")" = MARIEBK1 ] || fail "the archive of the web app is not encrypted"
+[ "$(sql "SELECT count(*) FROM backup_run WHERE encrypted AND archive_name = '$ui_archive'")" = 1 ] || fail "the backup of the web app was not recorded"
+
+sql "UPDATE smoke_marker SET value = 'ui-after'"
+in_app 'rm -f /data/files/smoke/marker && echo stray > /data/files/smoke/stray'
+restore_out="$(ui restore "$ui_archive")" || fail "asking for the restore through the API"
+restore_job="$(printf '%s\n' "$restore_out" | sed -n 's/^job //p')"
+[ -n "$restore_job" ] || fail "no restore job: $restore_out"
+# The status needs no session and answers during the maintenance; connection errors are the moment the server restarts.
+restore_done=
+for _ in $(seq 1 300); do
+  body="$(curl -sS --max-time 5 "$origin/api/installation/restore/$restore_job" 2>/dev/null || true)"
+  case "$body" in
+    *'"status":"done"'*) restore_done=1; break ;;
+    *'"status":"failed"'*) fail "the restore failed: $body" ;;
+  esac
+  sleep 1
+done
+[ -n "$restore_done" ] || fail "the restore did not finish in five minutes"
+# `done` is written before the server ends and restarts; the health check answers during the maintenance too: wait for a route that answers 503 then.
+back=
+for _ in $(seq 1 120); do
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$origin/api/setup" 2>/dev/null || true)" = 200 ]; then back=1; break; fi
+  sleep 1
+done
+[ -n "$back" ] || fail "the server did not come back after the restore"
+curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restore through the web app"
+[ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "the database was not restored through the web app"
+[ "$(in_app 'cat /data/files/smoke/marker')" = before ] || fail "the file was not restored through the web app"
+in_app 'test ! -e /data/files/smoke/stray' || fail "a stray file survived the restore through the web app"
+[ "$(sql "SELECT count(*) FROM restore_run WHERE archive_name = '$ui_archive'")" = 1 ] || fail "the restore was not recorded"
+[ "$(sql 'SELECT count(*) FROM user_session WHERE ended_at IS NULL')" = 0 ] || fail "a sign-in session survived the restore"
+[ "$(sql 'SELECT count(*) FROM backup_key')" = 1 ] || fail "the backup key did not come back with the restore"
+safety="$(compose exec -T backup sh -c 'ls /data/backups/archives' | tr -d '\r' | grep '^marie-before-restore-.*\.tar\.enc$' | head -n 1)"
+[ -n "$safety" ] || fail "no backup of the state before the restore"
+ui "after" "$ui_archive" >/dev/null || fail "signing in after the restore, or the page does not show the restore"
+compose exec -T backup sh -c 'test ! -e /data/files/.restore-new-* && test ! -e /data/files/.restore-old-*' || fail "a restore directory was left in the files"
+[ "$(sql "SELECT count(*) FROM pg_database WHERE datname IN ('marie_restore_staging', 'marie_restore_old')")" = 0 ] || fail "a database of the restore was left"
+
+# The archive the worker made is one the script on the host takes, too: it holds the state before the restore (marker "ui-after").
+compose exec -T backup cat "/data/backups/archives/$safety" > "$tmp/worker-made.tar.enc"
+"$here/marie" restore "$tmp/worker-made.tar.enc" --yes >/dev/null || fail "deploy/marie restore does not accept the archive of the worker"
+[ "$(sql 'SELECT value FROM smoke_marker')" = ui-after ] || fail "the archive of the worker did not hold the state before the restore"
+curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restore with the script"
 
 step "large file archive check with GNU tar"
 compose exec -T marie bash -euo pipefail -c '

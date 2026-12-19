@@ -11,7 +11,7 @@ Schriften, keine Statistik. Wo MARIE nach außen geht, haben Sie es eingerichtet
 Erkennung von Belegen arbeitet auch ganz ohne Modell, auf Ihrem Server.
 
 Ihre Bücher bekommen Sie jederzeit heraus: das [Übergabepaket](/handbuch/uebergabepaket) enthält Listen und
-Dokumente als Dateien, die kein Programm brauchen. Die [Sicherung](/handbuch/sicherung) wird mit einem
+Dokumente als Dateien, die kein Programm brauchen. Das [Backup](/handbuch/sicherung) wird mit einem
 Sicherungsschlüssel verschlüsselt, den Sie selbst verwahren.
 
 ## Was festgeschrieben ist, bleibt

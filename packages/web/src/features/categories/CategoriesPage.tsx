@@ -7,6 +7,7 @@ import { basisPointsToInput, parsePercentText } from '../../lib/moneyInput';
 import { ErrorNotice } from '../../ui/Alert';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { ListToolbar } from '../filters';
 import { categoryChoices, categoryName } from '../yearEnd/yearEndModel';
 import { useRefreshReport } from '../yearEnd/useRefreshReport';
@@ -239,11 +240,9 @@ export function CategoriesPage() {
 
   return (
     <>
+      <SettingsBreadcrumb current={t('categories.title')} />
       <PageHeader title={t('categories.title')} lead={t('categories.lead')} />
       <div className="stack">
-        <p>
-          <Link to="/settings">‹ {t('nav.settings')}</Link>
-        </p>
         <p className="muted" data-testid="categories-future-note">
           {t('categories.share.help')}
         </p>

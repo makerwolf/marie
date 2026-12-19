@@ -1,6 +1,6 @@
 // Run inside the image by smoke-test.sh: the first person and the first backup key through the HTTP API, as a person
 // does it in the browser (ADR-0034). Needs SMOKE_SETUP_TOKEN and SMOKE_ORIGIN (the public origin of the installation).
-// Prints exactly two lines for the shell to keep in variables: `backup <key>` and `secret <key>`. Nothing else goes to
+// Prints exactly three lines for the shell to keep in variables: `backup <key>`, `secret <key>` and `totp <authenticator secret>` (for smoke-restore.mjs). Nothing else goes to
 // stdout; a failure writes the step and the status to stderr, never a body that could hold a key.
 import { createHmac } from 'node:crypto';
 
@@ -63,3 +63,4 @@ const current = sheet.backupKeys.find((entry) => entry.current);
 if (!current || typeof sheet.secretKey !== 'string') throw new Error('backup key: the sheet is incomplete');
 console.log(`backup ${current.key}`);
 console.log(`secret ${sheet.secretKey}`);
+console.log(`totp ${secret}`);

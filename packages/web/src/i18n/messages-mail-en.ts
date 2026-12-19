@@ -3,9 +3,6 @@ import type { mailDe } from './messages-mail-de';
 export const mailEn: Record<keyof typeof mailDe, string> = {
   'mail.title': 'E-mail sending',
   'mail.lead': 'MARIE sends invoices, cancellations and estimates through this mail server. The credentials stay in MARIE and are never shown again.',
-  'mail.settingsLead': 'The mail server that invoices and estimates are sent through.',
-  'mail.open': 'Set up e-mail sending',
-  'mail.back': 'Back to settings',
   'mail.notConfigured': 'E-mail sending is not set up yet. Save the details of your mail server and you can send documents by e-mail.',
   'mail.group.server': 'Mail server',
   'mail.group.sender': 'Sender',

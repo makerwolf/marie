@@ -10,7 +10,6 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   // --- settings: bank accounts
   'bankAccounts.title': 'Bank accounts',
   'bankAccounts.lead': 'The accounts you import statements for. The first bank account books to the "Bank" account of your chart of accounts, every further one gets an account of its own.',
-  'bankAccounts.settingsLead': 'Business account, card or PayPal account you import statements for: name, IBAN and start date.',
   'bankAccounts.open': 'Open bank accounts',
   'bankAccounts.new': 'Add a bank account',
   'bankAccounts.edit': 'Edit bank account "{name}"',

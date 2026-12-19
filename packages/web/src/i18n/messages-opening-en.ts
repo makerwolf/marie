@@ -5,7 +5,6 @@ export const openingEn: Record<keyof typeof openingDe, string> = {
   'palette.action.openingBalances': 'Manage opening balances',
   'opening.title': 'Opening balances',
   'opening.open': 'Open opening balances',
-  'opening.settingsLead': 'What your bank accounts and the cash box held on the first day MARIE keeps your books.',
   'opening.lead': 'The opening balance is the balance on the first day MARIE keeps the books. You take it from the bank statement or the cash count. It changes neither profit nor VAT.',
   'opening.carryOver': 'Carry-over date: {date}, from the import.',
   'opening.noCarryOver': 'There is no import yet and so no carry-over date. A bank account uses its own start date; for the cash box you give the first day yourself.',

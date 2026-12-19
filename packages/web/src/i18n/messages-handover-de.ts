@@ -2,8 +2,6 @@
 export const handoverDe = {
   'handover.title': 'Übergabepaket',
   'handover.lead': 'Die Bücher eines Zeitraums als Dateien, die kein Programm brauchen: Listen als Tabellen und jedes Dokument mit einer Liste, die sagt, zu welcher Buchung es gehört. Das Paket wird beim Herunterladen erstellt und nirgends aufbewahrt. Jeder Download steht im Zugriffsprotokoll.',
-  'handover.settingsLead': 'Die Bücher eines Zeitraums als Dateien herunterladen, zum Beispiel für die Steuerberatung.',
-  'handover.open': 'Übergabepaket öffnen',
   'handover.overviewLink': 'Übergabepaket für einen Zeitraum herunterladen',
   'handover.period.title': 'Zeitraum',
   'handover.period.choice': 'Zeitraum wählen',

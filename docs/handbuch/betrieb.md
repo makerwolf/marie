@@ -9,8 +9,9 @@ Dort steht auch, was getestet wurde und was nicht ([../spikes/0033-deployment-no
 - Das Skript `deploy/marie` im Quellcode (auf einer Proxmox-VM unter `/opt/marie/current/deploy/marie`).
 - `deploy/setup.sh` schreibt die Konfigurationsdatei `deploy/.env` (auf einer VM
   `/opt/marie/marie.env`).
-- Im Programm: **Einstellungen**, Seite **Sicherung** (Sicherungsschlüssel, Wiederherstellungsblatt,
-  letzte Sicherung), siehe [sicherung.md](sicherung.md).
+- Im Programm: **Einstellungen**, Seite **Backup** (Backup-Schlüssel, Wiederherstellungsblatt,
+  letztes Backup; auf einer Installation mit Backup-Dienst auch Backup starten, herunterladen
+  und wiederherstellen), siehe [sicherung.md](sicherung.md).
 - Entwicklungsbefehle (`pnpm check`, `pnpm test:e2e` und so weiter) stehen nur im
   [README des Projekts](../../README.md) und in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
@@ -25,7 +26,7 @@ Dort steht auch, was getestet wurde und was nicht ([../spikes/0033-deployment-no
 | `caddy` | HTTPS, nur wenn mit `--domain` eingerichtet |
 
 Die Daten liegen in zwei Docker-Volumes (`marie-app_db`, `marie-app_files`). Ein drittes
-(`marie-app_import`) hält Exporte des alten Systems für den Import; es gehört nicht zur Sicherung
+(`marie-app_import`) hält Exporte des alten Systems für den Import; es gehört nicht zum Backup
 von `deploy/marie` (siehe [import-sevdesk.md](import-sevdesk.md)).
 
 ## Installieren
@@ -38,7 +39,7 @@ Voraussetzung: Docker (auf dem Mac Docker Desktop mit Apple-Silicon, auf Proxmox
 3. `deploy/marie setup-token` zeigt das einmalige Token für den ersten Start.
 4. Die Adresse öffnen (Standard `http://localhost:3950`; verwenden Sie `localhost`, nicht
    `127.0.0.1`) und die erste Person mit dem Token anlegen.
-5. Unter **Einstellungen > Sicherung** den Sicherungsschlüssel anlegen und das Wiederherstellungsblatt
+5. Unter **Einstellungen > Backup** den Backup-Schlüssel anlegen und das Wiederherstellungsblatt
    aufbewahren (Passwortmanager oder Ausdruck). Es wird nur einmal angezeigt.
 
 Optionen von `deploy/setup.sh`:
@@ -63,38 +64,38 @@ Kamera am Telefon). Mehr dazu im Abschnitt "HTTPS" von [../DEPLOYMENT.md](../DEP
 | Unterbefehl | Wirkung |
 |---|---|
 | `up` | baut das Image, falls keines da ist, wendet Migrationen an, startet |
-| `update` | macht zuerst eine Sicherung (wenn schon Daten da sind), baut aus dem aktuellen Quellcode neu und startet neu |
+| `update` | macht zuerst ein Backup (wenn schon Daten da sind), baut aus dem aktuellen Quellcode neu und startet neu |
 | `down` | stoppt alles; die Daten bleiben |
 | `status` | Zustand der Dienste |
 | `logs [Dienst]` | Protokoll mitlesen (zum Beispiel `logs marie` oder `logs reseal`) |
 | `setup-token` | das einmalige Token der Ersteinrichtung; gibt es nur, solange keine erste Person existiert |
 | `backup [Ordner] [--unencrypted]` | Datenbank und Dateien in ein verschlüsseltes Archiv (`.tar.enc`) |
-| `restore <Archiv> [--yes]` | ersetzt Datenbank und Dateien durch eine Sicherung |
+| `restore <Archiv> [--yes]` | ersetzt Datenbank und Dateien durch ein Backup |
 | `reset-user <E-Mail>` | neues Passwort, neuer Authenticator-Schlüssel und neue Wiederherstellungscodes |
 
 `up` baut ein vorhandenes Image nicht neu; nach jeder Änderung am Quellcode verwenden Sie `update`.
 Führen Sie auf einer Installation nie `docker compose down --volumes` aus: Das löscht die Daten.
 
-## Sicherung
+## Backup
 
 - `deploy/marie backup [Ordner]` schreibt ein Archiv mit Datenbank-Abzug und Dateien, während MARIE
   weiterläuft. Ohne Ordner gilt `MARIE_BACKUP_DIR` aus der Konfiguration, sonst der Ordner `backups`
   neben dem Quellcode. Das Skript prüft das Archiv, bevor es meldet, dass es fertig ist.
-- Das Archiv ist mit dem Sicherungsschlüssel verschlüsselt, den eine angemeldete Person unter
-  **Einstellungen > Sicherung** anlegt (ADR-0034). Der Schlüssel liegt versiegelt in der Datenbank.
+- Das Archiv ist mit dem Backup-Schlüssel verschlüsselt, den eine angemeldete Person unter
+  **Einstellungen > Backup** anlegt (ADR-0034). Der Schlüssel liegt versiegelt in der Datenbank.
   Solange es keinen gibt, verweigert `backup` die Arbeit; `backup --unencrypted` schreibt ein
-  unverschlüsseltes `.tar`. `update` bricht nicht ab, sagt aber, dass seine Sicherung unverschlüsselt ist.
-- Nach jeder Sicherung meldet das Skript Dateiname und Fingerabdruck an den Server; die Seite
-  **Sicherung** zeigt den letzten Lauf.
+  unverschlüsseltes `.tar`. `update` bricht nicht ab, sagt aber, dass sein Backup unverschlüsselt ist.
+- Nach jedem Backup meldet das Skript Dateiname und Fingerabdruck an den Server; die Seite
+  **Backup** zeigt den letzten Lauf.
 - Auf dem Mac gibt es keinen Zeitplan: Führen Sie `backup` selbst aus und bewahren Sie eine Kopie
   außerhalb dieses Rechners auf. Auf Proxmox läuft `marie-backup.timer` jede Nacht gegen 02:30 und
   entfernt Archive, die älter als `MARIE_BACKUP_KEEP_DAYS` Tage sind (Standard 30). Ein
   fehlgeschlagener Lauf schickt keine Nachricht; prüfen Sie ihn mit
   `journalctl -u marie-backup.service`.
-- Die Sicherung enthält weder die Konfigurationsdatei noch das Wiederherstellungsblatt. Ohne
+- Das Backup enthält weder die Konfigurationsdatei noch das Wiederherstellungsblatt. Ohne
   `MARIE_SECRET_KEY` sind gespeicherte Authenticator-Geheimnisse und Signaturschlüssel nach einer
-  Wiederherstellung nicht lesbar, ohne Sicherungsschlüssel ist ein verschlüsseltes Archiv nicht zu öffnen.
-  Gehen Blatt und Installation zusammen verloren, sind die Sicherungen verloren.
+  Wiederherstellung nicht lesbar, ohne Backup-Schlüssel ist ein verschlüsseltes Archiv nicht zu öffnen.
+  Gehen Blatt und Installation zusammen verloren, sind die Backups verloren.
 
 ## Wiederherstellen
 
@@ -108,7 +109,7 @@ Welcher Schlüssel das Archiv öffnet, entscheidet das Skript in dieser Reihenfo
 1. `MARIE_BACKUP_KEY` in der Umgebung dieses einen Befehls (nicht aus der `.env`); dann wird kein
    anderer Schlüssel versucht.
 2. Die in der Datenbank gespeicherten Schlüssel, falls die Datenbank läuft und einer passt.
-3. Sonst fragt das Skript den Sicherungsschlüssel vom Wiederherstellungsblatt ab (ohne Anzeige beim Tippen,
+3. Sonst fragt das Skript den Backup-Schlüssel vom Wiederherstellungsblatt ab (ohne Anzeige beim Tippen,
    nur in einem Terminal).
 
 Auf einer neuen Maschine: zuerst `deploy/setup.sh --recovery` (mit Ihren üblichen Optionen), dann
@@ -118,8 +119,8 @@ nach der Wiederherstellung der `MARIE_SECRET_KEY` vom Blatt stehen.
 ## Aktualisieren und zurückgehen
 
 - `deploy/marie update` (auf der VM `deploy/proxmox/ship.sh root@marie-vm` vom Entwicklungsrechner aus).
-  Legen Sie vor dem ersten Update den Sicherungsschlüssel an, damit die Sicherung davor verschlüsselt ist.
-- Zurückgehen heißt die Sicherung vor dem Update wiederherstellen: Eine neuere Version kann die
+  Legen Sie vor dem ersten Update den Backup-Schlüssel an, damit das Backup davor verschlüsselt ist.
+- Zurückgehen heißt das Backup vor dem Update wiederherstellen: Eine neuere Version kann die
   Datenbank migriert haben, und älterer Code lehnt ein neueres Schema ab. **Was seither eingegeben wurde,
   geht verloren.** Die Schritte stehen unter "Going back to the previous version" in
   [../DEPLOYMENT.md](../DEPLOYMENT.md).
@@ -142,7 +143,7 @@ Sie erscheinen im Terminal; geben Sie sie nur der betroffenen Person weiter.
    Geheimnis mit diesen Schlüsseln und versiegelt es mit dem neuen. Passt ein Wert zu keinem Schlüssel,
    endet `reseal` mit Fehler, `marie` startet nicht, und `deploy/marie logs reseal` sagt warum.
 3. Nach einem erfolgreichen Start `MARIE_SECRET_KEY_PREVIOUS` entfernen.
-4. Das Wiederherstellungsblatt neu erzeugen und aufbewahren (ein neuer Sicherungsschlüssel nimmt die
+4. Das Wiederherstellungsblatt neu erzeugen und aufbewahren (ein neuer Backup-Schlüssel nimmt die
    älteren in das neue Blatt auf).
 
 In der Entwicklung nach einem Schlüsselwechsel `pnpm secrets:reseal` ausführen.
@@ -230,7 +231,7 @@ Siehe [agenten.md](agenten.md).
 
 `MARIE_IMAGE` (Name des Images, Standard `marie:local`), `MARIE_PROJECT` (Compose-Projekt,
 Standard `marie-app`), `MARIE_ENV_FILE` (Pfad der Konfigurationsdatei), `MARIE_BACKUP_DIR` (Ziel der
-Sicherungen), `MARIE_BACKUP_KEEP_DAYS` (Aufbewahrung der nächtlichen Archive, Standard 30),
+Backups), `MARIE_BACKUP_KEEP_DAYS` (Aufbewahrung der nächtlichen Archive, Standard 30),
 `MARIE_DOMAIN` und `MARIE_TLS` (von `setup.sh` gesetzt). Die Datenbank-Passwörter
 (`MARIE_DB_ADMIN_PASSWORD`, `MARIE_DB_OWNER_PASSWORD`, `MARIE_DB_APP_PASSWORD`) erzeugt `setup.sh`.
 
@@ -259,7 +260,7 @@ bis sie noch einmal hochgeladen werden.
 
 ## Für Agenten
 
-Der Betrieb der Installation (Skripte, Sicherung, Schlüssel) ist kein Befehl und für Agenten nicht
+Der Betrieb der Installation (Skripte, Backup, Schlüssel) ist kein Befehl und für Agenten nicht
 erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `audit.verify`, siehe
 [befehle/README.md](befehle/README.md)).
 
@@ -273,7 +274,7 @@ erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `au
 - Die festgelegten Image-Digests werden von Hand aktualisiert.
 - Das Wiederherstellungsblatt wurde im Druck nicht begutachtet; die Eingabeaufforderungen von
   `restore` und `setup.sh --recovery` wurden nie von Hand getippt (der Smoke-Test nutzt die Umgebung).
-- Der Importordner ist nicht Teil der Sicherung.
+- Der Importordner ist nicht Teil des Backups.
 
 ## Siehe auch
 
