@@ -389,7 +389,8 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
 ### Parkscheine ohne Umsatzsteuer
 
 Die Gebühr einer Kurzparkzone ist eine Abgabe der Gemeinde; auf dem Parkschein steht deshalb keine Umsatzsteuer. Findet
-MARIE im Text eines Ausgabenbelegs ein Wort wie „Parkschein“, „Parkticket“, „Parkgebühr“ oder „Kurzparkzone“ und
+MARIE im Text eines Ausgabenbelegs ein Wort wie „Parkschein“, „Parkticket“, „Parkgebühr“, „Kurzparkzone“
+oder „Handyparken“ (oder die Bitte, das Ticket hinter die Windschutzscheibe zu legen) und
 **nirgends einen Hinweis auf eine Steuer** (kein Steuerwort, kein Prozentzeichen, keine UID-Nummer), legt es **eine Zeile
 über den ganzen Betrag ohne Steuer** an. Vorgeschlagen werden die Kategorie **Kfz-Kosten** (außer frühere Belege desselben
 Lieferanten hatten übereinstimmend eine andere) und der Steuercode **Ohne Vorsteuer (keine Umsatzsteuer ausgewiesen)** mit

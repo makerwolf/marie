@@ -1522,10 +1522,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   typed tax stays as before; component tests only, no e2e, not seen in a
   browser; the handbook sentence was not read by the owner.
 
-- A parking ticket without tax (built 2026-12-19, no migration, ADR-0057 "A parking ticket without tax", `text-rules-7`): one line over the
+- A parking ticket without tax (built 2026-12-19, no migration, ADR-0057 "A parking ticket without tax", `text-rules-8`): one line over the
   whole amount, vehicle costs, `AT:vat.input.none`, when the text names parking and shows no sign of a tax; parking words in German only; a
   ticket with a VAT id or "0 %" is read as before; no code before the knowledge of the country module (2024); other fees of authorities
-  are not recognised; invented tickets only, the benchmark not run again, no e2e, not seen by eye; the sentences were not read by the owner.
+  are not recognised; one real ticket tried by script (it says "Handyparken", not "Parkschein"), the benchmark not run again, no e2e, not seen by eye; the sentences were not read by the owner.
 
 ## Waiting for the owner
 

@@ -329,13 +329,17 @@ were not read. No tax advisor reviewed it.
   `AT:vat.input.none`. The supplier history goes before this category, this category before the model's choice. The code has the
   source `no_tax_shown` and a mark of its own on the review page.
 
+**After the first real ticket (2026-12-19, `text-rules-8`).** The owner's ticket does not say "Parkschein" anywhere: it says "Ticket",
+"hinter die Windschutzscheibe legen" and "Handyparken". These hints (and "Parkzeit", "Parkdauer") count too; the line is then called
+"Parkschein". A windscreen alone does not count (a repair). The only date of such a ticket is the document date whatever stands near it.
+
 **Why parking only.** An invoice of a foreign supplier without any tax word may be a reverse charge; "no tax shown" alone must not
 propose "no input tax" there.
 
 **Limits.** German words only. A ticket that prints a VAT id or "0 %" is read as before. Two possible amounts give none. A tax that the
 text recognition and the model both missed gives a wrong line, which is marked. A document dated before the knowledge of the country
 module gets no code. With only zero-emission vehicles the general vehicle category is proposed all the same (same line of the E 1a).
-Other fees of authorities are not recognised. Tested with invented tickets only: the owner's ticket was not read, the benchmark not
+Other fees of authorities are not recognised. Tried on one real ticket of the owner by script (rules only); the benchmark not
 run again, nothing seen by eye; the sentences were not read by the owner.
 
 ## Order of building
