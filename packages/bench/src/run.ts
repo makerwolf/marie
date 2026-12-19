@@ -3,7 +3,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { mimeTypeOf, selectSplit, type Dataset, type LabelMode, type LabelStatus, type Privacy, type Split } from './dataset.js';
-import type { Extractor, ExtractorLocation } from './extractor.js';
+import type { Extractor, ExtractorLocation, ModelUsage } from './extractor.js';
 import { computeMetrics, DEFAULT_TARGET_PRECISION, isDocumentCorrect, presenceOf, scoreDocument, type Metrics, type MetricDocument, type Outcome } from './metrics.js';
 import { FIELD_NAMES, PredictionSchema, type FieldName, type Prediction } from './schema.js';
 
@@ -40,6 +40,8 @@ export interface DocumentResult {
   readonly tags: readonly string[];
   readonly split: Split;
   readonly durationMs: number;
+  /** Token counts of the model call, for an extractor that reports them (an API; absent for a local model). */
+  readonly usage?: ModelUsage;
   /** The extractor threw or returned something that is not a valid prediction; every field then counts as missing. */
   readonly failed: boolean;
   /** Only for synthetic data sets: error text can quote document content. */
@@ -67,7 +69,36 @@ export interface BenchResult {
     readonly byTag: Readonly<Record<string, Metrics>>;
     readonly bySplit: Readonly<Record<string, Metrics>>;
   };
+  /** Only when a document has token counts: the time per document and the sums of the counts. */
+  readonly performance?: Performance;
   readonly documents: readonly DocumentResult[];
+}
+
+export interface Performance {
+  /** Median and 90th percentile (nearest rank) of `durationMs` over the documents. */
+  readonly durationMs: { readonly median: number; readonly p90: number };
+  /** Sums over the documents that have counts; a count a response did not carry is taken as 0. */
+  readonly tokens: { readonly documents: number; readonly prompt: number; readonly cached: number; readonly completion: number; readonly reasoning: number };
+}
+
+/** Median (mean of the two middle values for an even count) and 90th percentile (nearest rank). Null without values. */
+export function medianAndP90(values: readonly number[]): { median: number; p90: number } | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const median = sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
+  return { median, p90: sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(0.9 * sorted.length) - 1))] as number };
+}
+
+export function performanceOf(documents: readonly Pick<DocumentResult, 'durationMs' | 'usage'>[]): Performance | undefined {
+  const withUsage = documents.filter((d) => d.usage !== undefined);
+  const time = medianAndP90(documents.map((d) => d.durationMs));
+  if (withUsage.length === 0 || time === null) return undefined;
+  const sum = (pick: (u: ModelUsage) => number | null): number => withUsage.reduce((total, d) => total + (pick(d.usage as ModelUsage) ?? 0), 0);
+  return {
+    durationMs: { median: time.median, p90: time.p90 },
+    tokens: { documents: withUsage.length, prompt: sum((u) => u.promptTokens), cached: sum((u) => u.cachedTokens), completion: sum((u) => u.completionTokens), reasoning: sum((u) => u.reasoningTokens) },
+  };
 }
 
 export interface RunOptions {
@@ -117,8 +148,16 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
     let prediction: Prediction = { fields: {} };
     let failed = false;
     let error: string | undefined;
+    let usage: ModelUsage | null = null;
     try {
-      const raw = await extractor.extract({ path: doc.filePath, bytes, mimeType: mimeTypeOf(doc.filePath) });
+      const input = { path: doc.filePath, bytes, mimeType: mimeTypeOf(doc.filePath) };
+      let raw: unknown;
+      if (extractor.extractWithUsage === undefined) raw = await extractor.extract(input);
+      else {
+        const reading = await extractor.extractWithUsage(input);
+        raw = reading.prediction;
+        usage = reading.usage;
+      }
       const parsed = PredictionSchema.safeParse(raw);
       if (parsed.success) prediction = parsed.data;
       else {
@@ -144,6 +183,7 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
       tags: doc.entry.tags,
       split: doc.entry.split,
       durationMs,
+      ...(usage === null ? {} : { usage }),
       failed,
       ...(keepContent && error !== undefined ? { error } : {}),
       documentCorrect: isDocumentCorrect(scored),
@@ -158,6 +198,7 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
   const bySplit: Record<string, Metrics> = {};
   for (const [name, docs] of group(metricDocs, (d) => [d.split])) bySplit[name] = computeMetrics(docs, metricOptions);
 
+  const measured = performanceOf(results);
   return {
     schemaVersion: 1,
     dataset: {
@@ -173,6 +214,7 @@ export async function runBenchmark(options: RunOptions): Promise<BenchResult> {
     date: options.date,
     split,
     metrics: { overall: computeMetrics(metricDocs, metricOptions), byTag, bySplit },
+    ...(measured === undefined ? {} : { performance: measured }),
     documents: results,
   };
 }

@@ -1,7 +1,7 @@
 /** Plain-text table for the terminal and a Markdown report next to the result file. */
 import { FIELD_NAMES } from './schema.js';
 import type { Automation, Metrics } from './metrics.js';
-import type { BenchResult } from './run.js';
+import { medianAndP90, type BenchResult } from './run.js';
 
 function pct(value: number | null): string {
   return value === null ? 'n/a' : `${(value * 100).toFixed(1)} %`;
@@ -27,18 +27,20 @@ export function labelsText(dataset: BenchResult['dataset']): string {
 
 /** Median and 90th percentile (nearest rank) of the per-document wall time, in seconds. Null without documents. */
 export function durationStats(result: BenchResult): { medianSeconds: number; p90Seconds: number } | null {
-  const sorted = result.documents.map((d) => d.durationMs / 1000).sort((a, b) => a - b);
-  if (sorted.length === 0) return null;
-  const rank = (p: number): number => sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] as number;
-  const mid = sorted.length >> 1;
-  const median = sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
-  return { medianSeconds: median, p90Seconds: rank(0.9) };
+  const stats = medianAndP90(result.documents.map((d) => d.durationMs / 1000));
+  return stats === null ? null : { medianSeconds: stats.median, p90Seconds: stats.p90 };
 }
 
 function extraLines(result: BenchResult): string[] {
   const out: string[] = [];
   const stats = durationStats(result);
   if (stats !== null) out.push(`seconds per document:      median ${stats.medianSeconds.toFixed(1)}, p90 ${stats.p90Seconds.toFixed(1)}`);
+  const tokens = result.performance?.tokens;
+  if (tokens !== undefined && tokens.documents > 0) {
+    const each = (n: number): string => Math.round(n / tokens.documents).toLocaleString('en-US').replace(/,/g, ' ');
+    out.push(`tokens per document:       prompt ${each(tokens.prompt)} (cached ${each(tokens.cached)}), completion ${each(tokens.completion)} (reasoning ${each(tokens.reasoning)}), ${tokens.documents} documents`);
+    out.push(`tokens in all:             prompt ${tokens.prompt} (cached ${tokens.cached}), completion ${tokens.completion} (reasoning ${tokens.reasoning})`);
+  }
   const failed = result.documents.filter((d) => d.failed).length;
   if (failed > 0) out.push(`extractor failures:        ${failed} of ${result.documents.length} documents (counted as missing)`);
   return out;
