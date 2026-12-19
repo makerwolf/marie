@@ -40,9 +40,9 @@ test('the overview names the missing key and leads to the page, which warns befo
   await expect(item).toContainText('Offen');
   await item.getByRole('link', { name: 'Backup-Schlüssel erstellen' }).click();
   await expect(page).toHaveURL(/\/settings\/backup$/u);
-  await expect(page.getByRole('heading', { name: 'Sicherung', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Backup', level: 1 })).toBeVisible();
   await expect(page.getByTestId('backup-key-state')).toContainText('Noch keiner gesetzt');
-  await expect(page.getByTestId('backup-last')).toContainText('Noch keine Sicherung verzeichnet.');
+  await expect(page.getByTestId('backup-last')).toContainText('Noch kein Backup verzeichnet.');
   await expect(page.getByTestId('backup-warning')).toContainText('kann danach nicht mehr angezeigt werden');
   await expectAccessible(page, 'backup page without a key');
 });

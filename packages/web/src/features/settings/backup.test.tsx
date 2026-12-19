@@ -42,12 +42,12 @@ describe('the backup page', () => {
     mockApi(routes(NONE));
     renderApp('/settings/backup');
     expect(await screen.findByTestId('backup-key-state')).toHaveTextContent('Noch keiner gesetzt');
-    expect(screen.getByTestId('backup-last')).toHaveTextContent('Noch keine Sicherung verzeichnet.');
+    expect(screen.getByTestId('backup-last')).toHaveTextContent('Noch kein Backup verzeichnet.');
     expect(screen.getByText(/deploy\/marie backup bricht dann ab/u)).toBeInTheDocument();
-    expect(screen.getByText(/startet keine Sicherung/u)).toBeInTheDocument();
+    expect(screen.getByText(/startet kein Backup/u)).toBeInTheDocument();
     const warning = screen.getByTestId('backup-warning');
     expect(warning).toHaveTextContent('wird einmal angezeigt und kann danach nicht mehr angezeigt werden');
-    expect(warning).toHaveTextContent('Ohne das Blatt und ohne die laufende Installation öffnet nichts eine Sicherung');
+    expect(warning).toHaveTextContent('Ohne das Blatt und ohne die laufende Installation öffnet nichts ein Backup');
     expect(warning).toHaveTextContent('ein neuer Schlüssel');
     expect(screen.getByRole('heading', { name: 'Backup-Schlüssel erstellen' })).toBeInTheDocument();
   });
