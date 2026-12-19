@@ -28,6 +28,7 @@
   "scripts": {
     "bench": "node dist/src/cli.js",
     "generate": "node dist/src/synthetic/generate-cli.js",
+    "export:marie": "node dist/src/marie/export-cli.js",
     "import:sevdesk": "node dist/src/sevdesk/import-cli.js",
     "review": "node dist/src/review/cli.js",
     "assign": "node dist/src/assign/cli.js"
