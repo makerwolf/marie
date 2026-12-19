@@ -1420,7 +1420,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   another file from the values of the receipt (`same_number`, `same_values`),
   computed in `receipt.get`, shown as a notice on the review page and as the
   warning `possible_duplicate`. Open (ADR, "Open"): no command sets the status
-  `duplicate` (the person uses "Ablehnen"); no "these are two documents", so
+  `duplicate` (the person uses "Ablehnen", which is enough: the owner,
+  2026-12-19); no "these are two documents", so
   the warning of a legitimate pair stays; no mark in the list or the upload
   list; no picture fingerprint of scans; the candidate query has no index and
   stops at 20. The advice "Ablehnen" shows on a booked receipt too (there the
@@ -1436,8 +1437,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   update`. Upload a file a second time ("Schon vorhanden"); upload a scan or
   a photo of a receipt that exists as PDF and open it once it is read: the
   notice "Diesen Beleg gibt es vielleicht schon" should name the other
-  receipt. Say whether "Ablehnen" is enough or a status "Doppelt" with a
-  link to the other receipt is wanted, and read the sentences.
+  receipt. Read the sentences.
 
 - Themes (ADR-0061, 2026-12-19): `pnpm install`, `pnpm db:migrate`
   (migration 0101), `pnpm web:build`, restart the server; the
