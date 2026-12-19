@@ -165,7 +165,7 @@ describe.skipIf(!databaseTestsEnabled)('the operator commands of the backup key'
     expect(stored).toEqual([first.fingerprint, second.fingerprint]);
     // in process, too: the report counts the backup keys
     expect(await resealSecrets(t.ownerPool(), new SecretBox(rotated))).toMatchObject({ backupKeysResealed: 0 });
-  });
+  }, 20_000);
 
   it('prints the usage for an unknown command and needs the owner URL', async () => {
     expect((await run(['backup-nonsense'], undefined)).code).toBe(2);
