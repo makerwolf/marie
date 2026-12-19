@@ -10,9 +10,9 @@ import { defineConfig } from '@playwright/test';
  * `pnpm test:e2e:only <file> ...` runs the named files against the build that is there. A file is the smallest unit
  * that runs alone: its tests are one story, so a `--grep` for single tests leaves out the steps they build on.
  *
- * MARIE_E2E_WORKERS sets the number of files that run at once (default 8; 1 is the old serial run). Measured on
- * 16 cores (2026-12-19): 6 workers 2.7 min, 8 about 1.9 min, 10 about 1.6 min, 12 slower again and a test failed. 8 leaves
- * room for what else runs on the machine.
+ * MARIE_E2E_WORKERS sets the number of files that run at once (default 6; 1 is the old serial run). Measured on
+ * 16 cores (2026-12-19): 6 workers 2.3 min and seven of seven runs passed; 8 workers 1.9 min, but six of sixteen runs
+ * had a failing test (races in tests and pages that six workers do not bring out); 10 about 1.6 min; 12 slower again.
  * MARIE_E2E_SCREENSHOTS=1 also writes the screenshots (or a directory to write them to); see e2e/fixtures.ts.
  */
 const workers = Number.parseInt(process.env['MARIE_E2E_WORKERS'] ?? '', 10);
@@ -33,7 +33,7 @@ export default defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/global-setup.ts',
   // Files in parallel; inside a file the tests are a story that builds on itself (set up, sign out, sign in, ...).
-  workers: Number.isInteger(workers) && workers > 0 ? workers : 8,
+  workers: Number.isInteger(workers) && workers > 0 ? workers : 6,
   fullyParallel: false,
   timeout: 90_000,
   expect: { timeout: 10_000 },
