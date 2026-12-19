@@ -10,7 +10,8 @@ Dort steht auch, was getestet wurde und was nicht ([../spikes/0033-deployment-no
 - `deploy/setup.sh` schreibt die Konfigurationsdatei `deploy/.env` (auf einer VM
   `/opt/marie/marie.env`).
 - Im Programm: **Einstellungen**, Seite **Sicherung** (Sicherungsschlüssel, Wiederherstellungsblatt,
-  letzte Sicherung), siehe [sicherung.md](sicherung.md).
+  letzte Sicherung; auf einer Installation mit Sicherungsdienst auch Sicherung starten, herunterladen
+  und wiederherstellen), siehe [sicherung.md](sicherung.md).
 - Entwicklungsbefehle (`pnpm check`, `pnpm test:e2e` und so weiter) stehen nur im
   [README des Projekts](../../README.md) und in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 

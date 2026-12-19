@@ -2,8 +2,10 @@
 
 Die Seite **Sicherung** zeigt, ob und wann Ihre Installation gesichert wurde, und verwaltet den
 Backup-Schlüssel, mit dem die Sicherungen verschlüsselt werden. Zum Schlüssel gehört ein
-Wiederherstellungsblatt, das Sie ausdrucken oder im Passwortmanager aufbewahren. Die Sicherung selbst
-macht ein Skript auf dem Server, nicht diese Seite.
+Wiederherstellungsblatt, das Sie ausdrucken oder im Passwortmanager aufbewahren. Hat die Installation
+einen Sicherungsdienst, können Sie hier auch eine Sicherung starten, Sicherungen herunterladen,
+hochladen und löschen und die Installation aus einer Sicherung wiederherstellen (siehe unten).
+Sonst macht ein Skript auf dem Server die Sicherung, nicht diese Seite.
 
 ## Wo Sie es finden
 
@@ -32,10 +34,63 @@ Die Karte **Stand** zeigt:
 | **Letzte Sicherung** | Zeitpunkt, mit "verschlüsselt" oder "nicht verschlüsselt"; oder "Noch keine Sicherung verzeichnet." |
 
 Die Karte **So wird gesichert** erklärt: Die Sicherung macht das Skript `deploy/marie backup` auf dem
-Server (auf einer VM, die mit den Proxmox-Dateien eingerichtet wurde, läuft es jede Nacht). Diese
-Seite startet keine Sicherung. Solange kein Backup-Schlüssel besteht, bricht das Skript ab, außer es
+Server (auf einer VM, die mit den Proxmox-Dateien eingerichtet wurde, läuft es jede Nacht). Hat die
+Installation keinen Sicherungsdienst (zum Beispiel ein Entwicklungsserver), startet diese Seite keine
+Sicherung und zeigt nur diesen Stand. Solange kein Backup-Schlüssel besteht, bricht das Skript ab, außer es
 wird mit `--unencrypted` aufgerufen. Sicherung und Wiederherstellung auf der Kommandozeile stehen in
 [betrieb.md](betrieb.md) und [../DEPLOYMENT.md](../DEPLOYMENT.md).
+
+## Sicherungen auf dem Server
+
+Nur für den Inhaber der Installation und nur, wenn die Installation einen Sicherungsdienst hat. Die
+Karte **Sicherungen auf dem Server** sagt zuerst: Diese Sicherungen liegen auf demselben Rechner wie
+MARIE. Fällt der Rechner aus, sind sie mit weg. Laden Sie darum Sicherungen herunter und bewahren Sie
+eine Kopie an einem anderen Ort auf.
+
+- **Sicherung jetzt starten**: Die Schaltfläche ist gesperrt, solange kein Backup-Schlüssel besteht
+  (die Seite nennt den Grund) oder ein Auftrag läuft. Während der Arbeit steht der Schritt in Worten
+  da (Datenbank, Dateien, Verschlüsseln, Prüfen); die Seite fragt alle 2 Sekunden nach. Danach steht
+  das Ergebnis des letzten Auftrags dort, bei einem Fehler mit dem Grund.
+- **Die Liste**: Jede Sicherung zeigt Zeitpunkt, Größe und Art: **Hier gemacht**, **Vor einer
+  Wiederherstellung gemacht** oder **Hochgeladen**; die neueste steht oben. **Herunterladen** lädt
+  die Datei. **Löschen** fragt vorher nach und lässt sich nicht rückgängig machen.
+- **Sicherung von einem anderen Ort hochladen**: eine Datei mit der Endung `.tar.enc`, zum Beispiel
+  eine früher heruntergeladene. Ist es keine MARIE-Sicherung oder ist die Datei zu groß, sagt die
+  Seite es und legt nichts ab.
+
+## Aus einer Sicherung wiederherstellen
+
+Nur für den Inhaber der Installation. Zu jeder Sicherung in der Liste gehört **Wiederherstellen**.
+
+1. Der Dialog nennt, was geschieht: Die Datenbank und alle Dateien der ganzen Installation, mit jeder
+   Organisation darin, werden durch den Stand der Sicherung ersetzt; alles, was Sie seitdem eingegeben
+   haben, geht verloren; vorher macht MARIE eine Sicherung des jetzigen Stands (sie erscheint in der
+   Liste als **Vor einer Wiederherstellung gemacht**); alle Personen werden abgemeldet; MARIE startet
+   neu und ist einige Sekunden nicht erreichbar.
+2. Geben Sie **Aktuelles Passwort** und **Code aus der App** ein und haken Sie **Ich habe verstanden**
+   an. Erst dann ist **Jetzt wiederherstellen** wählbar.
+3. Die Seite zeigt die Schritte als Liste (erledigt, läuft, offen): Sicherung öffnen, Sicherung des
+   jetzigen Stands, Datenbank ersetzen, Datenbank auf den neuen Stand bringen, Dateien ersetzen,
+   Warten auf den Server, Neustart. Lassen Sie die Seite offen. Antwortet der Server beim Neustart
+   kurz nicht, sagt die Seite es und fragt weiter. Laden Sie die Seite neu, findet sie den Auftrag
+   wieder.
+4. Am Ende steht **Wiederhergestellt. Bitte melden Sie sich neu an.** mit einem Link zur Anmeldung:
+   Alle Sitzungen sind die der Sicherung, Sie müssen sich neu anmelden.
+
+Schlägt die Wiederherstellung fehl, nennt die Seite den Grund und ob etwas verändert wurde („Es wurde
+nichts verändert." oder „Der Stand der Installation kann verändert sein."):
+
+| Grund | Bedeutung |
+|---|---|
+| Archiv nicht zu öffnen | Kein gespeicherter Backup-Schlüssel öffnet es, oder es ist nicht verschlüsselt: Stellen Sie es mit `deploy/marie restore` auf dem Server wieder her |
+| Archiv beschädigt | Die Datei ist unvollständig oder verändert |
+| Neuere Version | Die Sicherung stammt von einer neueren MARIE-Version |
+| Anderer `MARIE_SECRET_KEY` | Die Sicherung stammt von einer Installation mit einem anderen Schlüssel für die Geheimnisse |
+| Server nicht ruhig | Es lief noch etwas; später noch einmal versuchen |
+| Abgebrochen | Der Vorgang wurde mittendrin gestoppt; der Server muss angesehen werden, dort hilft `deploy/marie restore` |
+
+Ein unverschlüsseltes oder fremdes Archiv und ein leerer Rechner brauchen weiter die Kommandozeile
+(`deploy/marie restore`, siehe [betrieb.md](betrieb.md)).
 
 ## Backup-Schlüssel erstellen
 
@@ -86,10 +141,10 @@ damit auch ältere Sicherungen offen bleiben. Neue Sicherungen verwenden den neu
 
 ## Für Agenten
 
-Die Seite hat keinen Befehl: Der Schlüssel ist Sache der Sitzung eines Menschen, nicht eines Agenten.
-Der Stand und das Setzen des Schlüssels laufen über zwei Routen der Sitzung (`GET
-/api/installation/backup`, `POST /api/installation/backup-key`), die ein Agent mit seinem Token nicht
-erreicht; kein Befehl gibt einen Schlüssel heraus. Dem Änderungsprotokoll der Organisation fügt MARIE
+Die Seite hat keinen Befehl: Schlüssel, Sicherung und Wiederherstellung sind Sache der Sitzung eines
+Menschen, nicht eines Agenten. Sie laufen über Routen der Sitzung (`GET /api/installation/backup`,
+`POST /api/installation/backup-key`, `/api/installation/backups…`, `/api/installation/restore…`),
+die ein Agent mit seinem Token nicht erreicht; kein Befehl gibt einen Schlüssel heraus. Dem Änderungsprotokoll der Organisation fügt MARIE
 den Eintrag `installation.backup_key_create` mit der Kennung hinzu. Es gibt deshalb keine Seite unter
 [befehle/README.md](befehle/README.md).
 
@@ -104,7 +159,8 @@ den Eintrag `installation.backup_key_create` mit der Kennung hinzu. Es gibt desh
   getippt (der Smoke-Test nimmt die Umgebung); das Druckbild des Blatts wurde nicht angesehen.
 - `deploy/marie update` sichert mit dem alten Abbild; kann es keinen Schlüssel erfragen, ist die
   Sicherung vor dem Update nicht verschlüsselt, und das Skript sagt es.
-- Nicht auf einer echten Installation ausprobiert.
+- Nicht auf einer echten Installation ausprobiert; die neuen Teile der Seite (Sicherungen, Wiederherstellung)
+  wurden nur in Komponententests gegen einen nachgebauten Server gesehen.
 
 ## Siehe auch
 
