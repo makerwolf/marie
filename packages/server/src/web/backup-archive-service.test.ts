@@ -1,14 +1,17 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { PassThrough, Readable } from 'node:stream';
 import type { UnitOfWork } from '@marie/core';
 import type { PgBackupKeyStore } from '@marie/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ARCHIVE_NAME, dirs, ensureDirs, writeJsonAtomic } from '../backup-files.js';
+import { openRestoreKeys } from '../backup-restore-keys.js';
 import type { SignedInContext } from './auth-service.js';
 import { BackupArchiveService } from './backup-archive-service.js';
 import { HttpError } from './http.js';
+import { SecretBox } from './secret-box.js';
 
 const NOW = new Date('2026-12-19T10:00:00.000Z');
 const OWNER = 'user-owner';
@@ -310,6 +313,100 @@ describe('BackupArchiveService', () => {
       const withStore = (value: typeof last | null) => service({ store: { owner: async () => OWNER, status: async () => ({ keyCount }), lastRestore: async () => value } as unknown as PgBackupKeyStore });
       expect(await withStore(last).lastRestore()).toEqual({ finishedAt: '2026-12-19T09:00:00.000Z', archiveName: NAME });
       expect(await withStore(null).lastRestore()).toBeNull();
+    });
+  });
+
+  describe('restore during setup', () => {
+    const NAME = 'marie-upload-20261218T100000Z-aaaaaaaa.tar.enc';
+    const box = new SecretBox(randomBytes(32));
+    const backupKey = randomBytes(32);
+    const secretKey = randomBytes(32);
+    const input = { archiveName: NAME, backupKey: backupKey.toString('base64'), secretKey: secretKey.toString('base64') };
+    let started: string[];
+    // The setup routes need no person and no database: the store would throw.
+    const noStore = { owner: async () => { throw new Error('no database here'); }, status: async () => { throw new Error('no database here'); } } as unknown as PgBackupKeyStore;
+    const setup = (extra: Partial<ConstructorParameters<typeof BackupArchiveService>[0]> = {}) =>
+      new BackupArchiveService({ directory: root, store: noStore, unitOfWork, clock: () => now, auth: { reauthenticate: async () => undefined }, secrets: box, onRestoreStart: (id) => void started.push(id), ...extra });
+    beforeEach(() => {
+      started = [];
+    });
+
+    it('says whether the worker is there', async () => {
+      expect(await setup().setupRestoreState()).toBe('starting');
+      await heartbeat();
+      expect(await setup().setupRestoreState()).toBe('available');
+    });
+
+    it('lists the archives of the volume, and needs the worker', async () => {
+      expect(await code(setup().setupArchives())).toBe('409 backup_service_unavailable');
+      await heartbeat();
+      await archive(NAME, 'abc');
+      expect((await setup().setupArchives()).map((a) => [a.name, a.kind, a.sizeBytes])).toEqual([[NAME, 'upload', 3]]);
+    });
+
+    it('stores an upload without a person and audits nothing; refuses a file that is not an archive', async () => {
+      await heartbeat();
+      const view = await setup().setupUpload(Readable.from([Buffer.from('MARIEBK1 rest')]), 13);
+      expect(view).toMatchObject({ kind: 'upload', sizeBytes: 13 });
+      expect(await code(setup().setupUpload(Readable.from([Buffer.from('plain')]), undefined))).toBe('400 not_a_backup');
+      expect(audits).toEqual([]);
+      expect(await readdir(dirs(root).archives)).toEqual([view.name]);
+    });
+
+    it('writes a request with the keys sealed for the job, never in the clear, and tells the watcher', async () => {
+      await heartbeat();
+      await archive(NAME);
+      const job = await setup().setupRestoreStart({ ...input, backupKey: ` ${backupKey.toString('base64').slice(0, 20)}\n ${backupKey.toString('base64').slice(20)} ` });
+      expect(job).toMatchObject({ kind: 'restore', status: 'queued', archiveName: NAME, error: null });
+      expect(JSON.stringify(job)).not.toContain('sealedKeys');
+      const text = await readFile(join(dirs(root).jobs, `${job.id}.json`), 'utf8');
+      const request = JSON.parse(text) as { requestedBy: unknown; sealedKeys: string };
+      expect(request).toMatchObject({ id: job.id, kind: 'restore', archiveName: NAME, requestedBy: null });
+      for (const key of [backupKey, secretKey]) {
+        expect(text).not.toContain(key.toString('base64'));
+        expect(text).not.toContain(key.toString('hex'));
+      }
+      const opened = openRestoreKeys(box, job.id, request.sealedKeys);
+      expect(opened.backupKey.equals(backupKey) && opened.secretKey.equals(secretKey)).toBe(true);
+      expect(() => openRestoreKeys(box, '77777777-7777-4777-8777-777777777777', request.sealedKeys)).toThrow();
+      expect(started).toEqual([job.id]);
+      expect(audits).toEqual([]);
+      expect(await setup().restoreInProgress()).toBe(true);
+      expect(await code(setup().setupRestoreStart(input))).toBe('409 backup_busy');
+      expect(await code(setup().setupUpload(Readable.from([Buffer.from('MARIEBK1')]), undefined))).toBe('409 backup_busy');
+    });
+
+    it('refuses keys that are not 32 bytes of base64 before anything else, naming which one', async () => {
+      for (const bad of ['', 'abc', backupKey.toString('hex'), `${backupKey.toString('base64')}A`, backupKey.subarray(0, 31).toString('base64'), 'x'.repeat(44)]) {
+        expect(await code(setup().setupRestoreStart({ ...input, backupKey: bad })), bad).toBe('400 invalid_backup_key');
+        expect(await code(setup().setupRestoreStart({ ...input, secretKey: bad })), bad).toBe('400 invalid_secret_key');
+      }
+      expect(await readdir(dirs(root).jobs)).toEqual([]);
+    });
+
+    it('checks the service and the archive, and leaves the archive after a refusal', async () => {
+      expect(await code(setup().setupRestoreStart(input))).toBe('409 backup_service_unavailable');
+      await heartbeat();
+      expect(await code(setup().setupRestoreStart(input))).toBe('404 backup_not_found');
+      for (const archiveName of ['../x', 'heartbeat', `${NAME}.partial`, '']) {
+        expect(await code(setup().setupRestoreStart({ ...input, archiveName })), archiveName).toBe('404 backup_not_found');
+      }
+      expect(await code(setup({ secrets: undefined as never }).setupRestoreStart(input))).toBe('409 backup_service_unavailable');
+      await archive(NAME);
+      await setup().setupRestoreStart(input);
+      expect(await readdir(dirs(root).archives)).toEqual([NAME]);
+    });
+
+    it('knows a running restore from a running backup', async () => {
+      await heartbeat();
+      expect(await setup().restoreInProgress()).toBe(false);
+      const id = '88888888-8888-4888-8888-888888888888';
+      await writeJsonAtomic(join(dirs(root).state, `${id}.json`), { id, kind: 'backup', status: 'running', step: 'dump', archiveName: null, startedAt: NOW.toISOString(), finishedAt: null, error: null });
+      expect(await setup().restoreInProgress()).toBe(false);
+      await writeJsonAtomic(join(dirs(root).state, `${id}.json`), { id, kind: 'restore', status: 'running', step: 'open', archiveName: NAME, startedAt: NOW.toISOString(), finishedAt: null, error: null });
+      expect(await setup().restoreInProgress()).toBe(true);
+      await writeJsonAtomic(join(dirs(root).state, `${id}.json`), { id, kind: 'restore', status: 'failed', step: 'open', archiveName: NAME, startedAt: NOW.toISOString(), finishedAt: NOW.toISOString(), error: { code: 'failed', changed: false } });
+      expect(await setup().restoreInProgress()).toBe(false);
     });
   });
 });

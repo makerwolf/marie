@@ -18,9 +18,15 @@ export interface JobRequest {
   readonly id: string;
   readonly kind: JobKind;
   readonly requestedAt: string;
-  readonly requestedBy: string;
+  /** The person who asked; null for a restore into a fresh installation (nobody has signed in yet). */
+  readonly requestedBy: string | null;
   /** A restore names the archive it restores from. */
   readonly archiveName?: string;
+  /**
+   * A restore into a fresh installation (during its setup): the backup key and the old MARIE_SECRET_KEY, sealed with this installation's key
+   * (`backup-restore-keys.ts`), base64. The worker removes the request file when it takes it. Never copied into a state.
+   */
+  readonly sealedKeys?: string;
 }
 
 export interface JobState {
@@ -108,10 +114,17 @@ export function asJobState(value: unknown): JobState | undefined {
 export function asJobRequest(value: unknown): JobRequest | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const v = value as Record<string, unknown>;
-  if (typeof v['id'] !== 'string' || typeof v['kind'] !== 'string' || typeof v['requestedAt'] !== 'string' || typeof v['requestedBy'] !== 'string') return undefined;
-  if (v['kind'] === 'backup') return { id: v['id'], kind: 'backup', requestedAt: v['requestedAt'], requestedBy: v['requestedBy'] };
+  if (typeof v['id'] !== 'string' || typeof v['kind'] !== 'string' || typeof v['requestedAt'] !== 'string') return undefined;
+  const by = v['requestedBy'];
+  if (v['kind'] === 'backup') {
+    return typeof by === 'string' ? { id: v['id'], kind: 'backup', requestedAt: v['requestedAt'], requestedBy: by } : undefined;
+  }
   if (v['kind'] === 'restore' && typeof v['archiveName'] === 'string' && ARCHIVE_NAME.test(v['archiveName'])) {
-    return { id: v['id'], kind: 'restore', requestedAt: v['requestedAt'], requestedBy: v['requestedBy'], archiveName: v['archiveName'] };
+    const base = { id: v['id'], kind: 'restore' as const, requestedAt: v['requestedAt'], archiveName: v['archiveName'] };
+    const sealed = v['sealedKeys'];
+    // Without keys a person asked; with them nobody did (the installation has no person yet).
+    if (sealed === undefined && typeof by === 'string') return { ...base, requestedBy: by };
+    if (typeof sealed === 'string' && sealed.length > 0 && sealed.length <= 4096 && by === null) return { ...base, requestedBy: null, sealedKeys: sealed };
   }
   return undefined;
 }

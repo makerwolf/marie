@@ -5,6 +5,7 @@
 //   restore <name>    signs in, asks for the restore of an archive with password and a fresh code; prints `job <id>`. It does not wait: the web server
 //                     restarts during a restore, and this process lives in its container, so the shell polls the status from outside
 //   after <name>      signs in again (the restored database must still let the person in) and checks that the page shows the restore of that archive
+//                     and whether it says the recovery sheet is outdated (SMOKE_EXPECT_SHEET_OUTDATED=1: yes, else no)
 // Nothing but those lines goes to stdout; a failure writes the step and the status to stderr.
 import { createHmac } from 'node:crypto';
 
@@ -93,6 +94,7 @@ if (command === 'backup') {
 } else if (command === 'after') {
   const status = await call('status after the restore', 'GET', '/api/installation/backup');
   if (status.lastRestore?.archiveName !== argument) throw new Error('the page does not show the restore');
+  if (status.sheetOutdated !== (process.env.SMOKE_EXPECT_SHEET_OUTDATED === '1')) throw new Error(`the page says sheetOutdated ${status.sheetOutdated}`);
   console.log(`restored ${status.lastRestore.finishedAt}`);
 } else {
   throw new Error('usage: smoke-restore.mjs backup | restore <archive> | after <archive>');

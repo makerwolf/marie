@@ -73,6 +73,23 @@ export async function ensureSigningKeys(db: Db, box: SecretBox, now: Date, optio
   return { privateKeys: active.reverse(), created };
 }
 
+/**
+ * Needs an owner connection. Opens every signing key of the authorization server (the active ones: `oauth_keys_list` leaves retired keys out, and nothing
+ * opens those again) with the configured key(s) and re-seals any sealed with an older key under the current key. Throws `SecretBoxError` if one does not open.
+ * Without this a restored database with signing keys of another MARIE_SECRET_KEY would keep the server from starting (`ensureSigningKeys`).
+ */
+export async function resealSigningKeys(db: Db, box: SecretBox): Promise<{ readonly resealed: number }> {
+  const store = new PgSigningKeyStore(db);
+  let resealed = 0;
+  for (const key of await store.list()) {
+    const aad = signingKeyAad(key.kid);
+    const plain = box.open(key.sealedPrivateJwk, aad);
+    if (box.isCurrent(key.sealedPrivateJwk)) continue;
+    if (await store.reseal(key.kid, key.sealedPrivateJwk, box.seal(plain, aad))) resealed += 1;
+  }
+  return { resealed };
+}
+
 export interface SealReport {
   /** Values that were plain text and are sealed now. */
   readonly sealed: number;

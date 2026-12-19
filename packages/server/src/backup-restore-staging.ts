@@ -17,7 +17,12 @@ export function urlForDatabase(url: string, database: string): string {
 
 export const shippedMigrationNames = async (): Promise<string[]> => (await readMigrationFiles(MIGRATIONS_DIRECTORY)).map((file) => file.name);
 
-export function openStagingDatabase(ownerUrl: string, database: string, box: SecretBox): StagingDatabase {
+/**
+ * `box` holds the keys this installation is configured with. `oldSecretKey`: the MARIE_SECRET_KEY of the installation the archive comes from (a restore
+ * into a fresh installation); the sealed values are opened with it as well and sealed with the current key of `box`, and afterwards a box with
+ * the configured keys only opens every one of them (anything that is not found by `resealSecrets` would stop the server at its start).
+ */
+export function openStagingDatabase(ownerUrl: string, database: string, box: SecretBox, oldSecretKey?: Buffer): StagingDatabase {
   const url = urlForDatabase(ownerUrl, database);
   const pool = createPool(url, { max: 2, applicationName: 'marie-restore' });
   return {
@@ -29,7 +34,9 @@ export function openStagingDatabase(ownerUrl: string, database: string, box: Sec
     },
     async reseal() {
       try {
-        await resealSecrets(pool, box);
+        await resealSecrets(pool, oldSecretKey === undefined ? box : box.withOlderKeys([oldSecretKey]));
+        // Nothing may depend on the old key any more: the same pass with the configured keys alone opens everything.
+        if (oldSecretKey !== undefined) await resealSecrets(pool, box);
         return 'done';
       } catch (error) {
         if (error instanceof SecretBoxError) return 'mismatch';
@@ -51,7 +58,7 @@ export function openStagingDatabase(ownerUrl: string, database: string, box: Sec
       }
     },
     async recordRestore(run) {
-      await recordRestoreRun(createDatabase(pool), { archiveName: run.archiveName, requestedBy: run.requestedBy }, run.now);
+      await recordRestoreRun(createDatabase(pool), { archiveName: run.archiveName, requestedBy: run.requestedBy, secretKeyChanged: run.secretKeyChanged }, run.now);
     },
     close: () => pool.end(),
   };

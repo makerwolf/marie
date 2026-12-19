@@ -7,7 +7,7 @@ import type { MessageKey } from '../../i18n/translator';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { useReauthFields } from './reauth';
-import { POLL_MS, RESTORE_JOB_STORAGE, RESTORE_STEPS, jobActive, restoreStepStates, sizeLabel } from './backupModel';
+import { POLL_MS, RESTORE_JOB_STORAGE, RESTORE_STEPS, SETUP_RESTORE_STEPS, jobActive, restoreStepStates, sizeLabel } from './backupModel';
 import styles from './Backup.module.css';
 
 /** The sentence of a refusal or a failed job: the page's own text for a known code, else the generic notice. */
@@ -299,8 +299,10 @@ export function ServerBackupCard({ status, server, onRestoreStarted }: { status:
  * The progress of a restore. It asks its own route every 2 s; an answer that does not come (503 during the swap, the restart,
  * a dropped connection) means "not yet", never an error, and the id stays in the session storage so a reload finds it again.
  */
-export function RestoreProgress({ jobId, initial, onLeave }: { jobId: string; initial: Job | null; onLeave: () => void }) {
+export function RestoreProgress({ jobId, initial, onLeave, mode = 'settings', onEnded }: { jobId: string; initial: Job | null; onLeave: () => void; mode?: 'settings' | 'setup'; onEnded?: (job: Job) => void }) {
   const { t, has } = useI18n();
+  const setup = mode === 'setup';
+  const steps = setup ? SETUP_RESTORE_STEPS : RESTORE_STEPS;
   const [job, setJob] = useState<Job | null>(initial);
   const [unreachable, setUnreachable] = useState(false);
   const ended = job !== null && (job.status === 'done' || job.status === 'failed');
@@ -320,7 +322,7 @@ export function RestoreProgress({ jobId, initial, onLeave }: { jobId: string; in
         .catch((caught: unknown) => {
           if (stopped) return;
           if (caught instanceof ApiError && caught.status === 404) {
-            // The new installation does not know the job: the restore is over.
+            // The server does not know the job (the states outlive a restore): whether it worked is not known, so nothing is claimed.
             window.sessionStorage.removeItem(RESTORE_JOB_STORAGE);
             onLeave();
             return;
@@ -338,16 +340,21 @@ export function RestoreProgress({ jobId, initial, onLeave }: { jobId: string; in
       if (timer !== undefined) clearTimeout(timer);
     };
   }, [jobId, ended, onLeave]);
+  const onEndedRef = useRef(onEnded);
+  onEndedRef.current = onEnded;
   useEffect(() => {
-    if (ended) window.sessionStorage.removeItem(RESTORE_JOB_STORAGE);
-  }, [ended]);
-  const states = job === null ? RESTORE_STEPS.map((step) => ({ step, state: 'open' as const })) : restoreStepStates(job);
+    if (!ended || job === null) return;
+    window.sessionStorage.removeItem(RESTORE_JOB_STORAGE);
+    onEndedRef.current?.(job);
+  }, [ended, job]);
+  const states = job === null ? steps.map((step) => ({ step, state: 'open' as const })) : restoreStepStates(job, steps);
   const code = job?.error?.code ?? 'failed';
-  const errorKey = `backup.srv.job.error.${code}`;
+  const setupErrorKey = `setup.restore.job.error.${code}`;
+  const errorKey = setup && has(setupErrorKey) ? setupErrorKey : `backup.srv.job.error.${code}`;
   return (
     <section className="card stack" aria-labelledby="backup-restore-progress-title" data-testid="backup-restore-progress">
       <h2 id="backup-restore-progress-title" className="h3">
-        {t('backup.srv.progress.title')}
+        {t(setup ? 'setup.restore.progress.title' : 'backup.srv.progress.title')}
       </h2>
       <ol className={styles['progress']}>
         {states.map(({ step, state }) => (
@@ -364,7 +371,7 @@ export function RestoreProgress({ jobId, initial, onLeave }: { jobId: string; in
         {!ended && <p role="status">{unreachable ? t('backup.srv.progress.unreachable') : t('backup.srv.progress.running')}</p>}
         {job?.status === 'done' && (
           <Alert kind="ok">
-            <span data-testid="backup-restore-done">{t('backup.srv.progress.done')}</span>
+            <span data-testid="backup-restore-done">{t(setup ? 'setup.restore.progress.done' : 'backup.srv.progress.done')}</span>
           </Alert>
         )}
         {job?.status === 'failed' && (
@@ -384,7 +391,7 @@ export function RestoreProgress({ jobId, initial, onLeave }: { jobId: string; in
       {job?.status === 'failed' && (
         <div>
           <button type="button" className="btn" onClick={onLeave} data-testid="backup-restore-close">
-            {t('backup.srv.progress.close')}
+            {t(setup ? 'setup.restore.progress.back' : 'backup.srv.progress.close')}
           </button>
         </div>
       )}

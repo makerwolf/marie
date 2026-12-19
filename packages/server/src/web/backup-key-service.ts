@@ -21,6 +21,12 @@ export interface BackupStatusView {
   readonly keyFingerprint: string | null;
   readonly keyCount: number;
   readonly lastBackup: { readonly finishedAt: string; readonly encrypted: boolean } | null;
+  /**
+   * For the installation owner only (false for everybody else): a restore changed MARIE_SECRET_KEY (it came from another installation) and the current
+   * backup key was set before that restore finished, so the recovery sheet in the owner's hands names a secret key this installation does not use. A new
+   * backup key makes a new sheet.
+   */
+  readonly sheetOutdated: boolean;
 }
 
 /** What the recovery sheet shows. Returned once, when the key is created. */
@@ -63,8 +69,11 @@ export class BackupKeyService {
   /** No secrets. Any signed-in person. */
   async status(context: SignedInContext): Promise<BackupStatusView> {
     const [owner, status] = await Promise.all([this.#store.owner(), this.#store.status()]);
+    const isInstallationOwner = owner !== undefined && owner === context.userId;
+    const restore = isInstallationOwner ? await this.#store.lastRestore() : null;
     return {
-      isInstallationOwner: owner !== undefined && owner === context.userId,
+      isInstallationOwner,
+      sheetOutdated: restore !== null && restore.secretKeyChangedAt !== null && status.keySetAt !== null && status.keySetAt.getTime() < restore.secretKeyChangedAt.getTime(),
       keySet: status.keyCount > 0,
       keySetAt: status.keySetAt?.toISOString() ?? null,
       keyFingerprint: status.keyFingerprint,

@@ -312,6 +312,13 @@ export function BackupPage() {
       )}
       {status.data !== undefined && (
         <div className="stack-lg">
+          {status.data.sheetOutdated === true && (
+            <Alert kind="warn" title={t('backup.outdated.title')}>
+              <span data-testid="backup-outdated">{t('backup.outdated.1')}</span>
+              <span>{t('backup.outdated.2')}</span>
+              <span>{t('backup.outdated.3')}</span>
+            </Alert>
+          )}
           <StatusCard status={status.data} />
           <HowCard service={status.data.server != null} />
           {status.data.isInstallationOwner && status.data.server != null && <ServerBackupCard status={status.data} server={status.data.server} onRestoreStarted={startedRestore} />}

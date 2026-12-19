@@ -453,7 +453,11 @@ export class AuthService {
     return (await this.store.setSetupToken(hashToken(token), this.now())) ? token : undefined;
   }
 
-  async #checkSetupToken(token: string, address: string): Promise<void> {
+  /**
+   * 403 `invalid_setup_token` unless the token is the current one and setup is not complete; throttled by client address like a sign-in. Public for the
+   * routes of a restore during setup, which have to check it before anything else.
+   */
+  async checkSetupToken(token: string, address: string): Promise<void> {
     const keys = [`c:${address}`];
     await this.#guard(keys);
     if (!(await this.store.checkSetupToken(hashToken(token)))) {
@@ -476,7 +480,7 @@ export class AuthService {
     country: string;
     address: string;
   }): Promise<{ userId: string; organizationId: string; totp: { secret: string; otpauthUri: string }; baseCurrency: string }> {
-    await this.#checkSetupToken(input.setupToken, input.address);
+    await this.checkSetupToken(input.setupToken, input.address);
     const email = normaliseEmail(input.email);
     const displayName = input.displayName.trim();
     const organizationName = input.organizationName.trim();
@@ -512,7 +516,7 @@ export class AuthService {
 
   /** Proves the authenticator app works. Setup is over: the token is deleted and the recovery codes are returned (once). */
   async confirmSetup(input: { setupToken: string; code: string; address: string }): Promise<{ recoveryCodes: string[] }> {
-    await this.#checkSetupToken(input.setupToken, input.address);
+    await this.checkSetupToken(input.setupToken, input.address);
     const pending = await this.store.pendingSetup();
     if (pending === undefined) throw new HttpError(409, 'setup_not_started', 'Start the setup first.');
     const record = await this.store.totp(pending.userId);

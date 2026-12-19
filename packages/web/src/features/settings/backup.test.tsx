@@ -162,7 +162,7 @@ describe('the backup page', () => {
     await user.click(screen.getByTestId('backup-sheet-copy'));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    for (const part of ['MARIE – Wiederherstellungsblatt', 'https://marie.example.test', SECRET, KEY_TWO, KEY_ONE, 'ef56ab78', 'ab12cd34', '1. Installieren Sie', '4. Melden Sie sich an', 'kann nicht noch einmal angezeigt werden']) {
+    for (const part of ['MARIE – Wiederherstellungsblatt', 'https://marie.example.test', SECRET, KEY_TWO, KEY_ONE, 'ef56ab78', 'ab12cd34', '1. Installieren Sie', '3. Melden Sie sich an', 'kann nicht noch einmal angezeigt werden']) {
       expect(text).toContain(part);
     }
   });

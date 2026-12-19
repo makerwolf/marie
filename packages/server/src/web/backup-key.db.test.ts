@@ -160,7 +160,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     const status = await ownerClient.get('/api/installation/backup');
     expect(status.status).toBe(200);
     expect(status.headers.get('cache-control')).toBe('no-store');
-    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null, lastRestore: null, server: null });
+    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
   });
 
   it('shows any signed-in person the status, owner or not, and nobody who is not signed in', async () => {
@@ -235,7 +235,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     expect(stored?.fingerprint).toBe(backupKeyFingerprint(key));
     // the status shows no secret
     const status = await ownerClient.get('/api/installation/backup');
-    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: true, keySetAt: now.toISOString(), keyFingerprint: stored?.fingerprint, keyCount: 1, lastBackup: null, lastRestore: null, server: null });
+    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: true, keySetAt: now.toISOString(), keyFingerprint: stored?.fingerprint, keyCount: 1, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
     expect(status.text).not.toContain(sheet.backupKeys[0].key);
     expect(status.text).not.toContain(sheet.secretKey);
   });
@@ -274,5 +274,23 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     expect(everything).not.toContain(SECRET_BYTES.toString('base64'));
     // a failed attempt of a non-owner left nothing in the audit log
     expect(events).toHaveLength(2);
+  });
+
+  it('says the sheet is outdated for the owner only: the last restore changed the secret key and the current backup key is older than it', async () => {
+    const memberClient = await signIn(member);
+    const outdated = async (client: Client) => (await client.get('/api/installation/backup')).json().sheetOutdated;
+    expect(await outdated(ownerClient)).toBe(false);
+    // a restore that did not change the secret key
+    now = new Date(now.getTime() + 30_000);
+    await t.admin.query(`SELECT restore_run_record('marie-upload-20261205T100000Z-aaaaaaaa.tar.enc', NULL, $1, false)`, [now]);
+    expect(await outdated(ownerClient)).toBe(false);
+    // one that did
+    now = new Date(now.getTime() + 30_000);
+    await t.admin.query(`SELECT restore_run_record('marie-upload-20261205T100100Z-bbbbbbbb.tar.enc', NULL, $1, true)`, [now]);
+    expect(await outdated(ownerClient)).toBe(true);
+    expect(await outdated(memberClient)).toBe(false);
+    // a new key makes a new sheet
+    expect((await create(ownerClient, owner)).status).toBe(200);
+    expect(await outdated(ownerClient)).toBe(false);
   });
 });
