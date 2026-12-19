@@ -1513,7 +1513,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   mode and a phone were not looked at; the sentences were not read by the
   owner or by anyone with legal training.
 
+- The tax code sets the rate of a stored receipt line (built 2026-12-19, web
+  only, no migration): the tax of a line loaded from the stored receipt
+  counts as not typed (`taxStored` of `LineForm`), so a new tax code, also one
+  a category brings, sets its rate and the tax is calculated again; a stored
+  tax that already fits the new code's rate stays. A tax the document states
+  and the model read is replaced too ("Laut Dokument" still shows it); a
+  typed tax stays as before; component tests only, no e2e, not seen in a
+  browser; the handbook sentence was not read by the owner.
+
 ## Waiting for the owner
+
+- Tax code and rate (2026-12-19): `pnpm web:build`, restart the server (no
+  migration); the installation on port 3950: `deploy/marie update`. Open a
+  receipt in review whose line shows 20 % as calculated and choose a code
+  without tax: rate and tax should go to 0; choose another code of the same
+  rate: the tax should stay.
 
 - Settings overview (2026-12-19): `pnpm web:build`, restart the server (no
   migration); the installation on port 3950: `deploy/marie update`. Open
