@@ -798,3 +798,64 @@ Limits:
   the URL check and an injected resolver); the flags `--base-url`,
   `--reasoning-effort` and `--reader` from the command line against the
   mock; rendering, the OCR path and `reasoning_effort` with a real model.
+
+## Stage A, measured (2026-12-19)
+
+The synthetic set of the repository (`packages/bench/fixtures/synthetic`,
+20 documents, all digital PDFs with invented content), each reader alone,
+prompt 3. The owner ran the two Hetzner runs with a token of his own; the
+main session read the result files.
+
+| | GLM 5.3 Flash, `reasoning_effort: low` | Qwen4 35B, `none` | `gemma4:12b`, local |
+|---|---|---|---|
+| Documents right in every booking-critical field | 20 of 20 | 19 of 20 | 20 of 20 |
+| Weighted field accuracy | 96.6 % | 93.8 % | 93.8 % |
+| Supplier name | 20/20 | 19/20 | 20/20 |
+| Supplier VAT id | 20/20 | 20/20 | 19/20 |
+| Supplier address | 20/20 | 15/20 | 17/20 |
+| Service date | 20/20 | 20/20 | 11/20 |
+| Net / tax | 20/20, 20/20 | 18/20, 18/20 | 19/20, 20/20 |
+| Gross, breakdown per rate, issue date, number, IBAN | all right | all right | all right |
+| Failed documents | 0 | 0 | 0 |
+| Seconds per document, median / 90th percentile | 3.5 / 3.8 | 2.8 / 3.5 | 8.8 / 14.5 |
+| Tokens per document, prompt / completion | 3 195 / 263 | 2 561 / 334 | not recorded |
+| Cost per document at the list prices, without VAT | about 0.04 cent | about 0.025 cent | none |
+
+What it settles of section 9:
+
+- The interface works as built: https, pages as data URLs, a strict
+  `json_schema` is accepted and every answer was valid; no retry was needed.
+- Reasoning is off with `low` on GLM 5.3 Flash and `none` on Qwen4 35B: no
+  reasoning tokens in any answer.
+- `GET /v1/models` needs the token (401 without) and has no field for image
+  input: `id`, `object`, `created`, `owned_by`, `root`, `parent`,
+  `max_model_len`. Every model is listed under two ids (`zai-org/GLM-5.3-Flash`
+  and `z-ai/glm-5.3-flash`); `root` is the same for both. Qwen4 35B is
+  `Qwen/Qwen4-35B-A3B`; the name with `-FP8` is not served.
+- An image of a page costs about 2 500 to 3 200 prompt tokens with the
+  whole request. Nothing was served from a cache (0 cached tokens, also in
+  Hetzner's own usage table), although the system prompt is the same in
+  every request.
+- The token counts of the answers are the ones Hetzner bills: its usage
+  table shows the same sums for both models.
+
+What it shows about the models, on this set only:
+
+- GLM 5.3 Flash read every scored field right. Qwen4 35B misread letters
+  and digits in five addresses and one name and left out net and tax on two
+  till receipts with two rates; all ten fields had a low confidence (0.20
+  to 0.25), none would have passed unmarked.
+- `gemma4:12b` states a service date on nine documents that have none.
+- No reader of the three gives `lines`: the set has them as truth and the
+  bench scores them, the extractors do not return them. That is a gap of
+  the bench extractors, not a finding about a model.
+
+What it does not show: anything about photos, scans, long documents or the
+owner's own receipts. The set is too easy to decide between local and
+external; GLM 5.3 Flash is the candidate for stage B, Qwen4 35B is not
+worth a second run unless the price matters more than the reading.
+
+Still not stated or tried: the words of a 429 at the cap and at the rate
+limit, `Retry-After`, image formats other than the one the page renderer sends, a limit of tokens per
+minute.
+
