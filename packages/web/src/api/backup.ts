@@ -1,5 +1,6 @@
 /** The backup key of the installation (ADR-0034): plain routes, not commands. The answer of the second one is never cached. */
-import { apiRequest } from './client';
+import { apiRequest, notifyUnauthenticated } from './client';
+import { ApiError, NetworkError, parseErrorBody } from './errors';
 
 export interface BackupStatus {
   readonly isInstallationOwner: boolean;
@@ -8,6 +9,37 @@ export interface BackupStatus {
   readonly keyFingerprint: string | null;
   readonly keyCount: number;
   readonly lastBackup: { readonly finishedAt: string; readonly encrypted: boolean } | null;
+  /** The newest restore from an archive that this database remembers; missing on a server from before it. */
+  readonly lastRestore?: { readonly finishedAt: string; readonly archiveName: string } | null;
+  /** `null` (or missing): this installation has no backup service, the page shows the old card only. */
+  readonly server?: BackupServer | null;
+}
+
+export type ArchiveKind = 'backup' | 'before_restore' | 'upload';
+
+export interface Archive {
+  readonly name: string;
+  readonly sizeBytes: number;
+  readonly createdAt: string;
+  readonly kind: ArchiveKind;
+}
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
+
+export interface Job {
+  readonly id: string;
+  readonly kind: 'backup' | 'restore';
+  readonly status: JobStatus;
+  readonly step: string | null;
+  readonly archiveName: string | null;
+  readonly startedAt: string;
+  readonly finishedAt: string | null;
+  readonly error: { readonly code: string; readonly changed: boolean } | null;
+}
+
+export interface BackupServer {
+  readonly archives: readonly Archive[];
+  readonly job: Job | null;
 }
 
 export interface BackupKeyEntry {
@@ -27,7 +59,74 @@ export interface RecoverySheet {
 
 export const BACKUP_STATUS_KEY = ['installation', 'backup'] as const;
 
+/** The code of a refusal: the `code` field if the server sets one, else its `reason`. */
+export function errorCodeOf(error: unknown): string | undefined {
+  return error instanceof ApiError ? (error.code ?? error.reason) : undefined;
+}
+
+/**
+ * A request whose success is a 202 (the job was accepted): `apiRequest` treats a 202 as "waits for a confirmation", which is
+ * the agents' protocol and not this one.
+ */
+async function acceptedJob(path: string, body?: unknown): Promise<Job> {
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Marie-Request': '1' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let response: Response;
+  try {
+    response = await fetch(path, { method: 'POST', headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error', ...(body !== undefined && { body: JSON.stringify(body) }) });
+  } catch (error) {
+    throw new NetworkError({ cause: error });
+  }
+  let parsed: unknown;
+  try {
+    parsed = await response.json();
+  } catch {
+    parsed = undefined;
+  }
+  if (!response.ok) {
+    const error = new ApiError(response.status, parseErrorBody(parsed, response.status, response.headers.get('Retry-After')));
+    if (response.status === 401 && error.reason === 'unauthenticated') notifyUnauthenticated();
+    throw error;
+  }
+  return (parsed as { job: Job }).job;
+}
+
+/** The archive as a raw body, the way the other uploads send a file; the file name travels percent-encoded in a header. */
+async function uploadArchive(file: File): Promise<Archive> {
+  let response: Response;
+  try {
+    response = await fetch('/api/installation/backups/upload', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json' },
+      body: file,
+    });
+  } catch (error) {
+    throw new NetworkError({ cause: error });
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  if (!response.ok) {
+    const error = new ApiError(response.status, parseErrorBody(body, response.status, response.headers.get('Retry-After')));
+    if (response.status === 401 && error.reason === 'unauthenticated') notifyUnauthenticated();
+    throw error;
+  }
+  return (body as { archive: Archive }).archive;
+}
+
 export const backupApi = {
   status: (signal?: AbortSignal) => apiRequest<BackupStatus>('GET', '/api/installation/backup', undefined, signal !== undefined ? { signal } : {}),
+  startBackup: () => acceptedJob('/api/installation/backups'),
+  deleteArchive: (name: string) => apiRequest<void>('DELETE', `/api/installation/backups/${encodeURIComponent(name)}`),
+  uploadArchive,
+  startRestore: (body: { archiveName: string; currentPassword: string; code: string }) => acceptedJob('/api/installation/restore', body),
+  /** Answers without a session and keeps answering during the swap; the caller treats a failure as "not yet". */
+  restoreJob: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ job: Job }>('GET', `/api/installation/restore/${encodeURIComponent(id)}`, undefined, { redirectOnUnauthenticated: false, ...(signal !== undefined && { signal }) }).then((answer) => answer.job),
+  downloadUrl: (name: string) => `/api/installation/backups/${encodeURIComponent(name)}`,
   createKey: (body: { currentPassword: string; code: string }) => apiRequest<RecoverySheet>('POST', '/api/installation/backup-key', body),
 };

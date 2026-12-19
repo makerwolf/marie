@@ -25,6 +25,8 @@ import { ImportRunJob } from '../import-run-job.js';
 import { createMail } from '../mail.js';
 import { ReceiptSeriesJob } from '../receipt-series-job.js';
 import { createAgentLogin } from './agent-login.js';
+import type { RestoreMaintenance } from './maintenance.js';
+import { BackupArchiveService } from './backup-archive-service.js';
 import { BackupKeyService } from './backup-key-service.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
@@ -72,6 +74,12 @@ export interface WebServerOptions {
   readonly mailAllowPrivateAddresses?: boolean;
   /** The folder the exports of another system are put in for the import (MARIE_IMPORT_DIR); absent: the import in the web app is off. */
   readonly importDirectory?: string;
+  /** The volume shared with the backup worker (MARIE_BACKUP_DIR); absent: no backups from the web app. */
+  readonly backupDirectory?: string;
+  /** The largest archive an upload may be, in bytes (MARIE_BACKUP_UPLOAD_MAX_MB). Default 20 GB. */
+  readonly backupUploadMaxBytes?: number;
+  /** The maintenance of a restore (needs `backupDirectory`); the caller makes it, because it also decides at start whether the server starts in maintenance. */
+  readonly restoreMaintenance?: RestoreMaintenance;
   /** For tests only: the network and the waiting of the fetch of an export (the host itself is fixed in the fetch module). */
   readonly importFetchTesting?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>;
   /** Where exchange rates come from when none is stored (the ECB reference rates); absent: no fetching, rates are entered by hand (ADR-0026). */
@@ -102,6 +110,8 @@ export interface WebServer {
   /** The one-time setup token if setup is needed (printed once by the caller, only its hash is stored); otherwise undefined. */
   readonly setupToken: string | undefined;
   readonly stop: () => Promise<void>;
+  /** Ends what keeps the database busy (timers and background jobs) but not the HTTP server: for a restore, which replaces the database under it. */
+  readonly quiesce: () => Promise<void>;
 }
 
 const DAY = 86_400;
@@ -163,6 +173,18 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     unitOfWork,
     auth,
     backupKeys: new BackupKeyService({ store: new PgBackupKeyStore(options.db), secrets: options.secrets, auth, unitOfWork }),
+    backupArchives:
+      options.backupDirectory === undefined
+        ? undefined
+        : new BackupArchiveService({
+            directory: options.backupDirectory,
+            store: new PgBackupKeyStore(options.db),
+            unitOfWork,
+            clock,
+            auth,
+            ...(options.backupUploadMaxBytes !== undefined && { uploadMaxBytes: options.backupUploadMaxBytes }),
+            onRestoreStart: (id) => options.restoreMaintenance?.watch(id),
+          }),
     publicOrigin: options.publicOrigin,
     trustedProxies: transport.trustedProxies,
     maxFileBytes,
@@ -179,12 +201,16 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     res.writeHead(503).end();
   };
   const server = createServer((req, res) => {
+    options.restoreMaintenance?.track(res);
+    if (options.restoreMaintenance?.gate(req, res) === true) return;
     handler(req, res).catch((error: unknown) => {
       log(`[error] ${error instanceof Error ? error.message : String(error)}`);
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
   });
+  // An archive of tens of gigabytes takes longer than the five minutes Node allows for a whole request.
+  if (options.backupDirectory !== undefined) server.requestTimeout = 3_600_000;
   const host = options.host ?? '127.0.0.1';
   await new Promise<void>((resolve, reject) => {
     server.once('error', (error: NodeJS.ErrnoException) => {
@@ -301,6 +327,11 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     executor,
     registry,
     setupToken,
+    quiesce: async () => {
+      for (const timer of timers) clearInterval(timer);
+      await receiptSeries.stop();
+      await Promise.allSettled([extraction.stop(), importFetch?.stop(), importRun?.stop()]);
+    },
     stop: async () => {
       for (const timer of timers) clearInterval(timer);
       await receiptSeries.stop();
