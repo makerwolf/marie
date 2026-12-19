@@ -13,7 +13,7 @@ unter [befehle/handover.md](befehle/handover.md).
 
 ## Wo Sie es finden
 
-- **Einstellungen**, Karte **Übergabepaket**, Schaltfläche **Übergabepaket öffnen**.
+- **Einstellungen**, Gruppe **Daten**, Zeile **Übergabepaket**.
 - Die Steuerberatung findet auf der **Übersicht** die Zeile "Übergabepaket für einen Zeitraum herunterladen".
   Einen Punkt in der Hauptnavigation gibt es nicht.
 

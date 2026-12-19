@@ -2,9 +2,6 @@
 export const layoutsDe = {
   'layouts.title': 'Layouts',
   'layouts.lead': 'Wie Ihre Rechnungen und Angebote aussehen: Schrift, Farbe, Briefkopf, Tabelle und Fußzeile. Was auf dem Beleg steht, ändert ein Layout nicht.',
-  'layouts.settingsLead': 'Schrift, Farbe, Briefkopf, Tabelle und Fußzeile Ihrer Rechnungen und Angebote.',
-  'layouts.open': 'Layouts öffnen',
-  'layouts.back': 'Zu den Einstellungen',
   'layouts.backToList': 'Zu den Layouts',
   'layouts.readOnlyRole': 'Sie dürfen Layouts ansehen, aber nicht ändern.',
   'layouts.list.title': 'Ihre Layouts',

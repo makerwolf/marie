@@ -9,7 +9,7 @@ Nichts davon wurde von einer Steuerberatung geprüft.
 
 ## Wo Sie es finden
 
-- **Einstellungen**, Abschnitt **Import aus dem alten System**, Knopf **Import öffnen**
+- **Einstellungen**, Gruppe **Daten**, Zeile **Import aus dem alten System**
   (`/settings/import`). Dafür braucht es das Recht, den Import anzusehen; zum Ändern oder Starten das Recht,
   den Import zu ändern (sonst steht dort "Sie dürfen den Import ansehen, aber nichts ändern oder starten.").
 - Beim ersten Start mit der Frage "Von sevdesk umziehen" (**Von sevdesk umziehen**) führt MARIE direkt hierher, und

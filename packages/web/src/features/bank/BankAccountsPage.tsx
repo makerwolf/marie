@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { useId, useState, type FormEvent } from 'react';
 import { callCommand } from '../../api/client';
 import { useCan } from '../../api/hooks';
@@ -10,6 +9,7 @@ import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { hasSavedMapping, type BankAccount } from './bankModel';
 import { BankConnectEntry } from './BankConnectEntry';
 import { useBankAccounts, useRefreshBank } from './bankQueries';
@@ -104,6 +104,7 @@ export function BankAccountsPage() {
   const [dialog, setDialog] = useState<BankAccount | 'new' | undefined>(undefined);
   return (
     <>
+      <SettingsBreadcrumb current={t('bankAccounts.title')} />
       <PageHeader
         title={t('bankAccounts.title')}
         lead={t('bankAccounts.lead')}
@@ -116,9 +117,6 @@ export function BankAccountsPage() {
         }
       />
       <div className="stack">
-        <p>
-          <Link to="/settings">‹ {t('nav.settings')}</Link>
-        </p>
         {isError && <ErrorNotice error={error} />}
         {isPending && !isError && (
           <p role="status" className="muted">

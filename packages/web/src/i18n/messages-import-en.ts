@@ -4,8 +4,6 @@ import type { importDe } from './messages-import-de';
 export const importEn: Record<keyof typeof importDe, string> = {
   // --- settings link
   'import.title': 'Import from the old system',
-  'import.settingsLead': 'Bring your earlier books over from an export of the old program: step by step, with a dry run before anything starts.',
-  'import.open': 'Open the import',
 
   // --- page
   'import.lead': 'The import goes in steps. You can stop at any time and come back later: what you chose is kept on the server.',
@@ -24,7 +22,6 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.step.exceptions': 'Documents not imported',
   'import.step.run': 'Start the import',
   'import.step.number': 'Step {number} of {total}',
-  'import.back': 'Back to settings',
   'import.refresh': 'Reload',
 
   // --- state of a step, as shown in the navigation
