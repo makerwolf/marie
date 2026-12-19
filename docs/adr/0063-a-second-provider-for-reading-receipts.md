@@ -1,8 +1,9 @@
 # ADR-0063: A second provider for reading receipts: an OpenAI-compatible API, with the Hetzner Inference API as the first tested destination
 
-- Status: Proposed (2026-12-19). Nothing is built. This is the paper the
-  owner decides on; the questions for the owner stand in section 9.
-- Decided by: open (the owner)
+- Status: Proposed (2026-12-19). Nothing is built. The owner answered the
+  seven questions of section 9 on 2026-12-19; whether the provider is built
+  at all is decided after the measurement of stage A.
+- Decided by: the owner (the design questions); the build itself is open
 - Date: 2026-12-19
 - Builds on: [ADR-0030](0030-model-extraction-and-confidence-on-review.md)
   (a local model reads, MARIE scores),
@@ -529,10 +530,12 @@ owner can strike single ones.
    exists; MARIE cannot check it). For a known destination MARIE fills in
    the first four and the person confirms; for an own address the person
    writes them. The row stores the object, the time and the person. The
-   consent is bound to the host: another host needs a new one. The approval
-   of an agent's change shows the same object (the preview of
-   `extraction_settings.set`), and the audit log holds it through the
-   recorded input. The page says in one sentence each what leaves: the
+   consent is bound to the host: another host needs a new one. Only a person
+   gives it (the owner, 2026-12-19): through a command of its own with
+   `actors: ['user']`, as for the token, whose input the audit log holds.
+   An agent's `extraction_settings.set` to a public host without a stored
+   consent for that host is refused with `extraction_consent_needed`; with
+   one, it waits for approval as today. The page says in one sentence each what leaves: the
    pictures of the pages, and for the assigning the category names, the
    subjects and the person's hint.
 4. **Token.** A command of its own, `extraction_token.set` and `.clear`,
@@ -650,7 +653,8 @@ Before the decision:
    usage in the result, `allowedHosts` of the manifest, `compare.js`. Tests
    with the mock; the guard still refuses without the manifest entry.
 3. **Exporter** of booked receipts from a running MARIE into a bench data
-   set (optional; only if the owner wants this ground truth, question 5).
+   set: not built (the owner, 2026-12-19: the existing private set is the
+   ground truth).
 4. **Measurement**, stage A, then B (the owner's token; the main session
    reads aggregates only). The result goes into this ADR as tables and
    decides sections 4 and 5.
@@ -683,32 +687,34 @@ After the decision, if it is yes:
 
 ## 9. Open
 
-### Questions for the owner
+### Answered by the owner (2026-12-19)
 
-1. **Real receipts to Hetzner for the measurement.** The rule today is that
-   no model reads `private/` and `bench-private/`, and the bench refuses a
-   cloud extractor on a private set with no way around it. Stage B sends
-   real receipts to Hetzner. Do you lift the rule for this one host, through
-   the manifest entry of section 3, after concluding the data processing
-   agreement in your Hetzner account? Or shall stage B run on a set you
-   pick by hand?
-2. **Option C** (generic protocol, known destinations, check by a synthetic
-   receipt): agreed, or A or B?
-3. **Consent**: are provider, host, country, storage statement and "the
-   agreement is concluded" the right five facts? Shall an agent be allowed
-   to propose the change at all (with your approval), or shall choosing an
-   external provider be people-only?
-4. **Cost**: is Hetzner's cap plus the token counts in MARIE enough for the
-   first slice, or do you want a limit of MARIE's own from the start?
-5. **Ground truth**: the existing private set with its reviewed labels, or
-   an exporter of receipts booked in MARIE (with the bias named in
-   section 3)?
-6. **Plain HTTP to an OpenAI-compatible server in the own network** (vLLM
-   on a machine of yours): allowed under `trustedNetwork` as for Ollama, or
-   HTTPS everywhere for the new state?
-7. **Hosting later**: a token per organization only (each customer brings a
-   Hetzner account), or shall the design already hold a token of the
-   installation?
+1. **Real receipts to Hetzner for the measurement: not yet.** Stage A
+   (synthetic receipts) runs first. The rule on `private/` and
+   `bench-private/` stays as it is, and so does the guard of the bench; the
+   owner decides on stage B when the figures of stage A are there. Until
+   then nothing is known about Hetzner's models on the owner's photos and
+   scans.
+2. **Option C**: a state `openai_compatible`, destinations MARIE knows,
+   the check by a synthetic receipt.
+3. **Consent**: the five facts as proposed (provider, host, country,
+   storage statement, "the agreement is concluded"), given by a person
+   only. An agent cannot give it and cannot move the reading to a public
+   host that has none (section 5, point 3).
+4. **Cost**: Hetzner's cap on the token and the token counts in MARIE; no
+   limit of MARIE's own in the first slice.
+5. **Ground truth**: the existing private set. No exporter (ticket 3 of
+   section 8 falls away). This matters only once stage B is allowed.
+6. **Plain HTTP** to an OpenAI-compatible server in the own network is
+   allowed under `trustedNetwork`, as for Ollama; every public address
+   needs HTTPS and the consent.
+7. **Hosting later**: a token per organization. A token of the
+   installation is not designed in; if it is ever wanted, that is a
+   decision of its own (the operator would then be a processor towards the
+   customers).
+
+Next: tickets 1 and 2 of section 8, then stage A with a token of the owner
+that has a low cap.
 
 ### Not stated by Hetzner, to be settled by stage A
 
