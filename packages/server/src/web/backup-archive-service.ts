@@ -3,14 +3,18 @@
  * backup worker (`backup-worker.ts`, a service of its own that holds the admin credentials), reads the state files the worker writes and serves the archives.
  * Only the installation owner may start, download or delete one. What the audit log keeps: that it happened, by whom and the archive name; never content.
  */
-import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { open, readdir, rm, stat, lstat, type FileHandle } from 'node:fs/promises';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { constants, createWriteStream } from 'node:fs';
+import { open, readdir, rename, rm, stat, lstat, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Transform, type Readable } from 'node:stream';
 import type { UnitOfWork } from '@marie/core';
 import type { PgBackupKeyStore } from '@marie/db';
+import { BACKUP_MAGIC } from '../backup-crypto.js';
 import {
   ARCHIVE_NAME,
+  compactUtc,
+  readJobState,
   archiveKindOf,
   asJobRequest,
   asJobState,
@@ -25,7 +29,7 @@ import {
   type JobRequest,
   type JobState,
 } from '../backup-files.js';
-import type { SignedInContext } from './auth-service.js';
+import type { AuthService, SignedInContext } from './auth-service.js';
 import { HttpError } from './http.js';
 
 export interface ArchiveView {
@@ -40,12 +44,22 @@ export interface BackupServerView {
   readonly job: JobState | null;
 }
 
+/** The job as the page shows it for a polling restore; `kind` tells the page what it is looking at. */
+
 export interface BackupArchiveServiceOptions {
   readonly directory: string;
   readonly store: PgBackupKeyStore;
   readonly unitOfWork: UnitOfWork;
   readonly clock: () => Date;
+  /** The fresh confirmation (password and code) a restore needs. */
+  readonly auth: Pick<AuthService, 'reauthenticate'>;
+  /** The largest archive an upload may be (default 20 GB). */
+  readonly uploadMaxBytes?: number;
+  /** Called once a restore request is written: the web server starts to watch that job (see `maintenance.ts`). */
+  readonly onRestoreStart?: (jobId: string) => void;
 }
+
+export const DEFAULT_UPLOAD_MAX_BYTES = 20 * 1024 * 1024 * 1024;
 
 const RECENT_JOB_MS = 60 * 60 * 1000;
 
@@ -53,6 +67,7 @@ export class BackupArchiveService {
   readonly #o: BackupArchiveServiceOptions;
   readonly #dirs: ReturnType<typeof dirs>;
   #starting = false;
+  #uploading = false;
 
   constructor(options: BackupArchiveServiceOptions) {
     this.#o = options;
@@ -170,6 +185,102 @@ export class BackupArchiveService {
     }
   }
 
+  /**
+   * Takes an archive from the browser: the raw body, streamed to the volume, checked for the magic bytes of an encrypted MARIE archive (`MARIEBK1`)
+   * and the size limit. The name the person's file had is informational only: the archive gets a name of the volume's own scheme.
+   * 400 `not_a_backup`, 413 `too_large`, 409 `backup_busy` / `backup_service_unavailable`, 403 `not_installation_owner`.
+   */
+  async upload(context: SignedInContext, body: Readable, declaredBytes: number | undefined, fileName: string | undefined): Promise<ArchiveView> {
+    await this.#requireOwner(context);
+    if (!(await this.available())) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
+    const limit = this.#o.uploadMaxBytes ?? DEFAULT_UPLOAD_MAX_BYTES;
+    // A refused request leaves its body unread: the connection is closed with the answer.
+    const close = { headers: { Connection: 'close' } };
+    if (this.#uploading || this.#starting) throw new HttpError(409, 'backup_busy', 'A backup or restore is already running.', close);
+    this.#uploading = true;
+    try {
+      const current = await this.#job();
+      if (current !== null && (current.status === 'queued' || current.status === 'running')) throw new HttpError(409, 'backup_busy', 'A backup or restore is already running.', close);
+      if (declaredBytes !== undefined && declaredBytes > limit) throw tooLarge(limit, close);
+      await ensureDirs(this.#o.directory);
+      const name = `marie-upload-${compactUtc(this.#o.clock())}-${randomBytes(4).toString('hex')}.tar.enc`;
+      const path = join(this.#dirs.archives, name);
+      const partial = `${path}.partial`;
+      let total = 0;
+      let head = Buffer.alloc(0);
+      const checker = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          total += chunk.length;
+          if (total > limit) return callback(tooLarge(limit, close));
+          if (head.length < BACKUP_MAGIC.length) {
+            head = Buffer.concat([head, chunk.subarray(0, BACKUP_MAGIC.length - head.length)]);
+            if (head.length === BACKUP_MAGIC.length && !head.equals(BACKUP_MAGIC)) return callback(notABackup(close));
+          }
+          callback(null, chunk);
+        },
+        flush(callback) {
+          callback(head.length === BACKUP_MAGIC.length && head.equals(BACKUP_MAGIC) ? null : notABackup(close));
+        },
+      });
+      try {
+        await receive(body, checker, createWriteStream(partial, { flags: 'wx', mode: 0o600 }));
+        await rename(partial, path);
+      } catch (error) {
+        await rm(partial, { force: true });
+        if (error instanceof HttpError) throw error;
+        // The connection broke off: nothing to answer to.
+        throw new HttpError(400, 'upload_interrupted', 'The upload did not arrive completely.', close);
+      }
+      const info = await lstat(path);
+      await this.#audit(context, 'installation.backup_upload', { archiveName: name, ...(fileName !== undefined && { fileName: fileName.slice(0, 200) }) }, { sizeBytes: info.size });
+      return { name, sizeBytes: info.size, createdAt: info.mtime.toISOString(), kind: 'upload' };
+    } finally {
+      this.#uploading = false;
+    }
+  }
+
+  /**
+   * Asks the worker to replace the installation by an archive of the volume. The owner only, after a fresh confirmation like the backup key. Nothing
+   * is checked of the archive here (the worker opens it); 404 `backup_not_found`, 409 `backup_busy`, 403 `reauthentication_failed`.
+   */
+  async restoreStart(context: SignedInContext, input: { archiveName: string; currentPassword: string; code: string; address: string }): Promise<JobState> {
+    await this.#requireOwner(context);
+    if (!(await this.available())) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
+    if (this.#starting || this.#uploading) throw busy();
+    this.#starting = true;
+    try {
+      const current = await this.#job();
+      if (current !== null && (current.status === 'queued' || current.status === 'running')) throw busy();
+      const info = ARCHIVE_NAME.test(input.archiveName) ? await lstat(join(this.#dirs.archives, input.archiveName)).catch(() => undefined) : undefined;
+      if (info === undefined || !info.isFile()) throw new HttpError(404, 'backup_not_found', 'No such archive.');
+      await this.#o.auth.reauthenticate(context, { currentPassword: input.currentPassword, code: input.code, address: input.address });
+      await ensureDirs(this.#o.directory);
+      const request: JobRequest = { id: randomUUID(), kind: 'restore', requestedAt: this.#o.clock().toISOString(), requestedBy: context.userId, archiveName: input.archiveName };
+      await this.#audit(context, 'installation.restore_start', { archiveName: input.archiveName }, { jobId: request.id });
+      await writeJsonAtomic(join(this.#dirs.jobs, `${request.id}.json`), request);
+      this.#o.onRestoreStart?.(request.id);
+      return queuedState(request);
+    } finally {
+      this.#starting = false;
+    }
+  }
+
+  /** The state of a restore by its id: no session, no database (it must keep answering while the installation is replaced). 404 for anything else. */
+  async restoreJob(id: string): Promise<JobState> {
+    const state = await readJobState(this.#o.directory, id);
+    if (state !== undefined && state.kind === 'restore') return state;
+    // A request the worker has not picked up yet has no state.
+    const request = JOB_FILE.test(`${id}.json`) ? asJobRequest(await readJsonFile(join(this.#dirs.jobs, `${id}.json`))) : undefined;
+    if (request !== undefined && request.kind === 'restore' && request.id === id) return queuedState(request);
+    throw new HttpError(404, 'not_found', 'No such restore.');
+  }
+
+  /** The last restore made from the web app, from the installation's own database. */
+  async lastRestore(): Promise<{ finishedAt: string; archiveName: string } | null> {
+    const last = await this.#o.store.lastRestore();
+    return last === null ? null : { finishedAt: last.finishedAt.toISOString(), archiveName: last.archiveName };
+  }
+
   /** Opens an archive for download (the caller streams it and closes the handle). 404 for any name that is not an archive of the volume. */
   async openDownload(context: SignedInContext, name: string): Promise<{ handle: FileHandle; sizeBytes: number }> {
     await this.#requireOwner(context);
@@ -227,5 +338,38 @@ export class BackupArchiveService {
   }
 }
 
+/**
+ * body -> checker -> file. Not `pipeline`: that destroys the request on an error, and with it the connection the refusal has to be answered on.
+ * On an error the rest of the body is read and thrown away; the answer goes with `Connection: close`.
+ */
+function receive(body: Readable, checker: Transform, out: NodeJS.WritableStream & { destroy(error?: Error): unknown }): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let failed = false;
+    const fail = (error: unknown): void => {
+      if (failed) return;
+      failed = true;
+      body.unpipe(checker);
+      body.resume();
+      checker.destroy();
+      out.destroy();
+      reject(error);
+    };
+    body.once('error', fail);
+    body.once('close', () => {
+      if (!body.readableEnded) fail(new Error('the connection broke off'));
+    });
+    checker.once('error', fail);
+    out.once('error', fail);
+    out.once('finish', () => {
+      if (!failed) resolve();
+    });
+    body.pipe(checker).pipe(out as never);
+  });
+}
+
+const tooLarge = (limit: number, options: { headers: Record<string, string> }): HttpError =>
+  new HttpError(413, 'too_large', `The archive is larger than the limit of ${Math.floor(limit / 1024 / 1024)} MB.`, options);
+const notABackup = (options: { headers: Record<string, string> }): HttpError =>
+  new HttpError(400, 'not_a_backup', 'This file is not an encrypted MARIE backup.', options);
 const busy = (): HttpError => new HttpError(409, 'backup_busy', 'A backup or restore is already running.');
 const notFound = (): HttpError => new HttpError(404, 'not_found', 'No such archive.');
