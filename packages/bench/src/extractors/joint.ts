@@ -35,6 +35,7 @@ export function createJointExtractor(model: Extractor, rules: Extractor, readTex
     id: 'joint',
     version: `${rules.version}+${model.version}+${JOINT_VERSION}`,
     location: model.location,
+    ...(model.host === undefined ? {} : { host: model.host }),
     ...(model.prepare !== undefined && { prepare: () => model.prepare?.() as Promise<void> }),
     describe: () => ({ jointVersion: JOINT_VERSION, rules: rules.describe?.() ?? {}, model: model.describe?.() ?? {} }),
     async extract(file: ExtractorInput): Promise<Prediction> {

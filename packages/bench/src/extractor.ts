@@ -14,6 +14,8 @@ export interface Extractor {
   readonly id: string;
   readonly version: string;
   readonly location: ExtractorLocation;
+  /** The host name a non-local extractor sends documents to (lower case, no port). A private data set may be sent only to a host its manifest names (`allowedHosts`). */
+  readonly host?: string;
   /** `options.text`: the text of the document, read once by the caller (the joint extractor); absent: the extractor reads it itself. */
   extract(file: ExtractorInput, options?: ExtractOptions): Promise<Prediction>;
   /**

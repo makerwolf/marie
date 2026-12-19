@@ -28,5 +28,7 @@ export function createOpenAiVisionExtractor(options: OpenAiBenchOptions): Extrac
   if (baseUrl === undefined) throw new Error('openai-vision needs --base-url <url>, for example --base-url https://inference.hetzner.com/v1');
   if (model === undefined) throw new Error('openai-vision needs --model <id>');
   if (token === undefined || token === '') throw new Error(`openai-vision needs the token in the environment variable ${TOKEN_VARIABLE} (never as an argument)`);
-  return createOpenAiVision({ ...options, baseUrl, model, token, network: networkOf(baseUrl) });
+  const network = networkOf(baseUrl);
+  const extractor = createOpenAiVision({ ...options, baseUrl, model, token, network });
+  return network === 'public' ? { ...extractor, host: new URL(baseUrl).hostname.toLowerCase() } : extractor;
 }

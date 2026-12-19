@@ -42,6 +42,9 @@ const relativePath = z
   .min(1)
   .refine((p) => !isAbsolute(p) && !p.split(/[\\/]/).includes('..'), 'must be a relative path inside the data set');
 
+/** A host name: dot-separated labels of lower-case letters, digits and hyphens, at least two labels. */
+const HOST_NAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
 export const ManifestEntrySchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/, 'id may contain letters, digits, _ . -'),
   file: relativePath,
@@ -57,6 +60,11 @@ export const ManifestSchema = z
     version: z.string().min(1),
     privacy: z.enum(PRIVACY_LEVELS),
     labelStatus: z.enum(LABEL_STATUSES).default('verified'),
+    /**
+     * Host names a non-local extractor may send the documents of a private set to: lower case, no scheme, path, port or wildcard.
+     * Only the owner of the set writes it, in the manifest; there is no command-line switch.
+     */
+    allowedHosts: z.array(z.string().regex(HOST_NAME, 'a host name in lower case: no scheme, path, port or wildcard')).optional(),
     documents: z.array(ManifestEntrySchema).min(1),
   })
   .refine((m) => new Set(m.documents.map((d) => d.id)).size === m.documents.length, 'document ids must be unique');
