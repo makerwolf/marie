@@ -159,6 +159,15 @@ describe('BackupArchiveService', () => {
     expect(audits).toEqual([{ command: 'installation.backup_delete', input: { archiveName: name } }]);
     expect(await code(service().delete(context(OWNER), name))).toBe('404 not_found');
   });
+
+  it('deletes nothing while a job is queued or running', async () => {
+    await heartbeat();
+    const name = 'marie-backup-20261218T100000Z-aaaaaaaa.tar.enc';
+    await archive(name);
+    await service().start(context(OWNER));
+    expect(await code(service().delete(context(OWNER), name))).toBe('409 backup_busy');
+    expect(await readdir(dirs(root).archives)).toEqual([name]);
+  });
   describe('upload', () => {
     const bodyOf = (...parts: string[]): Readable => Readable.from(parts.map((part) => Buffer.from(part)));
     const names = async () => (await readdir(dirs(root).archives)).sort();
