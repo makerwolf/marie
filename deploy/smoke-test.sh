@@ -235,6 +235,8 @@ curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restor
 [ "$(sql 'SELECT count(*) FROM user_session WHERE ended_at IS NULL')" = 0 ] || fail "a sign-in session survived the restore during setup"
 [ "$(compose exec -T backup sh -c 'ls /data/backups/archives' | tr -d '\r' | grep -c '^marie-before-restore-')" = 0 ] || fail "a restore during setup made a safety backup of an empty installation"
 # The person signs in with the old password and authenticator; the page says the sheet is outdated (the installation has another secret key now).
+# The container is a new one: the script has to be copied into it.
+compose exec -T marie sh -c 'cat > /tmp/smoke-restore.mjs' < "$here/smoke-restore.mjs"
 compose exec -T -e SMOKE_ORIGIN="$origin" -e SMOKE_TOTP_SECRET="$totp_secret" -e SMOKE_EXPECT_SHEET_OUTDATED=1 marie node /tmp/smoke-restore.mjs after "$setup_archive" >/dev/null || fail "signing in after the restore during setup, or the sheet is not reported as outdated"
 # MARIE starts again with its own key alone: the signing keys and every sealed value were re-sealed (`reseal` and `marie` check them at every start).
 "$here/marie" down >/dev/null 2>&1
@@ -242,6 +244,8 @@ compose exec -T -e SMOKE_ORIGIN="$origin" -e SMOKE_TOTP_SECRET="$totp_secret" -e
 curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restart"
 curl -fsS "$origin/api/setup" | grep -q '"needed":false' || fail "the setup is open again after the restart"
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "data lost by the restart"
+# The container is a new one: the script has to be copied into it.
+compose exec -T marie sh -c 'cat > /tmp/smoke-restore.mjs' < "$here/smoke-restore.mjs"
 compose exec -T -e SMOKE_ORIGIN="$origin" -e SMOKE_TOTP_SECRET="$totp_secret" -e SMOKE_EXPECT_SHEET_OUTDATED=1 marie node /tmp/smoke-restore.mjs after "$setup_archive" >/dev/null || fail "signing in after the restart"
 # Setup is complete now: the token opens nothing any more.
 after_out="$(curl -s -X POST "$origin/api/setup/restore/archives" -H 'content-type: application/json' -H 'x-marie-request: 1' -H 'sec-fetch-site: same-origin' -H "origin: $origin" -d "{\"setupToken\":\"$token\"}")"
