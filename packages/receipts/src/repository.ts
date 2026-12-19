@@ -3,6 +3,7 @@
  * implements these interfaces inside a transaction; `memory.ts` implements
  * them for fast tests. Amounts are integer minor units.
  */
+import type { DuplicateCandidate, DuplicateSubject } from './duplicates.js';
 import { DomainError, storeKey } from '@marie/core';
 import type { AssetChoice } from '@marie/ledger';
 import type { SupplierHistoryReceipt, SupplierKey } from './supplier-history.js';
@@ -650,6 +651,12 @@ export interface WaitingReceipt {
 }
 
 export interface ReceiptRepository {
+  /**
+   * Receipts that may be the same document as `receipt` (same document in another file): same direction, not `rejected` or `duplicate`, not the receipt itself,
+   * and the document number equal (without white space and case) or issue date, gross total and currency equal. Light rows, newest first, at most
+   * `DUPLICATE_CANDIDATE_LIMIT`. The pure `findDuplicates` decides the reason and drops what is no match.
+   */
+  duplicateCandidates(receipt: DuplicateSubject): Promise<readonly DuplicateCandidate[]>;
   /** The receipt a file with these bytes belongs to, with that file; undefined if the bytes are new to the organization. */
   findByContent(sha256: string): Promise<ReceiptDetail | undefined>;
   /**

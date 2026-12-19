@@ -19,6 +19,7 @@ import {
   paymentHints,
   receiptChecks,
   receiptOutput,
+  auditWithoutDuplicates,
   receiptWithStateOutput,
   repository,
   requireReceipt,
@@ -255,7 +256,7 @@ export function registerReceiptImportAndFileCommands(
           importRunId: input.runId ?? null,
         });
         // The ordinary check of receipt.mark_ready, no other: a receipt that does not pass stays in review for a person.
-        const errors = (await receiptChecks(context, receipt, countries)).filter((check) => check.severity === 'error');
+        const errors = (await receiptChecks(context, receipt, countries, [])).filter((check) => check.severity === 'error');
         const makeReady = errors.length === 0 && !input.leaveInReview;
         if (makeReady) {
           await repo.setStatus(receipt.id, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
@@ -340,9 +341,11 @@ export function registerReceiptImportAndFileCommands(
         'The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability ' +
         'and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. ' +
         'unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. ' +
+        'duplicates lists other receipts that may be the same document in another file (a scan, a photo, a newly downloaded PDF), found from the values: reason same_number (same supplier and document number) or same_values (same date, gross amount and currency, supplier not different); empty for a rejected, duplicate or imported receipt; the check possible_duplicate (a warning, it never stops receipt.mark_ready) says so. If it is the same document, set this receipt aside with receipt.reject. ' +
         'extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning).',
       input: z.object({ id }),
       output: receiptWithStateOutput,
+      auditOutput: (output) => auditWithoutDuplicates(output),
       scope: 'receipts:read',
       risk: 'read',
       handler: async ({ id: receiptId }, context) => withState(context, await requireReceipt(context, receiptId)),

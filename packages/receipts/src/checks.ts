@@ -22,6 +22,8 @@ export interface CheckContext {
   readonly accountKinds?: ReadonlyMap<string, string> | undefined;
   /** Tax code key to its direction, for the codes valid on the day of the receipt. Given for an income receipt: a code of the input direction is refused. A code not in the map is not judged here (the booking decides). */
   readonly taxDirections?: ReadonlyMap<string, 'input' | 'output' | 'both'> | undefined;
+  /** How many other receipts may be the same document in another file (`duplicates` of the detail output). A warning when above zero. */
+  readonly possibleDuplicates?: number | undefined;
 }
 
 /** A difference of one minor unit per line is rounding; more is reported (as in the posting policy). */
@@ -91,6 +93,10 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
   // Found when the e-invoice was read (the own VAT id was known then); the person confirms that the document is meant for this organization.
   if (!income && receipt.extraction?.method === 'structured' && receipt.extraction.problems.some((problem) => problem.code === BUYER_NOT_ORGANIZATION)) {
     warning('buyer_not_organization', 'The e-invoice names another buyer VAT id than this organization has. Check that the document is meant for you.');
+  }
+
+  if ((context.possibleDuplicates ?? 0) > 0) {
+    warning('possible_duplicate', 'Another receipt may be the same document (same supplier and number, or same date and amount); if it is, set this one aside.');
   }
 
   const tolerance = Math.max(receipt.lines.length, 1) * TOLERANCE_PER_LINE;

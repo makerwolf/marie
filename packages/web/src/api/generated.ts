@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "7175d4f88cf0b818";
+export const GENERATED_COMMANDS_VERSION = "44ed011e15dc7929";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -12910,6 +12910,16 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      duplicates: {
+        receiptId: string;
+        reason: "same_number" | "same_values";
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        supplierName: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+      }[];
       importedFrom: {
         sourceSystem: string;
         sourceKind: string;
@@ -13088,6 +13098,16 @@ export interface CommandTypes {
           message: string;
           line?: number;
         }[];
+        duplicates: {
+          receiptId: string;
+          reason: "same_number" | "same_values";
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          supplierName: string | null;
+          documentNumber: string | null;
+          issueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
+        }[];
         importedFrom: {
           sourceSystem: string;
           sourceKind: string;
@@ -13140,7 +13160,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model the rules of MARIE read the text of the document on the server (a PDF with a text layer; a photo, a scan or a PDF without text only when the server has the model files of its text recognition, see extraction_settings.get textRecognition): the receipt then goes to needs_review with a run of the method rules, or stays in the inbox when nothing useful was read; otherwise enter the values with receipt.update. With a model the rules read the same text next to the model (for a photo or scan the text that the server recognised, once per document) and the two readings are merged per field: agreeing values are confirmed (reason readers_agree), different ones keep the value from the text and are marked (readers_differ), values only the rules read are marked read_by_rules; if the model fails, the values of the rules are stored instead (a run of the method rules with the cause as a problem). readLater: true keeps the model from starting: the receipt waits unread in the inbox until receipt.extract is called (to ask the person first what the document is for). Nothing is ever ready or booked by capture. */
+  /** Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). The same document in another file (a scan, a photo) has other bytes: it is stored, and the `duplicates` of receipt.get name the other receipts once its values are read. If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model the rules of MARIE read the text of the document on the server (a PDF with a text layer; a photo, a scan or a PDF without text only when the server has the model files of its text recognition, see extraction_settings.get textRecognition): the receipt then goes to needs_review with a run of the method rules, or stays in the inbox when nothing useful was read; otherwise enter the values with receipt.update. With a model the rules read the same text next to the model (for a photo or scan the text that the server recognised, once per document) and the two readings are merged per field: agreeing values are confirmed (reason readers_agree), different ones keep the value from the text and are marked (readers_differ), values only the rules read are marked read_by_rules; if the model fails, the values of the rules are stored instead (a run of the method rules with the cause as a problem). readLater: true keeps the model from starting: the receipt waits unread in the inbox until receipt.extract is called (to ask the person first what the document is for). Nothing is ever ready or booked by capture. */
   "receipt.capture": {
     input: {
       fileName: string;
@@ -13298,6 +13318,16 @@ export interface CommandTypes {
           severity: "error" | "warning";
           message: string;
           line?: number;
+        }[];
+        duplicates: {
+          receiptId: string;
+          reason: "same_number" | "same_values";
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          supplierName: string | null;
+          documentNumber: string | null;
+          issueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
         }[];
         importedFrom: {
           sourceSystem: string;
@@ -13531,6 +13561,16 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      duplicates: {
+        receiptId: string;
+        reason: "same_number" | "same_values";
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        supplierName: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+      }[];
       importedFrom: {
         sourceSystem: string;
         sourceKind: string;
@@ -13564,7 +13604,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning). */
+  /** Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. duplicates lists other receipts that may be the same document in another file (a scan, a photo, a newly downloaded PDF), found from the values: reason same_number (same supplier and document number) or same_values (same date, gross amount and currency, supplier not different); empty for a rejected, duplicate or imported receipt; the check possible_duplicate (a warning, it never stops receipt.mark_ready) says so. If it is the same document, set this receipt aside with receipt.reject. extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning). */
   "receipt.get": {
     input: {
       id: string;
@@ -13713,6 +13753,16 @@ export interface CommandTypes {
         severity: "error" | "warning";
         message: string;
         line?: number;
+      }[];
+      duplicates: {
+        receiptId: string;
+        reason: "same_number" | "same_values";
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        supplierName: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
       }[];
       importedFrom: {
         sourceSystem: string;
@@ -14087,6 +14137,16 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      duplicates: {
+        receiptId: string;
+        reason: "same_number" | "same_values";
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        supplierName: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+      }[];
       importedFrom: {
         sourceSystem: string;
         sourceKind: string;
@@ -14251,6 +14311,16 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      duplicates: {
+        receiptId: string;
+        reason: "same_number" | "same_values";
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        supplierName: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+      }[];
       importedFrom: {
         sourceSystem: string;
         sourceKind: string;
@@ -14413,6 +14483,16 @@ export interface CommandTypes {
         severity: "error" | "warning";
         message: string;
         line?: number;
+      }[];
+      duplicates: {
+        receiptId: string;
+        reason: "same_number" | "same_values";
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        supplierName: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
       }[];
       importedFrom: {
         sourceSystem: string;
@@ -14614,6 +14694,16 @@ export interface CommandTypes {
         message: string;
         line?: number;
       }[];
+      duplicates: {
+        receiptId: string;
+        reason: "same_number" | "same_values";
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        supplierName: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+      }[];
       importedFrom: {
         sourceSystem: string;
         sourceKind: string;
@@ -14779,6 +14869,16 @@ export interface CommandTypes {
           severity: "error" | "warning";
           message: string;
           line?: number;
+        }[];
+        duplicates: {
+          receiptId: string;
+          reason: "same_number" | "same_values";
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          supplierName: string | null;
+          documentNumber: string | null;
+          issueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
         }[];
         importedFrom: {
           sourceSystem: string;
@@ -15070,6 +15170,16 @@ export interface CommandTypes {
           severity: "error" | "warning";
           message: string;
           line?: number;
+        }[];
+        duplicates: {
+          receiptId: string;
+          reason: "same_number" | "same_values";
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          supplierName: string | null;
+          documentNumber: string | null;
+          issueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
         }[];
         importedFrom: {
           sourceSystem: string;
