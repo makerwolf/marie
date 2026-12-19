@@ -1480,6 +1480,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   a screen reader, and the English hub not at all; the sentences were not read
   by the owner.
 
+- Client and bench for an OpenAI-compatible API (ADR-0063 "As built
+  (2026-12-19, tickets 1 and 2)", no migration, nothing in the server):
+  never run against a real provider or a real TLS host; the 429 of the
+  consumption cap is told from words that are a guess; the command-line
+  flags `--base-url`, `--reasoning-effort` and `--reader` were not run
+  against the mock; `ollama-vision/` was not split into neutral files; the
+  privacy guard of the bench is unchanged (a public host only on synthetic
+  sets). In the first full `pnpm check` (load average 57) six web component
+  tests hit their 1 s wait (bank connection, three import pages, advance
+  editor, BookDialog); all passed in the next run.
+
 ## Waiting for the owner
 
 - Settings overview (2026-12-19): `pnpm web:build`, restart the server (no
@@ -1488,15 +1499,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Sitzungen", and go back with the line above the heading. Say whether the
   groups and the order fit, and read the row descriptions.
 
-- A second provider for the Belegerkennung (ADR-0063, proposed 2026-12-19,
-  nothing built; the owner answered its seven questions that day, ADR
-  section 9: option C, consent by a person only, Hetzner's cap, a token per
-  organization, real receipts not yet): to build the client and the bench
-  extension (tickets 1 and 2), say so; for the measurement of stage A
-  (synthetic receipts only) make an Inference Token with a low cap in the
-  Hetzner account and keep it in the environment (`MARIE_BENCH_TOKEN`),
-  never in a file of the repository. After stage A: decide whether real
-  receipts may go to Hetzner (stage B) and whether the provider is built.
+- A second provider for the Belegerkennung (ADR-0063; the owner answered
+  its seven questions on 2026-12-19; the client and the bench extension are
+  built, nothing in the server): for stage A make an Inference Token with a
+  low cap (5 Euro) in the Hetzner account, keep it in the environment only
+  (`export MARIE_BENCH_TOKEN=...` in the own terminal, never in a file of
+  the repository, never in a chat), run `pnpm build`
+  and the two runs of "Draft of the run", stage A, of the ADR (the name of
+  Qwen4 35B from `GET /v1/models`), and give the result files of
+  `packages/bench/results/` to a session to read. After stage A: decide
+  whether real receipts may go to Hetzner (stage B) and whether the
+  provider is built.
 
 - Backups in the web app (ADR-0034, 2026-12-19): the installation on port
   3950: `deploy/marie update` (it builds the image with the PostgreSQL
