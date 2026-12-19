@@ -51,6 +51,23 @@ Wurde die Einrichtung unterbrochen, sagt die Seite es und verlangt Ihre Angaben 
 geht dann an derselben Stelle weiter. Über **Zurück zu Schritt 1** kehren Sie zum ersten Schritt
 zurück. Ist die Einrichtung abgeschlossen, führt `/setup` zur Anmeldung.
 
+### Statt neu zu beginnen: aus einem Backup wiederherstellen
+
+Hat der Server den Backup-Dienst, steht über dem Formular **Haben Sie schon ein Backup von MARIE?**
+mit **Aus einem Backup wiederherstellen**. Startet der Dienst noch, sagt die Seite es und fragt von
+selbst weiter. Auf dem Bildschirm geben Sie den Einrichtungstoken ein, wählen die Backup-Datei (oder
+ein Backup, das schon auf dem Server liegt; die Liste lädt erst auf Ihren Wunsch) und tippen den
+**Backup-Schlüssel** und den **MARIE_SECRET_KEY** vom Wiederherstellungsblatt ein. Ohne das Blatt
+lässt sich das Backup nicht öffnen. Ist das Backup älter als der jetzige Schlüssel, brauchen Sie einen
+der früheren Schlüssel vom Blatt. MARIE prüft vorher, ob beide Schlüssel aus 32 Byte in Base64
+bestehen. Die Schlüssel gehen nur an den Server und bleiben nirgends im Browser gespeichert; wird die
+Seite nicht über HTTPS aufgerufen, warnt MARIE, dass sie unverschlüsselt durchs Netz gingen. Die Seite
+zeigt die Schritte der Wiederherstellung und überlebt einen Neustart des Servers und ein Neuladen. Ist
+ein Schlüssel falsch, kehren Sie mit der schon hochgeladenen Datei zum Formular zurück. Am Ende melden
+Sie sich mit E-Mail-Adresse, Passwort und Authenticator-App **von damals** an; danach brauchen Sie
+ein neues Wiederherstellungsblatt. Über **Neu beginnen, ohne Backup** geht es zurück zum Formular der
+Einrichtung.
+
 Wer die Installation einrichtet, ist danach Inhaber der Installation. Das ist wichtig für den
 Backup-Schlüssel, siehe [sicherung.md](sicherung.md).
 
