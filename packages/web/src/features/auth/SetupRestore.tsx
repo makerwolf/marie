@@ -52,8 +52,8 @@ export function RestoreOffer({ restore, onOpen }: { restore: SetupRestoreState; 
  * storage) and are dropped when the restore has ended successfully. An archive that was uploaded stays known until a different file is
  * chosen, so a wrong key is corrected without a second upload.
  */
-export function SetupRestore({ availability, resumeJobId, onBack }: { availability: SetupRestoreState; resumeJobId?: string | undefined; onBack: () => void }) {
-  const { t, has, locale } = useI18n();
+export function SetupRestore({ availability, resumeJobId, onBack, onLeft }: { availability: SetupRestoreState; resumeJobId?: string | undefined; onBack: () => void; onLeft?: (() => void) | undefined }) {
+  const { t, has, locale, dateTime } = useI18n();
   const [setupToken, setSetupToken] = useState('');
   const [backupKey, setBackupKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
@@ -89,7 +89,9 @@ export function SetupRestore({ availability, resumeJobId, onBack }: { availabili
   const leaveProgress = useCallback((): void => {
     window.sessionStorage.removeItem(RESTORE_JOB_STORAGE);
     setJobId(undefined);
-  }, []);
+    // Asks the setup status again: if the installation is set up meanwhile, the route leads to the sign-in.
+    onLeft?.();
+  }, [onLeft]);
   const ended = useCallback((job: Job): void => {
     // The keys are not needed any more: drop them from memory as soon as the restore has worked.
     if (job.status !== 'done') return;
@@ -252,10 +254,10 @@ export function SetupRestore({ availability, resumeJobId, onBack }: { availabili
                     <label key={archive.name} className="choice">
                       <input type="radio" name="serverArchive" checked={source?.kind === 'server' && source.name === archive.name} onChange={() => setSource({ kind: 'server', name: archive.name })} />
                       <span>
-                        <strong>{archive.name}</strong>
+                        <strong>{dateTime(archive.createdAt)}</strong>
                         <br />
                         <small className="muted">
-                          {t(`backup.srv.kind.${archive.kind}`)} · {sizeLabel(archive.sizeBytes, locale)}
+                          {t(`backup.srv.kind.${archive.kind}`)} · {sizeLabel(archive.sizeBytes, locale)} · <span style={{ overflowWrap: 'anywhere' }}>{archive.name}</span>
                         </small>
                       </span>
                     </label>

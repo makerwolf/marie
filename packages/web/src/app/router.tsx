@@ -8,8 +8,10 @@ import {
   lazyRouteComponent,
   redirect,
   useNavigate,
+  useRouter,
   type RouterHistory,
 } from '@tanstack/react-router';
+import { useCallback } from 'react';
 import { setupApi, type SessionView } from '../api/auth';
 import { ApiError } from '../api/errors';
 import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
@@ -177,6 +179,8 @@ const setupRoute = createRoute({
   },
   component: function SetupRoute() {
     const { stage, restore, resumeJobId } = setupRoute.useRouteContext();
+    const currentRouter = useRouter();
+    const refreshSetup = useCallback(() => void currentRouter.invalidate(), [currentRouter]);
     const updater = useSessionUpdater();
     const navigate = useNavigate();
     return (
@@ -184,6 +188,7 @@ const setupRoute = createRoute({
         stage={stage}
         restore={restore}
         resumeJobId={resumeJobId}
+        onRestoreLeft={refreshSetup}
         onSignedIn={(session) => {
           updater.set(session);
           void navigate({ to: '/start' });

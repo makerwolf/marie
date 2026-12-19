@@ -38,7 +38,15 @@ describe.skipIf(!databaseTestsEnabled)('restore_run and the staging database of 
     } finally {
       await staging.close();
     }
-    expect(await store.lastRestore()).toEqual({ finishedAt: new Date('2026-12-19T10:00:00Z'), archiveName: 'marie-upload-20261219T100000Z-bbbbbbbb.tar.enc', secretKeyChanged: true });
+    expect(await store.lastRestore()).toEqual({ finishedAt: new Date('2026-12-19T10:00:00Z'), archiveName: 'marie-upload-20261219T100000Z-bbbbbbbb.tar.enc', secretKeyChangedAt: new Date('2026-12-19T10:00:00Z') });
+    // A later ordinary restore does not hide that the secret key was changed.
+    const later = openStagingDatabase(t.ownerUrl, t.name, box);
+    try {
+      await later.recordRestore({ archiveName: 'marie-backup-20261220T100000Z-cccccccc.tar.enc', requestedBy: userId, now: new Date('2026-12-20T10:00:00Z'), secretKeyChanged: false });
+    } finally {
+      await later.close();
+    }
+    expect(await store.lastRestore()).toEqual({ finishedAt: new Date('2026-12-20T10:00:00Z'), archiveName: 'marie-backup-20261220T100000Z-cccccccc.tar.enc', secretKeyChangedAt: new Date('2026-12-19T10:00:00Z') });
     await expect(t.admin.query('DELETE FROM restore_run')).rejects.toThrow(/backup_append_only/);
     await expect(t.admin.query(`UPDATE restore_run SET archive_name = 'y'`)).rejects.toThrow(/backup_append_only/);
   });
