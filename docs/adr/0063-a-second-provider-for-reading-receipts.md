@@ -1,11 +1,10 @@
 # ADR-0063: A second provider for reading receipts: an OpenAI-compatible API, with the Hetzner Inference API as the first tested destination
 
-- Status: Proposed (2026-12-19). The client and the bench extension
-  (tickets 1 and 2) are built for the measurement, see "As built" at the
-  end; nothing of it is in the server or the web app. The owner answered
-  the seven questions of section 9 on 2026-12-19; whether the provider is
-  built at all is decided after the measurement of stage A.
-- Decided by: the owner (the design questions); the build itself is open
+- Status: Accepted (the owner, 2026-12-19, after the measurements of stages
+  A and B) and built the same day, see "As built (2026-12-19, the
+  provider)" at the end. Never run against a real provider through the
+  server.
+- Decided by: the owner
 - Date: 2026-12-19
 - Builds on: [ADR-0030](0030-model-extraction-and-confidence-on-review.md)
   (a local model reads, MARIE scores),
@@ -977,3 +976,68 @@ What it cannot say:
   (`joint`); that run was not made.
 - Three photos are no measurement of photos.
 
+## As built (2026-12-19, the provider)
+
+Migration 0103. Tickets 5 to 10 of section 8.
+
+- Setting: the state `openai_compatible` with `url` (the base URL), `model`
+  and `reasoningEffort`. A loopback address needs nothing, a private one
+  the `trustedNetwork` confirmation of Ollama, a public host https and a
+  stored consent for exactly that host (`extraction_consent_needed`
+  otherwise, for people and agents; an agent's request is refused in its
+  preview, not queued).
+- Known destinations: `packages/receipts/src/extraction-destinations.ts`,
+  one entry (Hetzner, checked 2026-12-19) with GLM 5.3 Flash at `low` and
+  Qwen4 35B at `none`. For a known host the consent takes provider,
+  countries and the storage statement from this table, not from the input.
+- Consent and token: `extraction_consent.give` / `.withdraw` and
+  `extraction_token.set` / `.clear`, for people only, under the new scope
+  `extraction_provider:write` (owner only). The token is sealed in the
+  table `extraction_token` and is part of `resealSecrets`. A withdrawal
+  turns the reading off when the setting points at that host; the token
+  stays until it is cleared.
+- Check: three steps (model list, the model in it, an invented page read
+  with the real prompt and the strict schema), with the stored token, no
+  input of a token or model. Two ids of one model are shown once.
+- Job: the model lane builds the client per organization, address, model,
+  reasoning effort and time of the token. Run codes `provider_auth`,
+  `model_unavailable`, `provider_budget`, `rate_limited`,
+  `request_too_large`; when the model fails the rules' reading is stored.
+  After the first three the organization's model lane pauses until the
+  setting is saved, the token is set or cleared, or a check passes.
+- A run stores the host and the token counts of reading and assigning;
+  `extraction_settings.get` gives the sum of the calendar month (UTC).
+- Web: the page "Belegerkennung" has a third choice with the steps
+  destination, what leaves, consent, token, model, save, check; the state
+  shows pause and the month's tokens. The approval of an agent's change
+  names host, model and reasoning effort. The review note says where a
+  receipt was read. Handbook, `docs/AI.md`, `docs/DEPLOYMENT.md` and the
+  agent guide `basics` were extended.
+
+Departures and limits:
+
+- A server in the own network needs no token (an own vLLM without sign-in).
+- The opened token lies in the server's memory while a receipt waits for
+  its reading; the job writes no log line and the cache key holds the time
+  of the token, not the token.
+- The pause lives in the server's memory: a restart lifts it.
+- A rules reading stored after a failed model call carries no host and no
+  tokens, so tokens the provider billed for a failed call are not in the
+  month's sum. The in-memory store keeps one run per receipt and
+  undercounts.
+- The words that tell the consumption cap from the rate limit in a 429 are
+  still the guess of tickets 1 and 2.
+- No "never send this receipt" switch, no limit of MARIE's own, no token of
+  the installation, no fallback from local to external (section 8, 11).
+- The page does not check the provider by itself on opening (a check is a
+  paid request and lifts a pause).
+- The country names of a destination are English in the table and
+  translated by a small map in the web app.
+- Not tested: consent, token, save, check and a reading against a real
+  public host through the server (the e2e covers the loopback path with a
+  mock, the component tests the public path with a mocked server); whether
+  a real model reads the invented page of the check; the reseal of the
+  token in the `reseal` container; a restart while paused. The English
+  page, dark mode and a phone were not looked at; the new sentences were
+  not read by the owner, and nobody with legal training read the
+  provider's statements or MARIE's sentences about them.
