@@ -36,6 +36,23 @@ export function sheetAsText(sheet: RecoverySheet, i18n: Pick<I18n, 't' | 'date'>
 export const BACKUP_STEPS = ['dump', 'files', 'encrypt', 'verify'] as const;
 export const RESTORE_STEPS = ['open', 'safety_backup', 'database', 'migrate', 'files', 'waiting_for_server', 'swap'] as const;
 
+/** The restore of the first-run setup makes no backup of the empty installation. */
+export const SETUP_RESTORE_STEPS = RESTORE_STEPS.filter((step) => step !== 'safety_backup');
+
+/** A backup key or the MARIE_SECRET_KEY as the recovery sheet prints it: base64 of 32 bytes, whitespace aside. Returns the key without whitespace, or undefined. */
+export function cleanKey(value: string): string | undefined {
+  const compact = value.replace(/\s+/gu, '');
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/u.test(compact)) return undefined;
+  const standard = compact.replace(/-/gu, '+').replace(/_/gu, '/').replace(/=+$/u, '');
+  if (standard.length % 4 === 1) return undefined;
+  try {
+    const padded = standard + '='.repeat((4 - (standard.length % 4)) % 4);
+    return atob(padded).length === 32 ? compact : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export const POLL_MS = 2000;
 export const RESTORE_JOB_STORAGE = 'marie.restoreJob';
 
@@ -46,9 +63,9 @@ export function jobActive(job: Job | null | undefined): job is Job {
 export type StepState = 'done' | 'running' | 'open' | 'failed';
 
 /** The state of every step of a restore job: before the current step done, the current one running (or failed), after it open. */
-export function restoreStepStates(job: Job): readonly { step: (typeof RESTORE_STEPS)[number]; state: StepState }[] {
-  const at = job.step === null ? -1 : RESTORE_STEPS.indexOf(job.step as (typeof RESTORE_STEPS)[number]);
-  return RESTORE_STEPS.map((step, index) => {
+export function restoreStepStates(job: Job, steps: readonly (typeof RESTORE_STEPS)[number][] = RESTORE_STEPS): readonly { step: (typeof RESTORE_STEPS)[number]; state: StepState }[] {
+  const at = job.step === null ? -1 : steps.indexOf(job.step as (typeof RESTORE_STEPS)[number]);
+  return steps.map((step, index) => {
     let state: StepState;
     if (job.status === 'done') state = 'done';
     else if (index < at) state = 'done';

@@ -93,9 +93,9 @@ export function setupItems(setup: Setup, t: ReturnType<typeof useI18n>['t'], bac
     result.push({
       id: 'backupKey',
       label: t('setup.item.backup'),
-      done: backup.keySet,
-      state: backup.keySet ? t('setup.state.done') : t('setup.item.backup.state.open'),
-      action: backup.keySet ? null : <Link to="/settings/backup">{t('setup.link.backup')}</Link>,
+      done: backup.keySet && backup.sheetOutdated !== true,
+      state: backup.sheetOutdated === true ? t('setup.item.backup.state.outdated') : backup.keySet ? t('setup.state.done') : t('setup.item.backup.state.open'),
+      action: backup.keySet && backup.sheetOutdated !== true ? null : <Link to="/settings/backup">{backup.keySet ? t('setup.link.backup.outdated') : t('setup.link.backup')}</Link>,
     });
   }
   return result;
@@ -114,8 +114,11 @@ export function SetupList() {
   // Only the installation owner sees the item; a failed read leaves it out.
   const backup = useQuery({ queryKey: BACKUP_STATUS_KEY, queryFn: ({ signal }) => backupApi.status(signal), staleTime: 0, retry: false });
   // A failed read only leaves the list out: the rest of the overview does not depend on it.
-  if (setup.data === undefined || setup.data.listDismissed) return null;
-  const items = setupItems(setup.data, t, backup.data);
+  // A sheet that no longer fits matters more than a dismissed list: then the list comes back with that item alone.
+  const outdated = backup.data?.sheetOutdated === true;
+  const data = setup.data;
+  if (data === undefined || (data.listDismissed && !outdated)) return null;
+  const items = setupItems(data, t, backup.data).filter((item) => !data.listDismissed || item.id === 'backupKey');
   if (items.every((item) => item.done)) return null;
   return (
     <section aria-labelledby="overview-setup" className="card stack-sm" data-testid="setup-list">
