@@ -160,6 +160,12 @@ describe('the marks of the lines (ADR-0057 section 6)', () => {
     expect(fieldsToLookAt(one, changed)).toBe(0);
   });
 
+  it('marks the code of a document that shows no tax with a source of its own', () => {
+    const noted = run([held('lineTaxCodes', [{ position: 1, reason: 'no_tax_shown' }])]);
+    expect(lineMarksOf(noted).get(1)).toEqual({ code: 'noTax' });
+    expect(marksOf(noted, () => true).lineTaxCodes).toEqual({ level: 'check', reason: undefined, source: 'noTax', lines: 1 });
+  });
+
   it('marks a code from a note on the document by itself: without a category, after the person chose one, until the code changes', () => {
     const noted = run([held('lineTaxCodes', [{ position: 1, reason: 'from_document_note' }])]);
     expect(lineMarksOf(noted).get(1)).toEqual({ code: 'document' });

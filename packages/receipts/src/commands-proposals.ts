@@ -1,5 +1,5 @@
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { OutsideKnowledgeError } from '@marie/country-api';
+import { OutsideKnowledgeError, type CountryModule } from '@marie/country-api';
 import { LEDGER_STORE, organizationOf, type Account } from '@marie/ledger';
 import { z } from 'zod';
 import { id, repository, requireReceipt, today } from './commands-shared.js';
@@ -33,6 +33,11 @@ export async function intraCommunityPurchaseCodeOf(context: HandlerContext, coun
     if (!(error instanceof OutsideKnowledgeError)) throw error;
     return null;
   }
+}
+
+/** The country module of the organization. */
+export async function countryModuleOf(context: HandlerContext, countries: CountryRegistry): Promise<CountryModule> {
+  return countries.get((await organizationOf(context)).country);
 }
 
 /** The checks of a proposal against the books: which categories may be proposed, their default tax codes, the rates of the codes. */

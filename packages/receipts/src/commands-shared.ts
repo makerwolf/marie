@@ -221,7 +221,7 @@ export const extractionFieldOutput = z.object({
   reasons: z.array(z.string()),
   /** The receipt still holds the value the model proposed for this field (not changed by a person since). The value itself is never output. */
   unchanged: z.boolean(),
-  /** `lineCategories` and `lineTaxCodes` only: the lines (by position, from 1) that still hold what the run proposed, with the code of where it came from (`assigned_from_subject`, `from_history`, `category_default`). The values themselves are never output. */
+  /** `lineCategories` and `lineTaxCodes` only: the lines (by position, from 1) that still hold what the run proposed, with the code of where it came from (`assigned_from_subject`, `from_history`, `category_default`, `from_document_note`, `no_tax_shown`). The values themselves are never output. */
   held: z.array(z.object({ position: z.int(), reason: z.string() })).optional(),
 });
 
@@ -374,7 +374,7 @@ export const predictionInput = z.object({
     /** What was bought, for the whole document (ADR-0057 section 3). Document content. */
     subject: predicted(z.string().min(1).max(300)).optional(),
     /** A note of the text layer: what kind of supply the document says it is (ADR-0057 "A tax note on the document"). */
-    taxNote: predicted(z.enum(['intra_community_supply'])).optional(),
+    taxNote: predicted(z.enum(['intra_community_supply', 'parking_without_tax'])).optional(),
   }),
 }) satisfies z.ZodType<ModelPrediction>;
 

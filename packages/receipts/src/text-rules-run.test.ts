@@ -54,12 +54,12 @@ const toy: CountryModule = {
   meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2030-12-31' },
   taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
   tax: {
-    codes: () => [code('XX:vat.std'), code('XX:vat.in', { direction: 'input' }), code('XX:vat.ic', { direction: 'input', category: 'intra_community', rate: 1000 })],
+    codes: () => [code('XX:vat.std'), code('XX:vat.in', { direction: 'input' }), code('XX:vat.ic', { direction: 'input', category: 'intra_community', rate: 1000 }), code('XX:vat.none', { direction: 'input', category: 'exempt', rate: 0 })],
     taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
     resolve: NO_INVOICING.resolve,
     rateDate: (input) => ({ date: input.supplyDate ?? input.paymentDate, assumed: false, source }),
   },
-  chart: { template: () => [], systemAccounts: () => ({}) },
+  chart: { template: () => [], systemAccounts: () => ({}), parkingWithoutTax: { categoryKey: 'XX:car', taxCodeKey: 'XX:vat.none', source } },
   forms: { lineLabels: () => ({}), dueDate: () => undefined, versions: () => [], finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); } },
   thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
@@ -467,6 +467,56 @@ describe('a note on the document', () => {
     const got = await run(env, 'receipt.get', { id: receipt['id'] });
     expect(got['lines']).toEqual([expect.objectContaining({ net: 10000, tax: 0, taxCodeKey: 'XX:vat.ic' })]);
     expect((got['extraction'].fields as { name: string; reasons: string[] }[]).find((entry) => entry.name === 'lineTaxCodes')).toMatchObject({ reasons: ['from_document_note'] });
+  });
+});
+
+describe('a parking ticket that shows no tax (ADR-0057)', () => {
+  const ticket = (extra: Record<string, unknown> = {}): ModelPrediction => ({
+    fields: {
+      issueDate: { value: '2026-03-12', confidence: 0.8, reasons: ['ocr_grounded'] },
+      gross: { value: 300, confidence: 0.7, reasons: ['ocr_grounded', 'recognised_once'] },
+      taxNote: { value: 'parking_without_tax', confidence: 0.8, reasons: ['ocr_grounded'] },
+      subject: { value: 'Parkschein' },
+      ...extra,
+    },
+  });
+  const fieldOf = (got: Record<string, any>, name: string) => (got['extraction'].fields as { name: string; reasons: string[]; level: string; held?: unknown }[]).find((entry) => entry.name === name);
+
+  it('gives one line over the whole amount with the car category and the code without input tax', async () => {
+    const env = setup();
+    const car = await env.ledger.createAccount({ key: 'car', name: 'car', kind: 'expense', templateKey: 'XX:car' });
+    const receipt = (await capture(env, samplePdf('park')))['receipt'];
+    await storeRules(env, receipt, ticket());
+    const got = await run(env, 'receipt.get', { id: receipt['id'] });
+    expect(got).toMatchObject({ status: 'needs_review', grossTotal: 300, lines: [{ description: 'Parkschein', net: 300, tax: 0, accountId: car.id, taxCodeKey: 'XX:vat.none' }] });
+    expect(got['extraction'].problems).toEqual([]);
+    expect(fieldOf(got, 'lines')).toMatchObject({ level: 'check' });
+    expect(fieldOf(got, 'lines')?.reasons).toContain('no_tax_shown');
+    expect(fieldOf(got, 'lineTaxCodes')).toMatchObject({ held: [{ position: 1, reason: 'no_tax_shown' }] });
+    expect(fieldOf(got, 'lineCategories')).toMatchObject({ held: [{ position: 1, reason: 'assigned_from_subject' }] });
+  });
+
+  it('has the line and the code also without the category', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('park2')))['receipt'];
+    await storeRules(env, receipt, ticket());
+    expect((await run(env, 'receipt.get', { id: receipt['id'] }))['lines']).toMatchObject([{ net: 300, tax: 0, accountId: null, taxCodeKey: 'XX:vat.none' }]);
+  });
+
+  it('believes a tax that was read all the same', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('park3')))['receipt'];
+    await storeRules(env, receipt, ticket({ tax: { value: 50 } }));
+    const got = await run(env, 'receipt.get', { id: receipt['id'] });
+    expect(got['lines']).toEqual([]);
+    expect(got['extraction'].problems).toMatchObject([{ code: 'lines_no_breakdown' }]);
+  });
+
+  it('does nothing for an income receipt', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('park4'), { direction: 'income' }))['receipt'];
+    await storeRules(env, receipt, ticket());
+    expect((await run(env, 'receipt.get', { id: receipt['id'] }))['lines']).toEqual([]);
   });
 });
 
