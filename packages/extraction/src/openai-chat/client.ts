@@ -32,6 +32,8 @@ export type OpenAiErrorCode =
 
 export class OpenAiChatError extends Error {
   override readonly name = 'OpenAiChatError';
+  /** What the provider reported for a request that was answered but gave no usable result (billed all the same); never set for a request that failed before an answer. */
+  usage: ChatUsage | undefined;
   constructor(
     readonly code: OpenAiErrorCode,
     message: string,
@@ -39,6 +41,12 @@ export class OpenAiChatError extends Error {
   ) {
     super(`${code}: ${message}`);
   }
+}
+
+/** The error with the usage of the answer that caused it. */
+export function withUsage(error: OpenAiChatError, usage: ChatUsage): OpenAiChatError {
+  error.usage = usage;
+  return error;
 }
 
 /** Where the server may be. */
@@ -297,6 +305,11 @@ export class OpenAiClient {
 
   /** `GET /models`: the ids the token may use. */
   async models(timeoutMs = 15_000): Promise<string[]> {
+    return (await this.modelEntries(timeoutMs)).map((entry) => entry.id);
+  }
+
+  /** `GET /models` with the `root` of each entry (two ids of one model share it); null when the provider names none. */
+  async modelEntries(timeoutMs = 15_000): Promise<{ id: string; root: string | null }[]> {
     const { res } = await this.#call('GET', '/models', undefined, timeoutMs);
     let parsed: { data?: unknown };
     try {
@@ -305,7 +318,11 @@ export class OpenAiClient {
       throw new OpenAiChatError('not_json', 'the model list is not JSON');
     }
     if (!Array.isArray(parsed.data)) throw new OpenAiChatError('not_json', 'the model list has no "data" array');
-    return parsed.data.flatMap((m: unknown) => (m !== null && typeof m === 'object' && typeof (m as { id?: unknown }).id === 'string' ? [(m as { id: string }).id] : []));
+    return parsed.data.flatMap((m: unknown) => {
+      if (m === null || typeof m !== 'object' || typeof (m as { id?: unknown }).id !== 'string') return [];
+      const root = (m as { root?: unknown }).root;
+      return [{ id: (m as { id: string }).id, root: typeof root === 'string' && root !== '' ? root : null }];
+    });
   }
 
   /**
@@ -353,8 +370,8 @@ export class OpenAiClient {
       },
       attempts: call.attempts,
     };
-    if (finishReason === 'length') throw new OpenAiChatError('answer_cut', 'the answer was cut off at the token limit (reasoning counts against it)');
-    if (content.trim() === '') throw new OpenAiChatError('not_json', 'the answer is empty');
+    if (finishReason === 'length') throw withUsage(new OpenAiChatError('answer_cut', 'the answer was cut off at the token limit (reasoning counts against it)'), result.usage);
+    if (content.trim() === '') throw withUsage(new OpenAiChatError('not_json', 'the answer is empty'), result.usage);
     return result;
   }
 }

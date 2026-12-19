@@ -448,6 +448,12 @@ export interface ExtractionRunTable {
   model_digest: string | null;
   pipeline_version: string | null;
   duration_ms: number | null;
+  /** The host of an OpenAI-compatible provider that answered, and the token counts it reported (0103). */
+  provider_host: string | null;
+  tokens_prompt: number | null;
+  tokens_cached: number | null;
+  tokens_completion: number | null;
+  tokens_reasoning: number | null;
   created_at: Created;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
@@ -672,13 +678,26 @@ export interface BankFetchKeyTable {
 
 export interface ExtractionSettingTable {
   organization_id: string;
-  state: 'off' | 'ollama';
+  state: 'off' | 'ollama' | 'openai_compatible';
   url: string | null;
   model: string | null;
   trusted_network: Generated<boolean>;
+  reasoning_effort: string | null;
+  external_consent: ColumnType<unknown, string | null, string | null>;
+  external_consent_at: Date | null;
+  external_consent_by: string | null;
   updated_at: Derived<Date>;
   updated_by_actor_type: Derived<string>;
   updated_by_actor_id: Derived<string>;
+}
+
+/** The token of the organization's account at an OpenAI-compatible provider (0103); sealed. */
+export interface ExtractionTokenTable {
+  organization_id: string;
+  token_sealed: Buffer;
+  set_at: Derived<Date>;
+  set_by_actor_type: Derived<string>;
+  set_by_actor_id: Derived<string>;
 }
 
 export interface OrganizationSetupTable {
@@ -1311,6 +1330,7 @@ export interface Database {
   bank_fetch_key: BankFetchKeyTable;
   organization_setup: OrganizationSetupTable;
   extraction_setting: ExtractionSettingTable;
+  extraction_token: ExtractionTokenTable;
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;

@@ -1504,6 +1504,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   memory until the end; `--allow-host` of the exporter writes the entry the
   ADR first wanted written by hand.
 
+- External service for the Belegerkennung (ADR-0063 "As built
+  (2026-12-19, the provider)", migration 0103, limits there): never run
+  against a real public host through the server; the invented page of the
+  check was never read by a real model; pause and waiting tokens live in
+  the server's memory; tokens of a failed call are not in the month's sum;
+  no per-receipt switch, no limit of MARIE's own; the English page, dark
+  mode and a phone were not looked at; the sentences were not read by the
+  owner or by anyone with legal training.
+
 ## Waiting for the owner
 
 - Settings overview (2026-12-19): `pnpm web:build`, restart the server (no
@@ -1512,14 +1521,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Sitzungen", and go back with the line above the heading. Say whether the
   groups and the order fit, and read the row descriptions.
 
-- A second provider for the Belegerkennung (ADR-0063; stages A and B
-  measured on 2026-12-19, tables in the ADR, nothing in the server): on the
-  owner's booked receipts GLM 5.3 Flash and `gemma4:12b` read equally
-  well; GLM takes half the time and costs about 0.05 cent a receipt.
-  Decide whether the provider is built (tickets 5 to 10 of section 8). Open
-  before that, if wanted: the `joint` runs (rules and model together, as in
-  the server), and a look by the owner at a sample of receipts where both
-  readers miss the booked supplier name or breakdown.
+- External service for the Belegerkennung (ADR-0063, built 2026-12-19):
+  `pnpm db:migrate` (migration 0103), `pnpm web:build`, restart the server;
+  the installations: `deploy/marie update`. Under "Einstellungen,
+  Belegerkennung" choose "Mit einem externen Dienst", Hetzner, read "Was
+  Ihren Server verlässt" and the consent and give it, store a token made
+  only for MARIE with a low monthly limit, save with GLM 5.3 Flash, press
+  "Anbieter prüfen" (the first real check: does the model read the invented
+  page?), upload a receipt and look at the note on the review page and at
+  the month's tokens. Read the sentences. Say whether a "never send this
+  receipt" switch or a limit of MARIE's own should follow.
 
 - Backups in the web app (ADR-0034, 2026-12-19): the installation on port
   3950: `deploy/marie update` (it builds the image with the PostgreSQL

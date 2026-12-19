@@ -294,8 +294,8 @@ describe('the job', () => {
     const blob = await env.files.put(ORG, samplePdf('drain'));
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000001')).toBe(true);
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000002')).toBe(true);
-    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
-    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, provider: 'ollama', url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, provider: 'ollama', url: 'http://127.0.0.1:11434', model: 'test:1b' });
     while (!started) await new Promise((r) => setTimeout(r, 5));
 
     let stopped = false;
@@ -321,7 +321,7 @@ describe('the job', () => {
     const receiptId = '00000000-0000-7000-8000-000000000009';
     expect(job.reserve(ORG, receiptId)).toBe(true);
     await job.stop(100);
-    job.start({ kind: 'model', organizationId: ORG, receiptId, fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId, fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, provider: 'ollama', url: 'http://127.0.0.1:11434', model: 'test:1b' });
     job.start({ kind: 'rules', organizationId: ORG, receiptId, fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] } });
     await Promise.race([job.idle(), new Promise((_, reject) => setTimeout(() => reject(new Error('idle() never returned')), 1000))]);
     expect(job.isBusy(ORG, receiptId)).toBe(false);

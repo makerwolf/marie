@@ -4,8 +4,10 @@ import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type CheckContext, type ReceiptCheck } from './checks.js';
 import { DUPLICATE_REASONS, findDuplicates, type DuplicateMatch } from './duplicates.js';
-import { EXTRACTION_SETTING_STORE, viewOf, type ProbeResult } from './extraction-setting.js';
-import { FIELD_LEVELS, fieldLevel, fieldUnchanged, heldLinePositions, type ModelPrediction } from './extraction.js';
+import { EXTRACTION_SETTING_STORE, hostOf, viewOf, type ProbeResult, type ProviderCheckRequest, type ProviderCheckResult } from './extraction-setting.js';
+import { networkOfHost, type ExtractionNetwork } from './extraction-destinations.js';
+import { EXTRACTION_TOKEN_STORE, type ExtractionTokenSealer } from './extraction-token.js';
+import { FIELD_LEVELS, fieldLevel, fieldUnchanged, heldLinePositions, type ModelFailureCode, type ModelPrediction, type PausingFailureCode } from './extraction.js';
 import {
   EXTRACTION_FIELD_NAMES,
   EXTRACTION_OUTCOMES,
@@ -230,6 +232,10 @@ export const modelExtractionOutput = z.object({
   provider: z.string(),
   model: z.string(),
   modelDigest: z.string().nullable(),
+  /** The host of the OpenAI-compatible provider that answered (where the document was read); null for a local Ollama and for runs before ADR-0063. */
+  providerHost: z.string().nullable(),
+  /** The token counts the provider reported for this run (reading and assigning together); null when it reported none. */
+  tokens: z.object({ prompt: z.int().nullable(), cached: z.int().nullable(), completion: z.int().nullable(), reasoning: z.int().nullable() }).nullable(),
   /** The version of the extractor's prompt, schema and post-processing. */
   pipelineVersion: z.string(),
   durationMs: z.int(),
@@ -308,7 +314,7 @@ export const extractionStateOutput = z.object({
   provider: z.string().nullable(),
   model: z.string().nullable(),
   /** The organization's setting: `undecided` (nothing was chosen yet), `off` (chosen) or `ollama`. */
-  setting: z.enum(['undecided', 'off', 'ollama']),
+  setting: z.enum(['undecided', 'off', 'ollama', 'openai_compatible']),
   /** A job is queued or working for this receipt. When it ends the receipt has a new run (the page asks again until then). */
   jobRunning: z.boolean(),
 });
@@ -396,6 +402,15 @@ export interface ExtractionPort {
   textRecognition?(): Promise<boolean>;
   /** The setting of the organization changed: the requests of it that still wait are dropped and their receipts stay in the inbox. The one being read finishes. */
   drop(organizationId: string): void;
+  /**
+   * One check of an OpenAI-compatible provider (ADR-0063): the model list, the model in it, and one reading of a small invented page. Runs inside the transaction of a command, so it
+   * takes a slot of the gate for calls to other servers and gives up after a minute. Never throws for what a provider does: a failure is a code. A check that passes lifts the pause.
+   */
+  checkProvider?(request: ProviderCheckRequest): Promise<ProviderCheckResult>;
+  /** Why the model lane of the organization is paused, and since when (ADR-0063 point 5); null: it is not. In the server's memory: a restart lifts it. */
+  paused?(organizationId: string): { readonly code: PausingFailureCode; readonly since: string } | null;
+  /** Lifts the pause (the setting was saved, a token was set or a check passed). */
+  liftPause?(organizationId: string): void;
 }
 
 /** What the organization knows about itself, handed to a reading by rules so that its own VAT id, IBANs and names are never taken for the supplier's. Memory only: never logged, audited or stored. */
@@ -419,9 +434,13 @@ interface ExtractionRequestBase {
 /** A reading by a local model (ADR-0030). */
 export interface ModelExtractionRequest extends ExtractionRequestBase {
   readonly kind: 'model';
-  /** The address of Ollama and the tag of the model, from the setting of the organization when the read was asked for. */
+  /** The provider the setting named when the read was asked for. */
+  readonly provider: 'ollama' | 'openai_compatible';
+  /** The address of Ollama (or the base URL of the OpenAI-compatible provider) and the tag of the model, from the setting of the organization when the read was asked for. */
   readonly url: string;
   readonly model: string;
+  /** For `openai_compatible` only. The token is in memory only for as long as the request waits: never logged, audited or stored; a new token or a cleared one drops the waiting requests. */
+  readonly openai?: OpenAiReadingSetting;
   /**
    * The organization's own identifiers for the reading of the text by rules that runs together with the model (ADR-0060 slices 3 and 4: the text layer of a PDF, or
    * the recognised text of a scan or photo); memory only, never logged, audited or stored.
@@ -434,11 +453,23 @@ export interface ModelExtractionRequest extends ExtractionRequestBase {
   readonly replaces?: string;
 }
 
+/** What a reading through an OpenAI-compatible provider needs besides address and model (ADR-0063). */
+export interface OpenAiReadingSetting {
+  readonly network: ExtractionNetwork;
+  readonly reasoningEffort: string | null;
+  /** The opened token; absent for a server in the own network that needs none. */
+  readonly token: string | undefined;
+  /** When the token was stored: part of the key of the extractor, so a new token makes a new client. */
+  readonly tokenSetAt: string | null;
+}
+
 /** A reading of the text of a PDF, a scan or a photo by rules (ADR-0060): no network, no model; it waits behind no model reading. */
 export interface RulesExtractionRequest extends ExtractionRequestBase {
   readonly kind: 'rules';
   /** The organization's own identifiers, gathered in the command. */
   readonly own: OwnIdentity;
+  /** The model lane of the organization is paused for this cause (ADR-0063 point 5): the run of the rules says why the model did not read. */
+  readonly modelFailure?: ModelFailureCode;
 }
 
 export type ExtractionRequest = ModelExtractionRequest | RulesExtractionRequest;
@@ -462,20 +493,69 @@ export interface ReceiptCommandOptions {
   readonly ownIdentity?: ((context: HandlerContext) => Promise<OwnIdentity>) | undefined;
   /** The contacts of the organization (name and VAT id, not archived) for the supplier name that a reading by rules looks up; absent: no contacts. */
   readonly knownContacts?: ((context: HandlerContext) => Promise<readonly { readonly name: string; readonly vatId: string | null }[]>) | undefined;
+  /** Seals the token of an OpenAI-compatible provider for storage (ADR-0063); absent: `extraction_token.set` is refused with `extraction_token_unavailable`. */
+  readonly tokenSealer?: ExtractionTokenSealer | undefined;
 }
 
 /** Types a model can read: pages as images. An XML file without a structured invoice is not one. */
 export const MODEL_READABLE = /^(application\/pdf|image\/(jpeg|png))$/;
 export const MODEL_READABLE_TYPES: readonly string[] = ['application/pdf', 'image/jpeg', 'image/png'];
 
+/** What a request for the model carries from the setting: the provider, the address, the model and, for an OpenAI-compatible provider, its extras. */
+export interface ReadingSetting {
+  readonly provider: 'ollama' | 'openai_compatible';
+  readonly url: string;
+  readonly model: string;
+  readonly openai?: OpenAiReadingSetting;
+}
+
 /**
- * The address and the model a document is read with: the setting of the organization when it is `ollama` and this server runs a job; otherwise
- * undefined (no document is read by a model). Read inside the transaction of the command, so a request carries the setting of its time.
+ * The provider, address and model a document is read with: the setting of the organization when this server runs a job; otherwise undefined (no document is read by a model).
+ * For `openai_compatible` the model reads only when the model lane is not paused, a public host has a consent for exactly its host and a token that opens (a server in the own network
+ * needs no token), and the extractor of the provider is there. Read inside the transaction of the command, so a request carries the setting of its time.
  */
-export async function readingSetting(context: HandlerContext, extraction: ReceiptCommandOptions['extraction']): Promise<{ readonly url: string; readonly model: string } | undefined> {
+export async function readingSetting(context: HandlerContext, options: ReceiptCommandOptions): Promise<ReadingSetting | undefined> {
+  const extraction = options.extraction;
   if (extraction === undefined) return undefined;
   const setting = await context.tx.tryGet?.(EXTRACTION_SETTING_STORE)?.current();
-  return setting?.state === 'ollama' && setting.url !== null && setting.model !== null ? { url: setting.url, model: setting.model } : undefined;
+  if (setting === undefined || setting.url === null || setting.model === null) return undefined;
+  if (setting.state === 'ollama') return { provider: 'ollama', url: setting.url, model: setting.model };
+  if (setting.state !== 'openai_compatible') return undefined;
+  if (extraction.paused?.(context.organizationId) != null) return undefined;
+  const host = hostOf(setting.url);
+  if (host === null) return undefined;
+  const network = networkOfHost(host, setting.trustedNetwork);
+  if (network === 'public' && setting.externalConsent?.host !== host) return undefined;
+  const opened = await openedToken(context, options);
+  if (opened === 'unreadable' || (network === 'public' && opened === undefined)) return undefined;
+  return {
+    provider: 'openai_compatible',
+    url: setting.url,
+    model: setting.model,
+    openai: { network, reasoningEffort: setting.reasoningEffort, token: opened?.token, tokenSetAt: opened?.setAt ?? null },
+  };
+}
+
+/** The token of the organization, opened: undefined when none is stored, `unreadable` when it does not open (another key) or this server has no sealer. */
+export async function openedToken(context: HandlerContext, options: ReceiptCommandOptions): Promise<{ readonly token: string; readonly setAt: string } | 'unreadable' | undefined> {
+  const record = await context.tx.tryGet?.(EXTRACTION_TOKEN_STORE)?.current();
+  if (record === undefined) return undefined;
+  if (options.tokenSealer === undefined) return 'unreadable';
+  try {
+    return { token: options.tokenSealer.open(record.sealed, context.organizationId), setAt: record.setAt };
+  } catch {
+    return 'unreadable';
+  }
+}
+
+/** The sentence of a refusal when no model reads: the setting is not on, or the model lane is paused for a cause. */
+export async function noProviderMessage(context: HandlerContext, extraction: ReceiptCommandOptions['extraction']): Promise<string> {
+  const setting = await context.tx.tryGet?.(EXTRACTION_SETTING_STORE)?.current();
+  const paused = setting?.state === 'openai_compatible' ? extraction?.paused?.(context.organizationId) : null;
+  if (paused != null) {
+    return `The provider is paused since ${paused.since} (${paused.code}): documents are read by the rules only. Saving the setting, storing a token or a check that passes (extraction_settings.check) lifts the pause.`;
+  }
+  return 'Reading documents with a model is not turned on for this organization (extraction_settings.get says its state).';
 }
 
 /**
@@ -496,10 +576,12 @@ export async function askForRulesReading(
   if (receipt.status !== 'inbox' || receipt.series !== null || receipt.extraction !== null || !MODEL_READABLE.test(file.mimeType)) return false;
   // A scan or photo is read by the rules only through the server's own text recognition (ADR-0060 slice 4): without its model files nothing would read it.
   if (file.mimeType !== 'application/pdf' && (await extraction.textRecognition?.()) !== true) return false;
-  if ((await readingSetting(context, extraction)) !== undefined) return false;
+  if ((await readingSetting(context, options)) !== undefined) return false;
+  const setting = await context.tx.tryGet?.(EXTRACTION_SETTING_STORE)?.current();
+  const paused = setting?.state === 'openai_compatible' ? extraction.paused?.(context.organizationId) : null;
   if (!extraction.reserve(context.organizationId, receipt.id)) return false;
   const own = await ownIdentityOf(context, options);
-  const request: RulesExtractionRequest = { kind: 'rules', organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId, own };
+  const request: RulesExtractionRequest = { kind: 'rules', organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId, own, ...(paused != null && { modelFailure: paused.code }) };
   const organizationId = context.organizationId;
   context.tx.get(COMMIT_HOOKS).add(
     () => extraction.start(request),
@@ -585,12 +667,12 @@ export async function toDetailOutput(context: HandlerContext, detail: ReceiptDet
 /** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). Every command that answers with the receipt uses it. */
 export async function toDetailWithState(context: HandlerContext, extraction: ReceiptCommandOptions['extraction'], detail: ReceiptDetail, asking = false, countries?: CountryRegistry) {
   const setting = await context.tx.tryGet?.(EXTRACTION_SETTING_STORE)?.current();
-  const on = extraction !== undefined && setting?.state === 'ollama';
+  const on = extraction !== undefined && (setting?.state === 'ollama' || setting?.state === 'openai_compatible');
   return {
     ...(await toDetailOutput(context, detail, countries)),
     extractionState: {
       providerOn: on,
-      provider: on ? 'ollama' : null,
+      provider: on ? setting.state : null,
       model: on ? setting.model : null,
       setting: viewOf(setting),
       jobRunning: asking || (extraction?.isBusy(context.organizationId, detail.id) ?? false),

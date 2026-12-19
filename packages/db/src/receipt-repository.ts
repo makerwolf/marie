@@ -401,7 +401,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     }));
     const run = await this.#db
       .selectFrom('extraction_run')
-      .select(['id', 'method', 'syntax', 'specification', 'container', 'problems', 'outcome', 'provider', 'model', 'model_digest', 'pipeline_version', 'duration_ms', 'created_at'])
+      .select(['id', 'method', 'syntax', 'specification', 'container', 'problems', 'outcome', 'provider', 'model', 'model_digest', 'provider_host', 'tokens_prompt', 'tokens_cached', 'tokens_completion', 'tokens_reasoning', 'pipeline_version', 'duration_ms', 'created_at'])
       .where('receipt_id', '=', id)
       .orderBy('id', 'desc')
       .limit(1)
@@ -437,6 +437,11 @@ export class PgReceiptRepository implements ReceiptRepository {
         provider: run.provider,
         model: run.model,
         modelDigest: run.model_digest,
+        providerHost: run.provider_host,
+        tokens:
+          run.tokens_prompt === null && run.tokens_cached === null && run.tokens_completion === null && run.tokens_reasoning === null
+            ? null
+            : { prompt: run.tokens_prompt, cached: run.tokens_cached, completion: run.tokens_completion, reasoning: run.tokens_reasoning },
         pipelineVersion: run.pipeline_version,
         durationMs: run.duration_ms,
         problems: run.problems as { code: string; message: string }[],
@@ -831,6 +836,24 @@ export class PgReceiptRepository implements ReceiptRepository {
     return rows.flatMap((row) => (row.supplier_name === null || row.supplier_name.trim() === '' ? [] : [{ supplierName: row.supplier_name, supplierVatId: row.supplier_vat_id }]));
   }
 
+  async modelUsageSince(since: Date): Promise<{ runs: number; prompt: number; cached: number; completion: number; reasoning: number }> {
+    const row = await this.#db
+      .selectFrom('extraction_run')
+      .select((eb) => [
+        eb.fn.countAll<string>().as('runs'),
+        eb.fn.coalesce(eb.fn.sum<string>('tokens_prompt'), sql<string>`0`).as('prompt'),
+        eb.fn.coalesce(eb.fn.sum<string>('tokens_cached'), sql<string>`0`).as('cached'),
+        eb.fn.coalesce(eb.fn.sum<string>('tokens_completion'), sql<string>`0`).as('completion'),
+        eb.fn.coalesce(eb.fn.sum<string>('tokens_reasoning'), sql<string>`0`).as('reasoning'),
+      ])
+      .where('organization_id', '=', this.#organizationId)
+      .where('method', '=', 'model')
+      .where('provider_host', 'is not', null)
+      .where('created_at', '>=', since)
+      .executeTakeFirstOrThrow();
+    return { runs: Number(row.runs), prompt: Number(row.prompt), cached: Number(row.cached), completion: Number(row.completion), reasoning: Number(row.reasoning) };
+  }
+
   async addModelRun(run: NewModelRun | NewRulesRun): Promise<void> {
     const byRules = run.method === 'rules';
     const inserted = await this.#db
@@ -849,6 +872,11 @@ export class PgReceiptRepository implements ReceiptRepository {
         provider: run.method === 'rules' ? null : run.provider,
         model: run.method === 'rules' ? null : run.model,
         model_digest: run.method === 'rules' ? null : run.modelDigest,
+        provider_host: run.method === 'rules' ? null : (run.providerHost ?? null),
+        tokens_prompt: run.method === 'rules' ? null : (run.tokens?.prompt ?? null),
+        tokens_cached: run.method === 'rules' ? null : (run.tokens?.cached ?? null),
+        tokens_completion: run.method === 'rules' ? null : (run.tokens?.completion ?? null),
+        tokens_reasoning: run.method === 'rules' ? null : (run.tokens?.reasoning ?? null),
         pipeline_version: run.pipelineVersion,
         duration_ms: Math.round(run.durationMs),
       })
