@@ -160,6 +160,37 @@ describe('the amount block', () => {
     expect(firstLine().getByLabelText('Steuersatz in %')).toHaveValue('20');
   });
 
+  describe('a tax code on a line loaded from the stored receipt', () => {
+    const none: TaxCodeInfo = { key: 'AT:vat.input.none', direction: 'input', category: 'exempt', rateBp: 0, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': 'Ohne Vorsteuer', en: 'No input tax' } };
+    const other20: TaxCodeInfo = { ...(CODES[0] as TaxCodeInfo), key: 'AT:vat.other20', labels: { 'de-AT': 'Anderer 20-%-Code', en: 'Other 20% code' } };
+    const stored = (overrides: Partial<LineForm> = {}): LineForm =>
+      emptyLine({ amount: '12,00', tax: '2,00', taxTyped: true, taxStored: true, taxCodeKey: 'AT:vat.standard', ...overrides });
+
+    it('a code with another rate sets that rate and drops the stored tax', async () => {
+      const user = userEvent.setup();
+      let last: readonly LineForm[] = [];
+      renderIn(<Harness codes={[...CODES, none]} initial={[stored()]} onChanged={(lines) => (last = lines)} />);
+      await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.input.none');
+      expect(last[0]).toMatchObject({ taxCodeKey: 'AT:vat.input.none', rate: '0', rateTyped: true, taxTyped: false, tax: '' });
+    });
+
+    it('a code whose rate fits keeps the stored tax', async () => {
+      const user = userEvent.setup();
+      let last: readonly LineForm[] = [];
+      renderIn(<Harness codes={[...CODES, other20]} initial={[stored()]} onChanged={(lines) => (last = lines)} />);
+      await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.other20');
+      expect(last[0]).toMatchObject({ taxCodeKey: 'AT:vat.other20', tax: '2,00', taxTyped: true, rate: '', rateTyped: false });
+    });
+
+    it('a tax typed by the person stays when the code changes', async () => {
+      const user = userEvent.setup();
+      let last: readonly LineForm[] = [];
+      renderIn(<Harness codes={[...CODES, none]} initial={[stored({ taxStored: false })]} onChanged={(lines) => (last = lines)} />);
+      await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.input.none');
+      expect(last[0]).toMatchObject({ taxCodeKey: 'AT:vat.input.none', tax: '2,00', taxTyped: true, rate: '' });
+    });
+  });
+
   it('a bare 1.234 is refused with a hint', async () => {
     const user = userEvent.setup();
     renderIn(<Harness />);
