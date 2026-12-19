@@ -1499,17 +1499,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Sitzungen", and go back with the line above the heading. Say whether the
   groups and the order fit, and read the row descriptions.
 
-- A second provider for the Belegerkennung (ADR-0063; the owner answered
-  its seven questions on 2026-12-19; the client and the bench extension are
-  built, nothing in the server): for stage A make an Inference Token with a
-  low cap (5 Euro) in the Hetzner account, keep it in the environment only
-  (`export MARIE_BENCH_TOKEN=...` in the own terminal, never in a file of
-  the repository, never in a chat), run `pnpm build`
-  and the two runs of "Draft of the run", stage A, of the ADR (the name of
-  Qwen4 35B from `GET /v1/models`), and give the result files of
-  `packages/bench/results/` to a session to read. After stage A: decide
-  whether real receipts may go to Hetzner (stage B) and whether the
-  provider is built.
+- A second provider for the Belegerkennung (ADR-0063; client and bench
+  built, stage A measured on 2026-12-19, tables in its "Stage A, measured":
+  GLM 5.3 Flash read the 20 synthetic documents without a fault at about
+  0.04 cent each, nothing in the server): decide whether real receipts may
+  go to Hetzner for stage B (the rule on `bench-private/` and the guard of
+  the bench forbid it today; the data processing agreement in the Hetzner
+  account comes first) and from which set (the existing private set, or
+  verified receipts exported from MARIE), and then whether the provider is
+  built. The bench extractors return no `lines` (scored as missing for
+  every reader).
 
 - Backups in the web app (ADR-0034, 2026-12-19): the installation on port
   3950: `deploy/marie update` (it builds the image with the PostgreSQL
