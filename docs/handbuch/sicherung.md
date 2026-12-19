@@ -32,6 +32,7 @@ Die Karte **Stand** zeigt:
 | **Kennung** | Die ersten acht Zeichen einer Prüfsumme des Schlüssels; sie zeigt, welcher Schlüssel gemeint ist, verrät ihn aber nicht |
 | **Schlüssel insgesamt** | Wie viele Schlüssel es gibt (ältere bleiben erhalten) |
 | **Letzte Sicherung** | Zeitpunkt, mit "verschlüsselt" oder "nicht verschlüsselt"; oder "Noch keine Sicherung verzeichnet." |
+| **Zuletzt wiederhergestellt** | Nur wenn diese Installation einmal aus einer Sicherung wiederhergestellt wurde: Zeitpunkt und Name des Archivs |
 
 Die Karte **So wird gesichert** erklärt: Die Sicherung macht das Skript `deploy/marie backup` auf dem
 Server (auf einer VM, die mit den Proxmox-Dateien eingerichtet wurde, läuft es jede Nacht). Hat die

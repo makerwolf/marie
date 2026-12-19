@@ -16,6 +16,8 @@ export const backupDe = {
   'backup.status.last.none': 'Noch keine Sicherung verzeichnet.',
   'backup.status.last.encrypted': '{when}, verschlüsselt',
   'backup.status.last.plain': '{when}, nicht verschlüsselt',
+  'backup.status.restored': 'Zuletzt wiederhergestellt',
+  'backup.status.restored.value': '{when}, aus {archive}',
   'backup.how.title': 'So wird gesichert',
   'backup.how.script': 'Die Sicherung macht das Skript auf dem Server: deploy/marie backup. Auf einer VM, die mit den Proxmox-Dateien eingerichtet wurde, läuft es jede Nacht.',
   'backup.how.page': 'Diese Seite startet keine Sicherung.',
