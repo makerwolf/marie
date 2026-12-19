@@ -1512,15 +1512,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Sitzungen", and go back with the line above the heading. Say whether the
   groups and the order fit, and read the row descriptions.
 
-- A second provider for the Belegerkennung (ADR-0063; stage A measured,
-  exporter and host exception built 2026-12-19, nothing in the server):
-  for stage B copy the session cookie of the MARIE with the verified
-  receipts into `MARIE_EXPORT_COOKIE` (own terminal, never a file or a
-  chat), run `pnpm --filter @marie/bench export:marie -- --server <url>
-  --out bench-private/marie-export --allow-host inference.hetzner.com`,
-  then the three runs (`gemma4:12b`, GLM 5.3 Flash, and `joint` with each)
-  on that set and `compare.js`; give the result files to a session. Then
-  decide whether the provider is built.
+- A second provider for the Belegerkennung (ADR-0063; stages A and B
+  measured on 2026-12-19, tables in the ADR, nothing in the server): on the
+  owner's booked receipts GLM 5.3 Flash and `gemma4:12b` read equally
+  well; GLM takes half the time and costs about 0.05 cent a receipt.
+  Decide whether the provider is built (tickets 5 to 10 of section 8). Open
+  before that, if wanted: the `joint` runs (rules and model together, as in
+  the server), and a look by the owner at a sample of receipts where both
+  readers miss the booked supplier name or breakdown.
 
 - Backups in the web app (ADR-0034, 2026-12-19): the installation on port
   3950: `deploy/marie update` (it builds the image with the PostgreSQL
