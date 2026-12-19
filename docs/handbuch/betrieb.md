@@ -112,7 +112,9 @@ Welcher Schlüssel das Archiv öffnet, entscheidet das Skript in dieser Reihenfo
 3. Sonst fragt das Skript den Backup-Schlüssel vom Wiederherstellungsblatt ab (ohne Anzeige beim Tippen,
    nur in einem Terminal).
 
-Auf einer neuen Maschine: zuerst `deploy/setup.sh --recovery` (mit Ihren üblichen Optionen), dann
+Auf einer neuen Maschine geht es auch im Browser: MARIE wie gewohnt installieren und starten, dann bei
+der Einrichtung **Aus einem Backup wiederherstellen** wählen (siehe [erste-schritte.md](erste-schritte.md));
+die `.env` behält dabei ihren neuen `MARIE_SECRET_KEY`. Auf der Kommandozeile: zuerst `deploy/setup.sh --recovery` (mit Ihren üblichen Optionen), dann
 `deploy/marie restore <Archiv>`. Führen Sie dort nicht vorher `deploy/marie up` aus. In der `.env` muss
 nach der Wiederherstellung der `MARIE_SECRET_KEY` vom Blatt stehen.
 

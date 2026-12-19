@@ -1262,6 +1262,7 @@ export interface RestoreRunTable {
   finished_at: Generated<Date>;
   archive_name: string;
   requested_by: string | null;
+  secret_key_changed: Generated<boolean>;
 }
 
 export interface OAuthRecordTable {

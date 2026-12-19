@@ -1,12 +1,15 @@
-import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough, type Readable, type Writable } from 'node:stream';
+import { PassThrough, Readable, type Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { encryptBackupStream } from './backup-crypto.js';
 import { asJobState, dirs, ensureDirs, quietFile, writeJsonAtomic, type JobRequest } from './backup-files.js';
-import type { StagingDatabase } from './backup-restore.js';
+import { openRestoreKeys, sealRestoreKeys } from './backup-restore-keys.js';
+import type { RestoreOptions, StagingDatabase } from './backup-restore.js';
+import { SecretBox } from './web/secret-box.js';
 import { BackupWorker, type ToolProcess, type ToolRunner, type WorkerKeys } from './backup-worker.js';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -123,6 +126,7 @@ describe('the restore job of the backup worker', () => {
     live = [];
     recorded = [];
     keysOpen = 'yes';
+    restoreExtra = {};
     quietAfterMs = 20;
     archiveContent = 'MARIEBK1 not really';
     sums = `${sha('DUMP')}  database.dump\n${sha('FILES')}  files.tar\n`;
@@ -195,11 +199,12 @@ describe('the restore job of the backup worker', () => {
       return 'done';
     },
     endSessions: async () => void staging.push('endSessions'),
-    recordRestore: async (run) => void staging.push(`record:${run.archiveName}:${run.requestedBy}`),
+    recordRestore: async (run) => void staging.push(`record:${run.archiveName}:${run.requestedBy}${run.secretKeyChanged ? ':key-changed' : ''}`),
     close: async () => void staging.push('close'),
     ...stagingOverrides,
   });
 
+  let restoreExtra: Partial<RestoreOptions> = {};
   const make = (): BackupWorker =>
     new BackupWorker({
       directory: volume,
@@ -216,6 +221,7 @@ describe('the restore job of the backup worker', () => {
         liveDatabase: { release: async () => void live.push('release'), reopen: () => void live.push('reopen') },
         quietTimeoutMs: 400,
         quietPollMs: 5,
+        ...restoreExtra,
       },
     });
 
@@ -412,6 +418,137 @@ describe('the restore job of the backup worker', () => {
       expect(await stateOf()).toMatchObject({ status: 'failed', error: { code: 'interrupted', changed: true } });
       expect(runner.calls).toEqual([]);
       expect(await readdir(filesDir)).toEqual(expect.arrayContaining([`.restore-new-${ID}`, `.restore-old-${ID}`]));
+    });
+  });
+
+  describe('during setup (keys in the request)', () => {
+    const own = new SecretBox(randomBytes(32));
+    const typedBackupKey = randomBytes(32);
+    const oldSecretKey = randomBytes(32);
+    let setupState: Array<'none' | 'pending' | 'complete'>;
+    let setupLooks: number;
+    let openedWith: Buffer | undefined;
+    let sealedFor: string;
+
+    const setupRequest = (secretKey: Buffer = oldSecretKey, backupKey: Buffer = typedBackupKey): JobRequest => ({
+      id: ID,
+      kind: 'restore',
+      requestedAt: '2026-12-19T10:00:00.000Z',
+      requestedBy: null,
+      archiveName: ARCHIVE,
+      sealedKeys: sealRestoreKeys(own, sealedFor, { backupKey, secretKey }),
+    });
+    const writeEncrypted = async (key: Buffer): Promise<void> => {
+      const out = createWriteStream(join(dirs(volume).archives, ARCHIVE));
+      await encryptBackupStream(Readable.from([Buffer.from('some archive content')]), out, key);
+      await new Promise<void>((resolve) => out.end(() => resolve()));
+    };
+    const runSetup = async (request: JobRequest = setupRequest()): Promise<NonNullable<ReturnType<typeof asJobState>>> => {
+      await writeJsonAtomic(join(dirs(volume).jobs, `${ID}.json`), request);
+      serverGoesQuiet();
+      await make().tick();
+      return (await stateOf()) as NonNullable<ReturnType<typeof asJobState>>;
+    };
+
+    beforeEach(async () => {
+      setupState = ['none'];
+      setupLooks = 0;
+      openedWith = undefined;
+      sealedFor = ID;
+      await writeEncrypted(typedBackupKey);
+      restoreExtra = {
+        liveSetupState: async () => setupState[Math.min(setupLooks++, setupState.length - 1)] as 'none' | 'pending' | 'complete',
+        openKeys: (sealed, jobId) => openRestoreKeys(own, jobId, sealed),
+        isCurrentSecretKey: (key) => own.isCurrentKey(key),
+        openStaging: (_database, oldKey) => {
+          openedWith = oldKey === undefined ? undefined : Buffer.from(oldKey);
+          return stagingDb();
+        },
+      };
+    });
+
+    it('opens the archive with the typed key, skips the safety backup, re-seals from the old secret key and records a changed key', async () => {
+      const state = await runSetup();
+      expect(state).toMatchObject({ status: 'done', step: null, error: null, archiveName: ARCHIVE });
+      expect(labels()).not.toContain('pg_dump');
+      expect(labels()).toEqual(['tar-unpack', 'tar-names', 'tar-kinds', 'pg_restore-list-dump', 'psql-create', 'pg_restore-staging', 'tar-extract-files', 'psql-swap', 'psql-drop-old']);
+      expect(runner.calls.map((c) => c.step)).not.toContain('safety_backup');
+      expect(openedWith?.equals(oldSecretKey)).toBe(true);
+      expect(staging).toEqual(['schemaMigrations', 'migrate', 'reseal', 'endSessions', `record:${ARCHIVE}:null:key-changed`, 'close']);
+      expect(setupLooks).toBe(2);
+      expect(recorded).toEqual([]);
+      expect((await readdir(filesDir)).sort()).toEqual(['restored.txt', 'sub']);
+      // the request (with the sealed keys) is gone, and no key is in the state or the archive list changed
+      expect(await readdir(dirs(volume).jobs)).toEqual([]);
+      const stateText = await readFile(join(dirs(volume).state, `${ID}.json`), 'utf8');
+      for (const key of [typedBackupKey, oldSecretKey]) expect(stateText).not.toContain(key.toString('base64'));
+      await nothingLeft();
+    });
+
+    it('records no changed key when the typed secret key is the one of this installation, and may replace an abandoned setup', async () => {
+      setupState = ['pending'];
+      const state = await runSetup(setupRequest(Buffer.from(own.currentKeyForRecoverySheet(), 'base64')));
+      expect(state).toMatchObject({ status: 'done' });
+      expect(staging).toContain(`record:${ARCHIVE}:null`);
+    });
+
+    it('refuses with already_set_up when the live database is set up, before anything is read or made', async () => {
+      setupState = ['complete'];
+      expect(await runSetup()).toMatchObject({ status: 'failed', error: { code: 'already_set_up', changed: false } });
+      expect(runner.calls).toEqual([]);
+      expect(staging).toEqual([]);
+      await nothingLeft();
+      await liveUntouched();
+    });
+
+    it('looks again right before the swap: a setup completed meanwhile changes nothing', async () => {
+      setupState = ['none', 'complete'];
+      expect(await runSetup()).toMatchObject({ status: 'failed', step: 'waiting_for_server', error: { code: 'already_set_up', changed: false } });
+      expect(labels()).not.toContain('psql-swap');
+      expect(live).toEqual([]);
+      expect(labels().at(-1)).toBe('psql-drop-staging');
+      await nothingLeft();
+      await liveUntouched();
+    });
+
+    it('fails closed: a worker that cannot look at the live database or open keys restores nothing', async () => {
+      const { liveSetupState: _gone, ...without } = restoreExtra;
+      restoreExtra = without;
+      expect(await runSetup()).toMatchObject({ status: 'failed', error: { code: 'restore_not_available', changed: false } });
+      expect(runner.calls).toEqual([]);
+      await liveUntouched();
+    });
+
+    it('fails when the keys were not sealed for this job; the archive stays', async () => {
+      sealedFor = '22222222-2222-4222-8222-222222222222';
+      expect(await runSetup()).toMatchObject({ status: 'failed', error: { code: 'failed', changed: false } });
+      expect(runner.calls).toEqual([]);
+      expect(await readdir(dirs(volume).archives)).toContain(ARCHIVE);
+    });
+
+    it('fails with archive_not_opened for another backup key and leaves the archive and the installation alone', async () => {
+      expect(await runSetup(setupRequest(oldSecretKey, randomBytes(32)))).toMatchObject({ status: 'failed', step: 'open', error: { code: 'archive_not_opened', changed: false } });
+      expect(labels()).not.toContain('psql-create');
+      expect(await readdir(dirs(volume).archives)).toContain(ARCHIVE);
+      await nothingLeft();
+      await liveUntouched();
+    });
+
+    it('fails with secret_key_mismatch for a wrong old secret key and leaves the archive alone', async () => {
+      stagingOverrides = { reseal: async () => 'mismatch' };
+      expect(await runSetup()).toMatchObject({ status: 'failed', step: 'migrate', error: { code: 'secret_key_mismatch', changed: false } });
+      expect(labels().at(-1)).toBe('psql-drop-staging');
+      expect(await readdir(dirs(volume).archives)).toContain(ARCHIVE);
+      await nothingLeft();
+      await liveUntouched();
+    });
+
+    it('does not read a request with keys that names a person', async () => {
+      await writeJsonAtomic(join(dirs(volume).jobs, `${ID}.json`), { ...setupRequest(), requestedBy: 'user-1' });
+      expect(await make().tick()).toBe(false);
+      expect(await readdir(dirs(volume).jobs)).toEqual([]);
+      expect(await stateOf()).toBeUndefined();
+      expect(runner.calls).toEqual([]);
     });
   });
 });

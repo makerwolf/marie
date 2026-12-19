@@ -11,6 +11,7 @@ import { Transform, type Readable } from 'node:stream';
 import type { UnitOfWork } from '@marie/core';
 import type { PgBackupKeyStore } from '@marie/db';
 import { BACKUP_MAGIC } from '../backup-crypto.js';
+import { parseTypedKey, sealRestoreKeys } from '../backup-restore-keys.js';
 import {
   ARCHIVE_NAME,
   compactUtc,
@@ -31,6 +32,7 @@ import {
 } from '../backup-files.js';
 import type { AuthService, SignedInContext } from './auth-service.js';
 import { HttpError } from './http.js';
+import type { SecretBox } from './secret-box.js';
 
 export interface ArchiveView {
   readonly name: string;
@@ -55,6 +57,8 @@ export interface BackupArchiveServiceOptions {
   readonly auth: Pick<AuthService, 'reauthenticate'>;
   /** The largest archive an upload may be (default 20 GB). */
   readonly uploadMaxBytes?: number;
+  /** This installation's secret box: seals the keys of a restore during setup for the worker. Absent: such a restore is refused (`backup_service_unavailable`). */
+  readonly secrets?: SecretBox;
   /** Called once a restore request is written: the web server starts to watch that job (see `maintenance.ts`). */
   readonly onRestoreStart?: (jobId: string) => void;
 }
@@ -192,6 +196,13 @@ export class BackupArchiveService {
    */
   async upload(context: SignedInContext, body: Readable, declaredBytes: number | undefined, fileName: string | undefined): Promise<ArchiveView> {
     await this.#requireOwner(context);
+    const view = await this.#acceptUpload(body, declaredBytes);
+    await this.#audit(context, 'installation.backup_upload', { archiveName: view.name, ...(fileName !== undefined && { fileName: fileName.slice(0, 200) }) }, { sizeBytes: view.sizeBytes });
+    return view;
+  }
+
+  /** The part of an upload that does not depend on who sends it (the caller has decided that the sender may). */
+  async #acceptUpload(body: Readable, declaredBytes: number | undefined): Promise<ArchiveView> {
     if (!(await this.available())) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
     const limit = this.#o.uploadMaxBytes ?? DEFAULT_UPLOAD_MAX_BYTES;
     // A refused request leaves its body unread: the connection is closed with the answer.
@@ -232,7 +243,6 @@ export class BackupArchiveService {
         throw new HttpError(400, 'upload_interrupted', 'The upload did not arrive completely.', close);
       }
       const info = await lstat(path);
-      await this.#audit(context, 'installation.backup_upload', { archiveName: name, ...(fileName !== undefined && { fileName: fileName.slice(0, 200) }) }, { sizeBytes: info.size });
       return { name, sizeBytes: info.size, createdAt: info.mtime.toISOString(), kind: 'upload' };
     } finally {
       this.#uploading = false;
@@ -262,6 +272,72 @@ export class BackupArchiveService {
       return queuedState(request);
     } finally {
       this.#starting = false;
+    }
+  }
+
+  // --- a restore into a fresh installation, during its setup -----------------------------------------------------------
+  // Nobody is signed in: the caller (`api.ts`) has checked the setup token (throttled, and false once setup is complete). Nothing here reads the database.
+
+  /** For `GET /api/setup`: 'available' when the worker has a fresh heartbeat, else 'starting'. */
+  async setupRestoreState(): Promise<'starting' | 'available'> {
+    return (await this.available()) ? 'available' : 'starting';
+  }
+
+  /** The archives on the volume (a person may have put one there with the script, or uploaded one earlier). */
+  async setupArchives(): Promise<ArchiveView[]> {
+    if (!(await this.available())) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
+    return this.#archives();
+  }
+
+  async setupUpload(body: Readable, declaredBytes: number | undefined): Promise<ArchiveView> {
+    return this.#acceptUpload(body, declaredBytes);
+  }
+
+  /** A restore job (queued or running) exists: setup must wait for it. */
+  async restoreInProgress(): Promise<boolean> {
+    if (this.#starting) return true;
+    const all = [...(await this.#states()), ...(await this.#requests()).map(queuedState)];
+    return all.some((state) => state.kind === 'restore' && (state.status === 'queued' || state.status === 'running'));
+  }
+
+  /**
+   * Asks the worker to restore the archive into this installation, which is not set up. The two keys are sealed with this installation's key for the job and
+   * go into the request file only. 400 `invalid_backup_key` / `invalid_secret_key`, 404 `backup_not_found`, 409 `backup_busy` / `backup_service_unavailable`.
+   * Whether the installation is really not set up is decided by the worker, on the live database (the token check of the caller is no boundary).
+   */
+  async setupRestoreStart(input: { archiveName: string; backupKey: string; secretKey: string }): Promise<JobState> {
+    const backupKey = parseTypedKey(input.backupKey);
+    if (backupKey === undefined) throw new HttpError(400, 'invalid_backup_key', 'The backup key must be 32 bytes, base64 encoded, as on the recovery sheet.', { code: 'invalid_backup_key' });
+    const secretKey = parseTypedKey(input.secretKey);
+    if (secretKey === undefined) throw new HttpError(400, 'invalid_secret_key', 'MARIE_SECRET_KEY must be 32 bytes, base64 encoded, as on the recovery sheet.', { code: 'invalid_secret_key' });
+    try {
+      if (this.#o.secrets === undefined || !(await this.available())) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
+      if (this.#starting || this.#uploading) throw busy();
+      this.#starting = true;
+      try {
+        const current = await this.#job();
+        if (current !== null && (current.status === 'queued' || current.status === 'running')) throw busy();
+        const info = ARCHIVE_NAME.test(input.archiveName) ? await lstat(join(this.#dirs.archives, input.archiveName)).catch(() => undefined) : undefined;
+        if (info === undefined || !info.isFile()) throw new HttpError(404, 'backup_not_found', 'No such archive.');
+        await ensureDirs(this.#o.directory);
+        const id = randomUUID();
+        const request: JobRequest = {
+          id,
+          kind: 'restore',
+          requestedAt: this.#o.clock().toISOString(),
+          requestedBy: null,
+          archiveName: input.archiveName,
+          sealedKeys: sealRestoreKeys(this.#o.secrets, id, { backupKey, secretKey }),
+        };
+        await writeJsonAtomic(join(this.#dirs.jobs, `${id}.json`), request);
+        this.#o.onRestoreStart?.(id);
+        return queuedState(request);
+      } finally {
+        this.#starting = false;
+      }
+    } finally {
+      backupKey.fill(0);
+      secretKey.fill(0);
     }
   }
 

@@ -296,7 +296,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
         const client = newClient(server);
         const token = server.setupToken as string;
         expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-        expect((await client.get('/api/setup')).json()).toEqual({ needed: true, stage: 'none' });
+        expect((await client.get('/api/setup')).json()).toEqual({ needed: true, stage: 'none', restore: 'none' });
         // only the hash is stored
         const stored = (await blank.admin.query<{ token_hash: Buffer }>('SELECT token_hash FROM setup_token')).rows;
         expect(stored).toHaveLength(1);
@@ -314,7 +314,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
         const created = await client.post('/api/setup', body);
         expect(created.status).toBe(201);
         expect(created.json()).toMatchObject({ baseCurrency: 'EUR', totp: { otpauthUri: expect.stringMatching(/^otpauth:\/\/totp\/MARIE:first%40example\.test\?secret=[A-Z2-7]{32}/u) } });
-        expect((await client.get('/api/setup')).json()).toEqual({ needed: true, stage: 'enrolment_pending' });
+        expect((await client.get('/api/setup')).json()).toEqual({ needed: true, stage: 'enrolment_pending', restore: 'none' });
         // the account exists but cannot sign in before the second factor is proven
         expect((await client.post('/api/auth/sign-in', { email: 'first@example.test', password: PASSWORD })).json().error.reason).toBe('invalid_credentials');
 
@@ -333,7 +333,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
         expect(done.json().recoveryCodes).toHaveLength(10);
         for (const code of done.json().recoveryCodes as string[]) expect(code).toMatch(/^[a-z2-9]{5}-[a-z2-9]{5}$/u);
         expect((await blank.admin.query('SELECT count(*)::int AS n FROM setup_token')).rows[0]).toEqual({ n: 0 });
-        expect((await client.get('/api/setup')).json()).toEqual({ needed: false, stage: 'complete' });
+        expect((await client.get('/api/setup')).json()).toEqual({ needed: false, stage: 'complete', restore: 'none' });
         // closed: the token is gone and nothing can be created
         expect((await client.post('/api/setup', body)).json().error.reason).toBe('invalid_setup_token');
         expect((await blank.admin.query('SELECT count(*)::int AS n FROM app_user')).rows[0]).toEqual({ n: 1 });

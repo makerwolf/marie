@@ -76,10 +76,10 @@ export class PgBackupKeyStore {
     };
   }
 
-  /** The newest restore made from the web app (migration 0102); null if none was made. */
-  async lastRestore(): Promise<{ readonly finishedAt: Date; readonly archiveName: string } | null> {
-    const row = (await sql<{ finished_at: Date; archive_name: string }>`SELECT * FROM restore_last()`.execute(this.#db)).rows[0];
-    return row === undefined ? null : { finishedAt: row.finished_at, archiveName: row.archive_name };
+  /** The newest restore made from the web app (migrations 0102, 0104) and when one last changed MARIE_SECRET_KEY; null if none was made. */
+  async lastRestore(): Promise<{ readonly finishedAt: Date; readonly archiveName: string; readonly secretKeyChangedAt: Date | null } | null> {
+    const row = (await sql<{ finished_at: Date; archive_name: string; secret_key_changed_at: Date | null }>`SELECT * FROM restore_last()`.execute(this.#db)).rows[0];
+    return row === undefined ? null : { finishedAt: row.finished_at, archiveName: row.archive_name, secretKeyChangedAt: row.secret_key_changed_at };
   }
 
   /** Stores a new key as the current one. Throws `NotInstallationOwnerError` unless `userId` owns the installation. */
@@ -125,11 +125,14 @@ export async function recordBackupRun(
   await sql`SELECT backup_run_record(${run.archiveName}, ${run.encrypted}, ${run.keyFingerprint}, ${now})`.execute(db);
 }
 
-/** Records a finished restore (`restore_run_record`, owner role only). `requestedBy` is the id of the person in the database the restore ran from. */
+/**
+ * Records a finished restore (`restore_run_record`, owner role only). `requestedBy` is the id of the person in the database the restore ran from (null for a
+ * restore into a fresh installation, which had no person yet); `secretKeyChanged` says that the restore re-sealed the values with another MARIE_SECRET_KEY.
+ */
 export async function recordRestoreRun(
   db: Kysely<Database>,
-  run: { readonly archiveName: string; readonly requestedBy: string | null },
+  run: { readonly archiveName: string; readonly requestedBy: string | null; readonly secretKeyChanged?: boolean },
   now: Date = new Date(),
 ): Promise<void> {
-  await sql`SELECT restore_run_record(${run.archiveName}, ${run.requestedBy}, ${now})`.execute(db);
+  await sql`SELECT restore_run_record(${run.archiveName}, ${run.requestedBy}, ${now}, ${run.secretKeyChanged === true})`.execute(db);
 }

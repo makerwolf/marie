@@ -9,6 +9,8 @@ export interface BackupStatus {
   readonly keyFingerprint: string | null;
   readonly keyCount: number;
   readonly lastBackup: { readonly finishedAt: string; readonly encrypted: boolean } | null;
+  /** True: the installation holds a restored database whose backup key and sheet no longer fit; missing on a server from before it. */
+  readonly sheetOutdated?: boolean;
   /** The newest restore from an archive that this database remembers; missing on a server from before it. */
   readonly lastRestore?: { readonly finishedAt: string; readonly archiveName: string } | null;
   /** `null` (or missing): this installation has no backup service, the page shows the old card only. */
@@ -92,13 +94,13 @@ async function acceptedJob(path: string, body?: unknown): Promise<Job> {
 }
 
 /** The archive as a raw body, the way the other uploads send a file; the file name travels percent-encoded in a header. */
-async function uploadArchive(file: File): Promise<Archive> {
+async function postArchive(path: string, file: File, extraHeaders: Record<string, string> = {}): Promise<Archive> {
   let response: Response;
   try {
-    response = await fetch('/api/installation/backups/upload', {
+    response = await fetch(path, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json' },
+      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json', ...extraHeaders },
       body: file,
     });
   } catch (error) {
@@ -118,6 +120,8 @@ async function uploadArchive(file: File): Promise<Archive> {
   return (body as { archive: Archive }).archive;
 }
 
+const uploadArchive = (file: File): Promise<Archive> => postArchive('/api/installation/backups/upload', file);
+
 export const backupApi = {
   status: (signal?: AbortSignal) => apiRequest<BackupStatus>('GET', '/api/installation/backup', undefined, signal !== undefined ? { signal } : {}),
   startBackup: () => acceptedJob('/api/installation/backups'),
@@ -129,4 +133,11 @@ export const backupApi = {
     apiRequest<{ job: Job }>('GET', `/api/installation/restore/${encodeURIComponent(id)}`, undefined, { redirectOnUnauthenticated: false, ...(signal !== undefined && { signal }) }).then((answer) => answer.job),
   downloadUrl: (name: string) => `/api/installation/backups/${encodeURIComponent(name)}`,
   createKey: (body: { currentPassword: string; code: string }) => apiRequest<RecoverySheet>('POST', '/api/installation/backup-key', body),
+};
+
+/** Restore during the first-run setup (no session; the setup token takes its place). The keys are sent once and held nowhere. */
+export const setupRestoreApi = {
+  archives: (setupToken: string) => apiRequest<{ archives: readonly Archive[] }>('POST', '/api/setup/restore/archives', { setupToken }, { redirectOnUnauthenticated: false }).then((answer) => answer.archives),
+  upload: (file: File, setupToken: string) => postArchive('/api/setup/restore/upload', file, { 'X-Marie-Setup-Token': setupToken }),
+  start: (body: { setupToken: string; archiveName: string; backupKey: string; secretKey: string }) => acceptedJob('/api/setup/restore', body),
 };

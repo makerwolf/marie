@@ -180,6 +180,77 @@ MARIE_BACKUP_KEY="$backup_key" "$here/marie" restore "$archive" --yes >/dev/null
 curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health on empty restore"
 [ "$(sql 'SELECT count(*) FROM backup_key')" = 1 ] || fail "the stored backup key did not come back with the restore"
 
+step "restore during the setup of an installation with another secret key"
+# A new machine: its own env file (new MARIE_SECRET_KEY, new database passwords), empty volumes, setup not done. The archive of the old installation and the two
+# keys of its recovery sheet ($backup_key, $secret_key) come in through the setup routes, as the setup page does it.
+cp "$MARIE_ENV_FILE" "$tmp/env-first"
+compose down --volumes >/dev/null 2>&1
+rm -f "$MARIE_ENV_FILE"
+"$here/setup.sh" --port "$port" --backup-dir "$tmp/backups" >/dev/null
+echo "MARIE_IMAGE=${MARIE_IMAGE:-marie:smoke}" >> "$MARIE_ENV_FILE"
+[ "$(secret_key_of_env)" != "$secret_key" ] || fail "the new installation got the old secret key"
+"$here/marie" up >/dev/null
+curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health of the new installation"
+heartbeat=
+for _ in $(seq 1 30); do
+  if compose exec -T backup test -f /data/backups/heartbeat 2>/dev/null; then heartbeat=1; break; fi
+  sleep 1
+done
+[ -n "$heartbeat" ] || fail "the backup service of the new installation wrote no heartbeat"
+[ "$(sql 'SELECT count(*) FROM app_user')" = 0 ] || fail "the new installation is not empty"
+token="$("$here/marie" setup-token)" && [ -n "$token" ] || fail "setup token of the new installation"
+curl -fsS "$origin/api/setup" | grep -q '"restore":"available"' || fail "the setup does not offer the restore"
+compose exec -T marie sh -c 'cat > /tmp/smoke-setup-restore.mjs' < "$here/smoke-setup-restore.mjs"
+setup_ui() { compose exec -T -e SMOKE_ORIGIN="$origin" -e SMOKE_SETUP_TOKEN="$token" -e SMOKE_BACKUP_KEY="$backup_key" -e SMOKE_SECRET_KEY="$secret_key" marie node /tmp/smoke-setup-restore.mjs "$@"; }
+# Wrong keys fail and leave the setup open and the archive in place.
+wrong_out="$(setup_ui wrong < "$archive")" || fail "the refusals of the restore during setup"
+setup_archive="$(printf '%s\n' "$wrong_out" | sed -n 's/^uploaded //p')"
+case "$setup_archive" in marie-upload-*.tar.enc) ;; *) fail "the upload during setup made no archive: $wrong_out" ;; esac
+[ "$(sql 'SELECT count(*) FROM app_user')" = 0 ] || fail "a failed restore during setup changed the database"
+compose exec -T backup test -f "/data/backups/archives/$setup_archive" || fail "a failed restore removed the uploaded archive"
+# The keys of the sheet go through.
+restore_out="$(setup_ui restore "$setup_archive")" || fail "asking for the restore during setup"
+restore_job="$(printf '%s\n' "$restore_out" | sed -n 's/^job //p')"
+[ -n "$restore_job" ] || fail "no restore job during setup: $restore_out"
+restore_done=
+for _ in $(seq 1 300); do
+  body="$(curl -sS --max-time 5 "$origin/api/installation/restore/$restore_job" 2>/dev/null || true)"
+  case "$body" in
+    *'"status":"done"'*) restore_done=1; break ;;
+    *'"status":"failed"'*) fail "the restore during setup failed: $body" ;;
+  esac
+  sleep 1
+done
+[ -n "$restore_done" ] || fail "the restore during setup did not finish in five minutes"
+back=
+for _ in $(seq 1 120); do
+  if curl -fsS --max-time 5 "$origin/api/setup" 2>/dev/null | grep -q '"needed":false'; then back=1; break; fi
+  sleep 1
+done
+[ -n "$back" ] || fail "the server did not come back, set up, after the restore during setup"
+curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restore during setup"
+[ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "the database was not restored during setup"
+[ "$(in_app 'cat /data/files/smoke/marker')" = before ] || fail "the file was not restored during setup"
+[ "$(sql "SELECT count(*) FROM restore_run WHERE archive_name = '$setup_archive' AND secret_key_changed AND requested_by IS NULL")" = 1 ] || fail "the restore during setup was not recorded as one that changed the secret key"
+[ "$(sql 'SELECT count(*) FROM user_session WHERE ended_at IS NULL')" = 0 ] || fail "a sign-in session survived the restore during setup"
+[ "$(compose exec -T backup sh -c 'ls /data/backups/archives' | tr -d '\r' | grep -c '^marie-before-restore-')" = 0 ] || fail "a restore during setup made a safety backup of an empty installation"
+# The person signs in with the old password and authenticator; the page says the sheet is outdated (the installation has another secret key now).
+# The container is a new one: the script has to be copied into it.
+compose exec -T marie sh -c 'cat > /tmp/smoke-restore.mjs' < "$here/smoke-restore.mjs"
+compose exec -T -e SMOKE_ORIGIN="$origin" -e SMOKE_TOTP_SECRET="$totp_secret" -e SMOKE_EXPECT_SHEET_OUTDATED=1 marie node /tmp/smoke-restore.mjs after "$setup_archive" >/dev/null || fail "signing in after the restore during setup, or the sheet is not reported as outdated"
+# MARIE starts again with its own key alone: the signing keys and every sealed value were re-sealed (`reseal` and `marie` check them at every start).
+"$here/marie" down >/dev/null 2>&1
+"$here/marie" up >/dev/null || fail "restart after the restore during setup"
+curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restart"
+curl -fsS "$origin/api/setup" | grep -q '"needed":false' || fail "the setup is open again after the restart"
+[ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "data lost by the restart"
+# The container is a new one: the script has to be copied into it.
+compose exec -T marie sh -c 'cat > /tmp/smoke-restore.mjs' < "$here/smoke-restore.mjs"
+compose exec -T -e SMOKE_ORIGIN="$origin" -e SMOKE_TOTP_SECRET="$totp_secret" -e SMOKE_EXPECT_SHEET_OUTDATED=1 marie node /tmp/smoke-restore.mjs after "$setup_archive" >/dev/null || fail "signing in after the restart"
+# Setup is complete now: the token opens nothing any more.
+after_out="$(curl -s -X POST "$origin/api/setup/restore/archives" -H 'content-type: application/json' -H 'x-marie-request: 1' -H 'sec-fetch-site: same-origin' -H "origin: $origin" -d "{\"setupToken\":\"$token\"}")"
+printf '%s' "$after_out" | grep -q 'invalid_setup_token' || fail "the setup token still works after the setup: $after_out"
+
 step "setup of a new machine takes the secret key of the sheet"
 MARIE_SECRET_KEY="$secret_key" MARIE_ENV_FILE="$tmp/env-recovery" "$here/setup.sh" --recovery --port "$port" >/dev/null || fail "setup --recovery"
 [ "$(sed -n 's/^MARIE_SECRET_KEY=//p' "$tmp/env-recovery")" = "$secret_key" ] || fail "setup --recovery did not write the secret key of the sheet"
