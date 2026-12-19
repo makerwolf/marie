@@ -146,6 +146,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -210,7 +217,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
-    setting: "undecided" | "off" | "ollama";
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
 }
@@ -351,6 +358,13 @@ Eingabe:
       provider: string;
       model: string;
       modelDigest: string | null;
+      providerHost: string | null;
+      tokens: {
+        prompt: number | null;
+        cached: number | null;
+        completion: number | null;
+        reasoning: number | null;
+      } | null;
       pipelineVersion: string;
       durationMs: number;
       problems: {
@@ -415,7 +429,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
-      setting: "undecided" | "off" | "ollama";
+      setting: "undecided" | "off" | "ollama" | "openai_compatible";
       jobRunning: boolean;
     };
   };
@@ -589,6 +603,13 @@ Eingabe:
       provider: string;
       model: string;
       modelDigest: string | null;
+      providerHost: string | null;
+      tokens: {
+        prompt: number | null;
+        cached: number | null;
+        completion: number | null;
+        reasoning: number | null;
+      } | null;
       pipelineVersion: string;
       durationMs: number;
       problems: {
@@ -653,7 +674,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
-      setting: "undecided" | "off" | "ollama";
+      setting: "undecided" | "off" | "ollama" | "openai_compatible";
       jobRunning: boolean;
     };
   };
@@ -865,6 +886,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -929,7 +957,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
-    setting: "undecided" | "off" | "ollama";
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
 }
@@ -1109,6 +1137,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1173,7 +1208,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
-    setting: "undecided" | "off" | "ollama";
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
 }
@@ -1594,6 +1629,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1658,7 +1700,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
-    setting: "undecided" | "off" | "ollama";
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
 }
@@ -1785,6 +1827,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1849,7 +1898,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
-    setting: "undecided" | "off" | "ollama";
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
 }
@@ -1975,6 +2024,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -2039,7 +2095,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
-    setting: "undecided" | "off" | "ollama";
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
 }
@@ -2202,6 +2258,13 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -2266,7 +2329,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
-    setting: "undecided" | "off" | "ollama";
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
 }

@@ -15,6 +15,7 @@ export * from './bootstrap.js';
 export * from './connection.js';
 export * from './errors.js';
 export * from './extraction-setting-repository.js';
+export * from './extraction-token-repository.js';
 export * from './file-access-log.js';
 export * from './filing-repository.js';
 export * from './import-draft-repository.js';

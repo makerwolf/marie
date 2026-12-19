@@ -12,7 +12,7 @@ Zurück zur [Übersicht aller Befehle](README.md).
 
 ## extraction_settings.check
 
-Ask the Ollama at an address which models it has that are local and can read images (owner only). Without url the stored address is asked and storedModelUsable says whether the stored model is still among them. Changes nothing. The answer is ok (onThisMachine, models) or failed with a reason: address_not_allowed, unreachable, timeout, provider_error, no_vision_model or busy (too many calls to other servers; try again). The call waits for the answer for a few seconds at most. It sends no document: it only asks Ollama for its list of models.
+Check the reading of this organization (owner only). Without url and with the state openai_compatible stored, the stored provider is checked in three steps, each ok, skipped or a code: models (the list at GET /models with the stored token; no_token, provider_auth, unreachable, timeout, provider_error), model (the stored model is in the list, else model_unavailable) and reading (one reading of a small invented page with the real prompt, the strict schema and the stored reasoning effort; the answer must be valid and contain the invented gross total: model_no_vision when it does not, schema_ignored when the answer is no JSON or not the schema, also provider_budget, rate_limited, request_too_large, timeout). The answer has provider openai_compatible, status ok or failed, reason (the first code, null when ok), models (the ids of the list, two ids of one model once), storedModelUsable, steps and usage (the tokens of the test reading). The token is the stored one and is never an input or an output. The check sends the invented page and no document, runs through the gate of calls to other servers (reason busy when no slot is free) and lifts the pause of the model lane when it passes. Otherwise (with url, or any other state) it asks the Ollama at an address which models it has that are local and can read images; without url the stored address is asked and storedModelUsable says whether the stored model is still among them. The Ollama answer is ok (onThisMachine, models) or failed with a reason: address_not_allowed, unreachable, timeout, provider_error, no_vision_model or busy (too many calls to other servers; try again). Changes nothing. The call waits for the answer for a few seconds (the provider check up to a minute). A check of Ollama sends no document: it only asks Ollama for its list of models.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -30,6 +30,26 @@ Eingabe:
 
 ```ts
 {
+  provider: "openai_compatible";
+  status: "ok" | "failed";
+  reason: ("no_token" | "provider_auth" | "unreachable" | "timeout" | "provider_error" | "model_unavailable" | "model_no_vision" | "schema_ignored" | "provider_budget" | "rate_limited" | "request_too_large" | "address_not_allowed" | "busy") | null;
+  onThisMachine: boolean;
+  models: {
+    name: string;
+  }[];
+  storedModelUsable: boolean | null;
+  steps: {
+    models: "ok" | "skipped" | "no_token" | "provider_auth" | "unreachable" | "timeout" | "provider_error" | "model_unavailable" | "model_no_vision" | "schema_ignored" | "provider_budget" | "rate_limited" | "request_too_large" | "address_not_allowed" | "busy";
+    model: "ok" | "skipped" | "no_token" | "provider_auth" | "unreachable" | "timeout" | "provider_error" | "model_unavailable" | "model_no_vision" | "schema_ignored" | "provider_budget" | "rate_limited" | "request_too_large" | "address_not_allowed" | "busy";
+    reading: "ok" | "skipped" | "no_token" | "provider_auth" | "unreachable" | "timeout" | "provider_error" | "model_unavailable" | "model_no_vision" | "schema_ignored" | "provider_budget" | "rate_limited" | "request_too_large" | "address_not_allowed" | "busy";
+  };
+  usage: {
+    prompt: number | null;
+    cached: number | null;
+    completion: number | null;
+    reasoning: number | null;
+  } | null;
+} | ({
   status: "ok";
   onThisMachine: boolean;
   models: {
@@ -41,14 +61,14 @@ Eingabe:
   reason: "address_not_allowed" | "unreachable" | "timeout" | "provider_error" | "no_vision_model" | "busy";
   onThisMachine: boolean;
   storedModelUsable: null;
-}
+})
 ```
 
 </details>
 
 ## extraction_settings.get
 
-Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server recognises the text of scans and photos itself: the rules read it and the values of the model are checked against it; without a model, photos and scans are read by the rules only when it is true) and inboxWaiting (receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider.
+Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model; openai_compatible: the base URL and the name of a model of an OpenAI-compatible provider, a public host only with a consent), url, model, reasoningEffort, onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server recognises the text of scans and photos itself: the rules read it and the values of the model are checked against it; without a model, photos and scans are read by the rules only when it is true) and inboxWaiting (receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Also: externalConsent (the consent a person gave to send documents to one public host: provider, host, country, storage statement, when and by whom; null if none), tokenConfigured and tokenSetAt (whether a person stored the provider's token; the token is never shown), paused (null, or code provider_auth, model_unavailable or provider_budget with the time since which the model lane is paused: documents are read by the rules only until the setting is saved, a token is stored or a check passes), usageThisMonth (null, or the runs of this calendar month in UTC that named a provider host with the token counts the provider reported: prompt, cached, completion, reasoning; no price) and destinations (the providers MARIE knows: base URL, host, countries, the provider's statement about storage and the day it was checked, sources, models). Reads no document and calls no provider.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -64,13 +84,52 @@ Record<string, unknown>
 
 ```ts
 {
-  state: "undecided" | "off" | "ollama";
+  state: "undecided" | "off" | "ollama" | "openai_compatible";
   url: string | null;
   model: string | null;
   trustedNetwork: boolean;
+  reasoningEffort: string | null;
   onThisMachine: boolean;
   textRecognition: boolean;
   inboxWaiting: number;
+  externalConsent: {
+    providerName: string;
+    host: string;
+    country: string;
+    storageStatement: string;
+    agreementConcluded: true;
+    givenAt: string;
+    givenBy: string;
+  } | null;
+  tokenConfigured: boolean;
+  tokenSetAt: string | null;
+  destinations: {
+    id: string;
+    providerName: string;
+    baseUrl: string;
+    host: string;
+    countries: string[];
+    storageStatement: string;
+    checkedOn: string;
+    sources: string[];
+    models: {
+      id: string;
+      label: string;
+      reasoningEffort: string | null;
+      readsImages: boolean;
+    }[];
+  }[];
+  paused: {
+    code: "provider_auth" | "model_unavailable" | "provider_budget";
+    since: string;
+  } | null;
+  usageThisMonth: {
+    runs: number;
+    prompt: number;
+    cached: number;
+    completion: number;
+    reasoning: number;
+  } | null;
 }
 ```
 
@@ -78,7 +137,7 @@ Record<string, unknown>
 
 ## extraction_settings.set
 
-Set how this organization reads documents (owner only; an agent needs a person's approval, which names old and new state, address and model). state off: work without a model; nothing is read. state ollama: give url (http://host:port of an Ollama on this machine or in your own network), model (a tag that extraction_settings.check listed) and, for an address that is not this machine, trustedNetwork true: your statement that the machine is yours and the network trusted (the pages of a document travel there unencrypted and Ollama has no sign-in). The command runs the check itself and stores nothing unless the address is allowed, Ollama answers there and the model is installed, local and reads images. Refused with: extraction_address_not_allowed, extraction_unreachable, extraction_timeout, extraction_provider_error, extraction_no_vision_model, extraction_busy, extraction_model_unavailable (the model is not among the models that read images), extraction_trust_needed, invalid_input, no_provider. A change drops the reads of this organization that still wait (their receipts stay in the inbox); the document being read is finished. Nothing is read by this command: see receipt.extract_inbox.
+Set how this organization reads documents (owner only; an agent needs a person's approval, which names old and new state, address and model). state off: work without a model; nothing is read. state ollama: give url (http://host:port of an Ollama on this machine or in your own network), model (a tag that extraction_settings.check listed) and, for an address that is not this machine, trustedNetwork true: your statement that the machine is yours and the network trusted (the pages of a document travel there unencrypted and Ollama has no sign-in). The command runs the check itself and stores nothing unless the address is allowed, Ollama answers there and the model is installed, local and reads images. Refused with: extraction_address_not_allowed, extraction_unreachable, extraction_timeout, extraction_provider_error, extraction_no_vision_model, extraction_busy, extraction_model_unavailable (the model is not among the models that read images), extraction_trust_needed, invalid_input, no_provider. state openai_compatible: give url (the base URL of an OpenAI-compatible provider, for example https://inference.hetzner.com/v1), model and optionally reasoningEffort. A public host needs https and a consent that a person gave for exactly that host (extraction_consent.give; also an agent cannot move the reading to a public host without it): refused with extraction_consent_needed. A loopback or private-network address follows the rule of ollama (trustedNetwork true for an address that is not this machine; plain http is allowed there). The command makes no call to the provider; the token is never an input (a person stores it with extraction_token.set). A change drops the reads of this organization that still wait (their receipts stay in the inbox); the document being read is finished. Nothing is read by this command: see receipt.extract_inbox.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -88,10 +147,11 @@ Eingabe:
 
 ```ts
 {
-  state: "off" | "ollama";
+  state: "off" | "ollama" | "openai_compatible";
   url?: string;
   model?: string;
   trustedNetwork?: boolean;
+  reasoningEffort?: string;
 }
 ```
 
@@ -100,16 +160,18 @@ Eingabe:
 ```ts
 {
   previous: {
-    state: "undecided" | "off" | "ollama";
+    state: "undecided" | "off" | "ollama" | "openai_compatible";
     url: string | null;
     model: string | null;
     trustedNetwork: boolean;
+    reasoningEffort: string | null;
   };
   current: {
-    state: "undecided" | "off" | "ollama";
+    state: "undecided" | "off" | "ollama" | "openai_compatible";
     url: string | null;
     model: string | null;
     trustedNetwork: boolean;
+    reasoningEffort: string | null;
   };
 }
 ```

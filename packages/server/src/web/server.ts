@@ -15,7 +15,7 @@ import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { bankConnectionOptions, type BankFetchSetup } from '../bank-connection.js';
+import { bankConnectionOptions, SecretBoxExtractionTokenSealer, type BankFetchSetup } from '../bank-connection.js';
 import { createCommandRegistry } from '../commands.js';
 import type { ExternalCallGate } from '../external-calls.js';
 import { ExtractionJob } from '../extraction-job.js';
@@ -137,7 +137,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const extraction = options.extraction ?? new ExtractionJob({ log });
   // The return address of a bank connection is built from the origin the server is reached at; the port is known after it listens.
   let reachedAt = options.publicOrigin ?? '';
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, publicBaseUrl: () => reachedAt, ...(options.bankFetch !== undefined && { bankConnection: bankConnectionOptions(options.bankFetch, options.secrets, () => reachedAt, options.bankFetchGate) }),...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), extraction });
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, publicBaseUrl: () => reachedAt, ...(options.bankFetch !== undefined && { bankConnection: bankConnectionOptions(options.bankFetch, options.secrets, () => reachedAt, options.bankFetchGate) }),...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), extraction, tokenSealer: new SecretBoxExtractionTokenSealer(options.secrets) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor);

@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { PROVIDER_DEADLINE_MS, type BankConnection, type BankConnectionCommandOptions, type BankConnectionSealer, type BankFetchKey, type BankFetchKeySealer, type ExternalCallRunner } from '@marie/bank';
 import { createYaxiConnection } from '@marie/bank-yaxi';
 import { externalCalls, type ExternalCallGate } from './external-calls.js';
-import { bankConnectionAad, bankFetchKeyAad } from './web/keys.js';
+import { bankConnectionAad, bankFetchKeyAad, extractionTokenAad } from './web/keys.js';
+import type { ExtractionTokenSealer } from '@marie/receipts';
 import type { BankFetchSetting } from './web/config.js';
 import type { SecretBox } from './web/secret-box.js';
 
@@ -25,6 +26,23 @@ export class SecretBoxBankFetchKeySealer implements BankFetchKeySealer {
 
   open(sealed: Uint8Array, organizationId: string): string {
     return this.#secrets.open(sealed, bankFetchKeyAad(organizationId)).toString('utf8');
+  }
+}
+
+/** Seals the token of an OpenAI-compatible provider (ADR-0063) with the key of the server; the organization is the associated data. */
+export class SecretBoxExtractionTokenSealer implements ExtractionTokenSealer {
+  readonly #secrets: SecretBox;
+
+  constructor(secrets: SecretBox) {
+    this.#secrets = secrets;
+  }
+
+  seal(token: string, organizationId: string): Uint8Array {
+    return this.#secrets.seal(Buffer.from(token, 'utf8'), extractionTokenAad(organizationId));
+  }
+
+  open(sealed: Uint8Array, organizationId: string): string {
+    return this.#secrets.open(sealed, extractionTokenAad(organizationId)).toString('utf8');
   }
 }
 

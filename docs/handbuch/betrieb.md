@@ -209,10 +209,10 @@ steht (zum Beispiel `MARIE_FX_FETCH`), gilt nur bei einem Start ohne Docker.
 | `MARIE_MAIL_CAPTURE_DIR` | nur für Tests: Mails als `.eml` in diesen Ordner schreiben statt senden. Nie in der Produktion setzen | nicht gesetzt |
 
 Die Schlüssel für YAXI trägt eine Person im Programm ein, nicht hier (siehe [bankabruf.md](bankabruf.md)).
-Die Belegerkennung (Auslesen durch ein lokales Modell) richtet die Inhaberin oder der Inhaber im Programm ein, unter
+Die Belegerkennung (Auslesen durch ein lokales Modell oder einen externen Dienst) richtet die Inhaberin oder der Inhaber im Programm ein, unter
 **Einstellungen, Belegerkennung** ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)). Die früheren Variablen
 `MARIE_EXTRACTION`, `MARIE_OLLAMA_MODEL` und `MARIE_OLLAMA_URL` werden nicht mehr gelesen; der Start sagt es einmal,
-wenn eine noch gesetzt ist.
+wenn eine noch gesetzt ist. Wählt die Inhaberin oder der Inhaber einen externen Dienst, braucht der Server ausgehend HTTPS (Port 443) zu dessen Adresse, bei Hetzner `inference.hetzner.com`; eine Firewall oder ein Proxy muss das erlauben.
 Die Variablen `MARIE_BANK_FETCH`, `MARIE_YAXI_KEY_ID` und `MARIE_YAXI_SECRET` der ersten Fassung
 werden ignoriert; der Start warnt, wenn eine noch gesetzt ist.
 

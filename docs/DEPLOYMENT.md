@@ -296,6 +296,15 @@ backstop for what the polling misses (the child can grow 20 to 70 MB between two
 own `oom_score_adj` to 1000, so that the kernel's out-of-memory killer picks the child before the server. On macOS
 (development) there is no such backstop. Details and limits: [docs/spikes/0039](spikes/0039-pdf-isolation-notes.md).
 
+### Reading receipts at an external service (optional)
+
+An organization's owner can choose an external service for the receipt recognition (ADR-0063; web app, settings, receipt
+recognition). The server then needs outbound HTTPS (port 443) to the chosen host, for the known destination
+`inference.hetzner.com`; a firewall or proxy in front of the server must allow it. The pages of the receipts go to that
+host, so the owner needs a data processing agreement with the provider. The token is stored sealed with the installation
+key (`MARIE_SECRET_KEY`, see `pnpm secrets:reseal`) and is not part of the configuration file. Nothing is sent without the
+owner's consent for exactly that host.
+
 ### Bank fetch through YAXI (optional)
 
 By default a bank statement reaches MARIE as a file you upload. An installation can instead fetch booked transactions

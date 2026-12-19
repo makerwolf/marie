@@ -28,7 +28,7 @@ Each workflow ends when every entry it made is posted or waits in Freigaben, and
 ### Receipt (Beleg) to booked expense
 
 1. `receipt.capture` (base64 file). A `duplicateOf` in the result means the receipt exists: continue with that one.
-2. Wait for extraction if `extractionState.jobRunning` (poll `receipt.get`). Values from a model carry a `level` (`supported`, `check`, `doubt`); `confidence` is a rule value, never report it as a probability.
+2. Wait for extraction if `extractionState.jobRunning` (poll `receipt.get`). Values from a model carry a `level` (`supported`, `check`, `doubt`); `confidence` is a rule value, never report it as a probability. A run names where it read (`extraction.providerHost` when an external provider did); an agent cannot give the consent for an external host or see the token, so a change to an external host with `extraction_settings.set` needs the person's consent first (`extraction_consent.give`, done by the person in the web app) and then waits for approval.
 3. `receipt.update` with what is missing: header, and lines with `accountId` and `taxCodeKey` per line. `receipt.derive_amounts` turns typed amounts into net/tax/gross without changing anything.
 4. `receipt.mark_ready`. A refusal lists the problems; fix them and repeat.
 5. Booking: when the payment is on the bank, prefer step 6. Otherwise `receipt.book` with `paymentDate` and `paymentAccount` (`bank`, `cash`, `private`), then `journal.post`. The entry is named by supplier and document number; give `description` (1 to 500 characters, also on `bank_transaction.match {receiptId}`) only when the person wants another booking text.

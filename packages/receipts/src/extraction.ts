@@ -108,12 +108,17 @@ export const MODEL_PROBLEM_TEXTS = {
   timeout: 'The provider did not answer in time.',
   provider_refused: 'The configured model cannot be used: it is not installed locally, is a remote model, or has no vision capability.',
   provider_error: 'The provider answered with an error.',
+  provider_auth: 'The provider did not accept the token. Store a valid token and check the provider again.',
+  model_unavailable: 'The provider does not serve the configured model (any more). Choose another model and check the provider again.',
+  provider_budget: 'The provider refused the request because the spending or token cap of the account is reached (or its rate limit, which the provider does not tell apart).',
+  rate_limited: 'The provider refused the request because too many were sent; it asked to try again later.',
+  request_too_large: 'The provider refused the request as too large.',
   invalid_output: 'The answer of the model could not be used.',
   file_unreadable: 'The stored file could not be read.',
   extraction_error: 'The extraction failed.',
 } as const;
 export type ModelProblemCode = keyof typeof MODEL_PROBLEM_TEXTS;
-export const MODEL_FAILURE_CODES = ['provider_unreachable', 'timeout', 'provider_refused', 'provider_error', 'invalid_output', 'file_unreadable', 'extraction_error'] as const satisfies readonly ModelProblemCode[];
+export const MODEL_FAILURE_CODES = ['provider_unreachable', 'timeout', 'provider_refused', 'provider_error', 'provider_auth', 'model_unavailable', 'provider_budget', 'rate_limited', 'request_too_large', 'invalid_output', 'file_unreadable', 'extraction_error'] as const satisfies readonly ModelProblemCode[];
 export type ModelFailureCode = (typeof MODEL_FAILURE_CODES)[number];
 
 export const problemOf = (code: ModelProblemCode): ModelProblem => ({ code, message: MODEL_PROBLEM_TEXTS[code] });
@@ -437,3 +442,7 @@ export function fieldUnchanged(receipt: ReceiptDetail, field: StoredExtractionFi
       : field.value;
   return same(currentValue(receipt, field.name), proposed);
 }
+
+/** After one of these the model lane of an organization pauses (ADR-0063 point 5): nothing hammers a dead token, a gone model or a spent cap. */
+export const PAUSING_FAILURE_CODES = ['provider_auth', 'model_unavailable', 'provider_budget'] as const satisfies readonly ModelFailureCode[];
+export type PausingFailureCode = (typeof PAUSING_FAILURE_CODES)[number];

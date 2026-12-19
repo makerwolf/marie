@@ -81,8 +81,8 @@ describe.skipIf(!databaseTestsEnabled)('the extraction setting on PostgreSQL', (
   it('stores ollama with the address, the model and the statement, replaces it in place and stamps the change', async () => {
     const set = await run(orgs.main, 'extraction_settings.set', { state: 'ollama', url: 'http://127.0.0.1:11434', model: 'vision-test:8b' });
     expect(set).toEqual({
-      previous: { state: 'off', url: null, model: null, trustedNetwork: false },
-      current: { state: 'ollama', url: 'http://127.0.0.1:11434', model: 'vision-test:8b', trustedNetwork: false },
+      previous: { state: 'off', url: null, model: null, trustedNetwork: false, reasoningEffort: null },
+      current: { state: 'ollama', url: 'http://127.0.0.1:11434', model: 'vision-test:8b', trustedNetwork: false, reasoningEffort: null },
     });
     expect(await rows(`SELECT count(*)::int AS n FROM extraction_setting WHERE organization_id = $1`, [orgs.main.id])).toEqual([{ n: 1 }]);
     probeResult = { status: 'ok', onThisMachine: false, models: [{ name: 'vision-test:8b' }] };

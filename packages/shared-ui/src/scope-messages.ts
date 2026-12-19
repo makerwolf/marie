@@ -65,6 +65,10 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Belegerkennung einrichten', text: 'Die Adresse der Ollama-Installation prüfen (sie wird nach ihren Modellen gefragt, es wird kein Dokument gesendet) und festlegen, ob und mit welchem Modell Belege gelesen werden. Die Adresse bestimmt, wohin Ihre Dokumente geschickt werden: jede Änderung wartet auf Ihre Freigabe.' },
     en: { title: 'Set up document reading', text: 'Check the address of the Ollama installation (it is asked for its models, no document is sent) and decide whether and with which model documents are read. The address decides where your documents are sent: each change waits for your approval.' },
   },
+  'extraction_provider:write': {
+    'de-AT': { title: 'Anbieter für die Belegerkennung freigeben', text: 'Nur für Personen: erlauben, dass Belege an einen öffentlichen Anbieter (zum Beispiel Hetzner) gesendet werden, die Zustimmung widerrufen sowie das Token des Anbieters eintragen und entfernen. Das Token wird nie angezeigt.' },
+    en: { title: 'Release a provider for document reading', text: 'People only: allow documents to be sent to a public provider (for example Hetzner), withdraw that consent, and store and remove the provider\'s token. The token is never shown.' },
+  },
   'members:read': {
     'de-AT': { title: 'Mitglieder und Einladungen ansehen', text: 'Wer in der Organisation mitarbeitet, mit Rolle und Enddatum, und welche Einladungen offen sind.' },
     en: { title: 'View members and invitations', text: 'See who works in the organization, with role and end date, and which invitations are open.' },

@@ -60,7 +60,7 @@ describe('the extraction setting of an organization', () => {
   it('is not decided at first, and tells the page how many receipts wait', async () => {
     const job = jobFor();
     const env = setup({ extraction: job });
-    expect(await run(env, 'extraction_settings.get', {})).toEqual({ state: 'undecided', url: null, model: null, onThisMachine: false, trustedNetwork: false, textRecognition: false, inboxWaiting: 0 });
+    expect(await run(env, 'extraction_settings.get', {})).toEqual({ state: 'undecided', url: null, model: null, onThisMachine: false, trustedNetwork: false, textRecognition: false, inboxWaiting: 0, reasoningEffort: null, externalConsent: null, tokenConfigured: false, tokenSetAt: null, paused: null, usageThisMonth: null, destinations: expect.any(Array) });
     const captured = await capture(env, 'one');
     // no model: the rules read the text layer of the PDF (ADR-0060); a PDF without text leaves the receipt in the inbox
     expect(captured['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: true });
@@ -74,7 +74,7 @@ describe('the extraction setting of an organization', () => {
   it('stores off, reads nothing and says so on the receipts', async () => {
     const env = setup({ extraction: jobFor() });
     const out = await run(env, 'extraction_settings.set', { state: 'off' });
-    expect(out).toEqual({ previous: { state: 'undecided', url: null, model: null, trustedNetwork: false }, current: { state: 'off', url: null, model: null, trustedNetwork: false } });
+    expect(out).toEqual({ previous: { state: 'undecided', url: null, model: null, trustedNetwork: false, reasoningEffort: null }, current: { state: 'off', url: null, model: null, trustedNetwork: false, reasoningEffort: null } });
     // off is the question about the model only: the rules still read the text layer (ADR-0060)
     expect((await capture(env, 'off'))['receipt'].extractionState).toEqual({ providerOn: false, provider: null, model: null, setting: 'off', jobRunning: true });
     expect(await refused(env, 'receipt.extract', { id: (await capture(env, 'off2'))['receipt'].id })).toMatchObject({ code: 'no_provider' });
@@ -146,8 +146,8 @@ describe('the extraction setting of an organization', () => {
     const env = setup({ extraction: job });
     const set = await run(env, 'extraction_settings.set', { state: 'ollama', url: `${ollama.url}/`, model: 'vision-test:8b' });
     expect(set).toEqual({
-      previous: { state: 'undecided', url: null, model: null, trustedNetwork: false },
-      current: { state: 'ollama', url: ollama.url, model: 'vision-test:8b', trustedNetwork: false },
+      previous: { state: 'undecided', url: null, model: null, trustedNetwork: false, reasoningEffort: null },
+      current: { state: 'ollama', url: ollama.url, model: 'vision-test:8b', trustedNetwork: false, reasoningEffort: null },
     });
     expect(await run(env, 'extraction_settings.get', {})).toMatchObject({ state: 'ollama', url: ollama.url, model: 'vision-test:8b', onThisMachine: true, trustedNetwork: false });
     const captured = await capture(env, 'plain-1');
@@ -194,7 +194,7 @@ describe('the extraction setting of an organization', () => {
     expect(await refused(env, 'extraction_settings.set', { state: 'ollama', url: 'http://192.168.1.20:11434', model: 'vision-test:8b' })).toMatchObject({ code: 'extraction_trust_needed' });
     expect(await refused(env, 'extraction_settings.set', { state: 'ollama', url: 'http://192.168.1.20:11434', model: 'vision-test:8b', trustedNetwork: false })).toMatchObject({ code: 'extraction_trust_needed' });
     const set = await run(env, 'extraction_settings.set', { state: 'ollama', url: 'http://192.168.1.20:11434', model: 'vision-test:8b', trustedNetwork: true });
-    expect(set['current']).toEqual({ state: 'ollama', url: 'http://192.168.1.20:11434', model: 'vision-test:8b', trustedNetwork: true });
+    expect(set['current']).toEqual({ state: 'ollama', url: 'http://192.168.1.20:11434', model: 'vision-test:8b', trustedNetwork: true, reasoningEffort: null });
     expect(await run(env, 'extraction_settings.get', {})).toMatchObject({ onThisMachine: false, trustedNetwork: true });
     expect(probed).toHaveLength(3);
   });

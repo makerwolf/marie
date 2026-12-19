@@ -57,7 +57,7 @@ import {
   type Account,
   type FxRateSource,
 } from '@marie/ledger';
-import { EXTRACTION_SETTING_STORE, InMemoryExtractionSettingRepository, InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
+import { EXTRACTION_SETTING_STORE, EXTRACTION_TOKEN_STORE, InMemoryExtractionSettingRepository, InMemoryExtractionTokenRepository, type ExtractionTokenSealer, InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer, structuredReader } from './commands.js';
 import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
@@ -74,7 +74,7 @@ import { registerSetupCommands } from './setup.js';
 export { austria };
 
 export const ORG = '00000000-0000-7000-8000-000000000001';
-export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'bank_connections:write', 'setup:write', 'members:read', 'members:write', 'inquiries:read', 'inquiries:write', 'extraction_settings:write']);
+export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'bank_connections:write', 'setup:write', 'members:read', 'members:write', 'inquiries:read', 'inquiries:write', 'extraction_settings:write', 'extraction_provider:write']);
 /** The owner of the in-memory organization: the person `user` stands for. */
 export const OWNER_MEMBER: MemberRecord = {
   id: '00000000-0000-7000-8000-0000000000a1',
@@ -87,6 +87,12 @@ export const OWNER_MEMBER: MemberRecord = {
   endedAt: null,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
+/** A stand-in for the secret box: scrambles the token so that the plain text is not in the stored bytes. */
+const testTokenSealer: ExtractionTokenSealer = {
+  seal: (token) => Uint8Array.from(Buffer.from(token, 'utf8'), (byte) => byte ^ 0x5a),
+  open: (sealed) => Buffer.from(Uint8Array.from(sealed, (byte) => byte ^ 0x5a)).toString('utf8'),
+};
+
 export const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 export const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'ledger:write', 'files:read', 'documents:send']) };
 export const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
@@ -190,6 +196,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   const inquiries = new InMemoryInquiryStore({ members: () => members.members });
   const fetchKeys = new InMemoryBankFetchKeyRepository();
   const extractionSettings = new InMemoryExtractionSettingRepository();
+  const extractionTokens = new InMemoryExtractionTokenRepository();
   if (options.extractionSetting === 'off') void extractionSettings.save({ state: 'off', url: null, model: null, trustedNetwork: false });
   else if (options.extractionSetting !== undefined) void extractionSettings.save({ state: 'ollama', url: options.extractionSetting.url, model: options.extractionSetting.model, trustedNetwork: false });
   const connections = new InMemoryBankConnectionRepository();
@@ -210,6 +217,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     [ORGANIZATION_SETUP_STORE, new InMemoryOrganizationSetupRepository()],
     [BANK_FETCH_KEY_STORE, fetchKeys],
     [EXTRACTION_SETTING_STORE, extractionSettings],
+    [EXTRACTION_TOKEN_STORE, extractionTokens],
     [BANK_CONNECTION_STORE, connections],
     [ORGANIZATION_PROFILE_STORE, stores.profiles],
     [CONTACT_STORE, stores.contacts],
@@ -259,7 +267,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerVehicleCommands(registry, vehicleCostBand);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
-  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownIdentity: ownIdentityOf, knownContacts: knownContactsOf, ...(options.extraction !== undefined && { extraction: options.extraction }) });
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownIdentity: ownIdentityOf, knownContacts: knownContactsOf, tokenSealer: testTokenSealer, ...(options.extraction !== undefined && { extraction: options.extraction }) });
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
   registerBankReceiptSuggestCommands(registry, countries);
@@ -293,7 +301,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   });
   const executor = new CommandExecutor({ registry, unitOfWork });
   options.extraction?.attach({ executor, files });
-  return { members, inquiries, ledger, filings, banks, fetchKeys, extractionSettings, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
+  return { members, inquiries, ledger, filings, banks, fetchKeys, extractionSettings, extractionTokens, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
 }
 export type Env = ReturnType<typeof setup>;
 

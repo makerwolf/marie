@@ -15,7 +15,7 @@
  */
 import type { CommandExecutor } from '@marie/core';
 import type { FileStore } from '@marie/files';
-import { lineSubjectsOf, type ExtractionPort, type ExtractionRequest, type ModelExtractionRequest, type ModelFailureCode, type ProbeFailure, type ProbeResult, type RulesExtractionRequest } from '@marie/receipts';
+import { lineSubjectsOf, networkOfHost, PAUSING_FAILURE_CODES, type ExtractionPort, type ExtractionRequest, type ModelExtractionRequest, type ModelFailureCode, type PausingFailureCode, type ProbeFailure, type ProbeResult, type ProviderCheckRequest, type ProviderCheckResult, type RulesExtractionRequest, type UsageCounts } from '@marie/receipts';
 import type { ExtractOptions, PdfTextEvidence, Prediction, TextSource } from '@marie/extraction';
 import { ExternalCallError, ExternalCallGate, externalCalls } from './external-calls.js';
 import { isolatedOcr, isolatedPdf } from './pdf-isolation.js';
@@ -26,12 +26,31 @@ export interface JobExtractor {
   readonly version: string;
   /** `options.text`: the text of the document, read once by the job beside the model (a text layer or a recognition); absent: the extractor reads it itself. */
   extract(file: { readonly bytes: Uint8Array; readonly mimeType: string }, options?: ExtractOptions): Promise<Prediction>;
-  /** The second step (ADR-0057 section 3): one candidate id or null per subject. Absent: no assigning (a test extractor). */
-  assign?(subjects: readonly (string | null)[], candidates: readonly { readonly id: string; readonly name: string; readonly examples?: string | null }[], hint?: string | null): Promise<(string | null)[]>;
+  /** The reading with what the provider reported for it (an OpenAI-compatible provider). Absent: `extract` and no counts. */
+  extractWithUsage?(file: { readonly bytes: Uint8Array; readonly mimeType: string }, options?: ExtractOptions): Promise<{ readonly prediction: Prediction; readonly usage: ProviderUsage }>;
+  /** The second step (ADR-0057 section 3): one candidate id or null per subject. Absent: no assigning (a test extractor). `onUsage` gets what an OpenAI-compatible provider reported for the call. */
+  assign?(subjects: readonly (string | null)[], candidates: readonly { readonly id: string; readonly name: string; readonly examples?: string | null }[], hint?: string | null, onUsage?: (usage: ProviderUsage) => void): Promise<(string | null)[]>;
   /** The version of the assigning step; stored with the pipeline version of a run that went through it. */
   readonly assignVersion?: string;
   describe?(): Readonly<Record<string, unknown>>;
 }
+
+/** What an OpenAI-compatible provider reported for one call; a count it did not report is null. */
+export interface ProviderUsage {
+  readonly promptTokens: number | null;
+  readonly cachedTokens: number | null;
+  readonly completionTokens: number | null;
+  readonly reasoningTokens: number | null;
+}
+
+/** The sum of two counts; null only when neither was reported. */
+const plus = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
+
+/** The usage an error carries (an answer that was billed and gave no result), without a dependency on the extractor package at start. */
+const usageOfError = (error: unknown): ProviderUsage | undefined => {
+  const usage = error instanceof Error ? (error as { usage?: unknown }).usage : undefined;
+  return usage !== null && typeof usage === 'object' ? (usage as ProviderUsage) : undefined;
+};
 
 export interface ExtractionJobOptions {
   /** Server log; only counts and codes are written to it. */
@@ -42,6 +61,8 @@ export interface ExtractionJobOptions {
    * private network mode and the isolated PDF reader. Tests hand in their own.
    */
   readonly extractorFor?: (url: string, model: string) => JobExtractor | Promise<JobExtractor>;
+  /** Builds the extractor for a request to an OpenAI-compatible provider (the request carries the opened token). Default: `@marie/extraction` with the network of the setting and the isolated PDF reader. Tests hand in their own. */
+  readonly openAiExtractorFor?: (request: ModelExtractionRequest) => JobExtractor | Promise<JobExtractor>;
   /** The folder with the model files of the text recognition for scans and photos (ADR-0059). Absent, or without the files: there is none. */
   readonly ocrDirectory?: string | undefined;
   /** The gate of calls to other servers that run inside a transaction (the probe is one). Default: the gate of the process. */
@@ -82,6 +103,27 @@ export function classifyFailure(error: unknown): ModelFailureCode {
   if (name === 'OllamaTimeout') return 'timeout';
   if (name === 'OllamaRefusal') return 'provider_refused';
   if (name === 'ZodError') return 'invalid_output';
+  if (name === 'OpenAiChatError') {
+    switch ((error as { code?: unknown }).code) {
+      case 'provider_auth':
+      case 'model_unavailable':
+      case 'provider_budget':
+      case 'rate_limited':
+      case 'request_too_large':
+        return (error as { code: ModelFailureCode }).code;
+      case 'timeout':
+        return 'timeout';
+      case 'provider_unavailable':
+        return 'provider_unreachable';
+      case 'answer_cut':
+      case 'not_json':
+        return 'invalid_output';
+      case 'address_not_allowed':
+        return 'provider_refused';
+      default:
+        return 'provider_error';
+    }
+  }
   if (name === 'OllamaError') {
     if (message.startsWith('model output')) return 'invalid_output';
     if (message.startsWith('Ollama request failed')) return 'provider_unreachable';
@@ -125,6 +167,25 @@ async function defaultExtractorFor(url: string, model: string, ocrDirectory: str
   return createOllamaVision({ model, baseUrl: url, network: 'private', pdf: isolatedPdf, ...(ocrDirectory !== undefined && { ocr: isolatedOcr(ocrDirectory, OCR_VERSION) }) });
 }
 
+/** Loads the extractor package at the first document of an OpenAI-compatible provider; the token goes into the client only. */
+async function defaultOpenAiExtractorFor(request: ModelExtractionRequest, ocrDirectory: string | undefined): Promise<JobExtractor> {
+  const { createOpenAiVision, OCR_VERSION } = await import('@marie/extraction');
+  const openai = request.openai;
+  if (openai === undefined) throw new Error('no provider settings');
+  return createOpenAiVision({
+    baseUrl: request.url,
+    model: request.model,
+    network: openai.network,
+    ...(openai.token === undefined ? {} : { token: openai.token }),
+    ...(openai.reasoningEffort === null ? {} : { reasoningEffort: openai.reasoningEffort }),
+    pdf: isolatedPdf,
+    ...(ocrDirectory !== undefined && { ocr: isolatedOcr(ocrDirectory, OCR_VERSION) }),
+  });
+}
+
+/** What a failed check says when no call could be made. */
+const SKIPPED = { models: 'skipped', model: 'skipped', reading: 'skipped' } as const;
+
 /** Models a probe looks at, at most (each costs one call). */
 const PROBE_MODEL_LIMIT = 40;
 
@@ -142,8 +203,15 @@ export class ExtractionJob implements ExtractionPort {
   #executor: CommandExecutor | undefined;
   #files: FileStore | undefined;
   #ocrPresent: Promise<boolean> | undefined;
-  /** The extractors built so far, by address and model; the same object serves every request for that pair. */
+  /** The extractors built so far, by address and model (for an OpenAI-compatible provider also by organization, reasoning effort and the time the token was stored); the same object serves every request for that key. */
   readonly #extractors = new Map<string, Promise<JobExtractor>>();
+  /**
+   * The model lane of an organization paused after `provider_auth`, `model_unavailable` or `provider_budget` (ADR-0063 point 5). In this process's memory on purpose: a restart lifts it,
+   * the next reading finds the cause again with one request. It is not stored, so it is not shared between several servers of one installation.
+   */
+  readonly #pauses = new Map<string, { code: PausingFailureCode; since: string }>();
+  /** Counts the lifts of an organization (a save, a token, a passed check): a failure that began before one does not pause the lane afterwards. */
+  readonly #epochs = new Map<string, number>();
 
   constructor(options: ExtractionJobOptions = {}) {
     this.#options = options;
@@ -177,13 +245,21 @@ export class ExtractionJob implements ExtractionPort {
     this.#options.log?.(line);
   }
 
-  /** The extractor for an address and a model: built at first use, then reused; at most `maxExtractors` are kept. */
-  #extractorFor(url: string, model: string): Promise<JobExtractor> {
-    const id = `${url}\n${model}`;
+  /** The extractor for a request: built at first use, then reused; at most `maxExtractors` are kept. */
+  #extractorFor(request: ModelExtractionRequest): Promise<JobExtractor> {
+    const openai = request.provider === 'openai_compatible' ? request.openai : undefined;
+    const id =
+      openai === undefined
+        ? `${request.url}\n${request.model}`
+        : `openai\n${request.organizationId}\n${request.url}\n${request.model}\n${openai.reasoningEffort ?? ''}\n${openai.tokenSetAt ?? 'none'}`;
     const known = this.#extractors.get(id);
     if (known !== undefined) return known;
-    const build = this.#options.extractorFor ?? (async (to: string, tag: string) => defaultExtractorFor(to, tag, (await this.textRecognition()) ? this.#options.ocrDirectory : undefined));
-    const created = Promise.resolve().then(() => build(url, model));
+    const recognition = async (): Promise<string | undefined> => ((await this.textRecognition()) ? this.#options.ocrDirectory : undefined);
+    const build =
+      openai === undefined
+        ? () => (this.#options.extractorFor ?? (async (to: string, tag: string) => defaultExtractorFor(to, tag, await recognition())))(request.url, request.model)
+        : async () => (this.#options.openAiExtractorFor ?? (async (asked: ModelExtractionRequest) => defaultOpenAiExtractorFor(asked, await recognition())))(request);
+    const created = Promise.resolve().then(build);
     // A configuration the extractor refuses is not kept: the next request tries again (the setting may have been corrected).
     created.catch(() => {
       if (this.#extractors.get(id) === created) this.#extractors.delete(id);
@@ -240,6 +316,48 @@ export class ExtractionJob implements ExtractionPort {
     }
   }
 
+  paused(organizationId: string): { readonly code: PausingFailureCode; readonly since: string } | null {
+    return this.#pauses.get(organizationId) ?? null;
+  }
+
+  /** Lifts the pause of the model lane of the organization (a save of the setting, a token, a check that passed) and makes failures that began before it count for nothing. */
+  liftPause(organizationId: string): void {
+    this.#epochs.set(organizationId, (this.#epochs.get(organizationId) ?? 0) + 1);
+    if (this.#pauses.delete(organizationId)) this.#log('[extraction] the model lane is no longer paused');
+  }
+
+  /**
+   * One check of an OpenAI-compatible provider (ADR-0063): list, model, one reading of a small invented page. It runs inside the transaction of a command, so it takes a slot of the gate for
+   * calls to other servers (`busy` when none is free) and gives up after a minute. Never throws: a failure is a code. A check that passes lifts the pause.
+   */
+  async checkProvider(request: ProviderCheckRequest): Promise<ProviderCheckResult> {
+    let network: ProviderCheckResult['network'] = 'public';
+    try {
+      network = networkOfHost(new URL(request.url).hostname, request.trustedNetwork);
+      const { runProviderCheck } = await import('@marie/extraction');
+      const report = await (this.#options.gate ?? externalCalls).run(60_000, () =>
+        runProviderCheck({
+          baseUrl: request.url,
+          network,
+          token: request.token,
+          model: request.model,
+          ...(request.reasoningEffort === null ? {} : { reasoningEffort: request.reasoningEffort }),
+          preferredIds: request.preferredIds,
+          ...(this.#options.probeTimeoutMs === undefined ? {} : { listTimeoutMs: this.#options.probeTimeoutMs, readTimeoutMs: this.#options.probeTimeoutMs }),
+        }),
+      );
+      if (report.status === 'ok') this.liftPause(request.organizationId);
+      return {
+        ...report,
+        usage: report.usage === null ? null : { prompt: report.usage.promptTokens, cached: report.usage.cachedTokens, completion: report.usage.completionTokens, reasoning: report.usage.reasoningTokens },
+        network,
+      };
+    } catch (error) {
+      const reason = error instanceof ExternalCallError ? (error.code === 'busy' ? 'busy' : 'timeout') : 'provider_error';
+      return { status: 'failed', reason, steps: { ...SKIPPED, models: reason }, models: [], modelListed: null, usage: null, network };
+    }
+  }
+
   /** The setting of the organization changed: the requests of it that still wait for the model go, their receipts stay in the inbox. The one being read finishes. The rules do not depend on the setting: their requests stay. */
   drop(organizationId: string): void {
     const kept: ModelExtractionRequest[] = [];
@@ -251,6 +369,9 @@ export class ExtractionJob implements ExtractionPort {
       } else kept.push(item);
     }
     this.#queue.push(...kept);
+    // an extractor of the organization holds its token: it goes with the setting (a new one is built at the next request)
+    for (const id of [...this.#extractors.keys()]) if (id.startsWith(`openai\n${organizationId}\n`)) this.#extractors.delete(id);
+    this.#epochs.set(organizationId, (this.#epochs.get(organizationId) ?? 0) + 1);
     if (dropped > 0) this.#log(`[extraction] ${dropped} waiting ${dropped === 1 ? 'read' : 'reads'} dropped (the setting changed)`);
   }
 
@@ -404,6 +525,8 @@ export class ExtractionJob implements ExtractionPort {
         pipelineVersion: version,
         durationMs: Math.round(performance.now() - started),
         result: { status: 'read', prediction: { fields } },
+        // the model lane is paused: the run says why no model read (ADR-0063 point 5)
+        ...(request.modelFailure !== undefined && { modelFailure: request.modelFailure }),
         ...(typeof supplierName?.value === 'string' && supplierName.value.trim() !== '' && { supplierNameGuess: supplierName.value.trim().slice(0, 300) }),
       },
       { actor: { type: 'user', id: request.userId, scopes: SCOPES }, channel: 'job', organizationId: request.organizationId, now: clock() },
@@ -436,7 +559,7 @@ export class ExtractionJob implements ExtractionPort {
 
   /** The candidates of the receipt's organization and direction (a read command, run as the person), then one call of the model. */
   /** `tried` is false when there was nothing to ask (no subject read and no hint of the person): no call of the model was made. */
-  async #assign(extractor: JobExtractor, subjects: readonly (string | null)[], request: ModelExtractionRequest): Promise<{ tried: boolean; categories: (string | null)[] }> {
+  async #assign(extractor: JobExtractor, subjects: readonly (string | null)[], request: ModelExtractionRequest, onUsage: (usage: ProviderUsage) => void): Promise<{ tried: boolean; categories: (string | null)[] }> {
     const executor = this.#executor;
     if (executor === undefined || extractor.assign === undefined) throw new Error('no assigning');
     const clock = this.#options.clock ?? (() => new Date());
@@ -451,7 +574,7 @@ export class ExtractionJob implements ExtractionPort {
     const hint = output.extractionHint === null || output.extractionHint.trim() === '' ? null : output.extractionHint;
     // the hint of the person is the subject of a row the model read none for, so a receipt with a hint is assigned even then
     if (list.length === 0 || (hint === null && subjects.every((subject) => subject === null))) return { tried: false, categories: subjects.map(() => null) };
-    return { tried: true, categories: await extractor.assign(subjects, list, hint) };
+    return { tried: true, categories: await extractor.assign(subjects, list, hint, onUsage) };
   }
 
   /**
@@ -484,6 +607,16 @@ export class ExtractionJob implements ExtractionPort {
     let assignTried = false;
     let assignFailed = false;
     let extractor: JobExtractor | undefined;
+    // What an OpenAI-compatible provider reported, reading and assigning together (ADR-0063 point 6); undefined: nothing was reported.
+    let usage: ProviderUsage | undefined;
+    const addUsage = (reported: ProviderUsage | undefined): void => {
+      if (reported === undefined) return;
+      usage = { promptTokens: plus(usage?.promptTokens ?? null, reported.promptTokens), cachedTokens: plus(usage?.cachedTokens ?? null, reported.cachedTokens), completionTokens: plus(usage?.completionTokens ?? null, reported.completionTokens), reasoningTokens: plus(usage?.reasoningTokens ?? null, reported.reasoningTokens) };
+    };
+    const openAi = request.provider === 'openai_compatible';
+    const epochAtStart = this.#epochs.get(request.organizationId) ?? 0;
+    // The lane is paused (a failure of another request, or the request waited behind it): nothing goes to the provider, the rules read and the run says why.
+    const pausedAtStart = openAi ? this.#pauses.get(request.organizationId) : undefined;
     // The reading of the text by rules (ADR-0060 slices 3 and 4): the text is read beside the model, the rules run after its call, and a failing model still leaves them.
     let rules: { prediction: Prediction; version: string; jointBase: string } | undefined;
     // The merge of the two readings; absent when the rules read nothing or the merge failed (the model then stands alone, as before).
@@ -495,9 +628,18 @@ export class ExtractionJob implements ExtractionPort {
       else {
         // One reading of the text per document: the same promise goes to the rules and to the extractor's check of the model's values.
         text = this.#textOf(bytes, request.mimeType);
+        if (pausedAtStart !== undefined) {
+          result = { status: 'failed', failure: pausedAtStart.code };
+          rules = await this.#readByRules(text, request);
+        } else {
         const handed = text.then((read) => (typeof read === 'string' ? null : { source: read.source, lines: read.evidence.lines, layout: read.evidence.layout }));
-        extractor = await this.#extractorFor(request.url, request.model);
-        let prediction = await extractor.extract({ bytes, mimeType: request.mimeType }, { text: handed });
+        extractor = await this.#extractorFor(request);
+        let prediction: Prediction;
+        if (extractor.extractWithUsage !== undefined) {
+          const reading = await extractor.extractWithUsage({ bytes, mimeType: request.mimeType }, { text: handed });
+          prediction = reading.prediction;
+          addUsage(reading.usage);
+        } else prediction = await extractor.extract({ bytes, mimeType: request.mimeType }, { text: handed });
         rules = await this.#readByRules(text, request);
         if (rules !== undefined) {
           try {
@@ -513,7 +655,7 @@ export class ExtractionJob implements ExtractionPort {
         const subjects = lineSubjectsOf(prediction);
         if (extractor.assign !== undefined && subjects.length > 0) {
           try {
-            const assigned = await this.#assign(extractor, subjects, request);
+            const assigned = await this.#assign(extractor, subjects, request, addUsage);
             assignTried = assigned.tried;
             const categories = assigned.categories;
             if (categories.some((category) => category !== null)) result.categories = categories;
@@ -523,9 +665,17 @@ export class ExtractionJob implements ExtractionPort {
             assignFailed = true;
           }
         }
+        }
       }
     } catch (error) {
-      result = { status: 'failed', failure: classifyFailure(error) };
+      const failure = classifyFailure(error);
+      result = { status: 'failed', failure };
+      addUsage(usageOfError(error));
+      // After a dead token, a model that is gone or a spent cap nothing more is asked until a person looks (a lift since this request began says it is out of date).
+      if (openAi && (PAUSING_FAILURE_CODES as readonly string[]).includes(failure) && (this.#epochs.get(request.organizationId) ?? 0) === epochAtStart) {
+        this.#pauses.set(request.organizationId, { code: failure as PausingFailureCode, since: (this.#options.clock ?? (() => new Date()))().toISOString() });
+        this.#log(`[extraction] the model lane is paused (${failure})`);
+      }
       jointVersion = undefined;
       // the rules over the text stay what a failing model leaves
       if (text !== undefined && rules === undefined) rules = await this.#readByRules(text, request);
@@ -543,9 +693,11 @@ export class ExtractionJob implements ExtractionPort {
         {
           receiptId: request.receiptId,
           fileId: request.fileId,
-          provider: 'ollama',
+          provider: request.provider,
           model: request.model,
           modelDigest: digest,
+          ...(openAi && { providerHost: new URL(request.url).host }),
+          ...(openAi && usage !== undefined && { tokens: { prompt: usage.promptTokens, cached: usage.cachedTokens, completion: usage.completionTokens, reasoning: usage.reasoningTokens } }),
           pipelineVersion: extractor === undefined ? UNREAD_PIPELINE : assignTried ? `${extractor.version}-assign${extractor.assignVersion ?? '0'}` : extractor.version,
           durationMs: Math.round(performance.now() - started),
           result: outcome,

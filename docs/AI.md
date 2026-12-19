@@ -576,6 +576,23 @@ Design rules that follow:
 5. Every external call is logged (provider, model, document ID, time), not
    the content.
 
+Status of these rules (2026-12-19, [ADR-0063](adr/0063-a-second-provider-for-reading-receipts.md)): the first external
+provider is built (state `openai_compatible`, first known destination the Hetzner Inference API).
+
+- Rule 1 is built: the choice is per organization and owner-only; the page shows what leaves (the page images, and for
+  assigning a category the category names, the subject of each line and the person's hint), the provider's statements
+  about storage with the day MARIE read them and their sources, and keeps a consent bound to one host, with the day and
+  the person. MARIE cannot check that the data processing agreement exists: the person confirms it. An agent cannot give
+  the consent or see the token.
+- Rule 2 holds: only the pages of the receipt being read and the context named above.
+- Rule 3 is the provider's own statement, shown, not checked.
+- Rule 4 is **not built**: there is no per-receipt or per-supplier "never send" switch. Until then the person answers
+  "no" to the question before the first reading of an upload, or turns the reading off.
+- Rule 5 is built through the run rows: every stored run names the provider host, the model and the token counts; the
+  document and the time are on the receipt. The content is not logged.
+- There is no budget of MARIE's own. The hard limit on cost is the limit the person sets on the token at the provider;
+  the page shows the tokens of the month and no amount in euros.
+
 ---
 
 ## 6. Benchmark ("MARIE-Bench")

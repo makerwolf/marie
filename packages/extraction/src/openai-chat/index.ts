@@ -12,9 +12,10 @@ import { convert } from '../ollama-vision/convert.js';
 import { taxNoteOf } from '../ollama-vision/tax-note.js';
 import { DEFAULT_RENDER, prepareImage, type RenderedPages } from '../ollama-vision/render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from '../ollama-vision/spec.js';
-import { OpenAiChatError, OpenAiClient, type ChatUsage, type OpenAiNetwork } from './client.js';
+import { OpenAiChatError, OpenAiClient, withUsage, type ChatUsage, type OpenAiNetwork } from './client.js';
+import { applyAssignAnswer, ASSIGN_TIMEOUT_MS_OPENAI as ASSIGN_TIMEOUT_MS, ASSIGN_VERSION, ASSIGN_SYSTEM_PROMPT, assignSchema, assignUserPrompt, planAssign, readAssignAnswer, type AssignCandidate } from '../ollama-vision/assign.js';
 
-export { OpenAiChatError, OpenAiClient, isPublicAddress, type ChatUsage as ModelUsage, type OpenAiErrorCode, type OpenAiNetwork } from './client.js';
+export { OpenAiChatError, OpenAiClient, isPublicAddress, withUsage, type ChatUsage as ModelUsage, type OpenAiErrorCode, type OpenAiNetwork } from './client.js';
 
 export interface OpenAiVisionOptions {
   readonly baseUrl: string;
@@ -58,6 +59,12 @@ export interface OpenAiReading {
 export interface OpenAiVisionExtractor extends Extractor {
   prepare(): Promise<void>;
   extractWithUsage(file: ExtractorInput, options?: ExtractOptions): Promise<OpenAiReading>;
+  /**
+   * The second step (ADR-0057 section 3) with the same client and model: one text-only call for all subjects of a receipt, one candidate id or null per subject. `onUsage` gets what the provider
+   * reported, also for a call whose answer was no use (the error carries it too).
+   */
+  assign(subjects: readonly (string | null)[], candidates: readonly AssignCandidate[], hint?: string | null, onUsage?: (usage: ChatUsage) => void): Promise<(string | null)[]>;
+  readonly assignVersion: string;
   describe(): Record<string, unknown>;
 }
 
@@ -110,6 +117,39 @@ export function createOpenAiVision(options: OpenAiVisionOptions): OpenAiVisionEx
     id: `openai-vision:${options.model}`,
     version: 'openai-' + extractorVersion(promptVersion) + (ocr === undefined ? '' : `-ocr:${ocr.version}`),
     location: options.network === 'public' ? 'cloud' : 'local',
+    assignVersion: ASSIGN_VERSION,
+
+    async assign(subjects, candidates, hint, onUsage) {
+      const plan = planAssign(subjects, candidates, hint);
+      const { asked, listed, said } = plan;
+      if (asked.length === 0 || listed.length === 0) return plan.result;
+      const reply = await client.chat(
+        {
+          model: options.model,
+          messages: [
+            { role: 'system', content: ASSIGN_SYSTEM_PROMPT },
+            { role: 'user', content: assignUserPrompt(asked.map((entry) => entry.text), listed, said === '' ? null : said) },
+          ],
+          response_format: { type: 'json_schema', json_schema: { name: 'category_assignment', schema: strictSchema(assignSchema(asked.length, listed.length)), strict: true } },
+          temperature: 0,
+          seed,
+          max_tokens: maxTokens,
+          ...(reasoningEffort === undefined ? {} : { reasoning_effort: reasoningEffort }),
+        },
+        ASSIGN_TIMEOUT_MS,
+      ).catch((error: unknown) => {
+        if (error instanceof OpenAiChatError && error.usage !== undefined) onUsage?.(error.usage);
+        throw error;
+      });
+      onUsage?.(reply.usage);
+      let answers: (number | null)[];
+      try {
+        answers = readAssignAnswer(reply.content, asked.length, listed.length);
+      } catch {
+        throw withUsage(new OpenAiChatError('not_json', 'the assigning answer is not the expected JSON'), reply.usage);
+      }
+      return applyAssignAnswer(plan, answers);
+    },
 
     async prepare() {
       const models = await client.models();
@@ -198,11 +238,11 @@ export function createOpenAiVision(options: OpenAiVisionOptions): OpenAiVisionEx
         try {
           json = parseModelJson(reply.content);
         } catch {
-          throw new OpenAiChatError('not_json', 'the model output is not valid JSON');
+          throw withUsage(new OpenAiChatError('not_json', 'the model output is not valid JSON'), usage);
         }
         const intermediate = IntermediateSchema.safeParse(json);
         if (!intermediate.success) {
-          throw new OpenAiChatError('not_json', 'the model output does not match the schema: ' + intermediate.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+          throw withUsage(new OpenAiChatError('not_json', 'the model output does not match the schema: ' + intermediate.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')), usage);
         }
         intermediateData = intermediate.data;
         if (recognised !== undefined) {

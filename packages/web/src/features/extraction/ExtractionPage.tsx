@@ -7,25 +7,15 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
+import { ExternalSetup, ExternalState } from './ExternalProvider';
 import { DEFAULT_OLLAMA_URL, failureKey, type CheckAnswer } from './extractionSetupModel';
+import { useRefreshAfterChange } from './refresh';
 
 type Setting = CommandOutput<'extraction_settings.get'>;
 
-/** The things a changed setting makes stale: the page itself, the stored-address check, the hints, and every receipt (its `extractionState`). */
-function useRefreshAfterChange() {
-  const client = useQueryClient();
-  return async (): Promise<void> => {
-    await Promise.all([
-      client.invalidateQueries({ queryKey: ['command', 'extraction_settings.get'] }),
-      client.invalidateQueries({ queryKey: ['command', 'extraction_settings.check'] }),
-      client.invalidateQueries({ queryKey: ['command', 'receipt.get'] }),
-      client.invalidateQueries({ queryKey: ['command', 'receipt.list'] }),
-    ]);
-  };
-}
-
 function stateKey(setting: Setting) {
   if (setting.state === 'ollama') return 'extractionSetup.state.ollama' as const;
+  if (setting.state === 'openai_compatible') return 'extractionSetup.state.external' as const;
   if (setting.state === 'off') return setting.textRecognition ? ('extractionSetup.state.offOcr' as const) : ('extractionSetup.state.off' as const);
   return setting.textRecognition ? ('extractionSetup.state.undecidedOcr' as const) : ('extractionSetup.state.undecided' as const);
 }
@@ -54,6 +44,7 @@ function StateCard({ setting, canCheck }: { setting: Setting; canCheck: boolean 
           {setting.textRecognition ? t('extractionSetup.state.ocrOn') : t('extractionSetup.state.ocrOff')}
         </p>
       )}
+      {setting.state === 'openai_compatible' && <ExternalState setting={setting} />}
       {canCheck && setting.state === 'ollama' && <StoredCheck stored={stored} model={setting.model ?? ''} />}
     </section>
   );
@@ -97,11 +88,11 @@ interface Checked {
   readonly answer: CheckAnswer;
 }
 
-function SetupForm({ setting }: { setting: Setting }) {
+function SetupForm({ setting, canProvider }: { setting: Setting; canProvider: boolean }) {
   const { t } = useI18n();
   const id = useId();
   const refresh = useRefreshAfterChange();
-  const [choice, setChoice] = useState<'ollama' | 'off'>(setting.state === 'off' ? 'off' : 'ollama');
+  const [choice, setChoice] = useState<'ollama' | 'external' | 'off'>(setting.state === 'off' ? 'off' : setting.state === 'openai_compatible' ? 'external' : 'ollama');
   const [url, setUrl] = useState(setting.state === 'ollama' && setting.url !== null ? setting.url : DEFAULT_OLLAMA_URL);
   const [checked, setChecked] = useState<Checked | undefined>();
   const [model, setModel] = useState('');
@@ -111,7 +102,7 @@ function SetupForm({ setting }: { setting: Setting }) {
   const check = useCommandMutation('extraction_settings.check');
   const save = useCommandMutation('extraction_settings.set', {
     onSuccess: async (_, variables) => {
-      setSaved(variables.state);
+      setSaved(variables.state === 'off' ? 'off' : 'ollama');
       await refresh();
     },
   });
@@ -151,6 +142,7 @@ function SetupForm({ setting }: { setting: Setting }) {
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     setSaved(undefined);
+    if (choice === 'external') return;
     if (choice === 'off') {
       setProblem(undefined);
       save.mutate({ state: 'off' });
@@ -168,19 +160,21 @@ function SetupForm({ setting }: { setting: Setting }) {
     save.mutate({ state: 'ollama', url: url.trim(), model, ...(remote && { trustedNetwork: true }) });
   };
 
+  const choices = ['ollama', 'external', 'off'] as const;
   return (
+    <>
     <form className="card stack" onSubmit={submit} noValidate aria-labelledby={`${id}-title`} data-testid="extraction-form">
       <h2 id={`${id}-title`} className="h3">
         {t('extractionSetup.form.title')}
       </h2>
       <fieldset className="stack-sm">
         <legend className="h4">{t('extractionSetup.choice.legend')}</legend>
-        {(['ollama', 'off'] as const).map((value) => (
+        {choices.map((value) => (
           <label key={value} className="choice">
-            <input type="radio" name={`${id}-choice`} value={value} checked={choice === value} onChange={() => setChoice(value)} />
+            <input type="radio" name={`${id}-choice`} value={value} checked={choice === value} disabled={value === 'external' && !canProvider} onChange={() => setChoice(value)} data-testid={`extraction-choice-${value}`} />
             <span className="stack-sm">
               <strong>{t(`extractionSetup.choice.${value}`)}</strong>
-              <span className="hint">{t(`extractionSetup.choice.${value}.hint`)}</span>
+              <span className="hint">{value === 'external' && !canProvider ? t('extractionSetup.choice.external.noScope') : t(`extractionSetup.choice.${value}.hint`)}</span>
             </span>
           </label>
         ))}
@@ -272,12 +266,16 @@ function SetupForm({ setting }: { setting: Setting }) {
           <span data-testid="extraction-saved">{t(`extractionSetup.saved.${saved}`)}</span>
         </Alert>
       )}
-      <div>
-        <button type="submit" className="btn btn-primary" disabled={save.isPending} data-testid="extraction-save">
-          {t('extractionSetup.save')}
-        </button>
-      </div>
+      {choice !== 'external' && (
+        <div>
+          <button type="submit" className="btn btn-primary" disabled={save.isPending} data-testid="extraction-save">
+            {t('extractionSetup.save')}
+          </button>
+        </div>
+      )}
     </form>
+    {choice === 'external' && canProvider && <ExternalSetup setting={setting} />}
+    </>
   );
 }
 
@@ -321,6 +319,7 @@ function InboxOffer({ waiting }: { waiting: number }) {
 export function ExtractionPage() {
   const { t } = useI18n();
   const canWrite = useCan('extraction_settings:write');
+  const canProvider = useCan('extraction_provider:write');
   const canQueue = useCan('receipts:write');
   const setting = useCommandQuery('extraction_settings.get', {}, { staleTime: 0 });
   return (
@@ -337,13 +336,13 @@ export function ExtractionPage() {
         <div className="stack-lg">
           <StateCard setting={setting.data} canCheck={canWrite} />
           {canWrite ? (
-            <SetupForm setting={setting.data} />
+            <SetupForm setting={setting.data} canProvider={canProvider} />
           ) : (
             <p className="muted" data-testid="extraction-not-owner">
               {t('extractionSetup.state.notOwner')}
             </p>
           )}
-          {canQueue && setting.data.state === 'ollama' && <InboxOffer waiting={setting.data.inboxWaiting} />}
+          {canQueue && (setting.data.state === 'ollama' || setting.data.state === 'openai_compatible') && <InboxOffer waiting={setting.data.inboxWaiting} />}
         </div>
       )}
     </>

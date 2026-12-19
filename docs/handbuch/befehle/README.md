@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 278 Befehle in 48 Gruppen.
+Stand: 282 Befehle in 50 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -40,7 +40,9 @@ Stand: 278 Befehle in 48 Gruppen.
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
 | [`document.*`](document.md) | 2 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`estimate.*`](estimate.md) | 13 | [Angebote](../angebote.md) |
+| [`extraction_consent.*`](extraction_consent.md) | 2 | – |
 | [`extraction_settings.*`](extraction_settings.md) | 3 | – |
+| [`extraction_token.*`](extraction_token.md) | 2 | – |
 | [`file_access.*`](file_access.md) | 1 | [Einstellungen](../einstellungen.md) |
 | [`fiscal_year.*`](fiscal_year.md) | 3 | [Journal und Kontenplan](../journal.md) |
 | [`font.*`](font.md) | 3 | – |
@@ -94,6 +96,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `estimates:issue` | 1 | ja | ja | – | – |
 | `estimates:read` | 4 | ja | ja | ja | ja |
 | `estimates:write` | 5 | ja | ja | – | – |
+| `extraction_provider:write` | 4 | ja | – | – | – |
 | `extraction_settings:write` | 2 | ja | – | – | – |
 | `file_access:read` | 1 | ja | – | – | – |
 | `files:read` | 3 | ja | ja | ja | ja |
@@ -208,9 +211,13 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`estimate.list`](estimate.md#estimatelist) | `estimates:read` | `read` |
 | [`estimate.mark`](estimate.md#estimatemark) | `estimates:write` | `draft` |
 | [`estimate.preview`](estimate.md#estimatepreview) | `estimates:read` | `read` |
+| [`extraction_consent.give`](extraction_consent.md#extraction_consentgive) | `extraction_provider:write` | `irreversible` |
+| [`extraction_consent.withdraw`](extraction_consent.md#extraction_consentwithdraw) | `extraction_provider:write` | `irreversible` |
 | [`extraction_settings.check`](extraction_settings.md#extraction_settingscheck) | `extraction_settings:write` | `read` |
 | [`extraction_settings.get`](extraction_settings.md#extraction_settingsget) | `receipts:read` | `read` |
 | [`extraction_settings.set`](extraction_settings.md#extraction_settingsset) | `extraction_settings:write` | `irreversible` |
+| [`extraction_token.clear`](extraction_token.md#extraction_tokenclear) | `extraction_provider:write` | `irreversible` |
+| [`extraction_token.set`](extraction_token.md#extraction_tokenset) | `extraction_provider:write` | `irreversible` |
 | [`file_access.list`](file_access.md#file_accesslist) | `file_access:read` | `read` |
 | [`fiscal_year.close`](fiscal_year.md#fiscal_yearclose) | `ledger:post` | `irreversible` |
 | [`fiscal_year.close_check`](fiscal_year.md#fiscal_yearclose_check) | `ledger:read` | `read` |
