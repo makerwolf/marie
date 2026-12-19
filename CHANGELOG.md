@@ -2,6 +2,77 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
+## 2026.12.0-alpha.4 (2026-12-19)
+
+The fourth alpha: MARIE has a website, receipts find their category and
+their payment with less help, and the application takes a theme.
+
+**Still an alpha.** Nothing has been reviewed by a tax advisor, and many
+screens were not yet tried with real books; what is open is listed in
+[docs/ROADMAP.md](docs/ROADMAP.md) and
+[docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md).
+
+### New
+
+- **A website:** <https://makerwolf.github.io/marie/> presents MARIE, shows
+  a tour in pictures, holds the handbook and explains the background; the
+  documents for developers are there in English. It is built from this
+  repository (`site/`), and it says how to try MARIE and how to give
+  feedback.
+- **Themes** (ADR-0061): under "Einstellungen, Erscheinungsbild" each
+  person chooses the colours of the application. Beside the standard there
+  are "Wald", "Graphit" and "Hoher Kontrast", each light and dark. A theme
+  is a file: download a template, change the colours and upload it; a
+  theme whose text is too pale to read is refused.
+- **A receipt that may exist already** (ADR-0062): the same file is
+  recognised at the upload as before. New: the same document in another
+  file, a scan of an invoice that is there as PDF, is recognised from its
+  values, and the review page names the other receipt.
+- **Sorting the receipt list:** by name, number, date or amount, in both
+  directions; the sort stays when you change the tab.
+- **The payment is chosen for you:** when one bank movement clearly fits a
+  receipt (the same amount, no second candidate, close in time), the dialog
+  "Beleg buchen" has it chosen already.
+- **The date in the text of a bank movement counts:** a card payment that
+  says "21.01. 13:46" is matched to the receipt of that day, although the
+  bank booked it days later.
+- **Hints used before:** the field "Was ist das für ein Beleg?" offers the
+  hints you used on earlier receipts.
+- **Descriptions fill themselves:** a receipt with one line takes your hint
+  as the description of the line; a receipt that returns with the same
+  amounts (a leasing rate, a subscription) takes the descriptions of the
+  last one.
+
+### Changed
+
+- **The category follows earlier receipts first:** what you booked for a
+  supplier before decides the proposed category before the content of the
+  document does. When you change a proposed category, the proposed tax
+  code follows it. Parking and tolls are named as examples of vehicle
+  costs.
+- **More room for the lines of a booking:** the dialog "Beleg buchen" is
+  wider from its preview on, and on a narrow screen every line of an entry
+  is a small card instead of a table that scrolls sideways.
+
+### Fixed
+
+- **Reading receipts:** an invoice whose item table has several rows at
+  one tax rate is read with its total, not with the first row.
+- **Receipts:** the list of hints is no longer cut off by its dialog;
+  Enter in the hint field starts the reading; the sort buttons stand over
+  their columns.
+- **Bank:** the days between a movement and a document are counted from
+  the date in the movement's text where it has one.
+
+### When updating
+
+- Update with `deploy/marie update`; it applies one database migration
+  (0101, themes).
+- A receipt read before this version keeps its category and description
+  until it is read again ("Noch einmal lesen lassen").
+- For development: `pnpm install` once (the website brings two new
+  dependencies); `pnpm check` now builds the website too.
+
 ## 2026.12.0-alpha.3 (2026-12-18)
 
 The third alpha: receipts are read without a model, the bank page finds
