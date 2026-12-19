@@ -89,7 +89,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm check` | Type check, unit tests, API-client and command-reference drift, handbook links, boundary, file and licence checks |
 | `pnpm db:up` | Start the development PostgreSQL (container `marie-postgres-dev`, port 54329) |
 | `pnpm test:db` | Database tests; needs `pnpm db:up`; uses throw-away databases |
-| `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; six spec files at once (`MARIE_E2E_WORKERS`), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
+| `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; eight spec files at once, the largest first (`MARIE_E2E_WORKERS`; about 2 minutes on 16 cores), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
 | `pnpm test:e2e:only receipts bank` | The named spec files only, without building first (after a change under `packages/web/src` or in a server package run `pnpm web:build` before). A file is the smallest unit: its tests build on each other, so `--grep` for single tests fails |
 | `deploy/smoke-test.sh` | Deployment check in an own Compose project: install, backup, restore, update ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
 | `pnpm db:migrate` | Apply migrations to the development database `marie` |
@@ -155,6 +155,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   ignores case and matches a part, so "Nicht gespeicherte Änderungen" satisfied
   it and the page was reloaded before the save. Wait for a state text with
   `{ exact: true }`.
+
+- The e2e test "model proposal" of `receipts.spec.ts` failed its phone
+  accessibility check in some full runs (2026-12-10 to 2026-12-19) and never
+  alone or in sixteen parallel copies of the file: the tax code of a line lay
+  half under the sticky bar. The window of that capture is as tall as the
+  form since 2026-12-19; four full runs passed after, the failure was not
+  reproduced on purpose.
 
 ## After moving the repository to another folder
 
@@ -1384,6 +1391,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   screen reader; the sentences were not read by the owner. In this
   worktree `pnpm test:e2e:only themes` matches every spec (the path holds
   the word); name the file: `e2e/themes.spec.ts`.
+
+- e2e run (2026-12-19, eight workers): `bank-settle.spec.ts` "case 8" did
+  not find `strong-entry-link` after the change to phone width once in six
+  full runs, and "exceptions: single decision ..." of `import.spec.ts` waited
+  90 s for a disabled "Zurücknehmen" once in a run of nine files that took
+  three times as long as the others: not looked into. Open levers of the run:
+  the accessibility checks are about 40 % of the test time (in the dark theme
+  the colour rules alone would save about a third of each such check), and
+  `layouts.spec.ts` and `receipts.spec.ts` (about 70 s each) set the lower
+  bound with ten workers. Stopped runs left some 450 `marie_t_*` databases
+  in the development cluster.
 
 ## Waiting for the owner
 
