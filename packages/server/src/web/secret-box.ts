@@ -63,6 +63,16 @@ export class SecretBox {
     return new SecretBox(parseSecretKey(current), previous);
   }
 
+  /** A box with the same current key that opens values of `older` keys too, tried before the configured previous ones (a restore from another installation). */
+  withOlderKeys(older: readonly Buffer[]): SecretBox {
+    return new SecretBox(this.#current, [...older, ...this.#previous]);
+  }
+
+  /** True when `key` is the current key of this box. */
+  isCurrentKey(key: Uint8Array): boolean {
+    return Buffer.from(key).equals(this.#current);
+  }
+
   get currentKeyId(): string {
     return keyIdOf(this.#current).toString('hex');
   }

@@ -198,14 +198,26 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   route('GET', '/api/health', async (_req, res) => sendJson(res, 200, { status: 'ok' }));
 
   // Setup ----------------------------------------------------------------------------------------
+  // A restore from a backup into this fresh installation (ADR-0034, amendment of 2026-12-20): 'none' without a backup folder or once setup is complete,
+  // 'starting' while the backup worker has no fresh heartbeat, else 'available'.
   route('GET', '/api/setup', async (_req, res) => {
     const stage = await auth.setupStage();
-    sendJson(res, 200, { needed: stage !== 'complete', stage });
+    const restore = stage === 'complete' || options.backupArchives === undefined ? 'none' : await options.backupArchives.setupRestoreState();
+    sendJson(res, 200, { needed: stage !== 'complete', stage, restore }, { 'Cache-Control': 'no-store' });
   });
+  // While a restore job runs, nobody may start or confirm a setup: the restore replaces the database under it.
+  const assertNoRestoreRunning = async (): Promise<void> => {
+    if (options.backupArchives !== undefined && (await options.backupArchives.restoreInProgress())) {
+      throw new HttpError(409, 'backup_busy', 'A backup or restore is already running.');
+    }
+  };
   route('POST', '/api/setup', async (req, res, info) => {
     const body = await readJson(req, SMALL_BODY_LIMIT);
+    const setupToken = stringField(body, 'setupToken');
+    await auth.checkSetupToken(setupToken, info.address);
+    await assertNoRestoreRunning();
     const created = await auth.setup({
-      setupToken: stringField(body, 'setupToken'),
+      setupToken,
       email: stringField(body, 'email', 320),
       displayName: stringField(body, 'displayName', 200),
       password: stringField(body, 'password', 1024),
@@ -217,12 +229,49 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   });
   route('POST', '/api/setup/confirm', async (req, res, info) => {
     const body = await readJson(req, SMALL_BODY_LIMIT);
+    const setupToken = stringField(body, 'setupToken');
+    await auth.checkSetupToken(setupToken, info.address);
+    await assertNoRestoreRunning();
     const done = await auth.confirmSetup({
-      setupToken: stringField(body, 'setupToken'),
+      setupToken,
       code: stringField(body, 'code', 64),
       address: info.address,
     });
     sendJson(res, 200, { recoveryCodes: done.recoveryCodes, next: 'POST /api/auth/sign-in' });
+  });
+
+  // The routes of a restore during setup: the setup token is the only credential, checked first (throttled like a sign-in) and again by the worker's own
+  // look at the live database. The service answers 409 `backup_service_unavailable` where no backup folder is configured.
+  const setupRestore = (): BackupArchiveService => {
+    if (options.backupArchives === undefined) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
+    return options.backupArchives;
+  };
+  route('POST', '/api/setup/restore/archives', async (req, res, info) => {
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    await auth.checkSetupToken(stringField(body, 'setupToken'), info.address);
+    sendJson(res, 200, { archives: await setupRestore().setupArchives() }, { 'Cache-Control': 'no-store' });
+  });
+  route('POST', '/api/setup/restore/upload', async (req, res, info) => {
+    // The token comes before the body is read; a refusal leaves the body unread and closes the connection.
+    try {
+      await auth.checkSetupToken(firstHeader(req.headers['x-marie-setup-token']) ?? '', info.address);
+    } catch (error) {
+      if (error instanceof HttpError) throw new HttpError(error.status, error.reason, error.message, { ...(error.code !== undefined && { code: error.code }), headers: { ...error.headers, Connection: 'close' }, extra: error.extra });
+      throw error;
+    }
+    const declared = req.headers['content-length'] === undefined ? undefined : Number(req.headers['content-length']);
+    const archive = await setupRestore().setupUpload(req, declared !== undefined && Number.isFinite(declared) ? declared : undefined);
+    sendJson(res, 201, { archive }, { 'Cache-Control': 'no-store' });
+  });
+  route('POST', '/api/setup/restore', async (req, res, info) => {
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    await auth.checkSetupToken(stringField(body, 'setupToken'), info.address);
+    const job = await setupRestore().setupRestoreStart({
+      archiveName: stringField(body, 'archiveName', 200),
+      backupKey: stringField(body, 'backupKey', 200),
+      secretKey: stringField(body, 'secretKey', 200),
+    });
+    sendJson(res, 202, { job }, { 'Cache-Control': 'no-store' });
   });
 
   // Sign-in --------------------------------------------------------------------------------------

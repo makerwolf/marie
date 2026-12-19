@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { dirs, quietFile, writeJsonAtomic, type JobRequest, type JobState, type JobStep } from './backup-files.js';
-import { BACKUP_MAGIC } from './backup-crypto.js';
+import { BACKUP_MAGIC, decryptBackupStream } from './backup-crypto.js';
+import type { RestoreKeys } from './backup-restore-keys.js';
 import { JobError, pgEnvironment, type BackupWorkerOptions, type ToolProcess } from './backup-worker.js';
 
 /** The staging database as the owner role sees it (`backup-restore-staging.ts` in production). */
@@ -25,14 +26,25 @@ export interface StagingDatabase {
   reseal(): Promise<'done' | 'mismatch'>;
   /** Ends every sign-in session of a person. */
   endSessions(): Promise<void>;
-  recordRestore(run: { archiveName: string; requestedBy: string | null; now: Date }): Promise<void>;
+  recordRestore(run: { archiveName: string; requestedBy: string | null; now: Date; secretKeyChanged: boolean }): Promise<void>;
   close(): Promise<void>;
 }
 
 export interface RestoreOptions {
   /** The names of the migrations this code ships. */
   readonly shippedMigrations: () => Promise<string[]>;
-  readonly openStaging: (database: string) => StagingDatabase;
+  /** `oldSecretKey`: the MARIE_SECRET_KEY of the installation the archive comes from (a restore during setup); the values are re-sealed from it to the configured key. */
+  readonly openStaging: (database: string, oldSecretKey?: Buffer) => StagingDatabase;
+  /**
+   * The setup state of the LIVE database as the owner role reads it (`auth_setup_state()`): 'none' (no user), 'pending' (an abandoned setup) or 'complete'.
+   * A restore request that carries keys (a restore during setup) is carried out only while this is not 'complete'. This check is the security boundary
+   * of that path: the web server can write such a request, so it cannot be trusted to have checked.
+   */
+  readonly liveSetupState?: () => Promise<'none' | 'pending' | 'complete'>;
+  /** Opens the keys of a request (`openRestoreKeys` with the worker's box); throws if they are not sealed for this job with this installation's key. */
+  readonly openKeys?: (sealed: string, jobId: string) => RestoreKeys;
+  /** Whether a typed MARIE_SECRET_KEY is the one this installation uses (then a restore does not change the secret key). */
+  readonly isCurrentSecretKey?: (key: Buffer) => boolean;
   /** The worker's own connection to the live database: ended before the swap, opened again after it (done or rolled back). */
   readonly liveDatabase: { release(): Promise<void>; reopen(): void };
   /** How long to wait for the web server (default 120 s) and how often to look (default 250 ms). */
@@ -94,19 +106,35 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
   const fresh = join(filesRoot, newDirectory(id));
   let stagingMade = false;
   let swapStarted = false;
+  let keys: RestoreKeys | undefined;
   try {
     if (opts === undefined) throw new JobError('restore_not_available', 'This worker was not set up to restore.');
     if (request.archiveName === undefined) throw new JobError('failed', 'The request names no archive.');
     const archive = join(dirs(host.directory).archives, request.archiveName);
+
+    // A restore during setup (keys in the request): only into an installation that is not set up. Checked before anything is read or made.
+    const duringSetup = request.sealedKeys !== undefined;
+    if (duringSetup) {
+      // Fails closed: a worker that cannot look at the live database or open keys does not restore during setup.
+      if (opts.liveSetupState === undefined || opts.openKeys === undefined) throw new JobError('restore_not_available', 'This worker was not set up to restore during setup.');
+      if ((await opts.liveSetupState()) === 'complete') throw new JobError('already_set_up', 'The installation is set up already.');
+      try {
+        keys = opts.openKeys(request.sealedKeys as string, id);
+      } catch {
+        throw new JobError('failed', 'The keys of the request cannot be opened.');
+      }
+    }
     await mkdir(work, { mode: 0o700 });
 
     // 1. open --------------------------------------------------------------------------------------------------
     await host.save({ step: 'open' });
-    await openArchive(host, archive, work);
+    await openArchive(host, archive, work, keys?.backupKey);
 
-    // 2. a backup of the current state, like any other -------------------------------------------------------------
-    await host.save({ step: 'safety_backup' });
-    await host.safetyBackup(request, join(host.directory, `.work-${id}-safety`)).finally(() => rm(join(host.directory, `.work-${id}-safety`), { recursive: true, force: true }));
+    // 2. a backup of the current state, like any other (not for an installation that has nothing yet) ------------------
+    if (!duringSetup) {
+      await host.save({ step: 'safety_backup' });
+      await host.safetyBackup(request, join(host.directory, `.work-${id}-safety`)).finally(() => rm(join(host.directory, `.work-${id}-safety`), { recursive: true, force: true }));
+    }
 
     // 3. the staging database ----------------------------------------------------------------------------------------
     await host.save({ step: 'database' });
@@ -119,7 +147,7 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
 
     // 4. bring the staging database up to this version -------------------------------------------------------------
     await host.save({ step: 'migrate' });
-    const staging = opts.openStaging(STAGING);
+    const staging = keys === undefined ? opts.openStaging(STAGING) : opts.openStaging(STAGING, keys.secretKey);
     try {
       const shipped = new Set(await opts.shippedMigrations());
       if ((await staging.schemaMigrations()).some((name) => !shipped.has(name))) {
@@ -128,7 +156,7 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
       await staging.migrate();
       if ((await staging.reseal()) === 'mismatch') throw new JobError('secret_key_mismatch', 'a sealed value does not open with MARIE_SECRET_KEY');
       await staging.endSessions();
-      await staging.recordRestore({ archiveName: request.archiveName, requestedBy: request.requestedBy, now: host.now() });
+      await staging.recordRestore({ archiveName: request.archiveName, requestedBy: request.requestedBy, now: host.now(), secretKeyChanged: keys !== undefined && !(opts.isCurrentSecretKey?.(keys.secretKey) ?? false) });
     } finally {
       await staging.close().catch(() => undefined);
     }
@@ -144,6 +172,8 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
     // 6. wait until the web server is quiet ----------------------------------------------------------------------
     await host.save({ step: 'waiting_for_server' });
     if (!(await waitForQuiet(host, opts))) throw new JobError('server_not_quiet', 'the web server did not go quiet in time');
+    // Again, immediately before the swap: the installation must still be one that is not set up (nothing is changed yet; the cleanup below runs).
+    if (duringSetup && (await (opts.liveSetupState as NonNullable<typeof opts.liveSetupState>)()) === 'complete') throw new JobError('already_set_up', 'The installation is set up already.');
 
     // 7. swap ----------------------------------------------------------------------------------------------------------
     swapStarted = true;
@@ -175,14 +205,17 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
     }
     await rm(work, { recursive: true, force: true }).catch(() => undefined);
     await rm(quietFile(host.directory, id), { force: true }).catch(() => undefined);
+    keys?.backupKey.fill(0);
+    keys?.secretKey.fill(0);
   }
 }
 
 // --- step 1 ------------------------------------------------------------------------------------------------------------
 
-async function openArchive(host: RestoreHost, archive: string, work: string): Promise<void> {
+async function openArchive(host: RestoreHost, archive: string, work: string, typedKey?: Buffer): Promise<void> {
   const keys = host.options.keys;
-  if (!(await keys.exists())) throw new JobError('archive_not_opened', 'No backup key is stored.');
+  // A restore during setup opens the archive with the key the person typed (no key is stored yet); every other check stays as it is.
+  if (typedKey === undefined && !(await keys.exists())) throw new JobError('archive_not_opened', 'No backup key is stored.');
   const head = Buffer.alloc(BACKUP_MAGIC.length);
   try {
     const handle = await open(archive, 'r');
@@ -204,7 +237,12 @@ async function openArchive(host: RestoreHost, archive: string, work: string): Pr
   const piped = pipeline(counted, unpacker.stdin).catch(() => undefined);
   let decrypted: 'done' | 'no_key' | undefined;
   try {
-    decrypted = await keys.decrypt(createReadStream(archive), counted);
+    if (typedKey === undefined) {
+      decrypted = await keys.decrypt(createReadStream(archive), counted);
+    } else {
+      await decryptBackupStream(createReadStream(archive), counted, [typedKey]);
+      decrypted = 'done';
+    }
   } catch {
     decrypted = undefined;
   } finally {

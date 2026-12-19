@@ -3,11 +3,11 @@
  * MARIE_TEST_DATABASE_URL (pnpm test:db). The restored database here is the throw-away test database itself.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { PgBackupKeyStore, createOrganization } from '@marie/db';
+import { PgBackupKeyStore, createDatabase, createOrganization, listBackupKeysSealed } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openStagingDatabase, shippedMigrationNames, urlForDatabase } from './backup-restore-staging.js';
-import { backupKeyAad } from './web/keys.js';
+import { backupKeyAad, ensureSigningKeys } from './web/keys.js';
 import { SecretBox } from './web/secret-box.js';
 
 describe.skipIf(!databaseTestsEnabled)('restore_run and the staging database of a restore', () => {
@@ -33,12 +33,12 @@ describe.skipIf(!databaseTestsEnabled)('restore_run and the staging database of 
 
     const staging = openStagingDatabase(t.ownerUrl, t.name, box);
     try {
-      await staging.recordRestore({ archiveName: 'marie-backup-20261218T100000Z-aaaaaaaa.tar.enc', requestedBy: userId, now: new Date('2026-12-19T09:00:00Z') });
-      await staging.recordRestore({ archiveName: 'marie-upload-20261219T100000Z-bbbbbbbb.tar.enc', requestedBy: null, now: new Date('2026-12-19T10:00:00Z') });
+      await staging.recordRestore({ archiveName: 'marie-backup-20261218T100000Z-aaaaaaaa.tar.enc', requestedBy: userId, now: new Date('2026-12-19T09:00:00Z'), secretKeyChanged: false });
+      await staging.recordRestore({ archiveName: 'marie-upload-20261219T100000Z-bbbbbbbb.tar.enc', requestedBy: null, now: new Date('2026-12-19T10:00:00Z'), secretKeyChanged: true });
     } finally {
       await staging.close();
     }
-    expect(await store.lastRestore()).toEqual({ finishedAt: new Date('2026-12-19T10:00:00Z'), archiveName: 'marie-upload-20261219T100000Z-bbbbbbbb.tar.enc' });
+    expect(await store.lastRestore()).toEqual({ finishedAt: new Date('2026-12-19T10:00:00Z'), archiveName: 'marie-upload-20261219T100000Z-bbbbbbbb.tar.enc', secretKeyChanged: true });
     await expect(t.admin.query('DELETE FROM restore_run')).rejects.toThrow(/backup_append_only/);
     await expect(t.admin.query(`UPDATE restore_run SET archive_name = 'y'`)).rejects.toThrow(/backup_append_only/);
   });
@@ -79,3 +79,61 @@ describe.skipIf(!databaseTestsEnabled)('restore_run and the staging database of 
     expect(urlForDatabase('postgres://marie_owner:p%40ss@postgres:5432/marie', 'marie_restore_staging')).toBe('postgres://marie_owner:p%40ss@postgres:5432/marie_restore_staging');
   });
 });
+
+describe.skipIf(!databaseTestsEnabled)('the staging database of a restore from another installation (another MARIE_SECRET_KEY)', () => {
+  let t: TestDatabase;
+  let userId: string;
+  const oldKey = randomBytes(32);
+  const oldBox = new SecretBox(oldKey);
+  const newBox = new SecretBox(randomBytes(32));
+  const backupKeyId = randomUUID();
+  const backupKey = randomBytes(32);
+  const now = new Date('2026-12-19T10:00:00Z');
+
+  beforeAll(async () => {
+    t = await createTestDatabase();
+    userId = (await createOrganization(t.db, { name: 'Alice GmbH', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'alice@example.test', ownerName: 'Alice' })).ownerUserId;
+    // What the old installation stored: its signing key (made at its first start) and its backup key, sealed with ITS secret key.
+    await ensureSigningKeys(t.db, oldBox, now);
+    await t.admin.query(`INSERT INTO installation (owner_user_id) VALUES ($1) ON CONFLICT DO NOTHING`, [userId]);
+    await t.admin.query(`INSERT INTO backup_key (id, key_sealed, fingerprint, created_by_user) VALUES ($1, $2, 'abcd1234', $3)`, [backupKeyId, oldBox.seal(backupKey, backupKeyAad(backupKeyId)), userId]);
+  });
+  afterAll(async () => {
+    await t.drop();
+  });
+
+  it('does not open with the new key alone, nor with a wrong old key; the signing keys alone are enough to say so', async () => {
+    // Only the signing key and the backup key exist here: the first call below cannot be about anything else than them.
+    for (const staging of [openStagingDatabase(t.ownerUrl, t.name, newBox), openStagingDatabase(t.ownerUrl, t.name, newBox, randomBytes(32))]) {
+      try {
+        expect(await staging.reseal()).toBe('mismatch');
+      } finally {
+        await staging.close();
+      }
+    }
+    // The server would not start either.
+    await expect(ensureSigningKeys(t.db, newBox, now)).rejects.toThrow(/sealed with a key that is not configured/);
+  });
+
+  it('re-seals everything from the old key to the configured one, signing keys included, and opens with the configured key alone afterwards', async () => {
+    const staging = openStagingDatabase(t.ownerUrl, t.name, newBox, oldKey);
+    try {
+      expect(await staging.reseal()).toBe('done');
+      // idempotent
+      expect(await staging.reseal()).toBe('done');
+    } finally {
+      await staging.close();
+    }
+    // a box with the configured key alone, as the restarted server has it
+    const alone = new SecretBox(Buffer.from(newBox.currentKeyForRecoverySheet(), 'base64'));
+    const signing = await ensureSigningKeys(t.db, alone, now);
+    expect(signing.created).toBe(false);
+    expect(signing.privateKeys).toHaveLength(1);
+    const owner = t.ownerPool();
+    const stored = await listBackupKeysSealed(createDatabase(owner));
+    expect(alone.open(stored[0]?.keySealed as Buffer, backupKeyAad(backupKeyId)).equals(backupKey)).toBe(true);
+    // and the old key does not open them any more
+    expect(() => oldBox.open(stored[0]?.keySealed as Buffer, backupKeyAad(backupKeyId))).toThrow();
+  });
+});
+
