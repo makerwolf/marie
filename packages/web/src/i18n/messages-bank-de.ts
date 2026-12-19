@@ -8,7 +8,6 @@ export const bankDe = {
   // --- settings: bank accounts
   'bankAccounts.title': 'Bankkonten',
   'bankAccounts.lead': 'Die Konten, für die Sie Kontoauszüge einlesen. Das erste Bankkonto bucht auf das Konto „Bank“ Ihres Kontenplans, jedes weitere bekommt ein eigenes Konto.',
-  'bankAccounts.settingsLead': 'Geschäftskonto, Kreditkarte oder PayPal-Konto, für die Sie Kontoauszüge einlesen: Name, IBAN und Startdatum.',
   'bankAccounts.open': 'Bankkonten öffnen',
   'bankAccounts.new': 'Bankkonto anlegen',
   'bankAccounts.edit': 'Bankkonto „{name}“ bearbeiten',

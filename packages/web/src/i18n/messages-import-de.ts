@@ -2,8 +2,6 @@
 export const importDe = {
   // --- settings link
   'import.title': 'Import aus dem alten System',
-  'import.settingsLead': 'Übernehmen Sie Ihre bisherige Buchhaltung aus einem Export des alten Programms: Schritt für Schritt, mit einem Probelauf vor dem Start.',
-  'import.open': 'Import öffnen',
 
   // --- page
   'import.lead': 'Der Import geht in Schritten. Sie können jederzeit aufhören und später weitermachen: Ihre Auswahl liegt auf dem Server.',
@@ -22,7 +20,6 @@ export const importDe = {
   'import.step.exceptions': 'Nicht übernommene Belege',
   'import.step.run': 'Import starten',
   'import.step.number': 'Schritt {number} von {total}',
-  'import.back': 'Zurück zu den Einstellungen',
   'import.refresh': 'Neu laden',
 
   // --- state of a step, as shown in the navigation

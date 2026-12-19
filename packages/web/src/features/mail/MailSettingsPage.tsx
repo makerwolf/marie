@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { commandQuery, useCan, useSession } from '../../api/hooks';
@@ -7,6 +6,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Field, PasswordField, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { LOCAL_HOSTS, isAddress } from './model';
 
 type Settings = CommandOutput<'mail_settings.get'>;
@@ -230,7 +230,8 @@ export function MailSettingsPage() {
   const settings = useQuery(commandQuery('mail_settings.get', {}, 0));
   return (
     <>
-      <PageHeader title={t('mail.title')} lead={t('mail.lead')} actions={<Link to="/settings" className="btn btn-sm">{t('mail.back')}</Link>} />
+      <SettingsBreadcrumb current={t('mail.title')} />
+      <PageHeader title={t('mail.title')} lead={t('mail.lead')} />
       {settings.isError && <ErrorNotice error={settings.error} />}
       {settings.data === undefined && !settings.isError && (
         <p role="status" className="muted">

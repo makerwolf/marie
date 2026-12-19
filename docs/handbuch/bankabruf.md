@@ -10,8 +10,8 @@ Bank geschieht auf der eigenen Seite Ihrer Bank; MARIE sieht Ihre Anmeldedaten n
 
 ## Wo Sie es finden
 
-- Der Schlüssel: **Einstellungen**, Abschnitt **Bankabruf** (Schaltfläche **Bankabruf einrichten**), Adresse
-  `/settings/bank-fetch`. Der Abschnitt ist nur sichtbar, wenn Sie den Schlüssel lesen dürfen
+- Der Schlüssel: **Einstellungen**, Gruppe **Bank und Belege**, Zeile **Bankabruf**, Adresse
+  `/settings/bank-fetch`. Die Zeile ist nur sichtbar, wenn Sie den Schlüssel lesen dürfen
   (`bank_fetch_key:read`).
 - Die Verbindung und der Abruf: auf der Seite **Bank** im Block **Verbindung zur Bank**, für das gewählte
   Bankkonto ([bank.md](bank.md)).

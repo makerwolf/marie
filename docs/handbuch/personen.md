@@ -8,8 +8,8 @@ Inhaber der Organisation (Rechte `members:read` und `members:write`, siehe
 
 ## Wo Sie es finden
 
-- Navigation: **Einstellungen**, Karte **Personen** ("Personen mit Zugang, Einladungen und der
-  Zugang für die Steuerberatung.") mit der Schaltfläche **Personen öffnen**.
+- Navigation: **Einstellungen**, Gruppe **Unternehmen**, Zeile **Personen** ("Zugang, Einladungen und
+  Steuerberatung").
 - Adresse: `/settings/members`.
 - Die Seite der eingeladenen Person liegt unter `/invitation/<Kennung>` und ist ohne Anmeldung
   erreichbar (siehe unten).

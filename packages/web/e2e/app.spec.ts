@@ -207,6 +207,11 @@ test('journal: entries made through the API, with accounts, tax and status', asy
 test('settings: sessions, end all others (the other browser is sent to sign-in and comes back), password', async ({ browser, harness }) => {
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mein Konto', level: 2 })).toBeVisible();
+  await captureScreen(page, '14-settings');
+  await page.getByTestId('sessions-link').click();
+  await expect(page).toHaveURL(/\/settings\/sessions$/u);
+  await expect(page.getByRole('heading', { name: 'Sitzungen', level: 1 })).toBeVisible();
   await expect(page.getByText('Diese Sitzung')).toBeVisible();
 
   // A second browser signs in.
@@ -222,7 +227,7 @@ test('settings: sessions, end all others (the other browser is sent to sign-in a
 
   await page.reload();
   await expect(page.getByRole('list', { name: 'Angemeldete Geräte' }).getByRole('listitem')).toHaveCount(2);
-  await captureScreen(page, '14-settings');
+  await captureScreen(page, '14-settings-sessions');
 
   await page.getByRole('button', { name: 'Alle anderen beenden' }).click();
   await expect(page.getByText('Eine andere Sitzung wurde beendet.')).toBeVisible();
@@ -241,6 +246,12 @@ test('settings: sessions, end all others (the other browser is sent to sign-in a
 
   // Password change: asks for the old password and a fresh code; the new password works at the next sign-in.
   const next = 'ein-neues-langes-passwort-2027';
+  await page.goto('/settings');
+  await page.getByTestId('security-link').click();
+  await expect(page.getByRole('heading', { name: 'Anmeldung und Sicherheit', level: 1 })).toBeVisible();
+  await expect(page.getByLabel('Aktuelles Passwort')).toHaveCount(0);
+  await captureScreen(page, '14-settings-security');
+  await page.getByRole('button', { name: 'Passwort ändern' }).click();
   await page.getByLabel('Aktuelles Passwort').first().fill(account.password);
   await page.getByLabel('Code aus der App oder Wiederherstellungscode').first().fill(harness.freshCode(secret));
   await page.getByLabel('Neues Passwort').fill(next);

@@ -64,7 +64,7 @@ test('creating the key shows the sheet once; it is left only after the checkbox'
   await expectAccessible(page, 'recovery sheet');
 
   // Leaving before the checkbox asks first; staying keeps the sheet.
-  await page.getByRole('link', { name: 'Zurück zu den Einstellungen' }).click();
+  await page.getByRole('navigation', { name: 'Pfad' }).getByRole('link', { name: 'Einstellungen' }).click();
   await expect(page.getByTestId('backup-leave-dialog')).toBeVisible();
   await page.getByRole('button', { name: 'Beim Blatt bleiben' }).click();
   await expect(sheet).toBeVisible();

@@ -4,6 +4,7 @@ import { useCan, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { AccountsStep } from './AccountsStep';
 import { BankStep } from './BankStep';
 import { ExceptionsStep } from './ExceptionsStep';
@@ -117,15 +118,8 @@ export function ImportPage({ step }: { step: ImportStep }) {
   const canRead = useCan('import:read');
   return (
     <>
-      <PageHeader
-        title={t('import.title')}
-        lead={t('import.lead')}
-        actions={
-          <Link to="/settings" className="btn">
-            {t('import.back')}
-          </Link>
-        }
-      />
+      <SettingsBreadcrumb current={t('import.title')} />
+      <PageHeader title={t('import.title')} lead={t('import.lead')} />
       {canRead ? (
         <Steps step={step} />
       ) : (

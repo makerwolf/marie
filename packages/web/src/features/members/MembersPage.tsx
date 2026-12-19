@@ -13,6 +13,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Field, TextField } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { INVITABLE_LEVELS, endOfDayInstant, isAdvisorLevel, localIsoDate, memberState, type InvitableLevel, type Invitation, type Member } from './membersModel';
 
 type InviteResult = CommandOutput<'member.invite'>;
@@ -319,6 +320,7 @@ export function MembersPage() {
 
   return (
     <>
+      <SettingsBreadcrumb current={t('members.title')} />
       <PageHeader
         title={t('members.title')}
         lead={t('members.lead')}
@@ -331,11 +333,6 @@ export function MembersPage() {
         }
       />
       <div className="stack-lg">
-        <p>
-          <Link to="/settings" className="btn btn-quiet btn-sm">
-            {t('members.back')}
-          </Link>
-        </p>
         {notice !== undefined && <Alert kind="ok">{notice}</Alert>}
         {revoke.error !== null && <ErrorNotice error={revoke.error} />}
         {!canRead ? (

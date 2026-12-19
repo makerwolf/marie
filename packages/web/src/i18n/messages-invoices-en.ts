@@ -76,9 +76,6 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
 
   'company.title': 'My company',
   'company.lead': 'Your details as they appear on invoices, and the number series of the invoices.',
-  'company.settingsLead': 'Name, address, VAT ID, bank details and number series as they appear on your invoices.',
-  'company.open': 'Open My company',
-  'company.back': 'Back to settings',
   'company.profile': 'Company details',
   'company.printed.title': 'These details are printed on your invoices',
   'company.printed.body': 'Everything here is printed on invoices. When an invoice is issued, the current state is frozen into it: later changes affect only new invoices, never invoices already issued.',
