@@ -1,4 +1,4 @@
-import type { RecoverySheet } from '../../api/backup';
+import type { Job, RecoverySheet } from '../../api/backup';
 import type { useI18n } from '../../i18n';
 
 type I18n = ReturnType<typeof useI18n>;
@@ -30,4 +30,38 @@ export function sheetAsText(sheet: RecoverySheet, i18n: Pick<I18n, 't' | 'date'>
   restoreSteps(t, `<${t('backup.sheet.archive')}>`).forEach((step, index) => lines.push(`${index + 1}. ${step}`));
   lines.push('', t('backup.sheet.onceAgain'));
   return `${lines.join('\n')}\n`;
+}
+
+/** Steps of a backup and of a restore, in the order the server runs them. */
+export const BACKUP_STEPS = ['dump', 'files', 'encrypt', 'verify'] as const;
+export const RESTORE_STEPS = ['open', 'safety_backup', 'database', 'migrate', 'files', 'waiting_for_server', 'swap'] as const;
+
+export const POLL_MS = 2000;
+export const RESTORE_JOB_STORAGE = 'marie.restoreJob';
+
+export function jobActive(job: Job | null | undefined): job is Job {
+  return job !== null && job !== undefined && (job.status === 'queued' || job.status === 'running');
+}
+
+export type StepState = 'done' | 'running' | 'open' | 'failed';
+
+/** The state of every step of a restore job: before the current step done, the current one running (or failed), after it open. */
+export function restoreStepStates(job: Job): readonly { step: (typeof RESTORE_STEPS)[number]; state: StepState }[] {
+  const at = job.step === null ? -1 : RESTORE_STEPS.indexOf(job.step as (typeof RESTORE_STEPS)[number]);
+  return RESTORE_STEPS.map((step, index) => {
+    let state: StepState;
+    if (job.status === 'done') state = 'done';
+    else if (index < at) state = 'done';
+    else if (index === at) state = job.status === 'failed' ? 'failed' : 'running';
+    else state = 'open';
+    return { step, state };
+  });
+}
+
+/** A size in MB or GB with the locale's separator. */
+export function sizeLabel(bytes: number, locale: string): string {
+  const format = (value: number): string => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
+  if (bytes >= 1024 ** 3) return `${format(bytes / 1024 ** 3)} GB`;
+  if (bytes >= 1024 ** 2) return `${format(bytes / 1024 ** 2)} MB`;
+  return `${format(Math.max(bytes, 1) / 1024)} KB`;
 }
