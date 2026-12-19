@@ -1470,6 +1470,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
+- A second provider for the Belegerkennung (ADR-0063, proposed 2026-12-19,
+  nothing built): read the ADR and answer the seven questions of its
+  section 9; the first is whether real receipts may go to Hetzner for the
+  measurement (the rule on `bench-private/` forbids it today). For stage A
+  (synthetic receipts only) an Inference Token with a low cap is enough.
+
 - Backups in the web app (ADR-0034, 2026-12-19): the installation on port
   3950: `deploy/marie update` (it builds the image with the PostgreSQL
   client, applies migration 0102 and starts the service `backup`; the local
