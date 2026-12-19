@@ -20,6 +20,7 @@ import { openingEn } from './messages-opening-en';
 import { vehiclesEn } from './messages-vehicles-en';
 import { categoriesEn } from './messages-categories-en';
 import { themesEn } from './messages-themes-en';
+import { settingsHubEn } from './messages-settingsHub-en';
 import { privateEn } from './messages-private-en';
 import { yearEndEn } from './messages-yearEnd-en';
 import { privateShareEn } from './messages-privateShare-en';
@@ -55,6 +56,7 @@ export const en: Record<keyof typeof de, string> = {
   ...vehiclesEn,
   ...categoriesEn,
   ...themesEn,
+  ...settingsHubEn,
   ...privateEn,
   ...yearEndEn,
   ...privateShareEn,
@@ -298,7 +300,7 @@ export const en: Record<keyof typeof de, string> = {
 
   // --- settings
   'settings.title': 'Settings',
-  'settings.lead': 'Your account, your sessions and the appearance.',
+  'settings.lead': 'Company, bank, data and your account in one place.',
   'settings.account.title': 'Account',
   'settings.account.name': 'Name',
   'settings.account.organization': 'Organization',
