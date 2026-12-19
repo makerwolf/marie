@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { startMockOpenAi, type MockOpenAi } from '@marie/extraction/testing';
 import { loadDataset } from '../dataset.js';
 import { formatMarkdown, formatText } from '../report.js';
-import { PrivacyViolationError, runBenchmark } from '../run.js';
+import { assertPrivacyAllowed, PrivacyViolationError, runBenchmark } from '../run.js';
 import { makeDataset } from '../testing.js';
 import { createExtractor } from './index.js';
 import { networkOf } from './openai-vision.js';
@@ -134,6 +134,16 @@ describe('the privacy guard for an API in the cloud', () => {
     expect(extractor.location).toBe('cloud');
     await expect(runBenchmark({ dataset, extractor, date: DATE })).rejects.toThrow(PrivacyViolationError);
     expect(resolved).toEqual([]);
+  });
+
+  it('states the public host, and joint passes it on; a manifest that names it lets the run start', async () => {
+    const dataset = await privateDatasetWithoutFile();
+    const resolved: string[] = [];
+    expect(createExtractor('openai-vision', dataset, publicConfig(resolved)).host).toBe('inference.example.com');
+    expect(createExtractor('joint', dataset, { ...publicConfig(resolved), reader: 'openai' }).host).toBe('inference.example.com');
+    const extractor = createExtractor('openai-vision', dataset, publicConfig(resolved));
+    expect(() => assertPrivacyAllowed(extractor.location, 'private', { host: extractor.host, allowedHosts: ['inference.example.com'] })).not.toThrow();
+    expect(() => assertPrivacyAllowed(extractor.location, 'private', { host: extractor.host, allowedHosts: ['inference.example.org'] })).toThrow(PrivacyViolationError);
   });
 
   it('lets a server in the own network read a private set', async () => {
