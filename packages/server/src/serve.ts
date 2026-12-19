@@ -69,6 +69,7 @@ const app = await startWebServer({
   ...(settings.mailCaptureDirectory !== undefined && { mailCaptureDirectory: settings.mailCaptureDirectory }),
   mailAllowPrivateAddresses: settings.mailAllowPrivateAddresses,
   ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
+  ...(settings.backupDirectory !== undefined && { backupDirectory: settings.backupDirectory }),
   extraction,
   ...(bankFetch.setup !== undefined && { bankFetch: bankFetch.setup }),
   ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ gate: externalCalls, log: (line) => console.warn(line) }) }),
