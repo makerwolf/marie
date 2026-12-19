@@ -1415,7 +1415,29 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   set the lower bound of a run. Stopped runs left some 450 `marie_t_*`
   databases in the development cluster.
 
+- Duplicate receipts (ADR-0062 slice 1, built 2026-12-19, no migration): the
+  same file is recognised at the upload as before; the same document in
+  another file from the values of the receipt (`same_number`, `same_values`),
+  computed in `receipt.get`, shown as a notice on the review page and as the
+  warning `possible_duplicate`. Open (ADR, "Open"): no command sets the status
+  `duplicate` (the person uses "Ablehnen"); no "these are two documents", so
+  the warning of a legitimate pair stays; no mark in the list or the upload
+  list; no picture fingerprint of scans; the candidate query has no index and
+  stops at 20. The advice "Ablehnen" shows on a booked receipt too (there the
+  booking would have to be reversed); an imported receipt shows no notice of
+  its own; an income receipt says "Lieferant unbekannt"; no e2e; never tried
+  with real receipts or a real scan; not seen by eye, on a phone, in dark mode
+  or in English; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Duplicate receipts (ADR-0062, 2026-12-19): `pnpm web:build`, restart the
+  server (no migration); the installation on port 3950: `deploy/marie
+  update`. Upload a file a second time ("Schon vorhanden"); upload a scan or
+  a photo of a receipt that exists as PDF and open it once it is read: the
+  notice "Diesen Beleg gibt es vielleicht schon" should name the other
+  receipt. Say whether "Ablehnen" is enough or a status "Doppelt" with a
+  link to the other receipt is wanted, and read the sentences.
 
 - Themes (ADR-0061, 2026-12-19): `pnpm install`, `pnpm db:migrate`
   (migration 0101), `pnpm web:build`, restart the server; the
