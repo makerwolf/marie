@@ -809,15 +809,15 @@ main session read the result files.
 | | GLM 5.3 Flash, `reasoning_effort: low` | Qwen4 35B, `none` | `gemma4:12b`, local |
 |---|---|---|---|
 | Documents right in every booking-critical field | 20 of 20 | 19 of 20 | 20 of 20 |
-| Weighted field accuracy | 96.6 % | 93.8 % | 93.8 % |
+| Weighted field accuracy | 96.6 % | 93.8 % | 93.8 % and 94.1 % |
 | Supplier name | 20/20 | 19/20 | 20/20 |
-| Supplier VAT id | 20/20 | 20/20 | 19/20 |
+| Supplier VAT id | 20/20 | 20/20 | 19/20 and 20/20 |
 | Supplier address | 20/20 | 15/20 | 17/20 |
 | Service date | 20/20 | 20/20 | 11/20 |
 | Net / tax | 20/20, 20/20 | 18/20, 18/20 | 19/20, 20/20 |
 | Gross, breakdown per rate, issue date, number, IBAN | all right | all right | all right |
 | Failed documents | 0 | 0 | 0 |
-| Seconds per document, median / 90th percentile | 3.5 / 3.8 | 2.8 / 3.5 | 8.8 / 14.5 |
+| Seconds per document, median / 90th percentile | 3.5 / 3.8 | 2.8 / 3.5 | 5.8 / 14.2 and 8.8 / 14.5 |
 | Tokens per document, prompt / completion | 3 195 / 263 | 2 561 / 334 | not recorded |
 | Cost per document at the list prices, without VAT | about 0.04 cent | about 0.025 cent | none |
 
@@ -846,6 +846,10 @@ What it shows about the models, on this set only:
   till receipts with two rates; all ten fields had a low confidence (0.20
   to 0.25), none would have passed unmarked.
 - `gemma4:12b` states a service date on nine documents that have none.
+  It was run twice, by mistake at the same time on one machine (the two
+  figures of the table): the times are therefore too high, and the two
+  runs differ in one field (a VAT id) although the seed is fixed. A run of
+  its own was not made.
 - No reader of the three gives `lines`: the set has them as truth and the
   bench scores them, the extractors do not return them. That is a gap of
   the bench extractors, not a finding about a model.
