@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { DUPLICATE_CANDIDATE_LIMIT, normalizeDocumentNumber, type DuplicateCandidate, type DuplicateSubject } from './duplicates.js';
 import type { InMemoryLedgerRepository } from '@marie/ledger';
 import {
   ReceiptError,
@@ -303,6 +304,33 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       }
     }
     return { rows: [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month || ((a.accountId ?? '') < (b.accountId ?? '') ? -1 : 1) || ((a.taxCodeKey ?? '') < (b.taxCodeKey ?? '') ? -1 : 1)), foreignCurrencyDocuments };
+  }
+
+  async duplicateCandidates(receipt: DuplicateSubject): Promise<readonly DuplicateCandidate[]> {
+    const number = normalizeDocumentNumber(receipt.documentNumber);
+    const valuesSet = receipt.issueDate !== null && receipt.grossTotal !== null && receipt.currency !== null;
+    const found: ReceiptRecord[] = [];
+    for (const stored of this.#receipts) {
+      await this.#sync(stored);
+      const { record } = stored;
+      if (record.id === receipt.id || record.direction !== receipt.direction || record.status === 'rejected' || record.status === 'duplicate') continue;
+      const sameNumber = number !== null && normalizeDocumentNumber(record.documentNumber) === number;
+      const sameValues = valuesSet && record.issueDate === receipt.issueDate && record.grossTotal === receipt.grossTotal && record.currency === receipt.currency;
+      if (sameNumber || sameValues) found.push(record);
+    }
+    found.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : -1));
+    return found.slice(0, DUPLICATE_CANDIDATE_LIMIT).map((record) => ({
+      id: record.id,
+      status: record.status,
+      kind: record.kind,
+      direction: record.direction,
+      supplierName: record.supplierName,
+      supplierVatId: record.supplierVatId,
+      documentNumber: record.documentNumber,
+      issueDate: record.issueDate,
+      grossTotal: record.grossTotal,
+      currency: record.currency,
+    }));
   }
 
   async supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]> {
