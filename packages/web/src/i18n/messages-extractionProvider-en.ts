@@ -29,7 +29,7 @@ export const extractionProviderEn: Record<keyof typeof extractionProviderDe, str
   'extractionSetup.ext.where.own': 'Another address',
   'extractionSetup.ext.where.own.hint': 'Any service with an OpenAI-compatible interface: a public provider or a machine in your own network.',
   'extractionSetup.ext.url.label': 'Base address of the service',
-  'extractionSetup.ext.url.hint': 'For example https://api.example.com/v1. A public provider needs https://. For a machine in your network http:// is enough.',
+  'extractionSetup.ext.url.hint': 'The address the provider names for its interface, usually ending in /v1. A public provider needs an address with https. For a machine in your network http is enough.',
   'extractionSetup.ext.url.invalid': 'This is not a valid address. It starts with https:// (or http:// for a machine in your network).',
   'extractionSetup.ext.leaves.title': 'What leaves your server',
   'extractionSetup.ext.leaves.pages': 'Of every receipt MARIE has read, the pictures of its pages go to the provider.',

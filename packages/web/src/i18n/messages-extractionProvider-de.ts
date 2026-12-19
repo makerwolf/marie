@@ -27,7 +27,7 @@ export const extractionProviderDe = {
   'extractionSetup.ext.where.own': 'Eine andere Adresse',
   'extractionSetup.ext.where.own.hint': 'Jeder Dienst mit einer OpenAI-kompatiblen Schnittstelle: ein öffentlicher Anbieter oder ein Rechner in Ihrem eigenen Netz.',
   'extractionSetup.ext.url.label': 'Basisadresse des Dienstes',
-  'extractionSetup.ext.url.hint': 'Zum Beispiel https://api.example.com/v1. Ein öffentlicher Anbieter braucht https://. Für einen Rechner in Ihrem Netz genügt http://.',
+  'extractionSetup.ext.url.hint': 'Die Adresse, die der Anbieter für seine Schnittstelle nennt, meist mit /v1 am Ende. Ein öffentlicher Anbieter braucht eine Adresse mit https. Für einen Rechner in Ihrem Netz genügt http.',
   'extractionSetup.ext.url.invalid': 'Das ist keine gültige Adresse. Sie beginnt mit https:// (oder http:// für einen Rechner in Ihrem Netz).',
   'extractionSetup.ext.leaves.title': 'Was Ihren Server verlässt',
   'extractionSetup.ext.leaves.pages': 'Von jedem Beleg, den MARIE lesen lässt, gehen die Bilder der Seiten an den Anbieter.',
