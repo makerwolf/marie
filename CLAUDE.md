@@ -22,6 +22,10 @@ practice allows is designed in, also when the owner's data has none.
   answers from the sources (2026-12-17, read by no tax advisor) in
   [docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md](docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md).
 - Small things waiting for a bundled run: "Backlog" at the end of this file.
+- The website (GitHub Pages) is built from `site/` and from the documents above:
+  [site/README.md](site/README.md). A new handbook page appears there once
+  `docs/handbuch/README.md` lists it; a new document under `docs/` only once
+  `site/sources.mjs` lists it.
 
 ## Language
 
@@ -52,8 +56,8 @@ practice allows is designed in, also when the owner's data has none.
 - Commit with `git commit -s`. Merge a finished, checked feature branch into
   local `main` without asking and report afterwards:
   `git merge --no-ff --signoff -m "…"` (`-s` on merge means strategy).
-- The remote `origin` is the private GitHub repository `makerwolf/marie`
-  (since 2026-12-13). Never push or publish without being asked; push only
+- The remote `origin` is the GitHub repository `makerwolf/marie`
+  (since 2026-12-13; public as GitHub reports it on 2026-12-19). Never push or publish without being asked; push only
   `main` and release tags, never agent branches.
 - Releases: versions `YEAR.MONTH.N` (CONTRIBUTING.md, "Versions and
   releases"); the first is `v2026.12.0-alpha.1`.
@@ -86,7 +90,9 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 
 | Command | What it does |
 |---|---|
-| `pnpm check` | Type check, unit tests, API-client and command-reference drift, handbook links, boundary, file and licence checks |
+| `pnpm check` | Type check, unit tests, API-client and command-reference drift, handbook links, boundary, file and licence checks, and the build of the website |
+| `pnpm site:dev` / `pnpm site:build` | The website of `site/` (GitHub Pages) on a local port / built to `site/.vitepress/dist` ([site/README.md](site/README.md)) |
+| `pnpm site:screenshots [directory]` | Writes the website's screenshots to `docs/assets/screenshots` from a run of `MARIE_E2E_SCREENSHOTS=1 pnpm test:e2e` (needs `cwebp`) |
 | `pnpm db:up` | Start the development PostgreSQL (container `marie-postgres-dev`, port 54329) |
 | `pnpm test:db` | Database tests; needs `pnpm db:up`; uses throw-away databases |
 | `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; six spec files at once, the largest first (`MARIE_E2E_WORKERS`; about 2.3 minutes on 16 cores; with 8 it is 1.9 minutes, but one run in three has a failing test), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
@@ -1430,7 +1436,33 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   with real receipts or a real scan; not seen by eye, on a phone, in dark mode
   or in English; the sentences were not read by the owner.
 
+- Website (built 2026-12-19, `site/`, VitePress 1.6, no migration; decisions:
+  German first, the handbook read in place, the tax advisor documents, spikes
+  and code review not published, screenshots from the e2e run committed as
+  WebP under `docs/assets/screenshots`): never published, the Pages workflow
+  never ran; the four background pages, the home page, "Ausprobieren" and
+  "Mitmachen" are new German sentences nobody has read; the claims on them
+  were taken from README, VISION and the handbook, not checked one by one at
+  the code; the English part has a home page and the developer documents
+  only; the screenshots are chosen by a list and cut by hand-set offsets
+  (`top` of a scrolled page), so a changed test can move a picture; 31 of
+  the 33 pictures were looked at as thumbnails only; no feedback form (an
+  issue needs a GitHub account); no issue templates; `pnpm site:dev` does
+  not watch `docs/`; the search index leaves the command groups out; anchors
+  follow GitHub's rule (`githubSlug`), a heading with a link or code in it
+  was not tried; seen in the preview at desktop and phone width, light and
+  dark, in one browser.
+
 ## Waiting for the owner
+
+- Website (2026-12-19): `pnpm install`, then `pnpm site:dev` and read the home
+  page, "Rundgang", the four pages under "Hintergründe", "Ausprobieren" and
+  "Mitmachen"; say what should read differently and which pictures should
+  change. To publish: in the repository settings choose "Pages, Build and
+  deployment, Source: GitHub Actions", then push `main`; the address is
+  https://makerwolf.github.io/marie/. Say whether a domain of its own is
+  wanted, and whether issue templates or another way to send feedback
+  without a GitHub account should follow.
 
 - Duplicate receipts (ADR-0062, 2026-12-19): `pnpm web:build`, restart the
   server (no migration); the installation on port 3950: `deploy/marie
