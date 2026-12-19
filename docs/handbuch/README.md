@@ -72,10 +72,10 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 | [Personen und Steuerberaterzugang](personen.md) | Personen einladen, Zugang der Steuerberatung, Einladungslink, Zugang beenden |
 | [Übergabepaket](uebergabepaket.md) | Die Bücher eines Zeitraums als Dateien herunterladen: Vorschau, Hinweise, Inhalt |
 | [Rückfragen an die Steuerberatung](rueckfragen.md) | Fragen und Antworten zu einem Beleg, einer Rechnung oder einer Buchung, Zähler, Benachrichtigung |
-| [Sicherung](sicherung.md) | Sicherungsschlüssel und Wiederherstellungsblatt |
+| [Backup](sicherung.md) | Backup-Schlüssel und Wiederherstellungsblatt |
 | [Agenten](agenten.md) | KI-Agenten über MCP verbinden, Rechte, Freigaben, Aktivität |
 | [Befehlsreferenz](befehle/README.md) | Alle Befehle mit Scope, Risiko, Eingabe und Ausgabe (erzeugt) |
-| [Betrieb](betrieb.md) | Installation, Aktualisierung, Sicherung und Wiederherstellung, Einstellungen des Servers |
+| [Betrieb](betrieb.md) | Installation, Aktualisierung, Backup und Wiederherstellung, Einstellungen des Servers |
 
 ## Wie die Seiten aufgebaut sind
 

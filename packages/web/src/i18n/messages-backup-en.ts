@@ -1,8 +1,8 @@
 /** The backup key and the recovery sheet (ADR-0034). */
 export const backupEn = {
   'backup.title': 'Backup',
-  'backup.lead': 'The key that encrypts your backups, and the recovery sheet that goes with it.',
-  'backup.settingsLead': 'The backup key of your installation and the recovery sheet.',
+  'backup.lead': 'Make, download and restore backups of the whole installation. With them the key that encrypts them, and the recovery sheet.',
+  'backup.settingsLead': 'Make, download and restore backups of your installation; the backup key and the recovery sheet.',
   'backup.open': 'Open backup',
   'backup.back': 'Back to settings',
   'backup.status.title': 'Status',
@@ -20,6 +20,7 @@ export const backupEn = {
   'backup.status.restored.value': '{when}, from {archive}',
   'backup.how.title': 'How backups are made',
   'backup.how.script': 'The script on the server makes the backup: deploy/marie backup. On a VM set up with the Proxmox files it runs every night.',
+  'backup.how.script.service': 'You start a backup on this page. On the server the script deploy/marie backup makes one too; on a VM set up with the Proxmox files it runs every night. This page does not show the archives of the script.',
   'backup.how.page': 'This page does not start a backup.',
   'backup.how.unencrypted': 'While no backup key exists, backups are not encrypted: deploy/marie backup then stops unless it is called with --unencrypted.',
   'backup.notOwner': 'Only the person who set up this installation can set the backup key.',

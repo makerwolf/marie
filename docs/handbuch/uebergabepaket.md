@@ -97,4 +97,4 @@ Die Hinweise halten den Download nicht auf. Sie zeigen nur, was im Zeitraum noch
 - Das Paket enthält vertrauliche und personenbezogene Daten; geben Sie es nur weiter, wo es hingehört.
 
 Siehe auch: [personen.md](personen.md), [rueckfragen.md](rueckfragen.md), [sicherung.md](sicherung.md)
-(eine Sicherung ist etwas anderes: sie dient der Wiederherstellung von MARIE selbst).
+(ein Backup ist etwas anderes: es dient der Wiederherstellung von MARIE selbst).

@@ -24,7 +24,7 @@ describe('backups on the server', () => {
   it('shows the old card and none of the new controls when there is no backup service', async () => {
     mockApi(routes(withServer(null)));
     renderApp('/settings/backup');
-    expect(await screen.findByText(/startet keine Sicherung/u)).toBeInTheDocument();
+    expect(await screen.findByText(/startet kein Backup/u)).toBeInTheDocument();
     expect(screen.queryByTestId('backup-server-card')).not.toBeInTheDocument();
     expect(screen.queryByTestId('backup-start')).not.toBeInTheDocument();
   });
@@ -73,7 +73,7 @@ describe('backups on the server', () => {
     mockApi(routes(withServer({}), { 'POST /api/installation/backups/upload': () => fail(400, 'not_a_backup', 'no') }));
     renderApp('/settings/backup');
     await user.upload(await screen.findByTestId('backup-upload'), new File(['x'], 'x.tar.enc'));
-    expect(await screen.findByText('Diese Datei ist keine MARIE-Sicherung.')).toBeInTheDocument();
+    expect(await screen.findByText('Diese Datei ist kein MARIE-Backup.')).toBeInTheDocument();
   });
 
   it('disables the start without a key and says why', async () => {
@@ -104,7 +104,7 @@ describe('backups on the server', () => {
     expect(screen.getByTestId('backup-start')).toBeDisabled();
     state = 'verify';
     await act(() => vi.advanceTimersByTimeAsync(2100));
-    expect(await screen.findByText('Sicherung wird geprüft')).toBeInTheDocument();
+    expect(await screen.findByText('Backup wird geprüft')).toBeInTheDocument();
     state = 'done';
     await act(() => vi.advanceTimersByTimeAsync(2100));
     expect(await screen.findByTestId('backup-job-result')).toHaveTextContent('fertig');

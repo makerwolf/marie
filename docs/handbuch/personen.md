@@ -20,7 +20,7 @@ Beim Einladen wählen Sie die Stufe. Unter dem Feld steht jeweils ein Satz, was 
 
 | Stufe | Was sie darf |
 |---|---|
-| **Mitglied** | Arbeitet im Unternehmen mit: Belege, Bank, Rechnungen und Buchungen. Ändert nicht die Personen, die Bankanbindung, den Mailversand, die Sicherung und den Import. |
+| **Mitglied** | Arbeitet im Unternehmen mit: Belege, Bank, Rechnungen und Buchungen. Ändert nicht die Personen, die Bankanbindung, den Mailversand, das Backup und den Import. |
 | **Steuerberatung, liest** | Sieht alles in allen Jahren, auch Belegdateien, Bank und Privates. Ändert nichts. Stellt keine Rechnungen aus. |
 | **Steuerberatung, bucht** | Sieht alles und führt die Buchhaltung: Belege erfassen und buchen, Bank zuordnen, stornieren, Anlagen, Umsatzsteuer vorbereiten, Jahr abschließen. Stellt keine Rechnungen aus und ändert nicht Ihre Firmendaten, die Bankanbindung und die Personen. |
 
