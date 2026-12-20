@@ -1668,7 +1668,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   preview ("Zahlung ändern"; closing discards that draft); "Buchen und weiter" posts and goes to the next receipt with "Gebucht als Nr. …".
   A draft of the dialog left behind by a closed tab stays as an ordinary draft; Ctrl/Cmd+Enter twice can post a clear receipt before the
   preview was read; Ctrl/Cmd+Enter inside the dialog has no test of its own; not seen by eye, on a phone or in English; the sentences were
-  not read by the owner. Since 2026-12-21: the action bar names the payment the booking will take (`PaymentPreview.tsx`, "Andere Zahlung"
+  not read by the owner. Since 2026-12-21: the action bar names the payment the booking will take (`PaymentCard.tsx` since the card "Zahlung" of 2026-12-21, "Andere Zahlung"
   opens the form; one more request per page view; the count includes collective payments); "Nächster Beleg" moves forward through review
   and inbox instead of going back to the oldest; "Gebucht als Nr. …" shows on the page it leads to only. What the owner saw on 2026-12-20
   (dialog and note staying on the next receipt) was not reproduced; the fix is the likely cause read from the code.
