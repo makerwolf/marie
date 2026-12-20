@@ -24,7 +24,7 @@ import { ReviewFields, type ReviewApi } from './ReviewFields';
 import { EntryLockNote } from '../journal/lock';
 import { SettlementNote } from '../journal/SettlementParts';
 import { ReceiptDocumentPane } from './ReceiptDocumentPane';
-import { UnreadPagesNote } from './UnreadPagesNote';
+import { showsUnreadPages, UnreadPagesNote } from './UnreadPagesNote';
 
 /** The receipt to look at after this one: the oldest that still needs data or a look (what is half done first), else the oldest in the inbox. */
 async function findNext(currentId: string): Promise<string | null> {
@@ -327,7 +327,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             </Alert>
           )}
           <UnreadPagesNote receipt={data} canWrite={canWrite} rulesCanRead={rulesCanRead} unsaved={dirty} />
-          <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} unsaved={dirty} rulesCanRead={rulesCanRead} />
+          <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} unsaved={dirty} rulesCanRead={rulesCanRead} againElsewhere={showsUnreadPages(data)} />
           <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} />
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>

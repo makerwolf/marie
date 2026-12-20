@@ -23,10 +23,9 @@ export const receiptFilesDe = {
   'rfiles.add.source.existing': 'Anderen Beleg übernehmen',
   'rfiles.add.source.existing.hint': 'Die zweite Seite wurde schon als eigener Beleg hochgeladen.',
   'rfiles.add.pick': 'Dateien auswählen (PDF, JPEG, PNG oder XML)',
-  'rfiles.add.picked': '{count, plural, one {Eine Datei gewählt} other {# Dateien gewählt}}. Sie werden in dieser Reihenfolge hinzugefügt.',
+  'rfiles.add.picked': '{count, plural, one {Eine Datei gewählt.} other {# Dateien gewählt. Sie werden in dieser Reihenfolge hinzugefügt.}}',
   'rfiles.add.picked.hint': 'Wählen Sie mehrere Dateien auf einmal, wenn Sie mehrere Seiten haben.',
   'rfiles.add.xmlNote': 'Eine XML-Datei (E-Rechnung) wird immer als Anlage gespeichert, wenn der Beleg schon eine Datei hat.',
-  'rfiles.add.remove': 'Aus der Auswahl nehmen: {name}',
   'rfiles.add.confirm': 'Hinzufügen',
   'rfiles.add.confirmLate': 'Nachreichen',
   'rfiles.add.confirmTake': 'Übernehmen',
@@ -56,7 +55,6 @@ export const receiptFilesDe = {
   'rfiles.arrange.down': 'Nach unten',
   'rfiles.arrange.up.for': 'Nach oben: {name}',
   'rfiles.arrange.down.for': 'Nach unten: {name}',
-  'rfiles.arrange.role': 'Rolle',
   'rfiles.arrange.role.for': 'Rolle von {name}',
   'rfiles.arrange.role.page': 'Seite',
   'rfiles.arrange.role.attachment': 'Anlage',
@@ -86,7 +84,6 @@ export const receiptFilesDe = {
   'rfiles.merged.body': 'Die Dateien dieses Belegs liegen jetzt bei einem anderen Beleg.',
   'rfiles.merged.link': 'Zum anderen Beleg',
 
-  'rfiles.late.sentence': 'Dieser Beleg ist gebucht oder übernommen. Eine Datei, die Sie nachreichen, ändert die Buchung nicht.',
 
   'approvals.lateFile.lead': 'Der Beleg bekommt die Dateien eines anderen Belegs dazu. Die Buchung ändert sich nicht. Das lässt sich nicht rückgängig machen: Solange der Beleg gebucht ist, bleiben die Dateien dort.',
   'approvals.lateFile.receipt': 'Beleg, der die Dateien bekommt',

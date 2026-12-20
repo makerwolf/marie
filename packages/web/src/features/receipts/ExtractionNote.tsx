@@ -68,6 +68,7 @@ export function ExtractionNote({
   unsaved = false,
   extractionHint = null,
   rulesCanRead = false,
+  againElsewhere = false,
 }: {
   extraction: Extraction | null;
   /** Whether a model is on and a job is reading this receipt now (a model, or the rules over the text of a PDF); absent: nothing is said about a model that is not there. */
@@ -89,6 +90,8 @@ export function ExtractionNote({
   extractionHint?: string | null | undefined;
   /** No model is on, but MARIE's own rules can read this document (a PDF, or a photo or scan when the server recognises text): a second reading is offered all the same (ADR-0065). */
   rulesCanRead?: boolean;
+  /** The notice about unread pages above offers the second reading already: one button is enough. */
+  againElsewhere?: boolean;
 }) {
   const { t } = useI18n();
   if (state?.jobRunning === true) {
@@ -102,7 +105,7 @@ export function ExtractionNote({
   // A second reading (`receipt.extract` with `replace`): a receipt in review, read before or filled by hand, never a series receipt or a structured e-invoice.
   const canAskAgain =
     canWrite && (state?.providerOn === true || rulesCanRead) && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method !== 'structured');
-  const again = canAskAgain && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} modelOn={state?.providerOn === true} /> : null;
+  const again = canAskAgain && !againElsewhere && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} modelOn={state?.providerOn === true} /> : null;
   if (extraction === null) {
     if (again !== null) {
       return (

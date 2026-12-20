@@ -25,10 +25,9 @@ export const receiptFilesEn: Record<keyof typeof receiptFilesDe, string> = {
   'rfiles.add.source.existing': 'Take over another receipt',
   'rfiles.add.source.existing.hint': 'The second page was uploaded as a receipt of its own already.',
   'rfiles.add.pick': 'Choose files (PDF, JPEG, PNG or XML)',
-  'rfiles.add.picked': '{count, plural, one {One file chosen} other {# files chosen}}. They are added in this order.',
+  'rfiles.add.picked': '{count, plural, one {One file chosen.} other {# files chosen. They are added in this order.}}',
   'rfiles.add.picked.hint': 'Choose several files at once if you have several pages.',
   'rfiles.add.xmlNote': 'An XML file (e-invoice) is always stored as an attachment when the receipt has a file already.',
-  'rfiles.add.remove': 'Remove from the selection: {name}',
   'rfiles.add.confirm': 'Add',
   'rfiles.add.confirmLate': 'Add later',
   'rfiles.add.confirmTake': 'Take over',
@@ -58,7 +57,6 @@ export const receiptFilesEn: Record<keyof typeof receiptFilesDe, string> = {
   'rfiles.arrange.down': 'Move down',
   'rfiles.arrange.up.for': 'Move up: {name}',
   'rfiles.arrange.down.for': 'Move down: {name}',
-  'rfiles.arrange.role': 'Role',
   'rfiles.arrange.role.for': 'Role of {name}',
   'rfiles.arrange.role.page': 'Page',
   'rfiles.arrange.role.attachment': 'Attachment',
@@ -88,7 +86,6 @@ export const receiptFilesEn: Record<keyof typeof receiptFilesDe, string> = {
   'rfiles.merged.body': 'The files of this receipt are now with another receipt.',
   'rfiles.merged.link': 'Go to the other receipt',
 
-  'rfiles.late.sentence': 'This receipt is booked or imported. A file you add later does not change the booking.',
 
   'approvals.lateFile.lead': 'The receipt gets the files of another receipt. The booking does not change. This cannot be undone: while the receipt is booked, the files stay there.',
   'approvals.lateFile.receipt': 'Receipt that gets the files',

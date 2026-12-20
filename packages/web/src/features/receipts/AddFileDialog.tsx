@@ -88,6 +88,9 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
           await refreshAfterFiles(client, receipt.id, last);
         } catch (error: unknown) {
           const duplicate = error instanceof ApiError && error.code === 'duplicate_file' ? file.name : undefined;
+          // What is in is in: a second attempt sends only the rest.
+          setPicked(picked.slice(index));
+          if (input.current !== null) input.current.value = '';
           setOutcome({ done, failed: picked.slice(index).map((rest) => rest.name), error, ...(duplicate !== undefined && { duplicate }) });
           return false;
         }
