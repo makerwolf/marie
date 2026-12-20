@@ -1667,14 +1667,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   primary "Buchen" of the review marks ready and opens the dialog; a clear movement makes the draft by itself and the dialog opens at the
   preview ("Zahlung ändern"; closing discards that draft); "Buchen und weiter" posts and goes to the next receipt with "Gebucht als Nr. …".
   A draft of the dialog left behind by a closed tab stays as an ordinary draft; Ctrl/Cmd+Enter twice can post a clear receipt before the
-  preview was read; the notice shows on any receipt page for a minute; Ctrl/Cmd+Enter inside the dialog has no test of its own; not seen
-  by eye, on a phone or in English; the sentences were not read by the owner.
+  preview was read; Ctrl/Cmd+Enter inside the dialog has no test of its own; not seen by eye, on a phone or in English; the sentences were
+  not read by the owner. Since 2026-12-21: the action bar names the payment the booking will take (`PaymentPreview.tsx`, "Andere Zahlung"
+  opens the form; one more request per page view; the count includes collective payments); "Nächster Beleg" moves forward through review
+  and inbox instead of going back to the oldest; "Gebucht als Nr. …" shows on the page it leads to only. What the owner saw on 2026-12-20
+  (dialog and note staying on the next receipt) was not reproduced; the fix is the likely cause read from the code.
 
 ## Waiting for the owner
 
 - Fewer clicks when booking (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On a receipt in review press "Buchen": with a clear payment the preview opens at once, "Buchen und weiter" leads to the next receipt.
   Try "Zahlung ändern" and closing the preview (the draft is gone). Say whether the preview could be skipped for the clearest case.
+  Since 2026-12-21 (`pnpm web:build`, restart; the VM: `ship.sh`): the line "Zahlung: …" beside "Buchen", "Andere Zahlung", and
+  "Nächster Beleg" several times in a row. If the dialog or "Gebucht als Nr. …" still stays on the next receipt, say which button.
 
 - Parking statements fetched later (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open a parking statement whose service period lies weeks before its date, in "Beleg buchen":
