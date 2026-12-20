@@ -90,6 +90,15 @@ describe('renderDocument', () => {
     expect(calls).toEqual([{ pages: 5, asked: [] }, { pages: 5, asked: [5] }]);
   });
 
+  it('reads only the pages of the range of a PDF (ADR-0066): pages 3 to 6 of a PDF of eight give four pages, counted from 1', async () => {
+    const { port, calls } = fakePort();
+    const rendered = await renderDocument([{ bytes: new Uint8Array([8]), mimeType: 'application/pdf', pages: { from: 3, to: 6 } }], OPTIONS, port);
+    expect(rendered.totalPages).toBe(4);
+    expect(rendered.pageNumbers).toEqual([1, 2, 4]);
+    // the pages asked of the PDF are those of the file: 3, 4 and 6
+    expect(calls.at(-1)).toEqual({ pages: 8, asked: [3, 4, 6] });
+  });
+
   it('opens a PDF that holds no wanted page only to count it', async () => {
     const { port, calls } = fakePort();
     const rendered = await renderDocument(

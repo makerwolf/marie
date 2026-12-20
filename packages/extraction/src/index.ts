@@ -10,6 +10,6 @@ export { renderDocument, renderPdf, selectPages, type DocumentFile, type RenderO
 export { assignCategories, ASSIGN_VERSION, ASSIGN_TIMEOUT_MS, type AssignCandidate } from './ollama-vision/assign.js';
 export { runProviderCheck, collapseModelIds, PROVIDER_CHECK_CODES, type ProviderCheckCode, type ProviderCheckInput, type ProviderCheckReport, type ProviderCheckStep } from './openai-chat/check.js';
 export { createOpenAiVision, OPENAI_DEFAULTS, OpenAiChatError, OpenAiClient, isPublicAddress, type ModelUsage, type OpenAiErrorCode, type OpenAiNetwork, type OpenAiReading, type OpenAiVisionExtractor, type OpenAiVisionOptions } from './openai-chat/index.js';
-export { createTextRules, hasUsableText, readByRules, TEXT_RULES_VERSION, vatIdsInText, type TextRulesConfig, type TextRulesOptions, type TextSource, type OwnIdentity } from './text-rules/index.js';
+export { createTextRules, detectDocuments, hasUsableText, readByRules, TEXT_RULES_VERSION, vatIdsInText, type TextRulesConfig, type TextRulesOptions, type TextSource, type OwnIdentity, type DocumentRange } from './text-rules/index.js';
 export { inProcessOcr, loadNetworks, OCR_VERSION, ocrModelsPresent, recogniseDocument, type OcrDocument, type OcrPort } from './ocr/index.js';
 export { JOINT_REASONS, JOINT_VERSION, mergeReadings, rulesUseful } from './joint/merge.js';

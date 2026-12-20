@@ -92,6 +92,11 @@ function decided(found: readonly Beside[]): string | undefined {
   return onlyOne((specific.length > 0 ? specific : found).map((f) => f.value));
 }
 
+/** The document number a page states beside the label of the field (undefined: none, or two different ones). For the recognition of several documents in one file (ADR-0066). */
+export function documentNumberOf(ctx: TextContext): string | undefined {
+  return decided(valuesBeside(ctx, 'documentNumber'));
+}
+
 export function readNumbers(ctx: TextContext, fields: Fields, options: { readonly documentNumber?: boolean } = {}): void {
   const number = options.documentNumber === false ? undefined : decided(valuesBeside(ctx, 'documentNumber'));
   if (number !== undefined) fields.documentNumber = scored(number, RULE_CONFIDENCE.labelled);
