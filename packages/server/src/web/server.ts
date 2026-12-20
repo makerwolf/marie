@@ -183,6 +183,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
             clock,
             auth,
             secrets: options.secrets,
+            importFolder: options.importDirectory !== undefined,
             ...(options.backupUploadMaxBytes !== undefined && { uploadMaxBytes: options.backupUploadMaxBytes }),
             onRestoreStart: (id) => options.restoreMaintenance?.watch(id),
           }),

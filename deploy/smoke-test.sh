@@ -43,6 +43,8 @@ in_app 'node /tmp/smoke-pdf.mjs' || fail "PDF rendering"
 step "marker data"
 sql "CREATE TABLE smoke_marker (value text); INSERT INTO smoke_marker VALUES ('before')"
 in_app 'mkdir -p /data/files/smoke && echo before > /data/files/smoke/marker && chmod 400 /data/files/smoke/marker && chmod 700 /data/files/smoke'
+# The exports of the old system (the import folder) are part of a backup unless it is asked otherwise.
+in_app 'mkdir -p /data/import/smoke-org/export && echo before > /data/import/smoke-org/export/marker'
 
 step "before a backup key exists"
 if refusal="$("$here/marie" backup "$tmp/backups" 2>&1 >/dev/null)"; then fail "backup without a key was not refused"; fi
@@ -55,6 +57,12 @@ case "$plain" in *.tar) ;; *) fail "expected a plain archive (.tar), got $plain"
 update_out="$("$here/marie" update 2>"$tmp/update.err")" || fail "update without a key"
 grep -qi 'not encrypted' "$tmp/update.err" || fail "update without a key did not say its backup is unencrypted"
 echo "$update_out" | grep -q 'Backup before the update: .*marie-backup-.*\.tar$' || fail "update without a key made no plain archive: $update_out"
+# An update does not touch the import folder, so its backup leaves it out; a backup made by hand takes it along.
+update_archive="$(printf '%s\n' "$update_out" | sed -n 's/^Backup before the update: //p')"
+update_members="$(tar -tf "$update_archive")"
+plain_members="$(tar -tf "$plain")"
+case "$update_members" in *import.tar*) fail "the backup of an update holds the import folder" ;; esac
+case "$plain_members" in *import.tar*) ;; *) fail "the plain backup by hand holds no import.tar" ;; esac
 
 step "the first person and the backup key, through the API"
 # The keys stay in these two variables: they are never printed and never written to a file.
@@ -75,6 +83,7 @@ archive="$("$here/marie" backup "$tmp/backups" 2>/dev/null)"
 [ -f "$archive" ] || fail "no archive"
 case "$archive" in *.tar.enc) ;; *) fail "expected encrypted backup archive (.tar.enc), got $archive" ;; esac
 [ "$(sql "SELECT count(*) FROM backup_run WHERE encrypted AND archive_name = '$(basename "$archive")'")" = 1 ] || fail "the encrypted run was not recorded"
+"$here/marie" backup "$tmp/backups" --bogus >/dev/null 2>&1 && fail "backup accepted an unknown option"
 [ "$(sql "SELECT count(*) FROM backup_run WHERE NOT encrypted")" -ge 2 ] || fail "the plain runs were not recorded"
 if grep -qF -- "$backup_key" "$archive"; then fail "the backup key appears in the archive in the clear"; fi
 
@@ -101,6 +110,7 @@ case "$ui_upload" in marie-upload-*.tar.enc) ;; *) fail "the upload made no arch
 
 sql "UPDATE smoke_marker SET value = 'ui-after'"
 in_app 'rm -f /data/files/smoke/marker && echo stray > /data/files/smoke/stray'
+in_app 'echo ui-after > /data/import/smoke-org/export/marker && echo stray > /data/import/smoke-org/stray'
 restore_out="$(ui restore "$ui_archive")" || fail "asking for the restore through the API"
 restore_job="$(printf '%s\n' "$restore_out" | sed -n 's/^job //p')"
 [ -n "$restore_job" ] || fail "no restore job: $restore_out"
@@ -126,19 +136,23 @@ curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restor
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "the database was not restored through the web app"
 [ "$(in_app 'cat /data/files/smoke/marker')" = before ] || fail "the file was not restored through the web app"
 in_app 'test ! -e /data/files/smoke/stray' || fail "a stray file survived the restore through the web app"
+[ "$(in_app 'cat /data/import/smoke-org/export/marker')" = before ] || fail "the exports were not restored through the web app"
+in_app 'test ! -e /data/import/smoke-org/stray' || fail "a stray file in the import folder survived the restore through the web app"
 [ "$(sql "SELECT count(*) FROM restore_run WHERE archive_name = '$ui_archive'")" = 1 ] || fail "the restore was not recorded"
 [ "$(sql 'SELECT count(*) FROM user_session WHERE ended_at IS NULL')" = 0 ] || fail "a sign-in session survived the restore"
 [ "$(sql 'SELECT count(*) FROM backup_key')" = 1 ] || fail "the backup key did not come back with the restore"
 safety="$(compose exec -T backup sh -c 'ls /data/backups/archives' | tr -d '\r' | grep '^marie-before-restore-.*\.tar\.enc$' | head -n 1)"
 [ -n "$safety" ] || fail "no backup of the state before the restore"
 ui "after" "$ui_archive" >/dev/null || fail "signing in after the restore, or the page does not show the restore"
-compose exec -T backup sh -c 'test ! -e /data/files/.restore-new-* && test ! -e /data/files/.restore-old-*' || fail "a restore directory was left in the files"
+compose exec -T backup sh -c 'test ! -e /data/files/.restore-new-* && test ! -e /data/files/.restore-old-* && test ! -e /data/import/.restore-new-* && test ! -e /data/import/.restore-old-*' || fail "a restore directory was left in the files or the import folder"
 [ "$(sql "SELECT count(*) FROM pg_database WHERE datname IN ('marie_restore_staging', 'marie_restore_old')")" = 0 ] || fail "a database of the restore was left"
 
 # The archive the worker made is one the script on the host takes, too: it holds the state before the restore (marker "ui-after").
 compose exec -T backup cat "/data/backups/archives/$safety" > "$tmp/worker-made.tar.enc"
 "$here/marie" restore "$tmp/worker-made.tar.enc" --yes >/dev/null || fail "deploy/marie restore does not accept the archive of the worker"
 [ "$(sql 'SELECT value FROM smoke_marker')" = ui-after ] || fail "the archive of the worker did not hold the state before the restore"
+# The safety backup of the restore held the exports, because the archive restored did.
+[ "$(in_app 'cat /data/import/smoke-org/export/marker')" = ui-after ] || fail "the backup before the restore did not hold the exports"
 curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restore with the script"
 
 step "large file archive check with GNU tar"
@@ -162,6 +176,7 @@ nightly="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly back
 step "damage, then restore"
 sql "UPDATE smoke_marker SET value = 'after'"
 in_app 'rm -f /data/files/smoke/marker && echo stray > /data/files/smoke/stray'
+in_app 'echo after > /data/import/smoke-org/export/marker && echo stray > /data/import/smoke-org/stray'
 if MARIE_BACKUP_KEY="$(openssl rand -base64 32)" "$here/marie" restore "$archive" --yes >/dev/null 2>&1; then fail "wrong backup key accepted"; fi
 [ "$(sql 'SELECT value FROM smoke_marker')" = after ] || fail "a refused restore changed the database"
 # With the stored keys: no key in the environment, the database holds it.
@@ -169,7 +184,21 @@ if MARIE_BACKUP_KEY="$(openssl rand -base64 32)" "$here/marie" restore "$archive
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "database not restored"
 [ "$(in_app 'cat /data/files/smoke/marker')" = before ] || fail "file not restored"
 in_app 'test ! -e /data/files/smoke/stray' || fail "stray file survived the restore"
+[ "$(in_app 'cat /data/import/smoke-org/export/marker')" = before ] || fail "the exports were not restored"
+in_app 'test ! -e /data/import/smoke-org/stray' || fail "a stray file in the import folder survived the restore"
 curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after restore"
+
+step "a backup without the exports leaves the import folder of a restore alone"
+sql "UPDATE smoke_marker SET value = 'kept-db'"
+in_app 'echo kept > /data/import/smoke-org/export/marker'
+noimport="$("$here/marie" backup "$tmp/backups" --no-import 2>/dev/null)"
+[ -f "$noimport" ] || fail "no archive without the exports"
+sql "UPDATE smoke_marker SET value = 'later'"
+"$here/marie" restore "$noimport" --yes >/dev/null
+[ "$(sql 'SELECT value FROM smoke_marker')" = kept-db ] || fail "the database was not restored from the archive without exports"
+[ "$(in_app 'cat /data/import/smoke-org/export/marker')" = kept ] || fail "a restore of an archive without exports changed the import folder"
+in_app 'echo before > /data/import/smoke-org/export/marker'
+sql "UPDATE smoke_marker SET value = 'before'"
 
 step "restore onto an empty installation"
 compose down --volumes >/dev/null 2>&1
@@ -177,6 +206,7 @@ compose down --volumes >/dev/null 2>&1
 if MARIE_BACKUP_KEY="$(openssl rand -base64 32)" "$here/marie" restore "$archive" --yes >/dev/null 2>&1; then fail "wrong backup key accepted on an empty installation"; fi
 MARIE_BACKUP_KEY="$backup_key" "$here/marie" restore "$archive" --yes >/dev/null
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "database not restored onto empty"
+[ "$(in_app 'cat /data/import/smoke-org/export/marker')" = before ] || fail "the exports were not restored onto an empty installation"
 curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health on empty restore"
 [ "$(sql 'SELECT count(*) FROM backup_key')" = 1 ] || fail "the stored backup key did not come back with the restore"
 
@@ -231,6 +261,7 @@ done
 curl -fsS "$origin/api/health" | grep -q '"ok"' || fail "health after the restore during setup"
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "the database was not restored during setup"
 [ "$(in_app 'cat /data/files/smoke/marker')" = before ] || fail "the file was not restored during setup"
+[ "$(in_app 'cat /data/import/smoke-org/export/marker')" = before ] || fail "the exports were not restored during setup"
 [ "$(sql "SELECT count(*) FROM restore_run WHERE archive_name = '$setup_archive' AND secret_key_changed AND requested_by IS NULL")" = 1 ] || fail "the restore during setup was not recorded as one that changed the secret key"
 [ "$(sql 'SELECT count(*) FROM user_session WHERE ended_at IS NULL')" = 0 ] || fail "a sign-in session survived the restore during setup"
 [ "$(compose exec -T backup sh -c 'ls /data/backups/archives' | tr -d '\r' | grep -c '^marie-before-restore-')" = 0 ] || fail "a restore during setup made a safety backup of an empty installation"

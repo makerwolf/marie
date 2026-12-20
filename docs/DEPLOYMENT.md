@@ -20,7 +20,7 @@ tested and what was not is listed in
 
 The data lives in two Docker volumes, `marie-app_db` and `marie-app_files`. A
 third one, `marie-app_import`, holds the exports of another system for the
-import (see "The import folder"); it is not data of MARIE.
+import (see "The import folder"); it is not data of MARIE, but a backup can take it along.
 The server connects as the application role only; the owner role of the
 database is known to `migrate`, to `reseal` (both end before `marie` starts) and
 to the password reset. The application role cannot read the sealed secrets of
@@ -484,12 +484,21 @@ import commands are refused. A fetch writes into a directory whose name starts
 with a dot first and renames it when it is complete; a directory with such a
 name that is left after a crash is removed when the server starts.
 
-**Backup:** `deploy/marie backup` archives the database and the volume
-`marie-app_files` only; the import folder is **not** in the archive. That is
-deliberate: an export can be fetched again. A backup of the whole machine (a
-Proxmox backup job) does include the Docker volumes and so the exports; then
-treat that backup like the data it holds. In a development setup, the folder is
-whatever `MARIE_IMPORT_DIR` in `.env` names.
+**Backup:** the exports are an optional part of a backup (ADR-0034, "exports of
+the old system"): a fourth member `import.tar` beside `database.dump` and
+`files.tar`. A document that the import leaves out exists only in the export,
+and the old account may be closed, so the exports are worth keeping.
+`deploy/marie backup` (and so the nightly backup of the VM) takes the folder
+along; `deploy/marie backup --no-import` leaves it out, and so does the backup
+that `deploy/marie update` makes first (an update does not touch the folder).
+On the page "Sicherung" a checkbox "Exporte aus dem alten System mitsichern"
+(on by default) decides per backup. A restore replaces the folder only if the
+archive holds `import.tar`; otherwise the folder stays as it is. The archive
+then holds the whole account of the old system: treat it like the data it
+holds. The service `backup` mounts the same volume
+(`MARIE_IMPORT_DIR=/data/import`); an installation that was set up before has
+it after `deploy/marie update`. In a development setup, the folder is whatever
+`MARIE_IMPORT_DIR` in `.env` names.
 
 An installation made before this volume existed gets it empty at the next
 `deploy/marie up` or `update`; nothing is lost.

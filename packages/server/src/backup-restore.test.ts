@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable, type Writable } from 'node:stream';
@@ -51,9 +51,12 @@ class FakeRunner implements ToolRunner {
     if (command === 'pg_restore') return args.includes('--list') ? (spec.env?.['PGDATABASE'] === 'postgres' ? 'pg_restore-list-dump' : 'pg_restore-list') : 'pg_restore-staging';
     if (command === 'pg_dump') return 'pg_dump';
     if (command === 'tar') {
-      if (args.includes('--no-same-owner')) return 'tar-extract-files';
+      if (args.includes('--no-same-owner')) return args[1]?.includes('/imp/') ? 'tar-extract-import' : 'tar-extract-files';
       if (args.includes('database.dump') && args.includes('-xf')) return 'tar-unpack';
       if (args.includes('--exclude=.tmp-*')) return 'tar-files';
+      if (args.includes('--exclude=.partial-*')) return 'tar-import';
+      if (args[0] === '-tf' && args[1]?.endsWith('import.tar')) return args[1].includes('safety') ? 'import-list' : 'import-names';
+      if (args[0] === '-tvf' && args[1]?.endsWith('import.tar')) return 'import-kinds';
       if (args[0] === '-tf' && args[1]?.endsWith('files.tar') && args.length === 2) return args[1].includes('.work-') && !args[1].includes('safety') ? 'tar-names' : 'tar-list';
       if (args[0] === '-tvf') return 'tar-kinds';
       if (args[0] === '-tf' && args[1] === '-') return 'tar-list-stdin';
@@ -102,6 +105,14 @@ describe('the restore job of the backup worker', () => {
   let sums: string;
   let kindsText: string;
   let namesText: string;
+  let importDir: string;
+  /** The archive holds `import.tar`. */
+  let withImport: boolean;
+  /** The worker has an import folder. */
+  let workerImport: boolean;
+  let importNames: string;
+  let importKinds: string;
+  let importSum: string;
 
   const stateOf = async (): Promise<ReturnType<typeof asJobState>> => {
     try {
@@ -116,6 +127,14 @@ describe('the restore job of the backup worker', () => {
     volume = join(root, 'vol');
     filesDir = join(root, 'files');
     await mkdir(filesDir);
+    importDir = join(root, 'imp');
+    await mkdir(join(importDir, 'org-1', 'export-a'), { recursive: true });
+    await writeFile(join(importDir, 'org-1', 'export-a', 'live-export.json'), 'live export');
+    withImport = false;
+    workerImport = true;
+    importNames = './org-2/\n./org-2/restored-export.json\n';
+    importKinds = 'drwx------ 0/0 0 d t ./org-2/\n-rw-r--r-- 0/0 9 d t ./org-2/restored-export.json\n';
+    importSum = sha('IMPORT');
     await ensureDirs(volume);
     await writeFile(join(dirs(volume).archives, ARCHIVE), 'MARIEBK1 not really');
     await writeFile(join(filesDir, 'live.txt'), 'live');
@@ -138,11 +157,28 @@ describe('the restore job of the backup worker', () => {
         switch (label) {
           case 'tar-unpack':
             return {
+              // GNU tar names a member that is not there ("Not found in archive") and ends with 2, after it extracted the others.
+              status: withImport ? 0 : 2,
               effect: async () => {
                 const work = spec.args[1] as string;
                 await writeFile(join(work, 'database.dump'), 'DUMP');
                 await writeFile(join(work, 'files.tar'), 'FILES');
-                await writeFile(join(work, 'SHA256SUMS'), sums);
+                if (withImport) await writeFile(join(work, 'import.tar'), 'IMPORT');
+                await writeFile(join(work, 'SHA256SUMS'), withImport ? `${sums}${importSum}  import.tar\n` : sums);
+              },
+            };
+          case 'import-names':
+            return { stdout: importNames };
+          case 'import-kinds':
+            return { stdout: importKinds };
+          case 'tar-import':
+            return { stdout: 'IMPORT2' };
+          case 'tar-extract-import':
+            return {
+              effect: async () => {
+                const target = spec.args[1] as string;
+                await mkdir(join(target, 'org-2'));
+                await writeFile(join(target, 'org-2', 'restored-export.json'), 'restored export');
               },
             };
           case 'tar-names':
@@ -209,6 +245,7 @@ describe('the restore job of the backup worker', () => {
     new BackupWorker({
       directory: volume,
       filesDirectory: filesDir,
+      ...(workerImport && { importDirectory: importDir }),
       databaseAdminUrl: 'postgres://marie_admin:s3cret@postgres:5432/marie',
       runner,
       keys: keys(),
@@ -250,6 +287,7 @@ describe('the restore job of the backup worker', () => {
   const labels = (): string[] => runner.calls.map((c) => c.label);
   const nothingLeft = async (): Promise<void> => {
     expect((await readdir(filesDir)).filter((n) => n.startsWith('.restore-'))).toEqual([]);
+    expect((await readdir(importDir)).filter((n) => n.startsWith('.restore-'))).toEqual([]);
     expect((await readdir(volume)).filter((n) => n.startsWith('.work-'))).toEqual([]);
     expect(existsSync(quietFile(volume, ID))).toBe(false);
   };
@@ -257,6 +295,11 @@ describe('the restore job of the backup worker', () => {
     expect((await readdir(filesDir)).sort()).toEqual(['dir', 'live.txt']);
     expect(await readFile(join(filesDir, 'live.txt'), 'utf8')).toBe('live');
     expect(await readFile(join(filesDir, 'dir', 'inner'), 'utf8')).toBe('inner');
+    await importUntouched();
+  };
+  const importUntouched = async (): Promise<void> => {
+    expect((await readdir(importDir)).sort()).toEqual(['org-1']);
+    expect(await readFile(join(importDir, 'org-1', 'export-a', 'live-export.json'), 'utf8')).toBe('live export');
   };
 
   it('restores: in this order, with the staging steps, the safety backup and the swap', async () => {
@@ -393,6 +436,143 @@ describe('the restore job of the backup worker', () => {
     const state = await run();
     expect(state).toMatchObject({ status: 'failed', error: { code: 'interrupted', changed: true } });
     expect(state.finishedAt).not.toBeNull();
+  });
+
+
+  describe('with exports of the old system (import.tar)', () => {
+    beforeEach(() => void (withImport = true));
+    const importReplaced = async (): Promise<void> => {
+      expect((await readdir(importDir)).sort()).toEqual(['org-2']);
+      expect(await readFile(join(importDir, 'org-2', 'restored-export.json'), 'utf8')).toBe('restored export');
+    };
+
+    it('replaces the import folder together with the files, and puts the exports into the safety backup', async () => {
+      const state = await run();
+      expect(state).toMatchObject({ status: 'done', step: null, error: null });
+      expect(labels()).toEqual([
+        'tar-unpack', 'tar-names', 'tar-kinds', 'import-names', 'import-kinds', 'pg_restore-list-dump',
+        // the safety backup holds the exports of the folder as it is now
+        'pg_dump', 'tar-files', 'tar-import', 'pg_restore-list', 'tar-list', 'import-list', 'tar-pack', 'tar-list-stdin',
+        'psql-create', 'pg_restore-staging', 'tar-extract-files', 'tar-extract-import', 'psql-swap', 'psql-drop-old',
+      ]);
+      expect(runner.calls.find((c) => c.label === 'tar-import')?.args).toEqual(
+        expect.arrayContaining(['-C', importDir, '--exclude=.partial-*', '--exclude=.restore-new-*', '--exclude=.restore-old-*']),
+      );
+      expect(runner.calls.find((c) => c.label === 'tar-pack')?.args).toEqual(expect.arrayContaining(['database.dump', 'files.tar', 'import.tar', 'SHA256SUMS']));
+      expect((await readdir(filesDir)).sort()).toEqual(['restored.txt', 'sub']);
+      await importReplaced();
+      await nothingLeft();
+    });
+
+    it('also replaces the exports when it restores during setup (no safety backup)', async () => {
+      const own = new SecretBox(randomBytes(32));
+      const key = randomBytes(32);
+      const out = createWriteStream(join(dirs(volume).archives, ARCHIVE));
+      await encryptBackupStream(Readable.from([Buffer.from('x')]), out, key);
+      await new Promise<void>((resolve) => out.end(() => resolve()));
+      restoreExtra = {
+        liveSetupState: async () => 'none',
+        openKeys: (sealed, jobId) => openRestoreKeys(own, jobId, sealed),
+        isCurrentSecretKey: () => true,
+      };
+      await writeJsonAtomic(join(dirs(volume).jobs, `${ID}.json`), { id: ID, kind: 'restore', requestedAt: '2026-12-19T10:00:00.000Z', requestedBy: null, archiveName: ARCHIVE, sealedKeys: sealRestoreKeys(own, ID, { backupKey: key, secretKey: randomBytes(32) }) });
+      serverGoesQuiet();
+      await make().tick();
+      expect(await stateOf()).toMatchObject({ status: 'done' });
+      expect(labels()).not.toContain('tar-import');
+      await importReplaced();
+    });
+
+    it('fails with import_not_available, before anything changes, when the worker has no import folder', async () => {
+      workerImport = false;
+      expect(await run()).toMatchObject({ status: 'failed', step: 'open', error: { code: 'import_not_available', changed: false } });
+      expect(labels()).not.toContain('pg_dump');
+      expect(labels()).not.toContain('psql-create');
+      await nothingLeft();
+      await liveUntouched();
+    });
+
+    for (const [title, setup] of [
+      ['the checksum of import.tar does not match', () => void (importSum = '0'.repeat(64))],
+      ['a name in import.tar reaches outside', () => void (importNames = './ok\n../../etc/passwd\n')],
+      ['a name in import.tar is absolute', () => void (importNames = '/etc/passwd\n')],
+      ['a link is in import.tar', () => void (importKinds = '-rw-r--r-- 0/0 3 d t ./a\nlrwxrwxrwx 0/0 0 d t ./b -> /etc\n')],
+    ] as const) {
+      it(`fails with archive_damaged and changes nothing when ${title}`, async () => {
+        setup();
+        expect(await run()).toMatchObject({ status: 'failed', step: 'open', error: { code: 'archive_damaged', changed: false } });
+        expect(labels()).not.toContain('psql-create');
+        expect(labels()).not.toContain('pg_dump');
+        await nothingLeft();
+        await liveUntouched();
+      });
+    }
+
+    it('fails with archive_damaged when the checksum list names import.tar but the archive does not hold it', async () => {
+      withImport = false;
+      importSum = sha('IMPORT');
+      sums = `${sha('DUMP')}  database.dump\n${sha('FILES')}  files.tar\n${sha('IMPORT')}  import.tar\n`;
+      expect(await run()).toMatchObject({ status: 'failed', step: 'open', error: { code: 'archive_damaged', changed: false } });
+      await nothingLeft();
+      await liveUntouched();
+    });
+
+    it('cleans up the new exports when their extraction fails, and changes nothing', async () => {
+      runner.behaviour.set('tar-extract-import', { status: 2, effect: undefined as never });
+      expect(await run()).toMatchObject({ status: 'failed', step: 'files', error: { code: 'failed', changed: false } });
+      expect(labels()).not.toContain('psql-swap');
+      await nothingLeft();
+      await liveUntouched();
+    });
+
+    it('rolls back the files, the exports and the database when the rename fails', async () => {
+      runner.behaviour.set('psql-swap', { status: 1 });
+      expect(await run()).toMatchObject({ status: 'failed', step: 'swap', error: { code: 'failed', changed: false } });
+      await nothingLeft();
+      await liveUntouched();
+    });
+
+    it.skipIf(process.getuid?.() === 0)('puts the files back when the import folder fails after them (a later directory of the same swap)', async () => {
+      // The import folder cannot be written to once its new content is extracted: the swap fails there, after the files were moved aside.
+      runner.behaviour.set('tar-extract-import', {
+        effect: async (spec) => {
+          await mkdir(join(spec.args[1] as string, 'org-2'));
+          await chmod(importDir, 0o500);
+        },
+      });
+      try {
+        expect(await run()).toMatchObject({ status: 'failed', step: 'swap', error: { code: 'failed', changed: false } });
+        expect(labels()).not.toContain('psql-swap');
+        expect((await readdir(filesDir)).sort()).toEqual(['dir', 'live.txt']);
+        expect(await readFile(join(filesDir, 'live.txt'), 'utf8')).toBe('live');
+        expect(await readFile(join(filesDir, 'dir', 'inner'), 'utf8')).toBe('inner');
+        expect(await readdir(importDir)).toContain('org-1');
+      } finally {
+        await chmod(importDir, 0o700);
+      }
+    });
+
+    it('says interrupted when the rename fails and nothing can be put back', async () => {
+      runner.behaviour.set('psql-swap', { status: 1 });
+      runner.behaviour.set('psql-rollback', { status: 1 });
+      expect(await run()).toMatchObject({ status: 'failed', error: { code: 'interrupted', changed: true } });
+    });
+  });
+
+  it('leaves the import folder alone when the archive holds no import.tar (and the safety backup holds none)', async () => {
+    const state = await run();
+    expect(state).toMatchObject({ status: 'done' });
+    expect(labels()).not.toContain('tar-import');
+    expect(labels()).not.toContain('tar-extract-import');
+    expect(runner.calls.find((c) => c.label === 'tar-pack')?.args).not.toContain('import.tar');
+    await importUntouched();
+    await nothingLeft();
+  });
+
+  it('restores an archive without import.tar on a worker that has no import folder', async () => {
+    workerImport = false;
+    expect(await run()).toMatchObject({ status: 'done' });
+    await importUntouched();
   });
 
   describe('at the start of the worker', () => {

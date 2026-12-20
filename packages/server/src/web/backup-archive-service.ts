@@ -44,6 +44,8 @@ export interface ArchiveView {
 export interface BackupServerView {
   readonly archives: ArchiveView[];
   readonly job: JobState | null;
+  /** This server has an import folder (`MARIE_IMPORT_DIR`): a backup may take the exports of the old system along. */
+  readonly importFolder: boolean;
 }
 
 /** The job as the page shows it for a polling restore; `kind` tells the page what it is looking at. */
@@ -59,6 +61,8 @@ export interface BackupArchiveServiceOptions {
   readonly uploadMaxBytes?: number;
   /** This installation's secret box: seals the keys of a restore during setup for the worker. Absent: such a restore is refused (`backup_service_unavailable`). */
   readonly secrets?: SecretBox;
+  /** The server has an import folder (`MARIE_IMPORT_DIR`). Absent: no, and a backup with `includeImport` is refused (`import_not_available`). */
+  readonly importFolder?: boolean;
   /** Called once a restore request is written: the web server starts to watch that job (see `maintenance.ts`). */
   readonly onRestoreStart?: (jobId: string) => void;
 }
@@ -91,7 +95,7 @@ export class BackupArchiveService {
   /** The `server` field of the backup status: null without a worker; the archives only for the installation owner. */
   async serverView(isInstallationOwner: boolean): Promise<BackupServerView | null> {
     if (!(await this.available())) return null;
-    return { archives: isInstallationOwner ? await this.#archives() : [], job: await this.#job() };
+    return { archives: isInstallationOwner ? await this.#archives() : [], job: await this.#job(), importFolder: this.#o.importFolder === true };
   }
 
   async #archives(): Promise<ArchiveView[]> {
@@ -169,9 +173,14 @@ export class BackupArchiveService {
     }
   }
 
-  /** Writes a request for the worker. 409 `backup_service_unavailable`, `backup_key_missing` or `backup_busy`; 403 `not_installation_owner`. */
-  async start(context: SignedInContext): Promise<JobState> {
+  /**
+   * Writes a request for the worker. 409 `backup_service_unavailable`, `backup_key_missing`, `backup_busy` or `import_not_available` (`includeImport` on a server
+   * without an import folder); 403 `not_installation_owner`. Whether the worker can reach the folder is the worker's to say (the job fails with the same code).
+   */
+  async start(context: SignedInContext, options: { includeImport?: boolean } = {}): Promise<JobState> {
     await this.#requireOwner(context);
+    const includeImport = options.includeImport === true;
+    if (includeImport && this.#o.importFolder !== true) throw new HttpError(409, 'import_not_available', 'This server has no import folder (MARIE_IMPORT_DIR).');
     if (!(await this.available())) throw new HttpError(409, 'backup_service_unavailable', 'The backup service is not running.');
     if ((await this.#o.store.status()).keyCount === 0) throw new HttpError(409, 'backup_key_missing', 'Set the backup key first.');
     if (this.#starting) throw busy();
@@ -180,9 +189,9 @@ export class BackupArchiveService {
       const current = await this.#job();
       if (current !== null && (current.status === 'queued' || current.status === 'running')) throw busy();
       await ensureDirs(this.#o.directory);
-      const request: JobRequest = { id: randomUUID(), kind: 'backup', requestedAt: this.#o.clock().toISOString(), requestedBy: context.userId };
+      const request: JobRequest = { id: randomUUID(), kind: 'backup', requestedAt: this.#o.clock().toISOString(), requestedBy: context.userId, ...(includeImport && { includeImport: true }) };
       await writeJsonAtomic(join(this.#dirs.jobs, `${request.id}.json`), request);
-      await this.#audit(context, 'installation.backup_start', {}, { jobId: request.id });
+      await this.#audit(context, 'installation.backup_start', { includeImport }, { jobId: request.id });
       return queuedState(request);
     } finally {
       this.#starting = false;
