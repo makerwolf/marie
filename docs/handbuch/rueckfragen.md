@@ -115,7 +115,7 @@ Reiter:
 - **Erledigt**.
 - **Alle**.
 
-**Mehr laden** holt ältere nach.
+**Mehr laden** holt ältere nach; am Ende der Liste kommen sie auch von selbst.
 
 ### Jetzt benachrichtigen
 

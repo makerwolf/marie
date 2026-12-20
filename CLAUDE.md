@@ -1634,17 +1634,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   pages; one debit for several parts gets no settlement proposal (ADR-0025 proposes invoices only); the sentences were not read by the owner. In
   this worktree `pnpm test:e2e:only receipt-split` matched every spec (the path held the word): name the file `e2e/receipt-split.spec.ts`.
 
-- The receipt list loads by itself (built 2026-12-20, web only, no migration, `lib/useLoadAtEnd.ts`): the button
-  "Weitere laden" is watched with an IntersectionObserver, 600 px ahead; receipts only, the other lists keep the
-  click; a failed load shows the error in place of the list, as before; coming back from a receipt fetches all loaded
-  pages again; a component test with a stand-in observer only, never seen in a browser or on a phone, no e2e; the
-  handbook sentence was not read by the owner.
+- Lists that load by themselves (built 2026-12-20, web only, no migration, `ui/MoreButton.tsx`,
+  `lib/useLoadAtEnd.ts`): the button under a list is watched with an IntersectionObserver, 600 px ahead, on receipts,
+  series, invoices, estimates, bank, journal, contacts, items, inquiries, access log and member activity; lists inside
+  a page keep the click (agent activity, approval history, ledger lines of the annual report, import exceptions); after
+  a failed load only the button tries again; coming back from a detail page fetches all loaded pages again; on the
+  bank page the list loads on while a person scrolls past it to what stands below (not looked at); one component
+  test (receipts) with a stand-in observer, never seen in a browser or on a phone, no e2e loads a second page; the
+  handbook sentences were not read by the owner.
 
 ## Waiting for the owner
 
-- Receipt list that loads by itself (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
-  `deploy/proxmox/ship.sh root@<vm>`. Scroll down "Belege" on a tab with more than 25 receipts, on the phone too, open
-  a receipt far down and go back. Say whether the other lists (invoices, bank, journal) should do the same.
+- Lists that load by themselves (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Scroll down "Belege", "Rechnungen", "Bank" and "Journal" where they hold more
+  than one page, on the phone too, open a row far down and go back. Say where the loading is in the way.
 
 - One PDF with several invoices (ADR-0066, 2026-12-20): `pnpm db:migrate` (migration 0109), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Upload the marketplace PDF with two invoices: the receipt should wait in the inbox with "Diese Datei enthält

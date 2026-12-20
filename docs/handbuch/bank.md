@@ -117,8 +117,8 @@ hoch, entsteht ein neuer Kontoauszug.
 
 ## Bewegungen: Liste, Filter, Suche
 
-Der Reiter **Bewegungen** zeigt die Bewegungen des gewählten Bankkontos, die neueste zuerst, je 25 mit **Weitere
-laden**. Eine Zeile zeigt Datum, Gegenpartei, Verwendungszweck, Stand und den Betrag (**Eingang** oder
+Der Reiter **Bewegungen** zeigt die Bewegungen des gewählten Bankkontos, die neueste zuerst, je 25; am Ende der Liste
+kommen die nächsten von selbst, **Weitere laden** holt sie auch. Eine Zeile zeigt Datum, Gegenpartei, Verwendungszweck, Stand und den Betrag (**Eingang** oder
 **Ausgang**). Pfeiltasten bewegen sich in der Liste; **Esc** schließt die geöffnete Bewegung.
 
 | Stand | Bedeutung |

@@ -6,8 +6,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
-- **The receipt list loads its next receipts by itself** (web only): near the end of the list the next 25 arrive
-  without a click; **Weitere laden** stays for the keyboard.
+- **Long lists load their next rows by themselves** (web only): near the end of the list of receipts, receipt series,
+  invoices, estimates, bank transactions, journal entries, contacts, items, inquiries, the access log and the member
+  activity the next rows arrive without a click; the button under the list stays for the keyboard.
 - **Book clear matches by themselves** (ADR-0020, amendment of 2026-12-20; migration 0108): an organization may switch on
   "Eindeutige Zuordnungen automatisch buchen" (off by default; "Einstellungen, Bankkonten"). After an import or a fetch a
   movement is matched and posted without a question when a ready receipt or an issued invoice has its number in the

@@ -19,7 +19,7 @@ schließen Sie auf der Seite [Jahr abschließen](jahresabschluss.md) ab.
 
 ## Die Liste
 
-Die Buchungen stehen nach Buchungsdatum geordnet, die späteste zuerst, je 25 mit **Weitere laden**. Spalten:
+Die Buchungen stehen nach Buchungsdatum geordnet, die späteste zuerst, je 25; am Ende der Liste kommen die nächsten von selbst, **Weitere laden** holt sie auch. Spalten:
 **Datum**, **Nr.**, **Beschreibung**, **Status**, **Betrag**; bei einem Beleg steht ein Link **Beleg ansehen**.
 
 | Status | Bedeutung |
