@@ -415,10 +415,30 @@ the link of the panel (with the way to "Stornieren" on the entry); a filter "Aut
 `bank_transaction.list`; a link whose entry was reversed does not count); "N automatisch gebucht" in the result of an import and a fetch; one quiet
 line above the list while the setting is off and a proposal shown is `clear`.
 
-Limits: not run when a document becomes ready or is issued later (`receipt.mark_ready`, `invoice.issue`): the packages of the documents do
-not know the bank package and there is no event between them inside a transaction; the next import, fetch or `book_clear_proposals` takes it.
+Limits: (the first version did not run when a document becomes ready or is issued later; it does since the paragraph below.)
 Only the newest 200 open movements are looked at per run. The rule needs the number in the text: a movement found by IBAN, name or date alone is
 never booked by itself. A foreign-currency document is never clear. Receipts with warnings (for example a possible duplicate) are taken as the
 person left them when marking them ready. Not tried with a real bank file or a real scheduled fetch; not seen on a phone or in English; the
 sentences were not read by the owner.
 
+### As built (2026-12-20): when a document becomes available
+
+The rule also runs when the document comes after the payment: at the end of `receipt.mark_ready` and `invoice.issue` (the owner, 2026-12-20). The
+packages of the documents do not know the bank: `@marie/core` holds a port (`DOCUMENT_AVAILABLE_HOOK`, `packages/core/src/document-available.ts`),
+the two commands call it through `followDocument` when the unit of work has one, and `@marie/bank` fills it (`documentAvailableHook`,
+`packages/bank/src/auto-book.ts`; the server adds it to the unit of work in `web/server.ts`, the in-memory setup in `invoicing-setup.ts`). It calls
+`runAutoBook` with `only: { kind, id }`: `computeStrongProposals` loads the whole candidate pool (a rival document still makes a proposal not clear),
+but does the per-movement work only for the newest 1000 open movements whose text holds a number of that document (`findNumber`, the normalisation
+of the suggestions), and only a proposal for that document is booked. All rules of the run stay (setting on, never for an agent, the scopes, both
+or nothing, the link marked `automatic`); the run is wrapped in a savepoint and caught, so it never fails `receipt.mark_ready` or `invoice.issue`.
+Both answers gain `autoBooked: { booked: [{ transactionId, entryId }], refused }`, present only when something followed; the audit event keeps it.
+Web: a notice on the receipt page and on the invoice page ("Die Zahlung war schon auf dem Konto: …") with a link to the transaction; the answer is
+kept in the query cache, so a reload shows the booking in the books but not the notice.
+
+Not triggered: `receipt.mark_ready` of a receipt that was ready already, the sevdesk import (`receipt.import_open`, `invoice.import_issued`), `invoice.import_*`,
+estimates, and the generation of receipts of a series (`receipt.series.*` make receipts in review; marking them ready is `receipt.mark_ready`, so it
+runs then). A reopened invoice issued again runs it too (a new revision of an invoice that is open). `receipt.book` of a receipt and the bank proposal
+for a series receipt (`markReceiptReady` called by a bank command) do not run it: the person is on the bank page there. Limits: more than 1000 open
+movements are not all looked at; the pool is loaded per call (one pass over the ready receipts and open invoices, as for a statement); never run
+through a real server and PostgreSQL by hand beyond the database test; the notice was not seen in a browser or on a phone; the sentences were not
+read by the owner.

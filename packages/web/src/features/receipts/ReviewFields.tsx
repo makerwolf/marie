@@ -31,6 +31,7 @@ import {
   type ReviewForm,
 } from './reviewForm';
 import { bookingEntryOf, useTaxCodes } from './taxCodes';
+import { useRememberAutoBooked } from '../bank/AutoBookedNotice';
 import { useDebounced } from './useDebounced';
 import { useLineProposals } from './useLineProposals';
 
@@ -325,13 +326,17 @@ export function ReviewFields({
     },
   });
 
+  const remember = useRememberAutoBooked();
   const markReady = useMutation({
     mutationFn: async () => {
       setShowMissing(true);
       if (dirty) await save.mutateAsync();
       return callCommand('receipt.mark_ready', { id: receipt.id });
     },
-    onSuccess: (updated) => client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated),
+    onSuccess: (updated) => {
+      remember('receipt', receipt.id, updated.autoBooked);
+      client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
+    },
     onError: () => void reload(),
   });
 

@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { ContactPicker } from '../contacts/ContactPicker';
+import { AutoBookedNotice } from '../bank/AutoBookedNotice';
 import { InvoiceEditor } from './InvoiceEditor';
 import { IssuedInvoice } from './IssuedInvoice';
 
@@ -42,6 +43,7 @@ export function InvoicePage({ invoiceId, fromTransaction }: { invoiceId: string;
   const editing = document.status === 'draft' || document.reopened;
   return (
     <>
+      <AutoBookedNotice kind="invoice" id={document.id} />
       {fromTransaction !== undefined && document.kind === 'advance' && <CreditFromBankNote transactionId={fromTransaction} draft={editing} />}
       {editing ? <InvoiceEditor key={document.id} doc={document} detail={invoice.data} /> : <IssuedInvoice key={document.id} doc={document} detail={invoice.data} />}
     </>

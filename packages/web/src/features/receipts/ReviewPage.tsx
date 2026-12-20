@@ -15,6 +15,7 @@ import { historyAgreementOf } from './extractionModel';
 import { bookingEntryOf } from './taxCodes';
 import { useLineProposals } from './useLineProposals';
 import { FxBlock } from './FxBlock';
+import { AutoBookedNotice } from '../bank/AutoBookedNotice';
 import { DuplicateNotice } from './DuplicateNotice';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
@@ -271,6 +272,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
           )}
           <ImportedNote receipt={data} />
           <DuplicateNotice receipt={data} />
+          <AutoBookedNotice kind="receipt" id={data.id} />
           {reversal !== undefined && (
             <Alert kind="info" title={t('review.reversed.title')}>
               <span data-testid="receipt-reversed">
