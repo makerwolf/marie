@@ -356,7 +356,7 @@ The bank list shows what the panel showed only after opening a transaction (the 
 be assignable fast).
 
 - Server: `bank_transaction.strong_proposals` (`packages/bank/src/strong-proposals.ts`, scope `bank:read`, risk `read`).
-  It reads the open transactions oldest first (`limit` up to 200, `capped` when there were more), the candidate pool
+  It reads the open transactions newest first (`limit` up to 200, `capped` when there were more), the candidate pool
   once, and per transaction the strong suggestion of `suggest`, the strong proposal of `suggest_settlement` and the
   strong entry of `suggest_entries` by the existing functions (`forwardSuggestion`, `settlementProposals`,
   `entrySuggestionsOf`, which was cut out of the handler of `suggest_entries`). Which of the three is shown is

@@ -181,11 +181,11 @@ describe('bank_transaction.strong_proposals (in memory, Austrian module)', () =>
     expect(entry.id).toBeDefined();
   });
 
-  it('looks at the oldest open movements up to the limit and says it was capped', async () => {
+  it('looks at the newest open movements up to the limit and says it was capped', async () => {
     await readyReceipt();
-    const first = await one({ amount: -120_00, bookingDate: '2026-05-13', remittance: 'Zahlung ER-2026-77' });
-    await one({ amount: -1_00, bookingDate: '2026-05-14' });
-    await one({ amount: -2_00, bookingDate: '2026-05-15' });
+    await one({ amount: -1_00, bookingDate: '2026-05-13' });
+    await one({ amount: -2_00, bookingDate: '2026-05-14' });
+    const first = await one({ amount: -120_00, bookingDate: '2026-05-15', remittance: 'Zahlung ER-2026-77' });
     const cut = await strong({ limit: 2 });
     expect(cut.capped).toBe(true);
     expect(cut.proposals.map((proposal) => proposal.transactionId)).toEqual([first.id]);

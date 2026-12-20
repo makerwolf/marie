@@ -48,7 +48,7 @@ export function registerBankStrongProposalCommands(registry: CommandRegistry, co
         'Left out: a transaction with a `taxOffice`, `privateProposal` or `seriesProposal` (they have their own commands), and every transaction whose document or entry is also the proposal of another transaction (ambiguous). ' +
         'A kind of proposal is left out silently when the caller lacks its scope: invoices need invoices:read, receipts receipts:read, entries ledger:read. ' +
         'Nothing is matched or booked: confirm with bank_transaction.match {invoiceId | receiptId | entryId} or bank_transaction.settle, then post the draft with journal.post. ' +
-        'Optionally of one bank account; looks at most `limit` open transactions, oldest first; `capped` says there were more. ' + THIRD_PARTY,
+        'Optionally of one bank account; looks at most `limit` open transactions, newest first (as the list shows them); `capped` says there were more. ' + THIRD_PARTY,
       input: z.object({ bankAccountId: id.optional(), limit: z.int().min(1).max(200).default(200) }),
       output: z.object({ proposals: z.array(proposalOutput), capped: z.boolean() }),
       scope: 'bank:read',
@@ -60,7 +60,7 @@ export function registerBankStrongProposalCommands(registry: CommandRegistry, co
         const ledger = scopes.has('ledger:read');
         const documentKinds = [...(invoices ? (['invoice'] as const) : []), ...(receipts ? (['receipt'] as const) : [])];
         const { startDates } = await startDatesOf(context);
-        const found = await repo(context).listTransactions({ bankAccountId: input.bankAccountId, state: 'open', startDates, limit: input.limit + 1, order: 'oldest' });
+        const found = await repo(context).listTransactions({ bankAccountId: input.bankAccountId, state: 'open', startDates, limit: input.limit + 1, order: 'newest' });
         const capped = found.length > input.limit;
         const transactions = found.slice(0, input.limit);
         if (transactions.length === 0 || (!invoices && !receipts && !ledger)) return { proposals: [], capped };
