@@ -354,7 +354,7 @@ sehr wahrscheinlich** zeigt, nach denselben Regeln.
 Datum, Gegenpartei, Betrag und Treffer; alle Haken sind gesetzt, nehmen Sie heraus, was Sie lieber selbst ansehen.
 **n zuordnen und buchen** arbeitet sie nacheinander ab und zeigt je Bewegung, ob sie gebucht wurde oder warum nicht.
 Gebucht wird nichts ohne Ihren Klick, und jede Buchung können Sie danach mit **Stornieren** zurücknehmen
-([journal.md](journal.md)). Betrachtet werden die ältesten 200 offenen Bewegungen des Bankkontos.
+([journal.md](journal.md)). Betrachtet werden die neuesten 200 offenen Bewegungen des Bankkontos.
 
 ## Vorschläge für private Zahlungen
 
