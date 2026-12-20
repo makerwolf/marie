@@ -67,7 +67,7 @@ export const updateDe = {
   'update.result.error.update_failed': 'Backup, Bauen oder Neustart sind fehlgeschlagen.',
   'update.result.command.finish': 'Die neue Version liegt schon auf dem Server. Auf dem Server beenden Sie die Aktualisierung mit diesem Befehl:',
   'update.result.command.again': 'Auf dem Server versuchen Sie es mit diesem Befehl noch einmal:',
-  'update.result.log': 'Was genau schiefgegangen ist, steht im Protokoll auf dem Server. Die laufende Version ist so lange unverändert.',
+  'update.result.log': 'Was genau schiefgegangen ist, steht auf dem Server in /var/log/marie-update.log. Die laufende Version ist so lange unverändert.',
 
   'update.check.title': 'Nachsehen',
   'update.check.label': 'Nach neuen Versionen suchen',

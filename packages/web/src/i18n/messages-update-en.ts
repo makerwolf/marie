@@ -69,7 +69,7 @@ export const updateEn: Record<keyof typeof updateDe, string> = {
   'update.result.error.update_failed': 'The backup, the build or the restart failed.',
   'update.result.command.finish': 'The new version is already on the server. Finish the update on the server with this command:',
   'update.result.command.again': 'On the server, try again with this command:',
-  'update.result.log': 'What exactly went wrong is in the log on the server. The running version stays unchanged meanwhile.',
+  'update.result.log': 'What exactly went wrong is in /var/log/marie-update.log on the server. The running version stays unchanged meanwhile.',
 
   'update.check.title': 'Looking',
   'update.check.label': 'Look for new versions',

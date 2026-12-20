@@ -7,7 +7,7 @@ import { ExternalCallGate } from '../external-calls.js';
 import type { SignedInContext } from '../web/auth-service.js';
 import { HttpError } from '../web/http.js';
 import { ReleaseChecker } from './release-checker.js';
-import { UpdateService } from './update-service.js';
+import { UpdateService, installedForComparison } from './update-service.js';
 import { hostFile, requestFile, stateFile } from './update-files.js';
 
 const NOW = new Date('2026-12-20T12:00:00Z');
@@ -52,7 +52,7 @@ describe('UpdateService', () => {
       return error instanceof HttpError ? `${error.status} ${error.body().error.reason}` : String(error);
     }
   };
-  const host = (at = minutesAgo(1)) => writeFile(hostFile(dir), JSON.stringify({ at, installed: 'v2026.12.0-alpha.4', agent: 1 }));
+  const host = (at = minutesAgo(1), installed = 'v2026.12.0-alpha.4') => writeFile(hostFile(dir), JSON.stringify({ at, installed, agent: 1 }));
   const input = (over: Partial<Parameters<UpdateService['start']>[1]> = {}) => ({ tag: 'v2026.12.0-alpha.5', allowUncomparable: false, currentPassword: 'pw', code: '123456', address: '1.2.3.4', ...over });
 
   beforeEach(async () => {
@@ -133,19 +133,34 @@ describe('UpdateService', () => {
   });
 
   it('installs only a newer release; an installation that is no tag needs the confirmation', async () => {
-    const same = make('v2026.12.0-alpha.5');
-    await host();
+    // The name the host reports decides; the version of the image (package.json, without the `v`) only where no host answers.
+    const same = make('2026.12.0-alpha.5');
+    await host(minutesAgo(1), 'v2026.12.0-alpha.5');
     await same.service.check(context(OWNER));
     expect(await code(same.service.start(context(OWNER), input()))).toBe('409 not_newer');
-    const older = make('v2026.12.0');
+    const older = make('2026.12.0');
+    await host(minutesAgo(1), 'v2026.12.0');
     await older.service.check(context(OWNER));
     expect(await code(older.service.start(context(OWNER), input()))).toBe('409 not_newer');
 
-    const local = make('local-20261220');
+    // A source copied from a computer: the image says alpha.4, the host knows it is no release.
+    const local = make('2026.12.0-alpha.4');
+    await host(minutesAgo(1), 'local-0123456789ab');
     await local.service.check(context(OWNER));
     expect(await code(local.service.start(context(OWNER), input()))).toBe('409 uncomparable_needs_confirmation');
     await local.service.start(context(OWNER), input({ allowUncomparable: true }));
     expect(JSON.parse(await readFile(requestFile(dir), 'utf8')).allowUncomparable).toBe(true);
+  });
+
+  it('compares with the image version, with a v, where no host answers', async () => {
+    expect(installedForComparison('2026.12.0-alpha.4', { available: false, installed: null })).toBe('v2026.12.0-alpha.4');
+    expect(installedForComparison('2026.12.0-alpha.4', { available: false, installed: 'local-0123456789ab' })).toBe('v2026.12.0-alpha.4');
+    expect(installedForComparison('2026.12.0-alpha.4', { available: true, installed: 'local-0123456789ab' })).toBe('local-0123456789ab');
+    expect(installedForComparison('something', { available: false, installed: null })).toBe('something');
+    expect(installedForComparison(undefined, { available: false, installed: null })).toBeUndefined();
+    const { service } = make('2026.12.0-alpha.4');
+    await service.check(context(OWNER));
+    expect(await service.view(context(OWNER))).toMatchObject({ comparison: 'newer', host: { available: false } });
   });
 
   it('refuses while an update runs, and again once its state is final', async () => {
