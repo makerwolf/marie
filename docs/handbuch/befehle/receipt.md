@@ -26,6 +26,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Belege](../belege.md). Zur√
 | [`receipt.merge`](#receiptmerge) | `receipts:write` | `draft` |
 | [`receipt.reject`](#receiptreject) | `receipts:write` | `draft` |
 | [`receipt.reopen`](#receiptreopen) | `receipts:write` | `draft` |
+| [`receipt.split`](#receiptsplit) | `receipts:write` | `draft` |
 | [`receipt.update`](#receiptupdate) | `receipts:write` | `draft` |
 
 ## receipt.add_late_file
@@ -112,6 +113,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -205,6 +208,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -321,6 +328,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -414,6 +423,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -531,6 +544,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -624,6 +639,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -751,6 +770,8 @@ Eingabe:
       role: "page" | "attachment";
       addedLate: boolean;
       addedAt: string | null;
+      pageFrom: number | null;
+      pageTo: number | null;
     }[];
     mergedInto: string | null;
     unreadPages: number;
@@ -844,6 +865,10 @@ Eingabe:
         }[];
       }[];
       fileIds: string[];
+      documentRanges?: {
+        pageFrom: number;
+        pageTo: number;
+      }[];
       createdAt: string;
     }) | null;
     checks: {
@@ -946,6 +971,7 @@ Eingabe:
 {
   created: boolean;
   duplicateOf: string | null;
+  duplicateOfAll: string[];
   receipt: {
     id: string;
     status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
@@ -1005,6 +1031,8 @@ Eingabe:
       role: "page" | "attachment";
       addedLate: boolean;
       addedAt: string | null;
+      pageFrom: number | null;
+      pageTo: number | null;
     }[];
     mergedInto: string | null;
     unreadPages: number;
@@ -1098,6 +1126,10 @@ Eingabe:
         }[];
       }[];
       fileIds: string[];
+      documentRanges?: {
+        pageFrom: number;
+        pageTo: number;
+      }[];
       createdAt: string;
     }) | null;
     checks: {
@@ -1298,6 +1330,8 @@ Eingabe:
       role: "page" | "attachment";
       addedLate: boolean;
       addedAt: string | null;
+      pageFrom: number | null;
+      pageTo: number | null;
     }[];
     mergedInto: string | null;
     unreadPages: number;
@@ -1391,6 +1425,10 @@ Eingabe:
         }[];
       }[];
       fileIds: string[];
+      documentRanges?: {
+        pageFrom: number;
+        pageTo: number;
+      }[];
       createdAt: string;
     }) | null;
     checks: {
@@ -1441,6 +1479,7 @@ Eingabe:
   id: string;
   replace?: boolean;
   extractionHint?: string | null;
+  asOneDocument?: boolean;
 }
 ```
 
@@ -1506,6 +1545,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -1599,6 +1640,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -1765,6 +1810,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -1858,6 +1905,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -2265,6 +2316,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -2358,6 +2411,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -2472,6 +2529,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -2565,6 +2624,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -2678,6 +2741,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -2771,6 +2836,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -2883,6 +2952,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -2976,6 +3047,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {
@@ -3005,6 +3080,229 @@ Eingabe:
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
+}
+```
+
+</details>
+
+## receipt.split
+
+Cut the receipt along the pages of one PDF file that holds several documents (ADR-0066): a marketplace hands over one PDF for an order several sellers fulfilled. MARIE cuts no PDF: the file stays whole and every receipt names its pages (pageFrom, pageTo of each file in receipt.get; the same file is then held by several receipts, receipt.capture names them in duplicateOfAll). ranges are the pages of the documents in order, 1-based and inclusive, not overlapping, inside the pages the receipt holds of this file now (the whole file, or its range): at least two ranges, or one that is smaller than what the receipt holds (it then keeps only these pages; the rest are named by no receipt). The receipt keeps the first range; every further range becomes a receipt of its own (same direction, in the inbox, no values). The other files of the receipt stay with it. Nothing is read at the command, but the values of the receipt were read from the mixed pages: after the split every part is read as a newly captured receipt is (by the model when one is set up, else by the rules), the first part replacing what the receipt had, also what a person entered; a receipt that is ready goes back to needs_review. The way back is receipt.merge (it joins ranges that touch). Only for a PDF file with the role page of a receipt that is in the inbox, needs_review or ready (not booked, imported, rejected, frozen), has no receipt series and whose values were not read from this file as a structured e-invoice (structured_run); a file that was booked whole is split only after the booking was reversed. Refused: page_range_invalid (ranges not in order, overlapping, or outside the pages the receipt holds), page_count_unavailable (the PDF cannot be opened), job_running, invalid_input (not a PDF, or a split that changes nothing), file_pages_taken (another receipt holds some of the pages). Output: this receipt as it is now, and the new receipts with their pages.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:write` | `draft` (Entwurf) | [`receipt.merge`](#receiptmerge) |
+
+Eingabe:
+
+```ts
+{
+  receiptId: string;
+  fileId: string;
+  ranges: {
+    pageFrom: number;
+    pageTo: number;
+  }[];
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  receipt: {
+    id: string;
+    status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+    origin: "capture" | "import" | "series";
+    kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+    direction: "expense" | "income";
+    supplierName: string | null;
+    supplierVatId: string | null;
+    documentNumber: string | null;
+    issueDate: string | null;
+    serviceDateFrom: string | null;
+    serviceDateTo: string | null;
+    dueDate: string | null;
+    currency: string | null;
+    netTotal: number | null;
+    taxTotal: number | null;
+    grossTotal: number | null;
+    statedTaxBase: number | null;
+    extractionHint: string | null;
+    paymentHints: {
+      iban?: string;
+      reference?: string;
+      alreadyPaid?: boolean;
+      note?: string;
+    };
+    rejectedReason: string | null;
+    reviewedAt: string | null;
+    reviewedBy: {
+      type: string;
+      id: string;
+    } | null;
+    createdAt: string;
+    createdBy: {
+      type: string;
+      id: string;
+    };
+    journalEntryId: string | null;
+    fx: {
+      vatRate: string;
+      vatRateDate: string;
+      vatRateSource: "ecb" | "manual" | "import";
+      paidBase: number;
+    } | null;
+    series: {
+      id: string;
+      name: string;
+    } | null;
+    files: {
+      id: string;
+      sha256: string;
+      size: number;
+      mimeType: string;
+      originalName: string;
+      source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+      retainUntil: string;
+      createdAt: string;
+      role: "page" | "attachment";
+      addedLate: boolean;
+      addedAt: string | null;
+      pageFrom: number | null;
+      pageTo: number | null;
+    }[];
+    mergedInto: string | null;
+    unreadPages: number;
+    lines: {
+      position: number;
+      description: string;
+      accountId: string | null;
+      taxCodeKey: string | null;
+      net: number;
+      tax: number;
+      rateBpSnapshot: number | null;
+      asset: {
+        designation: string;
+        assetClass: string;
+        inServiceDate: string;
+        usefulLifeYears: number;
+        supplierAddress?: string | null;
+      } | null;
+      importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
+    }[];
+    entries: {
+      id: string;
+      entryDate: string;
+      status: "draft" | "posted";
+      sequenceNo: number | null;
+      reversesEntryId: string | null;
+    }[];
+    extraction: ({
+      method: "structured";
+      syntax: "cii" | "ubl" | "ebinterface";
+      specification: string | null;
+      container: "xml" | "pdf";
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fileIds: string[];
+      createdAt: string;
+    } | {
+      method: "model";
+      outcome: "applied" | "not_applied" | "failed";
+      provider: string;
+      model: string;
+      modelDigest: string | null;
+      providerHost: string | null;
+      tokens: {
+        prompt: number | null;
+        cached: number | null;
+        completion: number | null;
+        reasoning: number | null;
+      } | null;
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      fileIds: string[];
+      createdAt: string;
+    } | {
+      method: "rules";
+      outcome: "applied" | "not_applied" | "failed";
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      fileIds: string[];
+      documentRanges?: {
+        pageFrom: number;
+        pageTo: number;
+      }[];
+      createdAt: string;
+    }) | null;
+    checks: {
+      code: string;
+      severity: "error" | "warning";
+      message: string;
+      line?: number;
+    }[];
+    duplicates: {
+      receiptId: string;
+      reason: "same_number" | "same_values";
+      status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      supplierName: string | null;
+      documentNumber: string | null;
+      issueDate: string | null;
+      grossTotal: number | null;
+      currency: string | null;
+    }[];
+    importedFrom: {
+      sourceSystem: string;
+      sourceKind: string;
+    } | null;
+    extractionState: {
+      providerOn: boolean;
+      provider: string | null;
+      model: string | null;
+      setting: "undecided" | "off" | "ollama" | "openai_compatible";
+      jobRunning: boolean;
+    };
+  };
+  newReceipts: {
+    id: string;
+    pageFrom: number;
+    pageTo: number;
+  }[];
 }
 ```
 
@@ -3125,6 +3423,8 @@ Eingabe:
     role: "page" | "attachment";
     addedLate: boolean;
     addedAt: string | null;
+    pageFrom: number | null;
+    pageTo: number | null;
   }[];
   mergedInto: string | null;
   unreadPages: number;
@@ -3218,6 +3518,10 @@ Eingabe:
       }[];
     }[];
     fileIds: string[];
+    documentRanges?: {
+      pageFrom: number;
+      pageTo: number;
+    }[];
     createdAt: string;
   }) | null;
   checks: {

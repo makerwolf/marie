@@ -20,11 +20,11 @@ export class ExportError extends Error {
   override readonly name = 'ExportError';
 }
 
-export const SKIP_REASONS = ['no_file', 'several_pages', 'file_type_unsupported', 'no_supplier_name', 'no_issue_date', 'no_currency', 'no_gross', 'file_unavailable', 'receipt_unavailable'] as const;
+export const SKIP_REASONS = ['no_file', 'several_pages', 'pages_of_a_file', 'file_type_unsupported', 'no_supplier_name', 'no_issue_date', 'no_currency', 'no_gross', 'file_unavailable', 'receipt_unavailable'] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
 /** The parts of `receipt.get` this export reads. Everything else the server sends is ignored. */
-interface ReceiptFile { readonly id: string; readonly mimeType: string; readonly role?: string }
+interface ReceiptFile { readonly id: string; readonly mimeType: string; readonly role?: string; readonly pageFrom?: number | null; readonly pageTo?: number | null }
 interface ReceiptLine { readonly net: number; readonly tax: number; readonly rateBpSnapshot: number | null }
 interface ReceiptData {
   readonly id: string;
@@ -286,6 +286,8 @@ export async function runExport(options: ExportOptions): Promise<ExportSummary> 
       const pages = receipt.files.filter((f) => f.role === undefined || f.role === 'page');
       if (receipt.files.length === 0) { skip('no_file'); continue; }
       if (pages.length > 1) { skip('several_pages'); continue; }
+      // A receipt that holds some pages of a PDF (ADR-0066) is not a case of its own: its document is a part of a file.
+      if (pages.some((f) => f.pageFrom != null)) { skip('pages_of_a_file'); continue; }
       const file = pages.find((f) => MIME_EXTENSION[f.mimeType] !== undefined);
       if (file === undefined) { skip('file_type_unsupported'); continue; }
       const mapped = truthOf(receipt);

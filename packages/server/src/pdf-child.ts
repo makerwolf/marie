@@ -17,9 +17,9 @@ runChild({
     return readPdfAttachments(payload.bytes);
   },
   /** Text lines and layout of the first pages. */
-  text: async (payload: BytesPayload & { readonly maxPages?: number }) => {
+  text: async (payload: BytesPayload & { readonly maxPages?: number; readonly pages?: { readonly from: number; readonly to: number } }) => {
     const { readPdfText } = await import('@marie/extraction');
-    return readPdfText(payload.bytes, payload.maxPages === undefined ? undefined : { maxPages: payload.maxPages });
+    return readPdfText(payload.bytes, payload.maxPages === undefined && payload.pages === undefined ? undefined : { ...(payload.maxPages !== undefined && { maxPages: payload.maxPages }), ...(payload.pages !== undefined && { pages: payload.pages }) });
   },
   /** PNG images of the selected pages (the first two and the last of a long document) or of exactly `pages`. */
   render: async (payload: BytesPayload & { readonly maxPages: number; readonly maxLongSide: number; readonly pages?: readonly number[] }) => {

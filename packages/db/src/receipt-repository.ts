@@ -6,6 +6,7 @@ import {
   type FileRecord,
   type ReceiptFileRecord,
   type ReceiptFileRole,
+  type PageRange,
   MAX_RECEIPT_FILES,
   type ExtractionSummary,
   type NewExtractionRun,
@@ -90,6 +91,7 @@ export function translateReceiptDbError(error: unknown): unknown {
   }
   const match = /^marie:([a-z_]+)/.exec(error.message);
   const message = error.message.replace(/^marie:[a-z_]+:\s*/, '');
+  if (match?.[1] === 'file_pages_taken') return new ReceiptError('file_pages_taken', message);
   if (match?.[1] === 'receipt_frozen') return new ReceiptError('frozen', message);
   if (match?.[1] === 'receipt_merged') return new ReceiptError('merged_receipt', message);
   if (match?.[1] === 'receipt_transition') return new ReceiptError('wrong_status', message);
@@ -115,10 +117,10 @@ function toFile(row: FileRow): FileRecord {
   };
 }
 
-type ReceiptFileRow = FileRow & { rf_role: 'page' | 'attachment'; rf_added_late: boolean; rf_added_at: Date | null };
+type ReceiptFileRow = FileRow & { rf_role: 'page' | 'attachment'; rf_added_late: boolean; rf_added_at: Date | null; rf_page_from: number | null; rf_page_to: number | null };
 
 function toReceiptFile(row: ReceiptFileRow): ReceiptFileRecord {
-  return { ...toFile(row), role: row.rf_role, addedLate: row.rf_added_late, addedAt: row.rf_added_at === null ? null : row.rf_added_at.toISOString() };
+  return { ...toFile(row), role: row.rf_role, addedLate: row.rf_added_late, addedAt: row.rf_added_at === null ? null : row.rf_added_at.toISOString(), pageFrom: row.rf_page_from, pageTo: row.rf_page_to };
 }
 
 function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptRecord {
@@ -233,13 +235,25 @@ export class PgReceiptRepository implements ReceiptRepository {
   }
 
   async findByContent(sha256: string): Promise<ReceiptDetail | undefined> {
-    const row = await this.#db
+    return (await this.findAllByContent(sha256))[0];
+  }
+
+  async findAllByContent(sha256: string): Promise<readonly ReceiptDetail[]> {
+    const rows = await this.#db
       .selectFrom('file as f')
       .innerJoin('receipt_file as rf', (join) => join.onRef('rf.file_id', '=', 'f.id').onRef('rf.organization_id', '=', 'f.organization_id'))
+      .innerJoin('receipt as r', (join) => join.onRef('r.id', '=', 'rf.receipt_id').onRef('r.organization_id', '=', 'rf.organization_id'))
       .select('rf.receipt_id')
       .where('f.sha256', '=', sha256)
-      .executeTakeFirst();
-    return row === undefined ? undefined : this.get(row.receipt_id);
+      .orderBy('r.created_at')
+      .orderBy('r.id')
+      .execute();
+    const found: ReceiptDetail[] = [];
+    for (const row of rows) {
+      const detail = await this.get(row.receipt_id);
+      if (detail !== undefined) found.push(detail);
+    }
+    return found;
   }
 
   async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind; direction?: ReceiptDirection | undefined; proposal?: ReceiptProposal | undefined; extraction?: NewExtractionRun | undefined }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
@@ -392,7 +406,7 @@ export class PgReceiptRepository implements ReceiptRepository {
       .selectFrom('receipt_file as rf')
       .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
       .selectAll('f')
-      .select(['rf.role as rf_role', 'rf.added_late as rf_added_late', 'rf.added_at as rf_added_at'])
+      .select(['rf.role as rf_role', 'rf.added_late as rf_added_late', 'rf.added_at as rf_added_at', 'rf.page_from as rf_page_from', 'rf.page_to as rf_page_to'])
       .where('rf.receipt_id', '=', id)
       .orderBy('rf.position')
       .execute();
@@ -412,7 +426,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     }));
     const run = await this.#db
       .selectFrom('extraction_run')
-      .select(['id', 'file_id', 'further_file_ids', 'method', 'syntax', 'specification', 'container', 'problems', 'outcome', 'provider', 'model', 'model_digest', 'provider_host', 'tokens_prompt', 'tokens_cached', 'tokens_completion', 'tokens_reasoning', 'pipeline_version', 'duration_ms', 'created_at'])
+      .select(['id', 'file_id', 'further_file_ids', 'method', 'syntax', 'specification', 'container', 'problems', 'outcome', 'provider', 'model', 'model_digest', 'provider_host', 'tokens_prompt', 'tokens_cached', 'tokens_completion', 'tokens_reasoning', 'pipeline_version', 'duration_ms', 'document_ranges', 'created_at'])
       .where('receipt_id', '=', id)
       .orderBy('id', 'desc')
       .limit(1)
@@ -440,6 +454,7 @@ export class PgReceiptRepository implements ReceiptRepository {
           .map((field) => ({ name: field.name as ExtractionFieldName, value: field.value, confidence: field.confidence, reasons: field.reasons }))
           .sort((a, b) => EXTRACTION_FIELD_NAMES.indexOf(a.name) - EXTRACTION_FIELD_NAMES.indexOf(b.name)),
         fileIds: [run.file_id, ...run.further_file_ids],
+        ...(Array.isArray(run.document_ranges) && run.document_ranges.length >= 2 && { documentRanges: run.document_ranges as { pageFrom: number; pageTo: number }[] }),
         createdAt: run.created_at.toISOString(),
       };
     } else if (run !== undefined && run.method === 'model' && run.outcome !== null && run.provider !== null && run.model !== null && run.pipeline_version !== null && run.duration_ms !== null) {
@@ -590,14 +605,14 @@ export class PgReceiptRepository implements ReceiptRepository {
       .where('f.mime_type', 'in', [...mimeTypes])
       .where((eb) => eb.not(eb.exists(eb.selectFrom('extraction_run as x').select('x.id').whereRef('x.receipt_id', '=', 'r.id').whereRef('x.organization_id', '=', 'r.organization_id'))));
     const total = await waiting.select(sql<string>`count(*)`.as('n')).executeTakeFirstOrThrow();
-    const rows = await waiting.select(['r.id as receipt_id', 'f.id as file_id', 'f.storage_key', 'f.mime_type']).orderBy('r.id').limit(limit).execute();
+    const rows = await waiting.select(['r.id as receipt_id', 'f.id as file_id', 'f.storage_key', 'f.mime_type', 'rf.page_from', 'rf.page_to']).orderBy('r.id').limit(limit).execute();
     const further =
       rows.length === 0
         ? []
         : await this.#db
             .selectFrom('receipt_file as rf')
             .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
-            .select(['rf.receipt_id', 'f.id as file_id', 'f.storage_key', 'f.mime_type'])
+            .select(['rf.receipt_id', 'f.id as file_id', 'f.storage_key', 'f.mime_type', 'rf.page_from', 'rf.page_to'])
             .where('rf.receipt_id', 'in', rows.map((row) => row.receipt_id))
             .where('rf.role', '=', 'page')
             .where('rf.position', '>', 1)
@@ -612,7 +627,9 @@ export class PgReceiptRepository implements ReceiptRepository {
         fileId: row.file_id,
         storageKey: row.storage_key,
         mimeType: row.mime_type,
-        furtherPages: further.filter((page) => page.receipt_id === row.receipt_id).map((page) => ({ fileId: page.file_id, storageKey: page.storage_key, mimeType: page.mime_type })),
+        pageFrom: row.page_from,
+        pageTo: row.page_to,
+        furtherPages: further.filter((page) => page.receipt_id === row.receipt_id).map((page) => ({ fileId: page.file_id, storageKey: page.storage_key, mimeType: page.mime_type, pageFrom: page.page_from, pageTo: page.page_to })),
       })),
     };
   }
@@ -917,6 +934,7 @@ export class PgReceiptRepository implements ReceiptRepository {
         pipeline_version: run.pipelineVersion,
         duration_ms: Math.round(run.durationMs),
         further_file_ids: [...(run.furtherFileIds ?? [])],
+        document_ranges: run.method === 'rules' && run.documentRanges !== undefined && run.documentRanges.length >= 2 ? JSON.stringify(run.documentRanges) : null,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -957,6 +975,7 @@ export class PgReceiptRepository implements ReceiptRepository {
       .selectAll('f')
       .select('rf.receipt_id')
       .where('f.id', '=', fileId)
+      .orderBy('rf.id')
       .executeTakeFirst();
     return row === undefined ? undefined : { file: toFile(row), receiptId: row.receipt_id };
   }
@@ -1290,16 +1309,34 @@ export class PgReceiptRepository implements ReceiptRepository {
     }
   }
 
-  async moveFiles(input: { readonly fromReceiptId: string; readonly toReceiptId: string; readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[] }): Promise<void> {
+  async moveFiles(input: {
+    readonly fromReceiptId: string;
+    readonly toReceiptId: string;
+    readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole; readonly joinInto?: PageRange | null | undefined }[];
+  }): Promise<void> {
     try {
       if (input.fromReceiptId === input.toReceiptId) throw new ReceiptError('invalid_input', 'The files already belong to this receipt.');
       const held = await this.#filesOf(input.fromReceiptId);
       if (input.files.some((file) => !held.some((row) => row.file_id === file.fileId))) throw new ReceiptError('invalid_input', 'A file does not belong to the receipt it is taken from.');
-      let position = await this.#lastPosition(input.toReceiptId);
-      if ((await this.#filesOf(input.toReceiptId)).length + input.files.length > MAX_RECEIPT_FILES) {
+      const joined = input.files.filter((file) => file.joinInto !== undefined);
+      const targetHeld = await this.#filesOf(input.toReceiptId);
+      if (targetHeld.length + input.files.length - joined.length > MAX_RECEIPT_FILES) {
         throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files.`);
       }
+      let position = await this.#lastPosition(input.toReceiptId);
       for (const file of input.files) {
+        if (file.joinInto !== undefined) {
+          // Touching ranges of one file: the link of the source goes, the link of the target takes the joined range (ADR-0066 section 2).
+          const own = targetHeld.find((row) => row.file_id === file.fileId);
+          if (own === undefined) throw new ReceiptError('invalid_input', 'The receipt holds no link of this file to join.');
+          await this.#db.deleteFrom('receipt_file').where('receipt_id', '=', input.fromReceiptId).where('file_id', '=', file.fileId).execute();
+          await this.#db
+            .updateTable('receipt_file')
+            .set(file.joinInto === null ? { page_from: null, page_to: null } : { page_from: file.joinInto.pageFrom, page_to: file.joinInto.pageTo })
+            .where('id', '=', own.id)
+            .execute();
+          continue;
+        }
         position += 1;
         await this.#db.updateTable('receipt_file').set({ receipt_id: input.toReceiptId, position, role: file.role }).where('receipt_id', '=', input.fromReceiptId).where('file_id', '=', file.fileId).execute();
       }
@@ -1308,6 +1345,33 @@ export class PgReceiptRepository implements ReceiptRepository {
       for (const [index, row] of held.filter((candidate) => !moved.has(candidate.file_id)).entries()) {
         if (row.position !== index + 1) await this.#db.updateTable('receipt_file').set({ position: index + 1 }).where('id', '=', row.id).execute();
       }
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async setFileRange(receiptId: string, fileId: string, range: PageRange | null): Promise<void> {
+    try {
+      const updated = await this.#db
+        .updateTable('receipt_file')
+        .set(range === null ? { page_from: null, page_to: null } : { page_from: range.pageFrom, page_to: range.pageTo })
+        .where('receipt_id', '=', receiptId)
+        .where('file_id', '=', fileId)
+        .returning('id')
+        .executeTakeFirst();
+      if (updated === undefined) throw new ReceiptError('file_not_found', 'The receipt has no such file.');
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async linkFile(receiptId: string, fileId: string, range: PageRange, role: ReceiptFileRole = 'page'): Promise<void> {
+    try {
+      if ((await this.#filesOf(receiptId)).length >= MAX_RECEIPT_FILES) throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files.`);
+      await this.#db
+        .insertInto('receipt_file')
+        .values({ organization_id: this.#organizationId, receipt_id: receiptId, file_id: fileId, position: (await this.#lastPosition(receiptId)) + 1, role, page_from: range.pageFrom, page_to: range.pageTo })
+        .execute();
     } catch (error) {
       throw translateReceiptDbError(error);
     }

@@ -7,6 +7,7 @@ import {
   type FileRecord,
   type ReceiptFileRecord,
   type ReceiptFileRole,
+  type PageRange,
   MAX_RECEIPT_FILES,
   type ExtractionSummary,
   type NewExtractionRun,
@@ -98,6 +99,8 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   readonly #files = new Map<string, FileRecord>();
   /** Role and lateness of each file on the receipt that holds it (the table `receipt_file`). */
   readonly #fileMeta = new Map<string, { role: ReceiptFileRole; addedLate: boolean; addedAt: string }>();
+  /** The pages of a file that belong to a receipt (the table `receipt_file`, ADR-0066), by `receiptId|fileId`; a link without an entry is the whole file. */
+  readonly #ranges = new Map<string, PageRange>();
   readonly #series: StoredSeries[] = [];
   readonly #ledger: InMemoryLedgerRepository | undefined;
   /** Who created what; tests set it. The database takes it from the transaction. */
@@ -150,7 +153,10 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return {
       ...stored.record,
       mergedIntoId: stored.mergedIntoId ?? null,
-      files: stored.fileIds.map((fileId): ReceiptFileRecord => ({ ...(this.#files.get(fileId) as FileRecord), ...(this.#fileMeta.get(fileId) as { role: ReceiptFileRole; addedLate: boolean; addedAt: string }) })),
+      files: stored.fileIds.map((fileId): ReceiptFileRecord => {
+        const range = this.#ranges.get(`${stored.record.id}|${fileId}`);
+        return { ...(this.#files.get(fileId) as FileRecord), ...(this.#fileMeta.get(fileId) as { role: ReceiptFileRole; addedLate: boolean; addedAt: string }), pageFrom: range?.pageFrom ?? null, pageTo: range?.pageTo ?? null };
+      }),
       lines: stored.lines,
       entries: await this.#entriesOf(stored.record.id),
       extraction: stored.extraction,
@@ -170,12 +176,18 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   }
 
   async findByContent(sha256: string): Promise<ReceiptDetail | undefined> {
+    return (await this.findAllByContent(sha256))[0];
+  }
+
+  async findAllByContent(sha256: string): Promise<readonly ReceiptDetail[]> {
     const file = [...this.#files.values()].find((candidate) => candidate.sha256 === sha256);
-    if (file === undefined) return undefined;
-    const stored = this.#receipts.find((candidate) => candidate.fileIds.includes(file.id));
-    if (stored === undefined) return undefined;
-    await this.#sync(stored);
-    return this.#detail(stored);
+    if (file === undefined) return [];
+    const found: ReceiptDetail[] = [];
+    for (const stored of this.#receipts.filter((candidate) => candidate.fileIds.includes(file.id))) {
+      await this.#sync(stored);
+      found.push(await this.#detail(stored));
+    }
+    return found;
   }
 
   async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind; direction?: ReceiptDirection | undefined; proposal?: ReceiptProposal | undefined; extraction?: NewExtractionRun | undefined }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
@@ -385,8 +397,12 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         .slice(1)
         .map((fileId) => this.#files.get(fileId) as FileRecord)
         .filter((candidate) => this.#fileMeta.get(candidate.id)?.role === 'page' && mimeTypes.includes(candidate.mimeType))
-        .map((candidate) => ({ fileId: candidate.id, storageKey: candidate.storageKey, mimeType: candidate.mimeType }));
-      waiting.push({ receiptId: stored.record.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, furtherPages });
+        .map((candidate) => {
+          const range = this.#ranges.get(`${stored.record.id}|${candidate.id}`);
+          return { fileId: candidate.id, storageKey: candidate.storageKey, mimeType: candidate.mimeType, pageFrom: range?.pageFrom ?? null, pageTo: range?.pageTo ?? null };
+        });
+      const own = this.#ranges.get(`${stored.record.id}|${file.id}`);
+      waiting.push({ receiptId: stored.record.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, pageFrom: own?.pageFrom ?? null, pageTo: own?.pageTo ?? null, furtherPages });
     }
     return { total: waiting.length, items: waiting.slice(0, limit) };
   }
@@ -590,7 +606,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const fields = run.fields.map((field) => ({ ...field, reasons: [...field.reasons] }));
     stored.extraction =
       run.method === 'rules'
-        ? { method: 'rules', outcome: run.outcome, pipelineVersion: run.pipelineVersion, durationMs: run.durationMs, problems: run.problems, fields, fileIds, createdAt: new Date().toISOString() }
+        ? { method: 'rules', outcome: run.outcome, pipelineVersion: run.pipelineVersion, durationMs: run.durationMs, problems: run.problems, fields, fileIds, ...(run.documentRanges !== undefined && run.documentRanges.length >= 2 && { documentRanges: run.documentRanges.map((range) => ({ ...range })) }), createdAt: new Date().toISOString() }
         : {
             method: 'model',
             outcome: run.outcome,
@@ -871,20 +887,68 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     stored.fileIds = ids;
   }
 
-  async moveFiles(input: { readonly fromReceiptId: string; readonly toReceiptId: string; readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[] }): Promise<void> {
+  /** Whether another receipt holds pages of the file that `range` (null: the whole file) would share (the guard of migration 0109). */
+  #assertPagesFree(receiptId: string, fileId: string, range: PageRange | null): void {
+    for (const other of this.#receipts) {
+      if (other.record.id === receiptId || !other.fileIds.includes(fileId)) continue;
+      const held = this.#ranges.get(`${other.record.id}|${fileId}`);
+      if (range === null || held === undefined || (held.pageFrom <= range.pageTo && held.pageTo >= range.pageFrom)) {
+        throw new ReceiptError('file_pages_taken', 'Another receipt holds some of these pages of the file already.');
+      }
+    }
+  }
+
+  async moveFiles(input: {
+    readonly fromReceiptId: string;
+    readonly toReceiptId: string;
+    readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole; readonly joinInto?: PageRange | null | undefined }[];
+  }): Promise<void> {
     const from = this.#require(await this.#find(input.fromReceiptId), input.fromReceiptId);
     const to = this.#require(await this.#find(input.toReceiptId), input.toReceiptId);
     if (from === to) throw new ReceiptError('invalid_input', 'The files already belong to this receipt.');
     this.#assertNotFrozen(from);
     if (input.files.some((file) => !from.fileIds.includes(file.fileId))) throw new ReceiptError('invalid_input', 'A file does not belong to the receipt it is taken from.');
-    if (to.fileIds.length + input.files.length > MAX_RECEIPT_FILES) throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files.`);
+    const joined = input.files.filter((file) => file.joinInto !== undefined);
+    if (to.fileIds.length + input.files.length - joined.length > MAX_RECEIPT_FILES) throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files.`);
     const late = this.#isFrozen(to);
     for (const file of input.files) {
+      const fromKey = `${from.record.id}|${file.fileId}`;
+      if (file.joinInto !== undefined) {
+        if (!to.fileIds.includes(file.fileId)) throw new ReceiptError('invalid_input', 'The receipt holds no link of this file to join.');
+        this.#ranges.delete(fromKey);
+        from.fileIds = from.fileIds.filter((fileId) => fileId !== file.fileId);
+        if (file.joinInto === null) this.#ranges.delete(`${to.record.id}|${file.fileId}`);
+        else this.#ranges.set(`${to.record.id}|${file.fileId}`, { ...file.joinInto });
+        continue;
+      }
+      if (to.fileIds.includes(file.fileId)) throw new ReceiptError('file_pages_taken', 'The receipt holds this file already; join the ranges (joinInto).');
       const previous = this.#fileMeta.get(file.fileId);
       this.#fileMeta.set(file.fileId, { role: file.role, addedLate: late, addedAt: late ? new Date().toISOString() : (previous?.addedAt ?? new Date().toISOString()) });
+      const range = this.#ranges.get(fromKey);
+      this.#ranges.delete(fromKey);
+      if (range !== undefined) this.#ranges.set(`${to.record.id}|${file.fileId}`, range);
       from.fileIds = from.fileIds.filter((fileId) => fileId !== file.fileId);
       to.fileIds.push(file.fileId);
     }
+  }
+
+  async setFileRange(receiptId: string, fileId: string, range: PageRange | null): Promise<void> {
+    const stored = this.#require(await this.#find(receiptId), receiptId);
+    this.#assertNotFrozen(stored);
+    if (!stored.fileIds.includes(fileId)) throw new ReceiptError('file_not_found', 'The receipt has no such file.');
+    this.#assertPagesFree(receiptId, fileId, range);
+    if (range === null) this.#ranges.delete(`${receiptId}|${fileId}`);
+    else this.#ranges.set(`${receiptId}|${fileId}`, { pageFrom: range.pageFrom, pageTo: range.pageTo });
+  }
+
+  async linkFile(receiptId: string, fileId: string, range: PageRange, role: ReceiptFileRole = 'page'): Promise<void> {
+    const stored = this.#require(await this.#find(receiptId), receiptId);
+    if (!this.#files.has(fileId)) throw new ReceiptError('file_not_found', 'No such file.');
+    if (stored.fileIds.length >= MAX_RECEIPT_FILES) throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files.`);
+    this.#assertPagesFree(receiptId, fileId, range);
+    stored.fileIds.push(fileId);
+    this.#ranges.set(`${receiptId}|${fileId}`, { pageFrom: range.pageFrom, pageTo: range.pageTo });
+    if (!this.#fileMeta.has(fileId)) this.#fileMeta.set(fileId, { role, addedLate: this.#isFrozen(stored), addedAt: new Date().toISOString() });
   }
 
   async createEmptyReceipt(input: { readonly kind: ReceiptKind; readonly direction: ReceiptDirection }): Promise<string> {
