@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
+import { ApiError } from '../../api/errors';
 import { describeError } from '../../i18n/errors';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
@@ -21,6 +22,12 @@ function hintTextOf(item: UploadItem): 'upload.hint.sent' | 'upload.hint.taken' 
   if (item.state === 'duplicate') return 'upload.hint.duplicate';
   if (item.state === 'new') return 'upload.hint.notRead';
   return 'upload.hint.sent';
+}
+
+/** Why a page was not added: the same bytes belong to another receipt, or the server's own words. */
+function pageReason(error: unknown, i18n: ReturnType<typeof useI18n>): string {
+  if (error instanceof ApiError && error.code === 'duplicate_file') return i18n.t('upload.pages.duplicateFile');
+  return describeError(error, i18n).message;
 }
 
 const isOpen = (item: UploadItem): boolean => item.question === 'open' || item.question === 'asking';
@@ -103,10 +110,42 @@ export function UploadPanel({
             <li key={item.id} className={styles['uploadRow']} data-state={item.state} data-item={item.id}>
               <div className={styles['uploadName']}>
                 <strong>{item.name}</strong> <span className="muted">{sizeText(item.size)}</span>
+                {item.pages !== undefined && (
+                  <span className={`${styles['incomeMark']} ${styles['uploadMark']}`} data-testid="upload-item-pages">
+                    {t('upload.pages.mark', { count: item.pages })}
+                  </span>
+                )}
                 {item.direction === 'income' && <span className={`${styles['incomeMark']} ${styles['uploadMark']}`}>{t('receipts.income.mark')}</span>}
                 {item.extractionHint !== undefined && (
                   <small className={`muted ${styles['uploadHint']}`} data-testid="upload-item-hint">
                     {t(hintTextOf(item), { hint: item.extractionHint })}
+                  </small>
+                )}
+                {item.pagesNotSent === true && item.pages !== undefined && (
+                  <small className={`muted ${styles['uploadHint']}`} role="status" data-testid="upload-item-pages-duplicate">
+                    {t('upload.pages.duplicate', { count: item.pages - 1 })}
+                  </small>
+                )}
+                {item.pagesFailed !== undefined && item.pagesFailed.length > 0 && (
+                  <small className={`${styles['uploadHint']}`} role="status" data-testid="upload-item-pages-failed">
+                    {t('upload.pages.failed', { count: item.pagesFailed.length })}
+                    <ul>
+                      {item.pagesFailed.map((failed, index) => (
+                        <li key={index}>
+                          {failed.name}: {pageReason(failed.error, i18n)}
+                        </li>
+                      ))}
+                    </ul>
+                  </small>
+                )}
+                {item.structured === true && (
+                  <small className={`muted ${styles['uploadHint']}`} role="status" data-testid="upload-item-pages-structured">
+                    {t('upload.pages.structured')}
+                  </small>
+                )}
+                {item.readError !== undefined && (
+                  <small className={styles['uploadHint']} role="status" data-testid="upload-item-pages-read-error">
+                    {t('upload.pages.readError')} {describeError(item.readError, i18n).message}
                   </small>
                 )}
                 {item.question === 'reading' && (

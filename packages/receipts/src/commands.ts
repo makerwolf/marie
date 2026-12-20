@@ -147,7 +147,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), ' +
         'and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model the rules of MARIE read the text of the document on the server (a PDF with a text layer; a photo, a scan or a PDF without text only when the server has the model files of its text recognition, see extraction_settings.get textRecognition): the receipt then goes to needs_review with a run of the method rules, or stays in the inbox when nothing useful was read; otherwise enter the values with receipt.update. ' +
         'With a model the rules read the same text next to the model (for a photo or scan the text that the server recognised, once per document) and the two readings are merged per field: agreeing values are confirmed (reason readers_agree), different ones keep the value from the text and are marked (readers_differ), values only the rules read are marked read_by_rules; if the model fails, the values of the rules are stored instead (a run of the method rules with the cause as a problem). ' +
-        'readLater: true keeps the model from starting: the receipt waits unread in the inbox until receipt.extract is called (to ask the person first what the document is for). Nothing is ever ready or booked by capture.',
+        'readLater: true keeps the model from starting: the receipt waits unread in the inbox until receipt.extract is called (to ask the person first what the document is for). Nothing is ever ready or booked by capture. ' +
+        'morePages: true says that further pages of the same document follow: nothing is read after the capture, neither by the model nor by the rules (a structured e-invoice in the first file is still parsed). Then call receipt.attach_file for each further page and receipt.extract once, so that all pages are read together (ADR-0065).',
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
         fileName: z.string().min(1).max(1000),
@@ -162,6 +163,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         extractionHint: extractionHintInput.optional(),
         /** True: the model does not start by itself; `receipt.extract` starts it. A structured e-invoice is read either way. */
         readLater: z.boolean().optional(),
+        /** True: further pages follow with `receipt.attach_file`; nothing is read after this capture (no model, no rules), `receipt.extract` reads all pages once. */
+        morePages: z.boolean().optional(),
       }),
       output: z.object({
         /** False when the bytes existed already. */
@@ -176,7 +179,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       // The audit log says what was offered, not the document again.
       auditInput: (input) => {
         const bytes = Buffer.from(input.contentBase64, 'base64');
-        return { fileName: input.fileName, source: input.source ?? null, direction: input.direction, kind: input.kind ?? null, hasExtractionHint: hintOf(input.extractionHint) !== null, ...(input.readLater === true && { readLater: true }), size: bytes.length, sha256: sha256Hex(bytes) };
+        return { fileName: input.fileName, source: input.source ?? null, direction: input.direction, kind: input.kind ?? null, hasExtractionHint: hintOf(input.extractionHint) !== null, ...(input.readLater === true && { readLater: true }), ...(input.morePages === true && { morePages: true }), size: bytes.length, sha256: sha256Hex(bytes) };
       },
       auditOutput: (output) => ({ created: output.created, duplicateOf: output.duplicateOf, receipt: redactReceiptForAudit(output.receipt) }),
       handler: async (input, context) => {
@@ -265,7 +268,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         let asking = false;
         const file = receipt.files[0];
         const userId = personOf(context);
-        const reading = input.readLater !== true && !duplicate && proposal === undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined ? await readingSetting(context, options) : undefined;
+        const reading = input.readLater !== true && input.morePages !== true && !duplicate && proposal === undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined ? await readingSetting(context, options) : undefined;
         if (extraction !== undefined && reading !== undefined && file !== undefined && userId !== undefined) {
           if (extraction.reserve(context.organizationId, receipt.id)) {
             asking = true;
@@ -275,7 +278,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
               () => extraction.release(context.organizationId, receipt.id),
             );
           }
-        } else if (!duplicate && proposal === undefined) {
+        } else if (!duplicate && proposal === undefined && input.morePages !== true) {
           // No structured values and no model set up (or none asked for yet): the rules read the text layer of a PDF after the commit (ADR-0060). A question about the model (readLater) does not hold them back.
           asking = await askForRulesReading(context, options, receipt);
         }
