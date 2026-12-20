@@ -118,8 +118,9 @@ vorgewählt: Der Fokus steht zu Beginn auf der Überschrift.
   **Entfernen** nimmt eine Datei heraus, **Weitere Seite** fügt Dateien hinzu (PDF, JPEG, PNG; höchstens 20 insgesamt, bei 20
   sagt das Fenster es). Gleiche Dateinamen, wie ein Telefon sie vergibt („image.jpg“), sind kein Problem.
 - **Ein Beleg mit 3 Seiten** lädt die erste Seite hoch und fügt die anderen als Seiten hinzu. Gelesen wird erst, wenn alle da sind,
-  und dann einmal mit allen Seiten, wie [oben](#mehrere-dateien-eines-belegs) beschrieben. **3 einzelne Belege** lädt jede
-  Datei als eigenen Beleg hoch, wie ohne das Fenster. **Abbrechen** sendet nichts; ein Hinweis, den Sie oben eingetragen haben, bleibt dann stehen.
+  und dann einmal mit allen Seiten, wie unter [Mehrere Dateien eines Belegs](#mehrere-dateien-eines-belegs) beschrieben. **3 einzelne Belege** lädt jede
+  Datei als eigenen Beleg hoch, wie ohne das Fenster. **Abbrechen** sendet nichts; ein Hinweis, den Sie oben eingetragen haben, bleibt dann stehen. Ein Klick
+  neben das Fenster schließt es nicht, damit eben gemachte Fotos nicht verloren gehen.
 - Der Hinweis (**Was ist das für ein Beleg?**) und die Wahl Ausgabe/Einnahme gelten für die ganze Auswahl, so wie sie beim Wählen
   der Dateien eingestellt waren. Ein Ablegen, solange das Fenster offen ist, bewirkt nichts.
 - Auf einem Gerät, das mit dem Finger bedient wird (Telefon, Tablet), fragt das Fenster schon bei **einem** Foto: **Gehört noch

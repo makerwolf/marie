@@ -152,4 +152,14 @@ describe('the question before the upload', () => {
     expect(screen.getByText(/höchstens 20 Seiten/u)).toBeInTheDocument();
     expect(screen.getByText(/Nicht aufgenommen: p18\.jpg, p19\.jpg/u)).toBeInTheDocument();
   });
+
+  it('a tap beside the dialog keeps the photos: only "Abbrechen" (or Escape) gives them up', async () => {
+    await start();
+    drop(jpeg('image.jpg'), jpeg('image.jpg'));
+    const dialog = (await screen.findByTestId('pages-dialog')).closest('dialog') as HTMLDialogElement;
+    fireEvent.click(dialog);
+    expect(screen.getAllByTestId('pages-row')).toHaveLength(2);
+    await userEvent.click(screen.getByTestId('pages-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('pages-dialog')).not.toBeInTheDocument());
+  });
 });

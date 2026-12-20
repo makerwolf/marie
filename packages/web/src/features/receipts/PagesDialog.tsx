@@ -136,7 +136,7 @@ export function PagesDialog({ files, onSend, onCancel }: { files: readonly File[
   );
 
   return (
-    <Dialog open={open} onClose={onCancel} labelledBy={TITLE_ID} footer={footer} wide>
+    <Dialog open={open} onClose={onCancel} labelledBy={TITLE_ID} footer={footer} wide backdropCloses={false}>
       <div className="stack" data-testid="pages-dialog">
         <h2 id={TITLE_ID} ref={heading} tabIndex={-1} className={styles['pagesHeading']} data-testid="pages-title">
           {count === 1 ? t('pages.title.one') : t('pages.title.many', { count })}
