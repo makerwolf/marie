@@ -1663,7 +1663,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   it. Invoices keep their due date; the date in the movement's text is still the issue date only; not seen on screen; the sentence
   was not read by the owner.
 
+- Fewer clicks when booking a receipt (built 2026-12-20, web only, no migration, ADR-0020 "As built (2026-12-20): fewer clicks"): the
+  primary "Buchen" of the review marks ready and opens the dialog; a clear movement makes the draft by itself and the dialog opens at the
+  preview ("Zahlung ändern"; closing discards that draft); "Buchen und weiter" posts and goes to the next receipt with "Gebucht als Nr. …".
+  A draft of the dialog left behind by a closed tab stays as an ordinary draft; Ctrl/Cmd+Enter twice can post a clear receipt before the
+  preview was read; the notice shows on any receipt page for a minute; Ctrl/Cmd+Enter inside the dialog has no test of its own; not seen
+  by eye, on a phone or in English; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Fewer clicks when booking (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
+  On a receipt in review press "Buchen": with a clear payment the preview opens at once, "Buchen und weiter" leads to the next receipt.
+  Try "Zahlung ändern" and closing the preview (the draft is gone). Say whether the preview could be skipped for the clearest case.
 
 - Parking statements fetched later (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open a parking statement whose service period lies weeks before its date, in "Beleg buchen":
