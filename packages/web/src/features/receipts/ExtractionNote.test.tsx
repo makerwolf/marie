@@ -88,7 +88,7 @@ const model = (overrides: Record<string, unknown> = {}) =>
     createdAt: '2026-12-02T10:00:00Z',
     ...overrides,
   }) as never;
-const idle = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', setting: 'ollama' as const, jobRunning: false };
+const idle = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', providerHost: null, setting: 'ollama' as const, jobRunning: false };
 
 describe('ExtractionNote, run of a local model', () => {
   it('names the model, says every value is a proposal and counts the fields that ask for a look and still hold the proposed value', () => {
@@ -206,6 +206,7 @@ describe('ExtractionNote, run of a local model', () => {
   it('without a run: a receipt in the inbox with a model on offers to have the document read', () => {
     renderIn(<ExtractionNote extraction={null} state={idle} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
     expect(screen.getByText('Das Dokument wurde noch nicht gelesen')).toBeInTheDocument();
+    expect(screen.getByText('Ein lokales Modell (qwen-vision:7b) kann die Werte als Vorschlag eintragen.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Dokument lesen lassen' })).toBeInTheDocument();
   });
 
@@ -348,7 +349,7 @@ const rules = (overrides: Record<string, unknown> = {}) =>
     createdAt: '2026-12-17T10:00:00Z',
     ...overrides,
   }) as never;
-const noModel = { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false };
+const noModel = { providerOn: false, provider: null, model: null, providerHost: null, setting: 'undecided' as const, jobRunning: false };
 
 describe('ExtractionNote, run of the rules over the text of a PDF (ADR-0060)', () => {
   it('says where the values come from, that nothing left the server and no model was used, and that the person checks', () => {
@@ -504,11 +505,20 @@ describe('ExtractionNote, text recognised from a photo or scan (ADR-0060 slice 4
 });
 
 describe('ExtractionNote, run at an external provider', () => {
-  const external = { providerOn: true, provider: 'openai_compatible', model: 'zai-org/GLM-5.3-Flash', setting: 'openai_compatible' as const, jobRunning: false };
+  const external = { providerOn: true, provider: 'openai_compatible', model: 'zai-org/GLM-5.3-Flash', providerHost: 'inference.hetzner.com', setting: 'openai_compatible' as const, jobRunning: false };
   it('says where the receipt was read when the run names a host', () => {
     renderIn(<ExtractionNote extraction={model({ provider: 'openai_compatible', model: 'zai-org/GLM-5.3-Flash', providerHost: 'inference.hetzner.com' })} state={external} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite />);
     expect(screen.getByText('Von einem externen Modell gelesen')).toBeInTheDocument();
     expect(screen.getByTestId('extraction-from')).toHaveTextContent('Gelesen von zai-org/GLM-5.3-Flash bei inference.hetzner.com.');
+  });
+
+  it('an unread receipt names the provider, not a local model, in both languages', () => {
+    const { unmount } = renderIn(<ExtractionNote extraction={null} state={external} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    expect(screen.getByText('Das Modell zai-org/GLM-5.3-Flash bei inference.hetzner.com kann die Werte als Vorschlag eintragen. Die Bilder der Seiten gehen dafür an diesen Anbieter.')).toBeInTheDocument();
+    expect(screen.queryByText(/lokales Modell/u)).not.toBeInTheDocument();
+    unmount();
+    renderIn(<ExtractionNote extraction={null} state={external} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />, { locale: 'en' });
+    expect(screen.getByText(/The model zai-org\/GLM-5.3-Flash at inference.hetzner.com can fill in the values/u)).toBeInTheDocument();
   });
 
   it('keeps the sentence of a local model without a host', () => {

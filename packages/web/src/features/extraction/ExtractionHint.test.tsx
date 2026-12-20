@@ -63,7 +63,7 @@ describe('the hint above the receipt list', () => {
   });
 });
 
-const undecidedState = { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false };
+const undecidedState = { providerOn: false, provider: null, model: null, providerHost: null, setting: 'undecided' as const, jobRunning: false };
 const run = (problems: { code: string; message: string }[]) =>
   ({ method: 'model', outcome: 'failed', provider: 'ollama', model: 'qwen-vision:7b', modelDigest: null, pipelineVersion: 'p', durationMs: 1, problems, fields: [], createdAt: '2026-12-02T10:00:00Z' }) as never;
 
@@ -103,7 +103,7 @@ describe('the hint on the review page of a receipt in the inbox', () => {
 });
 
 describe('a failed run', () => {
-  const on = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', setting: 'ollama' as const, jobRunning: false };
+  const on = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', providerHost: null, setting: 'ollama' as const, jobRunning: false };
 
   it('links the owner to the settings when the provider was the problem', async () => {
     renderIn(<ExtractionNote extraction={run([{ code: 'provider_unreachable', message: 'x' }])} state={on} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite canSetUp />, { router: true });

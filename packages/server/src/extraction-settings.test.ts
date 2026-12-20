@@ -76,7 +76,7 @@ describe('the extraction setting of an organization', () => {
     const out = await run(env, 'extraction_settings.set', { state: 'off' });
     expect(out).toEqual({ previous: { state: 'undecided', url: null, model: null, trustedNetwork: false, reasoningEffort: null }, current: { state: 'off', url: null, model: null, trustedNetwork: false, reasoningEffort: null } });
     // off is the question about the model only: the rules still read the text layer (ADR-0060)
-    expect((await capture(env, 'off'))['receipt'].extractionState).toEqual({ providerOn: false, provider: null, model: null, setting: 'off', jobRunning: true });
+    expect((await capture(env, 'off'))['receipt'].extractionState).toEqual({ providerOn: false, provider: null, model: null, providerHost: null, setting: 'off', jobRunning: true });
     // without a model `receipt.extract` asks the rules (ADR-0065 section 4): the receipt just captured is being read by them already
     expect(await refused(env, 'receipt.extract', { id: (await capture(env, 'off2'))['receipt'].id })).toMatchObject({ code: 'job_running' });
     expect(await refused(env, 'extraction_settings.set', { state: 'off', url: 'http://127.0.0.1:11434' })).toMatchObject({ code: 'invalid_input' });
@@ -152,7 +152,7 @@ describe('the extraction setting of an organization', () => {
     });
     expect(await run(env, 'extraction_settings.get', {})).toMatchObject({ state: 'ollama', url: ollama.url, model: 'vision-test:8b', onThisMachine: true, trustedNetwork: false });
     const captured = await capture(env, 'plain-1');
-    expect(captured['receipt'].extractionState).toMatchObject({ providerOn: true, provider: 'ollama', model: 'vision-test:8b', setting: 'ollama', jobRunning: true });
+    expect(captured['receipt'].extractionState).toMatchObject({ providerOn: true, provider: 'ollama', model: 'vision-test:8b', providerHost: null, setting: 'ollama', jobRunning: true });
     await job.idle();
     expect(await run(env, 'receipt.get', { id: captured['receipt'].id })).toMatchObject({ status: 'needs_review', extraction: { method: 'model', provider: 'ollama', model: 'vision-test:8b' } });
     // the stored model is still usable, said by the check of the stored address

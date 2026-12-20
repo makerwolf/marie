@@ -238,6 +238,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -453,6 +454,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -669,6 +671,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -895,6 +898,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      providerHost: string | null;
       setting: "undecided" | "off" | "ollama" | "openai_compatible";
       jobRunning: boolean;
     };
@@ -1156,6 +1160,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      providerHost: string | null;
       setting: "undecided" | "off" | "ollama" | "openai_compatible";
       jobRunning: boolean;
     };
@@ -1455,6 +1460,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      providerHost: string | null;
       setting: "undecided" | "off" | "ollama" | "openai_compatible";
       jobRunning: boolean;
     };
@@ -1670,6 +1676,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -1935,6 +1942,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -2441,6 +2449,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -2662,6 +2671,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -2874,6 +2884,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -3085,6 +3096,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };
@@ -3302,6 +3314,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      providerHost: string | null;
       setting: "undecided" | "off" | "ollama" | "openai_compatible";
       jobRunning: boolean;
     };
@@ -3556,6 +3569,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    providerHost: string | null;
     setting: "undecided" | "off" | "ollama" | "openai_compatible";
     jobRunning: boolean;
   };

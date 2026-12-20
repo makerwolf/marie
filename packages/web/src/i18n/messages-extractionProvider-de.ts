@@ -116,6 +116,7 @@ export const extractionProviderDe = {
   'extraction.model.titleExternal': 'Von einem externen Modell gelesen',
   'extraction.model.bodyExternal': 'Gelesen von {model} bei {host}. Die Bilder der Seiten gingen an diesen Anbieter. Jeder Wert ist ein Vorschlag. Prüfen Sie ihn am Dokument.',
   'extraction.model.notAppliedExternal': 'Gelesen von {model} bei {host}. Es wurde nichts in den Beleg übernommen.',
+  'extraction.idle.bodyExternal': 'Das Modell {model} bei {host} kann die Werte als Vorschlag eintragen. Die Bilder der Seiten gehen dafür an diesen Anbieter.',
   'extraction.failed.bodyExternal': 'Modell: {model} bei {host}. Geben Sie die Werte von Hand ein oder versuchen Sie es noch einmal.',
   'extraction.problem.provider_auth': 'Der Anbieter hat das Token nicht angenommen. Bis Sie ein neues Token eintragen, die Einstellung speichern oder die Prüfung bestehen, liest MARIE nur mit den eigenen Regeln.',
   'extraction.problem.model_unavailable': 'Das Modell gibt es beim Anbieter nicht mehr. Bis Sie ein anderes wählen und speichern, liest MARIE nur mit den eigenen Regeln.',

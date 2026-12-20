@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "c613b69d283fbdac";
+export const GENERATED_COMMANDS_VERSION = "c94421c69d635427";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -13330,6 +13330,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -13528,6 +13529,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -13727,6 +13729,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -13936,6 +13939,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          providerHost: string | null;
           setting: "undecided" | "off" | "ollama" | "openai_compatible";
           jobRunning: boolean;
         };
@@ -14180,6 +14184,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          providerHost: string | null;
           setting: "undecided" | "off" | "ollama" | "openai_compatible";
           jobRunning: boolean;
         };
@@ -14445,6 +14450,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          providerHost: string | null;
           setting: "undecided" | "off" | "ollama" | "openai_compatible";
           jobRunning: boolean;
         };
@@ -14643,6 +14649,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -14857,6 +14864,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -15261,6 +15269,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -15465,6 +15474,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -15660,6 +15670,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -15854,6 +15865,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -16054,6 +16066,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          providerHost: string | null;
           setting: "undecided" | "off" | "ollama" | "openai_compatible";
           jobRunning: boolean;
         };
@@ -16291,6 +16304,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        providerHost: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
@@ -16488,6 +16502,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          providerHost: string | null;
           setting: "undecided" | "off" | "ollama" | "openai_compatible";
           jobRunning: boolean;
         };
@@ -16810,6 +16825,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          providerHost: string | null;
           setting: "undecided" | "off" | "ollama" | "openai_compatible";
           jobRunning: boolean;
         };

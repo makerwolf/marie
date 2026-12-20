@@ -111,7 +111,7 @@ export function ExtractionNote({
     if (again !== null) {
       return (
         <Alert kind="info" title={t('extraction.idle.title')} live={false}>
-          <span>{state?.providerOn === true ? t('extraction.idle.body', { model: state.model ?? '' }) : t('rfiles.idle.rules.body')}</span>
+          <span>{state?.providerOn === true ? idleBody(t, state) : t('rfiles.idle.rules.body')}</span>
           {again}
         </Alert>
       );
@@ -131,7 +131,7 @@ export function ExtractionNote({
     if (!canAsk) return null;
     return (
       <Alert kind="info" title={t('extraction.idle.title')} live={false}>
-        <span>{t('extraction.idle.body', { model: state?.model ?? '' })}</span>
+        <span>{idleBody(t, state)}</span>
         <ReadAgain first receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} />
       </Alert>
     );
@@ -200,6 +200,12 @@ function ProblemList({ problems }: { problems: Extraction['problems'] }) {
       </ul>
     </div>
   );
+}
+
+/** What an unread receipt says about the model that would read it: a local one, or one of an external provider with its host (the pages leave the server). */
+function idleBody(t: ReturnType<typeof useI18n>['t'], state: State | undefined): string {
+  const host = state?.providerHost ?? null;
+  return host === null ? t('extraction.idle.body', { model: state?.model ?? '' }) : t('extraction.idle.bodyExternal', { model: state?.model ?? '', host });
 }
 
 /** The note of a run of a local model (ADR-0030 section 7): who read it, that every value is a proposal, how many fields ask for a look. */
