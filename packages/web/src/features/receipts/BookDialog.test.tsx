@@ -245,21 +245,59 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
   }
 
   it('preselects the very likely movement, names its reasons, and books on it with match', async () => {
-    const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked) }));
+    const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/journal.draft.discard': () => ok({}) }));
     const { user, dialog } = await openDialog();
+    // The payment is clear: the draft is made by itself and the dialog stands at the preview, with the movement named.
+    expect(await within(dialog).findByTestId('book-via')).toHaveTextContent('Gebucht auf der Kontobewegung vom 12.05.2026');
+    const call = api.callsTo('POST /api/commands/bank_transaction.match')[0];
+    expect(call?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1' } });
+    expect(api.callsTo('POST /api/commands/receipt.book')).toHaveLength(0);
+    // "Zahlung ändern" discards that draft and goes back to the form, where the movement is the chosen option with its reasons.
+    await user.click(within(dialog).getByTestId('change-payment'));
     const radio = await within(dialog).findByRole('radio', { name: /Passt sehr wahrscheinlich/u });
     expect(radio).toBeChecked();
+    expect(api.callsTo('POST /api/commands/journal.draft.discard')[0]?.body).toMatchObject({ id: 'e-new' });
     expect(within(dialog).getByRole('group', { name: 'Passende Kontobewegungen' })).toContainElement(radio);
     expect(within(dialog).getByRole('group', { name: 'Ohne Kontobewegung' })).toBeInTheDocument();
     expect(within(radio.closest('label') as HTMLElement).getByText(/ER-1 Papier/u)).toBeInTheDocument();
     // the date is the movement's: no field, a fixed text
     expect(within(dialog).queryByLabelText(/Bezahlt am/u)).not.toBeInTheDocument();
     expect(within(dialog).getByTestId('book-movement-date')).toHaveTextContent('12.05.2026');
-    await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
-    expect(await within(dialog).findByTestId('book-via')).toHaveTextContent('Gebucht auf der Kontobewegung vom 12.05.2026');
-    const call = api.callsTo('POST /api/commands/bank_transaction.match')[0];
-    expect(call?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1' } });
-    expect(api.callsTo('POST /api/commands/receipt.book')).toHaveLength(0);
+    // it is not made a second time
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1);
+  });
+
+  it('discards the draft it made by itself when the dialog is closed, and keeps the draft of the person', async () => {
+    const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }), 'POST /api/commands/journal.draft.discard': () => ok({}) }));
+    const { user, dialog } = await openDialog();
+    await within(dialog).findByTestId('book-via');
+    await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(api.callsTo('POST /api/commands/journal.draft.discard')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/journal.draft.discard')[0]?.body).toMatchObject({ id: 'e-new' });
+    // The person's own draft (made with "Entwurf erstellen und ansehen" after choosing the account) stays on "Später entscheiden".
+    await user.click(await screen.findByTestId('book'));
+    const again = await screen.findByRole('dialog');
+    await within(again).findByTestId('book-via');
+    await user.click(within(again).getByTestId('change-payment'));
+    await user.click(await within(again).findByRole('radio', { name: /Girokonto/u }));
+    await user.click(within(again).getByRole('button', { name: /Entwurf erstellen/u }));
+    await within(again).findByTestId('post-entry');
+    expect(within(again).queryByTestId('change-payment')).not.toBeInTheDocument();
+    const before = api.callsTo('POST /api/commands/journal.draft.discard').length;
+    await user.click(within(again).getByRole('button', { name: 'Später entscheiden' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.callsTo('POST /api/commands/journal.draft.discard')).toHaveLength(before);
+  });
+
+  it('does not make a draft by itself when the person has a draft already, or the movement is not clear', async () => {
+    const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [{ ...strongSuggestion, strong: false, step: 2, reasons: [{ code: 'amount_equal', amount: 120_00 }, { code: 'date_distance', days: 90 }] }] })), 'POST /api/commands/bank_transaction.match': () => ok(booked) }));
+    const { dialog } = await openDialog();
+    await within(dialog).findByRole('radio', { name: /Girokonto/u });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(0);
+    expect(within(dialog).getByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
   });
 
   it('moves the keyboard to the movement that is chosen when the suggestions arrive, away from the option it stood on', async () => {
@@ -330,16 +368,19 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       routes({
         'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })),
         'POST /api/commands/bank_transaction.list': () => ok({ transactions: [movement('t-1')] }),
+        'POST /api/commands/bank_transaction.match': () => ok(booked),
+        'POST /api/commands/journal.draft.discard': () => ok({}),
       }),
     );
     const { dialog, user } = await openDialog();
+    await user.click(await within(dialog).findByTestId('change-payment'));
     await user.click(await within(dialog).findByRole('radio', { name: /Andere Kontobewegung suchen/u }));
     const results = await within(dialog).findByTestId('book-search-results');
     await user.click(await within(results).findByRole('radio'));
     expect(within(results).getByRole('radio')).toBeChecked();
     expect(within(dialog).getAllByRole('radio', { checked: true })).toHaveLength(1);
     await user.type(within(dialog).getByRole('searchbox'), 'Papier{Enter}');
-    expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(0);
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1);
   });
 
   it('searches another movement and books on it', async () => {
@@ -446,13 +487,15 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     });
 
     it('goes to a single movement through bank_transaction.match', async () => {
-      const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked) }));
+      const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/journal.draft.discard': () => ok({}) }));
       const { user, dialog } = await openDialog();
+      // the draft is made by itself; "Zahlung ändern" gives the form back, where the text can be typed
+      await user.click(await within(dialog).findByTestId('change-payment'));
       await within(dialog).findByRole('radio', { name: /Passt sehr wahrscheinlich/u });
       await user.type(within(dialog).getByLabelText('Buchungstext (freiwillig)'), ' neu');
       await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
       await within(dialog).findByTestId('book-via');
-      expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1', description: `${DEFAULT} neu` } });
+      expect(api.callsTo('POST /api/commands/bank_transaction.match')[1]?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1', description: `${DEFAULT} neu` } });
     });
 
     it('is not offered for a payment of several documents, which says where its text comes from', async () => {
@@ -466,5 +509,106 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       await within(dialog).findByTestId('book-via');
       expect(JSON.stringify(api.callsTo('POST /api/commands/bank_transaction.settle')[0]?.body)).not.toContain('description');
     });
+  });
+});
+
+describe('fewer clicks: "Buchen" marks ready and opens the booking, "Buchen und weiter" posts and goes on', () => {
+  const noAssets = { status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } };
+  const derived = { lines: [], sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true };
+
+  it('the primary button saves nothing it need not, marks the receipt ready and opens the dialog', async () => {
+    const review = { ...receipt('r-1', '2026-04-01', 'Alpha GmbH'), status: 'needs_review' };
+    const ready = { ...review, status: 'ready' };
+    let current = review;
+    const api = mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': () => ok(current),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok(derived),
+        'POST /api/commands/asset.classes': () => noAssets,
+        'POST /api/commands/receipt.mark_ready': () => {
+          current = ready;
+          return ok(ready);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/receipts/r-1');
+    // "Als bereit markieren" stays, but is not the primary button
+    expect((await screen.findByTestId('mark-ready')).className).not.toContain('btn-primary');
+    await user.click(await screen.findByTestId('ready-and-book'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: /buchen/iu })).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/receipt.mark_ready')).toHaveLength(1);
+  });
+
+  it('does not open the dialog when the rule of ADR-0020 booked the receipt by itself', async () => {
+    const review = { ...receipt('r-1', '2026-04-01', 'Alpha GmbH'), status: 'needs_review' };
+    const booked = { ...review, status: 'booked', autoBooked: { booked: [{ transactionId: 't-1', entryId: 'e-1' }], refused: 0 } };
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': () => ok(review),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok(derived),
+        'POST /api/commands/asset.classes': () => noAssets,
+        'POST /api/commands/receipt.mark_ready': () => ok(booked),
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: { id: 't-1', bookingDate: '2026-04-01', bankAccountId: 'ba-1' } }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/receipts/r-1');
+    await user.click(await screen.findByTestId('ready-and-book'));
+    expect(await screen.findByTestId('auto-booked-notice')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('"Buchen und weiter" posts and goes to the next receipt, which says what was booked; "Nur buchen" stays on the done step', async () => {
+    const r1 = { ...receipt('r-1', '2026-04-01', 'Alpha GmbH'), journalEntryId: 'e-draft', entries: [{ id: 'e-draft', status: 'draft', entryDate: '2026-04-01', sequenceNo: null }] };
+    const r2 = { ...receipt('r-2', '2026-05-15', 'Beta GmbH'), status: 'needs_review' };
+    const posted = { ...ENTRY, id: 'e-draft', status: 'posted', sequenceNo: 77 };
+    const api = mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': (call) => ok(call.body.id === 'r-2' ? r2 : r1),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [r1, r2] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok(derived),
+        'POST /api/commands/asset.classes': () => noAssets,
+        'POST /api/commands/journal.get': () => ok({ ...ENTRY, id: 'e-draft', status: 'draft' }),
+        'POST /api/commands/journal.post': () => ok(posted),
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/receipts/r-1');
+    await user.click(await screen.findByTestId('open-draft'));
+    const dialog = await screen.findByRole('dialog');
+    const primary = await within(dialog).findByTestId('post-entry');
+    expect(primary).toHaveTextContent('Buchen und weiter');
+    expect(within(dialog).getByTestId('post-only')).toHaveTextContent('Nur buchen');
+    await user.click(primary);
+    await waitFor(() => expect(history.location.pathname).toBe('/receipts/r-2'));
+    expect(api.callsTo('POST /api/commands/journal.post')).toHaveLength(1);
+    expect(await screen.findByTestId('just-booked')).toHaveTextContent('Gebucht als Nr. 77');
+    expect(screen.getByTestId('just-booked-link')).toBeInTheDocument();
+  });
+
+  it('"Nur buchen" posts and shows the done step', async () => {
+    const r1 = { ...receipt('r-1', '2026-04-01', 'Alpha GmbH'), journalEntryId: 'e-draft', entries: [{ id: 'e-draft', status: 'draft', entryDate: '2026-04-01', sequenceNo: null }] };
+    const r2 = { ...receipt('r-2', '2026-05-15', 'Beta GmbH'), status: 'needs_review' };
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': (call) => ok(call.body.id === 'r-2' ? r2 : r1),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [r1, r2] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok(derived),
+        'POST /api/commands/asset.classes': () => noAssets,
+        'POST /api/commands/journal.get': () => ok({ ...ENTRY, id: 'e-draft', status: 'draft' }),
+        'POST /api/commands/journal.post': () => ok({ ...ENTRY, id: 'e-draft', status: 'posted', sequenceNo: 78 }),
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/receipts/r-1');
+    await user.click(await screen.findByTestId('open-draft'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByTestId('post-only'));
+    expect(await within(dialog).findByTestId('next-receipt')).toBeInTheDocument();
+    expect(history.location.pathname).toBe('/receipts/r-1');
   });
 });
