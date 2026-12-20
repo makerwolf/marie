@@ -31,6 +31,8 @@ export interface HandoverFile {
   readonly role: 'pdf' | 'structured' | 'file';
   /** The revision of an issued document the file belongs to. */
   readonly revision: number | null;
+  /** A receipt that holds some pages of a PDF only (ADR-0066): the first and the last page, 1-based. Absent or null: the whole file. */
+  readonly pages?: { readonly from: number; readonly to: number } | null;
 }
 
 export interface HandoverEntryLine {
