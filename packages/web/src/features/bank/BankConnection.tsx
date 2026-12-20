@@ -312,9 +312,10 @@ function FetchOutcome({ result, currency }: { result: FetchResult; currency: str
   const { t, money } = useI18n();
   const parts = fetchParts(result.counts).map((part) => t(part.key, { count: part.count }));
   const tail = parts.length === 0 ? '' : ` (${parts.join(', ')})`;
+  const auto = result.autoBooked > 0 ? ` ${t('bankAuto.result', { count: result.autoBooked })}.` : '';
   const failure = result.failure;
   const sentence =
-    result.status === 'fetched' ? `${t('bankFetch.fetched', { count: result.counts.new })}${tail}.` : result.status === 'nothing_new' ? `${t('bankFetch.nothingNew')}${tail}.` : failure === null ? '' : t('bankFetch.failed', { reason: t(failureKey(failure.reason)) });
+    result.status === 'fetched' ? `${t('bankFetch.fetched', { count: result.counts.new })}${tail}.${auto}` : result.status === 'nothing_new' ? `${t('bankFetch.nothingNew')}${tail}.${auto}` : failure === null ? '' : t('bankFetch.failed', { reason: t(failureKey(failure.reason)) });
   const words = failure !== null && failure.message !== null && failure.message.trim() !== '' && !OWN_MESSAGE_REASONS.includes(failure.reason) ? failure.message : undefined;
   const difference = result.balance.status === 'differs' ? result.balance.difference : null;
   const notices = result.warnings.filter((warning) => warning.code === 'possible_duplicate' || (warning.code === 'balance_differs' && difference !== null));
