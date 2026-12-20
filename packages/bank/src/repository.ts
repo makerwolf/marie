@@ -56,7 +56,9 @@ export type BankErrorCode =
   | 'bank_account_iban_missing'
   | 'bank_connection_needs_person'
   | 'bank_fetch_running'
-  | 'bank_statement_fetch_followed';
+  | 'bank_statement_fetch_followed'
+  | 'auto_booking_off'
+  | 'auto_book_failed';
 
 /** A business rule of the bank statements refused the command. Parse errors of a file are `BankParseError`. */
 export class BankError extends DomainError<BankErrorCode> {
@@ -260,6 +262,8 @@ export interface BankMatchRecord {
   readonly entryId: string;
   /** Signed like the transaction; never 0. */
   readonly amount: number;
+  /** Made by the rule of clear proposals (ADR-0020, amendment of 2026-12-20), not by a person. */
+  readonly automatic: boolean;
   readonly createdAt: string;
   readonly createdBy: ActorRef;
 }
@@ -277,6 +281,8 @@ export interface NewBankMatch {
   readonly transactionId: string;
   readonly entryId: string;
   readonly amount: number;
+  /** Default false. */
+  readonly automatic?: boolean | undefined;
 }
 
 export interface BankTransactionFilter {
@@ -297,6 +303,8 @@ export interface BankTransactionFilter {
   readonly amountTo?: number | undefined;
   /** Only these transactions (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[] | undefined;
+  /** `true`: only transactions with a link that counts (a reversed entry does not) made by the rule of clear proposals. */
+  readonly automatic?: boolean | undefined;
   readonly limit: number;
   /** Continue after this transaction in the order of `order`. */
   readonly afterId?: string | undefined;

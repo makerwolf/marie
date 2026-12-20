@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { parseCamt053 } from './camt.js';
 import { parseCsv, previewCsv } from './csv.js';
 import { parseSevdeskTransactions, unreadableCounts } from './sevdesk.js';
+import { autoBookAfter, autoBookFields, NO_AUTO } from './auto-book.js';
 import { fetchCoverage } from './commands-fetch.js';
 import { addDays } from './commands-connection.js';
 import { BANK_CONNECTION_STORE } from './connection-repository.js';
@@ -430,7 +431,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         'An entry that the bank account has stored already (same bank reference, or same date, amount, counterparty IBAN and remittance and position among identical ones) is not added again and counted as a duplicate. ' +
         'The file is refused (nothing is stored) when a statement is for another IBAN or currency than the bank account or does not add up. ' +
         'A statement whose opening balance does not continue the closing balance of the one before it is imported with the warning statement_gap; one with nothing new gets nothing_new. ' +
-        'A CSV mapping that worked is saved on the bank account. Transactions before the start date of the bank account are stored but are not open. ' +
+        'A CSV mapping that worked is saved on the bank account. When the organization switched on bank_settings autoBookClear (not for an agent, not for a statement of the old system), the clear proposals of the account are then matched and posted by themselves: autoBooked, autoRefused and autoBookings say which (ADR-0020). Transactions before the start date of the bank account are stored but are not open. ' +
         'The seam date of the bank account (bank_account.update): entries of a camt or CSV file dated on or before it are skipped and counted (skippedBeforeSeam; the balance check is still made over the whole file); ' +
         'a statement of the old system (format sevdesk) imports only rows up to and including it, skips and counts the later ones (skippedAfterSeam), and is refused (seam_needed) while the bank account has no seam. ' +
         'Rows of the old system that cannot be read are skipped and counted by reason (unreadable). A newer export of the old system adds only the transactions that are new. Undo with bank_statement.discard. ' +
@@ -456,6 +457,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           unreadable: z.record(z.string(), z.int()),
         }),
         csvMappingSaved: z.boolean(),
+        ...autoBookFields,
       }),
       scope: 'bank:write',
       risk: 'draft',
@@ -622,8 +624,11 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         }));
         if (rows.length > 0) await store.insertTransactions(rows);
         if (mappingToSave !== undefined) await context.tx.get(BANK_ACCOUNT_STORE).setCsvMapping(account.id, mappingToSave as unknown as Record<string, unknown>);
+        // The rule of clear proposals (ADR-0020), when the organization switched it on: it never fails the import.
+        const auto = oldSystem ? NO_AUTO : await autoBookAfter(context, countries, account.id);
         return {
           statement: toStatement(imported),
+          ...auto,
           counts: { added: fresh.length, duplicates, skippedPending, skippedZero, beforeStartDate: fresh.filter(({ entry }) => entry.bookingDate < account.startDate).length, skippedBeforeSeam, skippedAfterSeam, coveredByFetch, unreadable },
           csvMappingSaved: mappingToSave !== undefined,
         };
@@ -672,7 +677,8 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
       name: 'bank_transaction.list',
       description:
         'List imported bank transactions, oldest first (order newest: newest first), optionally of one bank account, in a state (open: not ignored, not before the start date of its bank account and not yet covered by links to entries; ' +
-        'drafted: covered, an entry is still a draft; matched: covered, every entry posted; ignored; before_start), between two booking dates (inclusive), by direction (in: credits, out: debits), by an amount span (amountFrom, amountTo: minor units, both inclusive, compared without the sign, so a debit of -49,90 is found by 4000 to 5000) and by a text (searches counterparty name, remittance text and counterparty IBAN; a word that reads as an amount, such as 49,90, also matches a transaction of exactly that amount without its sign, and then every word must match, otherwise the text is one phrase) or only the given ids (at most 500). Page with afterId. ' +
+        'drafted: covered, an entry is still a draft; matched: covered, every entry posted; ignored; before_start), between two booking dates (inclusive), by direction (in: credits, out: debits), by an amount span (amountFrom, amountTo: minor units, both inclusive, compared without the sign, so a debit of -49,90 is found by 4000 to 5000) and by a text (searches counterparty name, remittance text and counterparty IBAN; a word that reads as an amount, such as 49,90, also matches a transaction of exactly that amount without its sign, and then every word must match, otherwise the text is one phrase) or only the given ids (at most 500), or with automatic: true only those booked by the rule of clear proposals and not reversed (ADR-0020). Page with afterId. ' +
+        'Each transaction and link says `automatic`: made by that rule, not by a person. ' +
         'accounts carries, per bank account of the filter (all of them without bankAccountId), the count and sum of its open credits and open debits (the sum is what is still open of them), ' +
         'the count and sum of its drafted credits and debits, and the first and last booking date stored; these are not narrowed by state, dates, direction, amount or text. ' +
         'Each transaction has its state, its matchedAmount and openAmount (signed like the amount) and its links to journal entries: the entry, its status (draft, posted or reversed; a reversed entry no longer counts), the amount and what the entry belongs to (an invoice with its number, a receipt, or nothing). ' +
@@ -687,6 +693,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         amountFrom: z.int().min(0).optional(),
         amountTo: z.int().min(0).optional(),
         ids: z.array(id).max(500).optional(),
+        automatic: z.literal(true).optional().describe('Only transactions with a link made by the rule of clear proposals (one whose entry was reversed does not count).'),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest']).default('newest'),
@@ -711,6 +718,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           amountFrom: input.amountFrom,
           amountTo: input.amountTo,
           ids: input.ids,
+          automatic: input.automatic,
           limit: input.limit,
           afterId: input.afterId,
           order: input.order,

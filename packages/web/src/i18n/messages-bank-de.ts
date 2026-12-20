@@ -501,4 +501,24 @@ export const bankDe = {
   'bankCredit.note': 'Ordnen Sie jetzt den Rest der Banktransaktion vom {date} ({amount}) dieser Anzahlungsrechnung zu.',
   'bankCredit.note.draft': 'Dieser Entwurf hält das Guthaben aus der Banktransaktion vom {date} ({amount}). Stellen Sie ihn aus und ordnen Sie danach den Rest der Transaktion zu.',
   'bankCredit.note.link': 'Zur Banktransaktion',
+
+  // --- the clearest proposals booked by themselves (ADR-0020, amendment of 2026-12-20)
+  'bankAuto.title': 'Automatisch buchen',
+  'bankAuto.switch': 'Eindeutige Zuordnungen automatisch buchen',
+  'bankAuto.explain': 'Nach einem Kontoauszug oder Abruf bucht MARIE eine Bewegung selbst, wenn die Zuordnung eindeutig ist. Ohne diesen Schalter bucht MARIE nie von allein.',
+  'bankAuto.rules.label': 'Was „eindeutig“ heißt',
+  'bankAuto.rule.clear': 'Eindeutig heißt: Die Nummer des Belegs oder der Rechnung steht im Text der Bewegung, der Betrag ist genau der offene Betrag, und es kommt kein anderer Beleg in Frage. Die Bewegung und der Beleg sind in Ihrer Währung (Euro), und die Bewegung war noch nie zugeordnet.',
+  'bankAuto.rule.documents': 'Genommen werden nur Belege, die Sie schon als „bereit“ markiert haben, und ausgestellte Rechnungen. Ein Beleg zur Prüfung oder ein Entwurf wird nie von allein gebucht.',
+  'bankAuto.rule.reverse': 'Jede solche Buchung ist als „Automatisch gebucht“ markiert, steht im Protokoll und lässt sich wie jede Buchung stornieren. Eine stornierte Bewegung bucht MARIE nicht noch einmal von allein.',
+  'bankAuto.rule.off': 'Ist ein Zeitraum schon gemeldet oder ein Jahr abgeschlossen, bleibt die Bewegung offen. Ein Agent löst das nie aus. Der Schalter ist aus, bis Sie ihn einschalten.',
+  'bankAuto.readOnly': 'Nur wer Bankbuchungen ändern darf, kann den Schalter umlegen.',
+  'bankAuto.mark': 'Automatisch gebucht',
+  'bankAuto.filter': 'Automatisch gebucht',
+  'bankAuto.note': 'Solche eindeutigen Zuordnungen kann MARIE auch selbst buchen.',
+  'bankAuto.note.link': 'Einstellung öffnen',
+  'bankAuto.result': '{count, plural, one {# automatisch gebucht} other {# automatisch gebucht}}',
+  'bankAuto.result.refused': '{count, plural, one {Eine eindeutige Zuordnung wurde nicht gebucht (zum Beispiel wegen eines gemeldeten Zeitraums); die Bewegung ist offen.} other {# eindeutige Zuordnungen wurden nicht gebucht (zum Beispiel wegen eines gemeldeten Zeitraums); die Bewegungen sind offen.}}',
+  'bankAuto.detail': 'MARIE hat diese Bewegung nach Ihrer Einstellung selbst zugeordnet und gebucht.',
+  'bankAuto.detail.reverse': 'Falsch? Im Buchungssatz stornieren.',
+
 } as const satisfies Record<string, string>;

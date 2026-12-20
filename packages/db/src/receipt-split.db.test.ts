@@ -1,5 +1,5 @@
 /**
- * One file with several documents on PostgreSQL (ADR-0066, migration 0108): the guards of `receipt_file` (ranges never overlap, a link without a range is the only link
+ * One file with several documents on PostgreSQL (ADR-0066, migration 0109): the guards of `receipt_file` (ranges never overlap, a link without a range is the only link
  * of its file, the range of a booked receipt is frozen), `receipt.split` and `receipt.merge` through the commands, and the proposal of a first reading.
  */
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';

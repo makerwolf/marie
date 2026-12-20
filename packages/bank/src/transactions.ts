@@ -40,6 +40,8 @@ export const linkOutput = z.object({
       z.object({ kind: z.literal('receipt'), id, documentNumber: z.string().nullable(), supplierName: z.string().nullable() }),
     ]),
   ),
+  /** Made by the rule of clear proposals (ADR-0020, amendment of 2026-12-20), not by a person's click. */
+  automatic: z.boolean(),
   createdAt: z.string(),
   createdBy: actorOutput,
 });
@@ -55,6 +57,8 @@ export const transactionOutput = z.object({
   /** The amount less the matched amount, signed like the amount. */
   openAmount: minor,
   links: z.array(linkOutput),
+  /** A link that counts (not a reversed one) was made by the rule of clear proposals. */
+  automatic: z.boolean(),
   bookingDate: isoDate,
   valueDate: isoDate.nullable(),
   amount: minor,
@@ -91,6 +95,7 @@ export function toTransaction(record: BankTransactionRecord, startDates: Readonl
     ...rest,
     details: record.details.map((detail) => ({ ...detail })),
     ...derived,
+    automatic: links.some((link) => link.automatic && link.entryStatus !== 'reversed'),
     links: links.map((link) => ({
       entryId: link.entryId,
       entryStatus: link.entryStatus,
@@ -98,6 +103,7 @@ export function toTransaction(record: BankTransactionRecord, startDates: Readonl
       invoice: link.origin?.kind === 'invoice' ? { id: link.origin.id, number: link.origin.number } : null,
       receiptId: link.origin?.kind === 'receipt' ? link.origin.id : null,
       documents: link.documents.map((document) => ({ ...document })),
+      automatic: link.automatic,
       createdAt: link.createdAt,
       createdBy: link.createdBy,
     })),

@@ -11,6 +11,7 @@ import { SettlementHint } from '../journal/SettlementParts';
 import { BookWithoutDocument, type BookResult } from './BookWithoutDocument';
 import { CustomerCredit } from './CustomerCredit';
 import { ExistingEntries, FindEntry } from './ExistingEntries';
+import { AutomaticMark } from './AutoBook';
 import { counterpartyOf, type BankAccount, type Transaction, type TransactionLink } from './bankModel';
 import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
@@ -432,6 +433,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
                     </Link>
                     <span className={`status ${link.entryStatus === 'posted' ? 'status-posted' : link.entryStatus === 'draft' ? 'status-r-ready' : 'status-reversal'}`}>{t(`bankTx.link.status.${link.entryStatus}`)}</span>
                     <span className="num">{money(link.amount, transaction.currency)}</span>
+                    {link.automatic && <AutomaticMark />}
                   </p>
                   {canWrite && (
                     <button type="button" className="btn btn-quiet btn-sm" onClick={() => setUnmatching(link)} aria-label={t('bankTx.unmatch.label', { entry: t('bankTx.link.entry') })} data-testid="unmatch">
@@ -439,6 +441,16 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
                     </button>
                   )}
                 </div>
+                {link.automatic && (
+                  <p className="hint" data-testid="tx-link-automatic">
+                    {t('bankAuto.detail')}{' '}
+                    {link.entryStatus === 'posted' && (
+                      <Link to="/journal/$entryId" params={{ entryId: link.entryId }}>
+                        {t('bankAuto.detail.reverse')}
+                      </Link>
+                    )}
+                  </p>
+                )}
                 {documents.length > 1 ? (
                   <div className="stack-sm" data-testid="tx-link-documents">
                     <p>

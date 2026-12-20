@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 288 Befehle in 50 Gruppen.
+Stand: 291 Befehle in 51 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -33,8 +33,9 @@ Stand: 288 Befehle in 50 Gruppen.
 | [`bank_account.*`](bank_account.md) | 3 | [Bank](../bank.md) |
 | [`bank_connection.*`](bank_connection.md) | 7 | [Bankabruf](../bankabruf.md) |
 | [`bank_fetch_key.*`](bank_fetch_key.md) | 3 | [Bankabruf](../bankabruf.md) |
+| [`bank_settings.*`](bank_settings.md) | 2 | – |
 | [`bank_statement.*`](bank_statement.md) | 5 | [Bank](../bank.md) |
-| [`bank_transaction.*`](bank_transaction.md) | 18 | [Bank](../bank.md) |
+| [`bank_transaction.*`](bank_transaction.md) | 19 | [Bank](../bank.md) |
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
@@ -85,8 +86,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `agents:read` | 2 | ja | ja | ja | ja |
 | `agents:write` | 1 | ja | ja | ja | ja |
 | `audit:read` | 1 | ja | ja | ja | ja |
-| `bank:read` | 16 | ja | ja | ja | ja |
-| `bank:write` | 14 | ja | ja | – | ja |
+| `bank:read` | 17 | ja | ja | ja | ja |
+| `bank:write` | 16 | ja | ja | – | ja |
 | `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 1 | ja | – | – | – |
 | `bank_fetch_key:write` | 2 | ja | – | – | – |
@@ -164,12 +165,15 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_fetch_key.get`](bank_fetch_key.md#bank_fetch_keyget) | `bank_fetch_key:read` | `read` |
 | [`bank_fetch_key.remove`](bank_fetch_key.md#bank_fetch_keyremove) | `bank_fetch_key:write` | `irreversible` |
 | [`bank_fetch_key.set`](bank_fetch_key.md#bank_fetch_keyset) | `bank_fetch_key:write` | `irreversible` |
+| [`bank_settings.get`](bank_settings.md#bank_settingsget) | `bank:read` | `read` |
+| [`bank_settings.set`](bank_settings.md#bank_settingsset) | `bank:write` | `irreversible` |
 | [`bank_statement.discard`](bank_statement.md#bank_statementdiscard) | `bank:write` | `draft` |
 | [`bank_statement.import`](bank_statement.md#bank_statementimport) | `bank:write` | `draft` |
 | [`bank_statement.list`](bank_statement.md#bank_statementlist) | `bank:read` | `read` |
 | [`bank_statement.preview`](bank_statement.md#bank_statementpreview) | `bank:read` | `read` |
 | [`bank_statement.upload`](bank_statement.md#bank_statementupload) | `bank:write` | `draft` |
 | [`bank_transaction.book`](bank_transaction.md#bank_transactionbook) | `bank:write` | `draft` |
+| [`bank_transaction.book_clear_proposals`](bank_transaction.md#bank_transactionbook_clear_proposals) | `bank:write` | `irreversible` |
 | [`bank_transaction.book_private_proposals`](bank_transaction.md#bank_transactionbook_private_proposals) | `bank:write` | `draft` |
 | [`bank_transaction.book_series_proposals`](bank_transaction.md#bank_transactionbook_series_proposals) | `bank:write` | `irreversible` |
 | [`bank_transaction.get`](bank_transaction.md#bank_transactionget) | `bank:read` | `read` |

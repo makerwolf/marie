@@ -887,7 +887,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     stored.fileIds = ids;
   }
 
-  /** Whether another receipt holds pages of the file that `range` (null: the whole file) would share (the guard of migration 0108). */
+  /** Whether another receipt holds pages of the file that `range` (null: the whole file) would share (the guard of migration 0109). */
   #assertPagesFree(receiptId: string, fileId: string, range: PageRange | null): void {
     for (const other of this.#receipts) {
       if (other.record.id === receiptId || !other.fileIds.includes(fileId)) continue;

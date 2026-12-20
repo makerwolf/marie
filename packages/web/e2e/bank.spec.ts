@@ -340,6 +340,9 @@ test('the main path with the keyboard only: to the transaction, to "Zuordnen", t
   // the very likely matches of the list have their button for all above the list
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('bank-strong-bulk-open')).toBeFocused();
+  // the number of the invoice stands in the text: a clear proposal, so the line below names the setting that would book it by itself
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('auto-book-note').getByRole('link')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-bank-row]:focus')).toHaveCount(1);
   for (let step = 0; step < 6; step += 1) {
