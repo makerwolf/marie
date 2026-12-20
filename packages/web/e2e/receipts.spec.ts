@@ -370,9 +370,12 @@ test('keyboard only: from the list to a booked receipt and on to the next', asyn
   await expect(dialog.getByTestId('post-entry')).toBeVisible();
   // "Buchen und weiter" posts and goes on to the next receipt that needs work (the reopened one), which says what was booked.
   await expect(dialog.getByTestId('post-entry')).toHaveText('Buchen und weiter');
+  const bookedUrl = page.url();
   await dialog.getByTestId('post-entry').focus();
   await page.keyboard.press('Enter');
+  await expect(page).not.toHaveURL(bookedUrl);
   await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.getByTestId('review-form')).toBeVisible();
   await expect(page.getByTestId('just-booked')).toContainText(/Gebucht als Nr\. \d+/u);
 });
