@@ -43,7 +43,7 @@ export const reasonOutput = z.discriminatedUnion('code', [
   z.object({ code: z.literal('date_in_remittance'), date: isoDate }),
 ]);
 
-const suggestionOutput = z.object({
+export const suggestionOutput = z.object({
   kind: z.enum(['invoice', 'receipt']),
   id,
   number: z.string().nullable(),

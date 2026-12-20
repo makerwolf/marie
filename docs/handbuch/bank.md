@@ -332,6 +332,30 @@ Journal mit **Stornieren** stornieren ([journal.md](journal.md)); das gibt auch 
 Verknüpfung bleibt dabei als Verlauf sichtbar, und ein Kontoauszug lässt sich deshalb weiterhin nicht verwerfen.
 **Verknüpfung lösen** lässt die Buchung dagegen bestehen.
 
+## Sehr wahrscheinliche Zuordnungen in der Liste
+
+In der Liste der **Offenen** Bewegungen (und unter **Alle**) zeigt eine Zeile, die MARIE sehr wahrscheinlich einem
+Beleg zuordnen kann, daneben den Treffer: die Art (**Rechnung**, **Beleg**, **Schon gebucht** oder **Sammelzahlung,
+n Belege**), Nummer und Name und den ersten Grund in Worten (zum Beispiel „Die Nummer … steht im Verwendungszweck“).
+Auf einem schmalen Fenster steht er unter der Zeile. Es ist derselbe Treffer, den das Seitenfenster oben als **Passt
+sehr wahrscheinlich** zeigt, nach denselben Regeln.
+
+- **Zuordnen und buchen** macht, was die Schaltfläche des Seitenfensters macht (Rechnung oder Beleg zuordnen,
+  Sammelzahlung mit ihren Dokumenten verrechnen), und bucht den entstandenen Entwurf gleich. Bei einer Buchung, die es
+  schon gibt und die schon gebucht ist, heißt die Schaltfläche **Verknüpfen**; es entsteht nichts Neues. Lehnt MARIE
+  das Buchen ab (zum Beispiel wegen eines eingereichten Zeitraums), bleibt der Entwurf bestehen; die Zeile sagt es und
+  nennt den Grund.
+- Ohne die nötigen Rechte (Bank, Buchungen, Belege und **Buchen**) steht der Treffer ohne Schaltfläche da.
+- Eine Bewegung, für die es mehrere Möglichkeiten gibt, bekommt keinen Treffer in der Liste, ebenso wenig eine, deren
+  Beleg auch zu einer anderen Bewegung passt, eine mit Vorschlag für Finanzamt, Privatkonto oder wiederkehrenden Beleg.
+  Sie öffnen Sie wie bisher.
+
+Über der Liste steht, wie viele Bewegungen so einen Treffer haben. **Alle ansehen und buchen** öffnet eine Liste mit
+Datum, Gegenpartei, Betrag und Treffer; alle Haken sind gesetzt, nehmen Sie heraus, was Sie lieber selbst ansehen.
+**n zuordnen und buchen** arbeitet sie nacheinander ab und zeigt je Bewegung, ob sie gebucht wurde oder warum nicht.
+Gebucht wird nichts ohne Ihren Klick, und jede Buchung können Sie danach mit **Stornieren** zurücknehmen
+([journal.md](journal.md)). Betrachtet werden die neuesten 200 offenen Bewegungen des Bankkontos.
+
 ## Vorschläge für private Zahlungen
 
 Tragen Sie unter **Meine Firma** (**Private IBANs**, siehe [einstellungen.md](einstellungen.md)) Ihre privaten
@@ -440,6 +464,8 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
   mit Gründen holen.
 - `bank_transaction.suggest_for_receipt`: die Gegenrichtung, Bewegungen zu einem Beleg ([belege.md](belege.md)).
 - `bank_transaction.suggest_entries`: Buchungen, die es zu einer Bewegung schon gibt; vor dem Buchen prüfen.
+- `bank_transaction.strong_proposals`: die offenen Bewegungen mit einem sehr wahrscheinlichen Treffer (Dokument,
+  Sammelzahlung oder vorhandene Buchung), mit dem Treffer; nichts wird zugeordnet.
 - `bank_transaction.match`: Bewegung einer Rechnung, einem Beleg oder einer vorhandenen Buchung zuordnen
   (Ergebnis ist ein Entwurf).
 - `bank_transaction.book`: ohne Beleg buchen (Kategorie, privat, Umbuchung, Finanzamt).

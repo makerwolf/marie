@@ -30,6 +30,8 @@ export * from './matching.js';
 export * from './search-terms.js';
 export { registerBankReceiptSuggestCommands } from './receipt-suggest.js';
 export { registerBankEntrySuggestCommands } from './entry-suggest.js';
+export { registerBankStrongProposalCommands } from './strong-proposals.js';
+export { strongWinner, type StrongFit, type StrongWinner } from './strong-winner.js';
 export { isStrongForReceipt, rankMovementsForReceipt, type MovementForRanking, type RankedMovement } from './receipt-suggest-rank.js';
 export { registerBankSeriesProposalCommands } from './series-proposals.js';
 export { SERIES_PROPOSAL_STATES, seriesProposalFor, type SeriesProposal, type SeriesProposalState } from './series-proposals-core.js';
