@@ -1,0 +1,11 @@
+/* "Gebucht als Nr. …": one line at the top of the page that it is for, above the title (it is about the receipt before). */
+.notice {
+  flex-basis: 100%;
+  align-items: center;
+}
+
+.text {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}

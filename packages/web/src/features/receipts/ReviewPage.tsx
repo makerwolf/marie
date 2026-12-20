@@ -158,11 +158,11 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
     (booked?: { id: string; sequenceNo: number | null }) => {
       setBookOpen(false);
       const target = next.data ?? null;
-      if (booked !== undefined) rememberJustBooked(booked, target ?? 'list');
+      if (booked !== undefined) rememberJustBooked(booked, target ?? 'list', receipt.data?.supplierName || receipt.data?.files[0]?.originalName || null);
       if (target !== null) void navigate({ to: '/receipts/$receiptId', params: { receiptId: target } });
       else void navigate({ to: '/receipts', search: { status: 'needs_review' } });
     },
-    [navigate, next.data, rememberJustBooked],
+    [navigate, next.data, rememberJustBooked, receipt.data],
   );
   // Another receipt is another page: no dialog of the one before stays open over it.
   useEffect(() => setBookOpen(false), [receiptId]);
@@ -245,6 +245,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   return (
     <div className={styles['review']} data-review>
       <header className={styles['bar']}>
+        <JustBookedNotice on={data.id} />
         <div className={styles['barText']}>
           <Link to="/receipts" search={{ status: tab }} className={styles['back']}>
             ‹ {t('review.back')}
@@ -295,7 +296,6 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
           <ImportedNote receipt={data} />
           <SeveralDocumentsNotice receipt={data} canWrite={canWrite} />
           <DuplicateNotice receipt={data} />
-          <JustBookedNotice on={data.id} />
           <AutoBookedNotice kind="receipt" id={data.id} />
           {reversal !== undefined && (
             <Alert kind="info" title={t('review.reversed.title')}>

@@ -377,7 +377,7 @@ test('keyboard only: from the list to a booked receipt and on to the next', asyn
   await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.getByTestId('review-form')).toBeVisible();
-  await expect(page.getByTestId('just-booked')).toContainText(/Gebucht als Nr\. \d+/u);
+  await expect(page.getByTestId('just-booked')).toContainText(/Der vorige Beleg .* wurde gebucht, Buchung Nr\. \d+\./u);
 });
 
 test('unsaved changes are not lost silently', async () => {
