@@ -18,7 +18,7 @@
  * entry (see the migration), and it is undone by discarding the draft or
  * reversing the posted entry.
  */
-import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { COMMIT_HOOKS, followDocument, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import {
   FILE_STORE,
   base64Length,
@@ -844,14 +844,23 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. An income receipt also needs income categories and tax codes of the output direction, no asset, and the base currency. ' +
         'Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it.',
       input: z.object({ id }),
-      output: receiptWithStateOutput,
+      output: receiptWithStateOutput.extend({ autoBooked: z
+    .object({
+      booked: z.array(z.object({ transactionId: id, entryId: id })),
+      refused: z.int(),
+    })
+    .optional()
+    .describe('Present only when something followed: the organization has switched on the automatic booking of clear bank proposals (bank_settings.set) and a bank movement that was open already named this document by its number and amount; MARIE matched and posted it (the link is marked automatic). `refused`: matches a rule of the books stopped (a filed period, a closed year); the movement stays open.') }),
       auditOutput: (output) => auditWithoutDuplicates(output),
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.update',
       handler: async ({ id: receiptId }, context) => {
+        const wasReady = (await requireReceipt(context, receiptId)).status === 'ready';
         await markReceiptReady(context, receiptId, countries);
-        return withState(context, await requireReceipt(context, receiptId));
+        // a receipt that was ready already is no new document: nothing follows
+        const followed = wasReady ? undefined : await followDocument(context, { kind: 'receipt', id: receiptId });
+        return { ...(await withState(context, await requireReceipt(context, receiptId))), ...(followed !== undefined && { autoBooked: { booked: [...followed.followed], refused: followed.refused } }) };
       },
     }),
   );

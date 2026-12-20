@@ -3,8 +3,8 @@
  * without a row, row-level security), the booking at the end of an import with its link marked `automatic` and found by the list filter, and an item
  * that is refused (a submitted VAT period) inside its savepoint: it leaves the movement open and does not stop the import or the next item.
  */
-import { registerBankAutoBookCommands, registerBankMatchingCommands, registerBankSettingsCommands, registerBankStatementCommands, registerBankStrongProposalCommands } from '@marie/bank';
-import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
+import { documentAvailableHook, registerBankAutoBookCommands, registerBankMatchingCommands, registerBankSettingsCommands, registerBankStatementCommands, registerBankStrongProposalCommands } from '@marie/bank';
+import { DOCUMENT_AVAILABLE_HOOK, CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
@@ -50,7 +50,7 @@ describe.skipIf(!databaseTestsEnabled)('clear proposals booked by themselves on 
     return result.output as Record<string, any>;
   };
   const run = (name: string, input: unknown) => runIn(org, name, input);
-  async function readyReceipt(documentNumber: string, issueDate: string, net = 100_00): Promise<string> {
+  async function receiptNotReady(documentNumber: string, issueDate: string, net = 100_00): Promise<string> {
     const captured = await run('receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf(`r${(counter += 1)}`)) });
     const id = captured['receipt'].id as string;
     await run('receipt.update', {
@@ -65,6 +65,10 @@ describe.skipIf(!databaseTestsEnabled)('clear proposals booked by themselves on 
       grossTotal: net + net / 5,
       lines: [{ description: 'Papier', accountId: expenseId, taxCodeKey: 'AT:vat.standard', net, tax: net / 5 }],
     });
+    return id;
+  }
+  async function readyReceipt(documentNumber: string, issueDate: string, net = 100_00): Promise<string> {
+    const id = await receiptNotReady(documentNumber, issueDate, net);
     await run('receipt.mark_ready', { id });
     return id;
   }
@@ -90,7 +94,7 @@ describe.skipIf(!databaseTestsEnabled)('clear proposals booked by themselves on 
     registerBankAutoBookCommands(registry, countries);
     registerBankSettingsCommands(registry);
     expect(registry.problems()).toEqual([]);
-    executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
+    executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()], [DOCUMENT_AVAILABLE_HOOK, documentAvailableHook(countries)]]) });
     const created = await createOrganization(t.db, { name: 'main', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'main@example.test', ownerName: 'main' });
     org = { id: created.organizationId, user: created.ownerUserId };
     const second = await createOrganization(t.db, { name: 'other', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'other@example.test', ownerName: 'other' });
@@ -128,5 +132,15 @@ describe.skipIf(!databaseTestsEnabled)('clear proposals booked by themselves on 
     expect((drafts.rows[0] as { n: number }).n).toBe(0);
     const stored = await t.admin.query(`SELECT count(*)::int AS n FROM bank_match WHERE organization_id = $1 AND automatic`, [org.id]);
     expect((stored.rows[0] as { n: number }).n).toBe(1);
+  });
+
+  it('books the payment that was on the account first when the receipt is marked ready afterwards', async () => {
+    await importRows([['R3', -60_00, '2026-05-20', 'Zahlung ER-2026-91']]);
+    const late = await receiptNotReady('ER-2026-91', '2026-05-18', 50_00);
+    const out = await run('receipt.mark_ready', { id: late });
+    expect(out).toMatchObject({ status: 'booked', autoBooked: { booked: [{}], refused: 0 } });
+    const rows = (await run('bank_transaction.list', { bankAccountId: bank.id, automatic: true, order: 'oldest', limit: 50 }))['transactions'] as Array<Record<string, any>>;
+    expect(rows.map((x) => x['id'])).toContain(out['autoBooked'].booked[0].transactionId);
+    expect(rows.find((x) => x['id'] === out['autoBooked'].booked[0].transactionId)?.['links'][0]).toMatchObject({ entryStatus: 'posted', automatic: true, receiptId: late });
   });
 });
