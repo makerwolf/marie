@@ -430,3 +430,37 @@ describe('a tax note on the document (ADR-0057 "A tax note on the document")', (
     expect(heldLinePositions(receipt('XX:standard'), field as never)).toEqual([]);
   });
 });
+
+describe('a rounding cent between the printed amounts (ADR-0057)', () => {
+  const read = (fields: ModelPrediction['fields'], kind: 'invoice' | 'credit_note' = 'invoice') => proposeFromPrediction({ fields: { documentKind: { value: kind }, ...fields } }, 'invoice');
+  const linesField = (proposal: ReturnType<typeof read>) => proposal.fields.find((field) => field.name === 'lines');
+  const ok = ['arithmetic_ok'];
+
+  it('keeps gross and tax and lets the net of the breakdown line give way', () => {
+    const proposal = read({ gross: { value: 75_27 }, net: { value: 62_73 }, tax: { value: 12_55 }, taxBreakdown: { value: [{ rateBp: 2000, base: 62_73, tax: 12_55 }], reasons: ok } });
+    expect(proposal.lines[0]).toMatchObject({ net: 62_72, tax: 12_55 });
+    expect(linesField(proposal)?.value).toEqual([{ rateBp: 2000, net: 62_72, tax: 12_55 }]);
+    expect(linesField(proposal)?.reasons).toContain('net_adjusted_to_gross');
+    expect(proposal.patch.netTotal).toBe(62_73);
+  });
+
+  it('does the same through the totals', () => {
+    const proposal = read({ gross: { value: 75_27 }, net: { value: 62_73 }, tax: { value: 12_55 } });
+    expect(proposal.lines[0]).toMatchObject({ net: 62_72, tax: 12_55, description: '20 %' });
+    expect(linesField(proposal)?.reasons).toContain('net_adjusted_to_gross');
+  });
+
+  it('changes nothing for a gap of two cents on one line or an exact breakdown', () => {
+    const wide = read({ gross: { value: 75_26 }, taxBreakdown: { value: [{ rateBp: 2000, base: 62_73, tax: 12_55 }], reasons: ok } });
+    expect(wide.lines[0]).toMatchObject({ net: 62_73, tax: 12_55 });
+    expect(linesField(wide)?.reasons).not.toContain('net_adjusted_to_gross');
+    const exact = read({ gross: { value: 75_28 }, taxBreakdown: { value: [{ rateBp: 2000, base: 62_73, tax: 12_55 }], reasons: ok } });
+    expect(exact.lines[0]).toMatchObject({ net: 62_73, tax: 12_55 });
+    expect(linesField(exact)?.reasons).not.toContain('net_adjusted_to_gross');
+  });
+
+  it('works on a credit note with negative amounts', () => {
+    const proposal = read({ gross: { value: -75_27 }, taxBreakdown: { value: [{ rateBp: 2000, base: -62_73, tax: -12_55 }], reasons: ok } }, 'credit_note');
+    expect(proposal.lines[0]).toMatchObject({ net: 62_72, tax: 12_55 });
+  });
+});

@@ -203,6 +203,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.reason.kind_sign_mismatch': 'The amount is negative, but the kind of document is not a credit note.',
   'extraction.reason.no_tax_shown': 'No VAT was found on this document. The line therefore has the whole amount and no tax.',
   'extraction.reason.derived_from_totals': 'The line was calculated from the totals of the document (tax = gross minus net), not found as a line in it.',
+  'extraction.reason.net_adjusted_to_gross': 'Net adjusted by a rounding cent so that the line adds up to the amount paid. The document prints a different net (see “According to the document”).',
   'extraction.reason.arithmetic_failed': 'The sums do not add up.',
   'extraction.reason.format_invalid': 'The spelling is not valid (structure or check digit).',
   'extraction.reason.date_order_broken': 'The due date is before the invoice date.',

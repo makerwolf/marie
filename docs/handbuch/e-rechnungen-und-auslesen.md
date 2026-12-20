@@ -361,7 +361,7 @@ schon tippen, überschreibt er Ihre Eingaben nicht.
 
 **Laut Dokument.** Unter den Beträgen steht, auch wenn es keine Zeile gibt, ein Kasten **Laut Dokument** mit den
 Summen (Netto, Steuer, Brutto), die das Lesen im Dokument gefunden hat, soweit sie gefunden wurden. Sie sind nur zum
-Vergleichen; die Summen darüber bleiben die der Zeilen. Die Marken der Summen stehen an diesen Werten und bleiben, solange
+Vergleichen; die Summen darüber bleiben die der Zeilen. Druckt ein Beleg Netto und Steuer so gerundet, dass sie um einen Cent über dem bezahlten Brutto liegen, bleiben Brutto und gedruckte Steuer stehen und das Netto der Zeile gibt um den Rundungscent nach; das gedruckte Netto sehen Sie dann hier. Die Marken der Summen stehen an diesen Werten und bleiben, solange
 der Beleg den vorgeschlagenen Wert noch hält. Ergeben die Zeilen etwas anderes als eine Summe des Dokuments, steht
 daneben der Satz der Prüfung, zum Beispiel **Die gedruckte Bruttosumme weicht von den Zeilen ab.** Bei einer
 strukturierten E-Rechnung zeigt der Kasten die Summen nur, wenn es keine Zeile gibt oder die Zeilen nicht zu ihnen

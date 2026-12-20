@@ -21,6 +21,7 @@ export const LOWERING_REASONS = [
   'readers_differ',
   'no_tax_shown',
   'derived_from_totals',
+  'net_adjusted_to_gross',
   'kind_sign_mismatch',
   'arithmetic_failed',
   'format_invalid',
