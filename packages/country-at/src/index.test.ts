@@ -243,6 +243,13 @@ describe('country module AT: chart template and form lines', () => {
   });
 });
 
+describe('a service of a supplier outside the EU (ADR-0057)', () => {
+  it('names the reverse-charge code at the standard rate', () => {
+    const proposal = austria.chart.serviceFromThirdCountry;
+    expect(austria.tax.codes('2026-12-20').find((code) => code.key === proposal?.taxCodeKey)).toMatchObject({ category: 'reverse_charge', rate: 2000 });
+  });
+});
+
 describe('a parking ticket that shows no tax (ADR-0057)', () => {
   it('names an expense category of the template and a code without input tax', () => {
     const proposal = austria.chart.parkingWithoutTax;

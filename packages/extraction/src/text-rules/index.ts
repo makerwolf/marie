@@ -17,13 +17,14 @@ import { finalKind, readKind, setKind } from './kind.js';
 import { findSupplierName, readCompanyName } from './names.js';
 import { readNumbers } from './numbers.js';
 import { parkingWithoutTax } from './parking.js';
+import { FOREIGN_VAT_ID, thirdCountryWithoutTax } from './third-country.js';
 import { RULE_CONFIDENCE, scored, type ConfidenceSpec, type Fields } from './util.js';
 
 export { vatIdsInText, type OwnIdentity } from './identifiers.js';
 export { hasUsableText } from './context.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
-export const TEXT_RULES_VERSION = 'text-rules-8';
+export const TEXT_RULES_VERSION = 'text-rules-9';
 
 /** Where the text came from: the text layer of a PDF, or the text recognition of a scan or photo (ADR-0059, ADR-0060 slice 4). */
 export type TextSource = 'text_layer' | 'ocr';
@@ -53,7 +54,7 @@ function recognisedReasons(fields: Fields): void {
 const negate = (value: number): number => (value === 0 ? 0 : -value);
 
 /** The amounts, with the sign of the document: printed, or by MARIE's convention for a credit note (negative). */
-function setAmounts(reading: AmountReading, creditNote: boolean, fields: Fields, recognised: boolean): void {
+function setAmounts(reading: AmountReading, creditNote: boolean, fields: Fields, recognised: boolean, withoutTax: boolean): void {
   const inferred = creditNote && !reading.printedNegative;
   const negative = creditNote || reading.printedNegative;
   const sign = (value: number): number => (negative ? negate(value) : value);
@@ -67,7 +68,16 @@ function setAmounts(reading: AmountReading, creditNote: boolean, fields: Fields,
   const mark = <T>(value: T): { value: T; confidence: number; reasons: string[] } => scored(value, { confidence, reasons });
 
   fields.gross = mark(sign(reading.gross));
-  if (reading.rows.length === 0) return;
+  if (reading.rows.length === 0) {
+    if (!withoutTax) return;
+    // No tax stands on the invoice of a supplier outside the EU: the total is the whole price. It says so (`no_tax_shown`) and is never quiet on the page.
+    const derived = <T>(value: T): { value: T; confidence: number; reasons: string[] } => scored(value, { confidence, reasons: [...reasons, 'arithmetic_ok', 'no_tax_shown'] });
+    const total = sign(reading.gross);
+    fields.net = derived(total);
+    fields.tax = derived(0);
+    fields.taxBreakdown = derived([{ rateBp: 0, base: total, tax: 0 }]);
+    return;
+  }
   fields.net = mark(sign(reading.rows.reduce((sum, row) => sum + row.base, 0)));
   fields.tax = mark(sign(reading.rows.reduce((sum, row) => sum + row.tax, 0)));
   fields.taxBreakdown = mark(reading.rows.map((row) => ({ rateBp: row.rateBp, base: sign(row.base), tax: sign(row.tax) })));
@@ -98,12 +108,20 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
     fields.taxNote = scored('parking_without_tax' as const, recognised ? unprotected(spec) : spec);
     fields.subject = { value: parking };
   }
+  // an invoice of a supplier outside the EU that shows no tax (ADR-0057); amounts that add up with a tax say the opposite
+  const thirdCountry = note === null && parking === null && !reading.conflict && !(amounts?.rows.some((row) => row.tax !== 0) ?? false) && thirdCountryWithoutTax(ctx, own);
+  if (thirdCountry) {
+    const spec: ConfidenceSpec = { confidence: RULE_CONFIDENCE.recognisedCap, reasons: ['grounded'] };
+    fields.taxNote = scored('third_country_without_tax' as const, recognised ? unprotected(spec) : spec);
+  }
   readDates(ctx, fields, parking !== null);
   readNumbers(ctx, fields, { documentNumber: !recognised });
   const name = findSupplierName(ctx, own);
   readIdentifiers(ctx, own, name, fields);
+  // every VAT id of a member state on such an invoice stands in the recipient's address: it is the buyer's, also when the own one is not known
+  if (thirdCountry && fields.supplierVatId?.value != null && !FOREIGN_VAT_ID.test(fields.supplierVatId.value)) delete fields.supplierVatId;
   readCurrency(ctx, amounts?.gross, fields);
-  if (amounts !== null) setAmounts(amounts, kind === 'credit_note', fields, recognised);
+  if (amounts !== null) setAmounts(amounts, kind === 'credit_note', fields, recognised, thirdCountry);
   if (options.companyName !== false) readCompanyName(name, fields);
   if (recognised) {
     for (const key of UNPROTECTED_FIELDS) {

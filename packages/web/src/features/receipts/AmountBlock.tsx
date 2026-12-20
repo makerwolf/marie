@@ -446,7 +446,7 @@ function LineEditor({
   categoryDefault: CategoryDefault | null;
   /** The category / the tax code is a proposal nobody changed: from the supplier history (quiet), from the content of the document, or from the category's default. */
   accountMark: 'history' | 'content' | undefined;
-  codeMark: 'history' | 'category' | 'document' | 'noTax' | undefined;
+  codeMark: 'history' | 'category' | 'document' | 'noTax' | 'foreign' | undefined;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -508,7 +508,7 @@ function LineEditor({
           </select>
           {codeMark === 'history' && <HistoryMark id={`${id}-code-mark`} />}
           {codeMark === 'category' && <ContentMark id={`${id}-code-mark`} source="category" />}
-          {(codeMark === 'document' || codeMark === 'noTax') && <ContentMark id={`${id}-code-mark`} source={codeMark} />}
+          {(codeMark === 'document' || codeMark === 'noTax' || codeMark === 'foreign') && <ContentMark id={`${id}-code-mark`} source={codeMark} />}
           {error('taxCode') !== undefined && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
           {taxCodes.find((code) => code.key === line.taxCodeKey)?.noInputDeduction === true && (

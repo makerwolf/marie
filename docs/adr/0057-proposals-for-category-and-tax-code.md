@@ -334,7 +334,38 @@ were not read. No tax advisor reviewed it.
 "Parkschein". A windscreen alone does not count (a repair). The only date of such a ticket is the document date whatever stands near it.
 
 **Why parking only.** An invoice of a foreign supplier without any tax word may be a reverse charge; "no tax shown" alone must not
-propose "no input tax" there.
+propose "no input tax" there. The next section covers the supplier outside the EU.
+
+## A supplier outside the EU without tax (2026-12-20)
+
+The owner's case: a software subscription of a company in the United States, in Euro, with a discount after the subtotal and no word of
+a tax charged. The rules read the total only, so there was no line and nothing that could carry a tax code.
+
+**Sources.** A service to a business is supplied where the recipient runs the business (§ 3a Abs 6 UStG). When the supplier has no
+seat or establishment in Austria, the recipient owes the tax (§ 19 Abs 1 zweiter Satz UStG; UStR Rz 2601 in the version of 10.12.2025,
+which also names the exceptions: admission to events, letting of land, tolls for federal roads). Monaco counts as France (§ 1 UStG). Read
+at RIS and in the UStR on 2026-12-20; no tax advisor reviewed it.
+
+**What is built** (no migration; `text-rules-9`, `joint-3`).
+
+- `packages/extraction/src/text-rules/third-country.ts`: the rules state `taxNote: third_country_without_tax` when the address of a third
+  country stands outside the recipient's block and no tax is shown. Nothing is said when a tax, a rate above 0 or "incl. VAT" is
+  printed, a member state or a VAT id of one stands outside the recipient's block, or the words speak of goods (shipping, customs) or of
+  a service taxed where it takes place (hotel, taxi, flight, admission). A one-stop-shop number (`EU...`) and a British id are allowed.
+- The total is then the net amount, the tax 0 and the breakdown one row at 0 %, all with the reason `no_tax_shown`, which is never
+  quiet. The subtotal before a discount is not taken for the net amount, also when a model does so. When the model reads a tax, its amounts
+  stand and the note is dropped.
+- `receipt.store_extraction` takes the code from the country module (`chart.serviceFromThirdCountry`; Austria:
+  `AT:vat.reverse_charge.foreign_service`), for expense receipts, not for a supplier VAT id of the own country. One code that all earlier
+  receipts of the supplier had on their lines without tax goes first: section 5 gives no history code at 0 %, but here the supplier and
+  the kind of document are the same. Source `foreign_supplier`, reason `from_foreign_supplier`, with a mark of its own.
+- A name before a legal form behind a comma is read whole ("Example AI, Inc."; before: "Inc.").
+
+**Limits.** That it is a service is an assumption; goods without a word of shipping get the wrong code until the person changes it.
+Always 20 %, also for an electronic publication (10 %). The lists of countries and words are MARIE's own, in English and German, and not
+complete. An EU supplier who prints a reverse-charge note still gets no code. The service period of the item line is not read. The
+category needs the history or a model. The benchmark was not run again; one real invoice went through the job over in-memory stores
+with a mocked model.
 
 **Limits.** German words only. A ticket that prints a VAT id or "0 %" is read as before. Two possible amounts give none. A tax that the
 text recognition and the model both missed gives a wrong line, which is marked. A document dated before the knowledge of the country

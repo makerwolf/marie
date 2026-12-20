@@ -55,16 +55,18 @@ export interface ModelPrediction {
   };
 }
 
-/** What the text of the document says about its tax: an intra-Community supply, or a parking ticket that shows no tax at all. */
-export type DocumentNote = 'intra_community_supply' | 'parking_without_tax';
+/** What the text of the document says about its tax: an intra-Community supply, a parking ticket that shows no tax at all, or an invoice of a supplier outside the EU that shows none. */
+export type DocumentNote = 'intra_community_supply' | 'parking_without_tax' | 'third_country_without_tax';
 
-/** Where the tax code of a proposed line comes from: the history, the default of its category, a note printed on the document, or the fact that a parking ticket shows no tax. */
-export type LineTaxCodeSource = TaxCodeSource | 'document_note' | 'no_tax_shown';
+/** Where the tax code of a proposed line comes from: the history, the default of its category, a note printed on the document, the fact that a parking ticket shows no tax, or a supplier outside the EU that shows none. */
+export type LineTaxCodeSource = TaxCodeSource | 'document_note' | 'no_tax_shown' | 'foreign_supplier';
 
 /** The code a run proposes on the lines without tax for what the document says (resolved by the command from the country module). */
 export interface DocumentNoteCode {
   readonly note: DocumentNote;
   readonly taxCodeKey: string;
+  /** The earlier receipts of the supplier gave this code, not the note by itself. */
+  readonly fromHistory?: boolean;
 }
 
 /** The longest description a line holds. */
@@ -163,11 +165,11 @@ function lineFromTotals(
 }
 
 /**
- * The amount of a parking ticket that shows no tax (ADR-0057 "A parking ticket without tax"): the gross is the whole cost, so the line has it
+ * The amount of a parking ticket, or of an invoice from outside the EU, that shows no tax (ADR-0057 "A parking ticket without tax"): the gross is the whole cost, so the line has it
  * as its net and no tax. Nothing when a tax was read all the same (a model may see on a photo what the text recognition missed).
  */
 function grossWithoutTax(f: ModelPrediction['fields'], turn: (value: number) => number): number | undefined {
-  if (f.taxNote?.value !== 'parking_without_tax' || f.gross?.value == null || f.gross.value === 0) return undefined;
+  if ((f.taxNote?.value !== 'parking_without_tax' && f.taxNote?.value !== 'third_country_without_tax') || f.gross?.value == null || f.gross.value === 0) return undefined;
   if ((f.tax?.value ?? 0) !== 0 || (f.taxBreakdown?.value ?? []).some((row) => row.tax !== 0)) return undefined;
   if (f.net?.value != null && f.net.value !== f.gross.value) return undefined;
   return turn(f.gross.value) + 0;
@@ -343,16 +345,16 @@ function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, f
   if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) });
 }
 
-const reasonOfSource = (source: unknown): string => (source === 'history' ? 'from_history' : source === 'document_note' ? 'from_document_note' : source === 'no_tax_shown' ? 'no_tax_shown' : 'category_default');
+const reasonOfSource = (source: unknown): string => (source === 'history' ? 'from_history' : source === 'document_note' ? 'from_document_note' : source === 'no_tax_shown' ? 'no_tax_shown' : source === 'foreign_supplier' ? 'from_foreign_supplier' : 'category_default');
 const reasonsOfCodes = (codes: readonly { source: LineTaxCodeSource }[]): string[] => [...new Set(codes.map((code) => reasonOfSource(code.source)))];
 
 /**
  * The tax code a note on the document gives (ADR-0057 "A tax note on the document"): on every proposed line without tax and with an amount, over what the
  * history or the category default proposed there. Lines with tax keep their rules. The amounts of the line stay as read. Recorded in `lineTaxCodes`
- * with the source `document_note` (`no_tax_shown` for a parking ticket); the field stands also when no category was assigned.
+ * with the source `document_note` (`no_tax_shown` for a parking ticket, `foreign_supplier` or `history` for a supplier outside the EU); the field stands also when no category was assigned.
  */
-function applyDocumentNote(lines: NewReceiptLine[], { note, taxCodeKey }: DocumentNoteCode, fields: StoredExtractionField[]): void {
-  const source = note === 'parking_without_tax' ? ('no_tax_shown' as const) : ('document_note' as const);
+function applyDocumentNote(lines: NewReceiptLine[], { note, taxCodeKey, fromHistory }: DocumentNoteCode, fields: StoredExtractionField[]): void {
+  const source: LineTaxCodeSource = fromHistory === true ? 'history' : note === 'parking_without_tax' ? 'no_tax_shown' : note === 'third_country_without_tax' ? 'foreign_supplier' : 'document_note';
   const noted: number[] = [];
   lines.forEach((line, index) => {
     if (line.tax !== 0 || line.net === 0) return;

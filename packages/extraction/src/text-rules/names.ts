@@ -24,7 +24,8 @@ function nameOf(run: string): string | null {
   if (form === null) return null;
   let name = run.slice(0, form.index + form[0].length).trim();
   let cut = 0;
-  for (const m of name.matchAll(NAME_START)) cut = m.index + m[0].length;
+  // the comma right before the legal form belongs to the name ("Example, Inc.")
+  for (const m of name.matchAll(NAME_START)) if (m.index + m[0].length < name.length - form[0].trim().length) cut = m.index + m[0].length;
   name = name.slice(cut);
   name = name.replace(/^(?:Firma|Fa\.)\s+/i, '').trim();
   return name.length >= MIN_NAME_CHARS && name.length <= MAX_NAME_CHARS && !NOT_A_SUPPLIER.test(name) ? name : null;
