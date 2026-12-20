@@ -7,8 +7,11 @@ import { FILE_STORE, base64Length, checkUpload, decodeBase64, sanitizeFileName, 
 import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import {
+  askForReading,
   assertEditable,
   id,
+  pageRangeOutput,
+  receiptStateOf,
   redactReceiptForAudit,
   receiptWithStateOutput,
   repository,
@@ -19,7 +22,7 @@ import {
   today,
   type ReceiptCommandOptions,
 } from './commands-shared.js';
-import { MAX_RECEIPT_FILES, RECEIPT_FILE_ROLES, ReceiptError, defaultKindOf, type FileSource, type ReceiptDetail, type ReceiptFileRole } from './repository.js';
+import { MAX_RECEIPT_FILES, RECEIPT_FILE_ROLES, ReceiptError, defaultKindOf, type FileSource, type PageRange, type ReceiptDetail, type ReceiptFileRecord, type ReceiptFileRole } from './repository.js';
 
 const role = z.enum(RECEIPT_FILE_ROLES);
 
@@ -80,16 +83,47 @@ async function takeFilesOf(
   pageRole: ReceiptFileRole,
 ): Promise<void> {
   assertCanTake(context, options, target, source);
-  const moved = source.files.map((file, index): { fileId: string; role: ReceiptFileRole } => {
-    if (target.files.length === 0 && index === 0) return { fileId: file.id, role: 'page' };
-    const forced = file.role === 'attachment' || file.mimeType === 'application/xml' || target.extraction?.method === 'structured';
-    return { fileId: file.id, role: forced ? 'attachment' : pageRole };
-  });
   const repo = repository(context);
+  const moved: { fileId: string; role: ReceiptFileRole; joinInto?: PageRange | null }[] = [];
+  for (const [index, file] of source.files.entries()) {
+    const held = target.files.find((candidate) => candidate.id === file.id);
+    if (held !== undefined) {
+      // One file of a document that was split: the two ranges join when they touch, else the pages in between belong to nobody or to another receipt (ADR-0066 section 2).
+      moved.push({ fileId: file.id, role: held.role, joinInto: await joinedRange(context, options, held, file) });
+      continue;
+    }
+    if (target.files.length === 0 && index === 0) moved.push({ fileId: file.id, role: 'page' });
+    else {
+      const forced = file.role === 'attachment' || file.mimeType === 'application/xml' || target.extraction?.method === 'structured';
+      moved.push({ fileId: file.id, role: forced ? 'attachment' : pageRole });
+    }
+  }
   const retainUntil = await retentionOf(context, countries, target);
   await repo.moveFiles({ fromReceiptId: source.id, toReceiptId: target.id, files: moved });
   await repo.markMerged(source.id, target.id, `Merged into receipt ${target.id}`);
   await repo.extendRetention(target.id, retainUntil);
+}
+
+/**
+ * The range that two links of one file make together when their ranges touch; `null` when it covers the whole file (the file has as many pages: the range goes). `file_ranges_apart` when
+ * they do not touch, `frozen` when the receipt that holds one of them is booked (its range cannot change).
+ */
+async function joinedRange(context: HandlerContext, options: ReceiptCommandOptions, a: ReceiptFileRecord, b: ReceiptFileRecord): Promise<PageRange | null> {
+  if (a.pageFrom === null || a.pageTo === null || b.pageFrom === null || b.pageTo === null) throw new ReceiptError('file_pages_taken', 'Both receipts hold this file without a page range.');
+  const [first, second] = a.pageFrom <= b.pageFrom ? [a, b] : [b, a];
+  if ((first.pageTo as number) + 1 !== second.pageFrom) {
+    throw new ReceiptError('file_ranges_apart', `The receipts hold pages ${a.pageFrom}-${a.pageTo} and ${b.pageFrom}-${b.pageTo} of the same file; pages in between belong to nobody or to another receipt, so the two cannot be joined. Merge the receipt of the pages in between first, or detach the file.`);
+  }
+  const joined = { pageFrom: first.pageFrom as number, pageTo: second.pageTo as number };
+  if (joined.pageFrom === 1 && options.pageCount !== undefined) {
+    try {
+      const bytes = await context.tx.get(FILE_STORE).read(context.organizationId, a.storageKey);
+      if ((await options.pageCount(bytes, a.mimeType)) === joined.pageTo) return null;
+    } catch {
+      // the pages cannot be counted: the range stays, it means the same
+    }
+  }
+  return joined;
 }
 
 export function registerReceiptFileCommands(registry: CommandRegistry, countries: CountryRegistry, maxFileBytes: number, options: ReceiptCommandOptions): void {
@@ -201,6 +235,86 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
           await repo.arrangeFiles(receipt.id, order.map((candidate, index) => ({ fileId: candidate.id, role: index === 0 ? 'page' : candidate.role })));
         }
         return { receiptId: receipt.id, newReceiptId, receipt: await withState(context, await requireReceipt(context, receipt.id)) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.split',
+      description:
+        'Cut the receipt along the pages of one PDF file that holds several documents (ADR-0066): a marketplace hands over one PDF for an order several sellers fulfilled. MARIE cuts no PDF: the file stays whole and every receipt names its pages ' +
+        '(pageFrom, pageTo of each file in receipt.get; the same file is then held by several receipts, receipt.capture names them in duplicateOfAll). ranges are the pages of the documents in order, 1-based and inclusive, not overlapping, ' +
+        'inside the pages the receipt holds of this file now (the whole file, or its range): at least two ranges, or one that is smaller than what the receipt holds (it then keeps only these pages; the rest are named by no receipt). ' +
+        'The receipt keeps the first range; every further range becomes a receipt of its own (same direction, in the inbox, no values). The other files of the receipt stay with it. ' +
+        'Nothing is read at the command, but the values of the receipt were read from the mixed pages: after the split every part is read as a newly captured receipt is (by the model when one is set up, else by the rules), ' +
+        'the first part replacing what the receipt had, also what a person entered; a receipt that is ready goes back to needs_review. ' +
+        'The way back is receipt.merge (it joins ranges that touch). Only for a PDF file with the role page of a receipt that is in the inbox, needs_review or ready (not booked, imported, rejected, frozen), ' +
+        'has no receipt series and whose values were not read from this file as a structured e-invoice (structured_run); a file that was booked whole is split only after the booking was reversed. ' +
+        'Refused: page_range_invalid (ranges not in order, overlapping, or outside the pages the receipt holds), page_count_unavailable (the PDF cannot be opened), job_running, invalid_input (not a PDF, or a split that changes nothing), file_pages_taken (another receipt holds some of the pages). ' +
+        'Output: this receipt as it is now, and the new receipts with their pages.',
+      input: z.object({
+        receiptId: id,
+        fileId: id,
+        /** The documents, in order: the first stays with this receipt. */
+        ranges: z.array(pageRangeOutput).min(1).max(MAX_RECEIPT_FILES),
+      }),
+      output: z.object({ receipt: receiptWithStateOutput, newReceipts: z.array(z.object({ id, pageFrom: z.int().min(1), pageTo: z.int().min(1) })) }),
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.merge',
+      auditOutput: (output) => ({ receipt: redactReceiptForAudit(output.receipt), newReceipts: output.newReceipts }),
+      handler: async (input, context) => {
+        const repo = repository(context);
+        await repo.lockForUpdate(input.receiptId);
+        const receipt = await requireReceipt(context, input.receiptId);
+        assertEditable(receipt);
+        const file = receipt.files.find((candidate) => candidate.id === input.fileId);
+        if (file === undefined) throw new ReceiptError('file_not_found', 'The receipt has no such file.');
+        if (file.mimeType !== 'application/pdf') throw new ReceiptError('invalid_input', 'Only a PDF file is split into pages.');
+        if (file.role !== 'page') throw new ReceiptError('invalid_input', 'Only a file with the role page is split.');
+        if (receipt.series !== null) throw new ReceiptError('series_receipt', 'This receipt belongs to a receipt series; its file stays with it.');
+        if (receipt.extraction?.method === 'structured' && receipt.files[0]?.id === file.id) {
+          throw new ReceiptError('structured_run', 'The values of this receipt were read from a structured e-invoice in this file; it speaks for the whole document.');
+        }
+        if (extraction?.isBusy(context.organizationId, receipt.id) === true) throw new ReceiptError('job_running', 'A job is reading this receipt; wait until it is done.');
+        if (options.pageCount === undefined) throw new ReceiptError('page_count_unavailable', 'This server cannot count the pages of a PDF.');
+        let total: number | undefined;
+        try {
+          total = await options.pageCount(await context.tx.get(FILE_STORE).read(context.organizationId, file.storageKey), file.mimeType);
+        } catch {
+          total = undefined;
+        }
+        if (total === undefined || total < 1) throw new ReceiptError('page_count_unavailable', 'The pages of this PDF cannot be counted.');
+        const heldFrom = file.pageFrom ?? 1;
+        const heldTo = Math.min(file.pageTo ?? total, total);
+        const ranges = input.ranges;
+        for (const [index, range] of ranges.entries()) {
+          if (range.pageTo < range.pageFrom || range.pageFrom < heldFrom || range.pageTo > heldTo) {
+            throw new ReceiptError('page_range_invalid', `A range must lie inside pages ${heldFrom} to ${heldTo} of this file and end on or after its first page.`);
+          }
+          const before = ranges[index - 1];
+          if (before !== undefined && range.pageFrom <= before.pageTo) throw new ReceiptError('page_range_invalid', 'The ranges must be in order and must not overlap.');
+        }
+        const first = ranges[0] as PageRange;
+        if (ranges.length === 1 && first.pageFrom === heldFrom && first.pageTo === heldTo) {
+          throw new ReceiptError('invalid_input', 'The range is all the receipt holds of this file already: nothing would change.');
+        }
+        // The values were read from the mixed pages; a ready receipt goes back to review so that the reading can replace them.
+        if (receipt.status === 'ready') await repo.setStatus(receipt.id, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
+        await repo.setFileRange(receipt.id, file.id, { pageFrom: first.pageFrom, pageTo: first.pageTo });
+        const created: { id: string; pageFrom: number; pageTo: number }[] = [];
+        for (const range of ranges.slice(1)) {
+          const newId = await repo.createEmptyReceipt({ kind: defaultKindOf(receipt.direction), direction: receipt.direction });
+          await repo.linkFile(newId, file.id, { pageFrom: range.pageFrom, pageTo: range.pageTo }, 'page');
+          created.push({ id: newId, pageFrom: range.pageFrom, pageTo: range.pageTo });
+        }
+        // The parts are read as newly captured receipts are; the first part replaces what the receipt had.
+        const kept = await requireReceipt(context, receipt.id);
+        await askForReading(context, options, kept, kept.status === 'needs_review' ? { replaces: receiptStateOf(kept) } : {});
+        for (const part of created) await askForReading(context, options, await requireReceipt(context, part.id), {});
+        const detail = await withState(context, await requireReceipt(context, receipt.id));
+        return { receipt: detail, newReceipts: created };
       },
     }),
   );

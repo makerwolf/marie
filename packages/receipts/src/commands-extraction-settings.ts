@@ -558,7 +558,7 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
           if (!extraction.reserve(context.organizationId, item.receiptId)) continue;
           queued += 1;
           const organizationId = context.organizationId;
-          const request: ModelExtractionRequest = { kind: 'model', organizationId, receiptId: item.receiptId, fileId: item.fileId, storageKey: item.storageKey, mimeType: item.mimeType, userId, own, ...(item.furtherPages.length > 0 && { furtherPages: item.furtherPages }), ...reading };
+          const request: ModelExtractionRequest = { kind: 'model', organizationId, receiptId: item.receiptId, fileId: item.fileId, storageKey: item.storageKey, mimeType: item.mimeType, userId, own, ...(item.furtherPages.length > 0 && { furtherPages: item.furtherPages }), ...(item.pageFrom !== null && item.pageTo !== null && { pageFrom: item.pageFrom, pageTo: item.pageTo }), ...reading };
           context.tx.get(COMMIT_HOOKS).add(
             () => extraction.start(request),
             () => extraction.release(organizationId, item.receiptId),
