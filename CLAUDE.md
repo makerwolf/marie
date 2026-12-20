@@ -1656,7 +1656,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the pairs are MARIE's own choice; no joint-level test; the benchmark and a real model were not run; receipts read before keep
   their values until read again; the sentence was not read by the owner.
 
+- The service period of a receipt in the date distance (built 2026-12-20, no migration, ADR-0020 "As built (2026-12-20): the
+  service period of a receipt"): a receipt's distance to a bank movement is the shorter of the days to its issue date and to its
+  service period (0 inside it, one date alone is both ends); the reason `date_distance` then carries `basis: 'service'` and the page
+  says "Abstand zum Leistungszeitraum". Order, "very likely", the movement chosen beforehand in "Beleg buchen" and the bank page follow
+  it. Invoices keep their due date; the date in the movement's text is still the issue date only; not seen on screen; the sentence
+  was not read by the owner.
+
 ## Waiting for the owner
+
+- Parking statements fetched later (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open a parking statement whose service period lies weeks before its date, in "Beleg buchen":
+  the debit of that period should stand first with "Im Leistungszeitraum des Belegs" (or "… Tage Abstand zum Leistungszeitraum").
 
 - Payment reference of an Amazon invoice (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open invoice 214 (reference `3BTSBQ74P2SV03I8`) and use "Noch einmal lesen lassen": the
