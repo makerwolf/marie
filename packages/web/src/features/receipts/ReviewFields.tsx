@@ -521,15 +521,15 @@ export function ReviewFields({
             {save.isPending ? t('review.saving') : saved && !dirty ? t('review.saved') : dirty ? t('review.unsaved') : ''}
           </div>
           <div className="cluster">
-            <button type="submit" form={formId} className="btn" disabled={save.isPending || !dirty} data-testid="save">
+            <button type="submit" form={formId} className="btn btn-sm" disabled={save.isPending || !dirty} data-testid="save">
               {t('review.save')} <kbd>{isMacKey() ? '⌘S' : 'Ctrl S'}</kbd>
             </button>
             {canMarkReady && (
-              <button type="button" className="btn" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(false)} data-testid="mark-ready">
+              <button type="button" className="btn btn-sm" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(false)} data-testid="mark-ready">
                 {t('review.markReady')}
               </button>
             )}
-            <button type="button" className="btn btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
+            <button type="button" className="btn btn-sm btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
               {t('review.reject')}
             </button>
           </div>
