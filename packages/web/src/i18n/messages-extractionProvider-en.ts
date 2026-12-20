@@ -118,6 +118,7 @@ export const extractionProviderEn: Record<keyof typeof extractionProviderDe, str
   'extraction.model.titleExternal': 'Read by an external model',
   'extraction.model.bodyExternal': 'Read by {model} at {host}. The pictures of the pages went to this provider. Every value is a proposal. Check it against the document.',
   'extraction.model.notAppliedExternal': 'Read by {model} at {host}. Nothing was taken over into the receipt.',
+  'extraction.idle.bodyExternal': 'The model {model} at {host} can fill in the values as a proposal. The pictures of the pages go to this provider for it.',
   'extraction.failed.bodyExternal': 'Model: {model} at {host}. Enter the values by hand or try again.',
   'extraction.problem.provider_auth': 'The provider did not accept the token. Until you enter a new token, save the setting or the check passes, MARIE reads with its own rules only.',
   'extraction.problem.model_unavailable': 'The model no longer exists at the provider. Until you choose another one and save, MARIE reads with its own rules only.',

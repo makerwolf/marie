@@ -22,8 +22,8 @@ describe('extractionState in the answer of the commands that change a receipt', 
     mock = await startMockOllama({ ...VISION_MODEL, chat: '{}' });
     const job = new ExtractionJob({ // the rules read no text here: these tests are about the model alone (the joint reading has its own file)
       pdfText: async () => ({ lines: [], layout: [] }), extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: () => undefined });
-    const on = { providerOn: true, provider: 'ollama', model: 'vision-test:8b', setting: 'ollama', jobRunning: false };
-    const off = { providerOn: false, provider: null, model: null, setting: 'undecided', jobRunning: false };
+    const on = { providerOn: true, provider: 'ollama', model: 'vision-test:8b', providerHost: null, setting: 'ollama', jobRunning: false };
+    const off = { providerOn: false, provider: null, model: null, providerHost: null, setting: 'undecided', jobRunning: false };
 
     for (const [env, state] of [[setup({ extraction: job, extractionSetting: { url: mock.url, model: 'vision-test:8b' } }), on], [setup(), off]] as const) {
       await run(env, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
