@@ -71,7 +71,7 @@ export async function readPdfAttachmentsIsolated(bytes: Uint8Array): Promise<rea
 /** The PDF port of the vision extractor, in a child process. An error is a failed extraction. */
 export const isolatedPdf: PdfProcessor = {
   render: (bytes, options): Promise<RenderedPages> => pdfRunner().run('render', { bytes, maxPages: options.maxPages, maxLongSide: options.maxLongSide, ...(options.pages !== undefined && { pages: options.pages }) }),
-  text: (bytes, options): Promise<PdfTextEvidence> => pdfRunner().run('text', { bytes, ...(options?.maxPages !== undefined && { maxPages: options.maxPages }) }),
+  text: (bytes, options): Promise<PdfTextEvidence> => pdfRunner().run('text', { bytes, ...(options?.maxPages !== undefined && { maxPages: options.maxPages }), ...(options?.pages !== undefined && { pages: options.pages }) }),
 };
 
 /** The text recognition of the vision extractor, in a child process. An error leaves the document unchecked; it never fails a run. */
