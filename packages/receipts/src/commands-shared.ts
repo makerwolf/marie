@@ -350,11 +350,13 @@ export const receiptDetailOutput = receiptOutput.extend({
 
 /** Whether a model reads documents for this organization (its setting, ADR-0056) and whether it is reading this receipt now. */
 export const extractionStateOutput = z.object({
-  /** True when the organization's setting is `ollama` and this server can run a job. */
+  /** True when the organization's setting is `ollama` or `openai_compatible` and this server can run a job. */
   providerOn: z.boolean(),
   provider: z.string().nullable(),
   model: z.string().nullable(),
-  /** The organization's setting: `undecided` (nothing was chosen yet), `off` (chosen) or `ollama`. */
+  /** For `openai_compatible`: the host (with port) the pages would go to, as a model run records it in `providerHost`; null otherwise. */
+  providerHost: z.string().nullable(),
+  /** The organization's setting: `undecided` (nothing was chosen yet), `off` (chosen), `ollama` or `openai_compatible`. */
   setting: z.enum(['undecided', 'off', 'ollama', 'openai_compatible']),
   /** A job is queued or working for this receipt. When it ends the receipt has a new run (the page asks again until then). */
   jobRunning: z.boolean(),
@@ -849,10 +851,21 @@ export async function toDetailWithState(context: HandlerContext, extraction: Rec
       providerOn: on,
       provider: on ? setting.state : null,
       model: on ? setting.model : null,
+      providerHost: on && setting.state === 'openai_compatible' ? providerHostOf(setting.url) : null,
       setting: viewOf(setting),
       jobRunning: asking || (extraction?.isBusy(context.organizationId, detail.id) ?? false),
     },
   };
+}
+
+/** The host with port of a provider address, as the extraction job records it on a run; null for text that is no URL. */
+function providerHostOf(url: string | null): string | null {
+  if (url === null) return null;
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
 }
 
 export function toRecordOutput(record: ReceiptRecord): z.output<typeof receiptOutput> {

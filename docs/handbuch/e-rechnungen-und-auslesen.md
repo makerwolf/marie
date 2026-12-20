@@ -226,7 +226,7 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 
 | Lage | Hinweiskasten |
 |---|---|
-| Ein Modell ist an, der Beleg liegt im **Eingang** und wurde noch nicht gelesen | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen** |
+| Ein Modell ist an, der Beleg liegt im **Eingang** und wurde noch nicht gelesen | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen**. Bei einem lokalen Modell steht „Ein lokales Modell (…)“, bei einem externen Anbieter das Modell mit der Adresse des Anbieters und der Hinweis, dass die Bilder der Seiten dorthin gehen |
 | Kein Modell, der Beleg liegt im **Eingang** und wurde nicht gelesen (zum Beispiel, weil die Seiten eines Belegs beim Hochladen nicht alle ankamen), und MARIE kann den Text selbst lesen (PDF; Foto oder Scan mit Texterkennung) | **Das Dokument wurde noch nicht gelesen**, „MARIE kann den Text dieses Dokuments selbst lesen“, Knopf **Dokument lesen lassen** |
 | Nichts entschieden, der Beleg liegt im **Eingang** (nur für die Inhaberin oder den Inhaber) | **Das Dokument wurde noch nicht gelesen** mit dem Hinweis auf die Belegerkennung, **Einrichten** und **Ohne Erkennung arbeiten** |
 | Die Regeln lesen den Text gerade (kein Modell) | **Das Dokument wird gelesen**, dazu **MARIE liest den Text des Dokuments auf Ihrem Server.** mit der Zeit (ein Moment bei einem PDF mit Text, einige Sekunden bei einem Foto oder Scan, bei viel Betrieb länger); die Liste der hochgeladenen Dateien fragt dabei bis zu zehn Minuten nach, erst oft, dann seltener, und hört auf, wenn Sie die Seite verlassen |

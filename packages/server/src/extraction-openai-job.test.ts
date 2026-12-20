@@ -162,7 +162,7 @@ describe('a receipt read through an OpenAI-compatible provider', () => {
     await job.idle();
     const receipt = await run(env, 'receipt.get', { id: captured['receipt'].id });
     expect(receipt['extraction']).toMatchObject({ method: 'model', outcome: 'applied', provider: 'openai_compatible', model: 'vision-test', providerHost: new URL(m.url).host, tokens: { prompt: 900, cached: 300, completion: 80, reasoning: 5 } });
-    expect(receipt['extractionState']).toMatchObject({ providerOn: true, provider: 'openai_compatible', setting: 'openai_compatible' });
+    expect(receipt['extractionState']).toMatchObject({ providerOn: true, provider: 'openai_compatible', providerHost: new URL(m.url).host, setting: 'openai_compatible' });
     expect(m.requests.every((r) => r.headers['authorization'] === `Bearer ${TOKEN}`)).toBe(true);
     expect(await got(env)).toMatchObject({ paused: null, usageThisMonth: { runs: 1, prompt: 900, cached: 300, completion: 80, reasoning: 5 } });
     expect(JSON.stringify(env.audit.events(ORG))).not.toContain(TOKEN);
