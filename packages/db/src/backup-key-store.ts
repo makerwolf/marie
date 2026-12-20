@@ -82,6 +82,20 @@ export class PgBackupKeyStore {
     return row === undefined ? null : { finishedAt: row.finished_at, archiveName: row.archive_name, secretKeyChangedAt: row.secret_key_changed_at };
   }
 
+  /** Whether the nightly backup takes the exports of the old system along (migration 0105); false until the installation owner switches it on. */
+  async nightlyIncludeImport(): Promise<boolean> {
+    return await backupSettingNightlyIncludeImport(this.#db);
+  }
+
+  /** Sets it. Throws `NotInstallationOwnerError` unless `userId` owns the installation. */
+  async setNightlyIncludeImport(userId: string, value: boolean, now: Date): Promise<void> {
+    try {
+      await sql`SELECT backup_setting_set(${userId}, ${value}, ${now})`.execute(this.#db);
+    } catch (error) {
+      throw isNotOwner(error) ? new NotInstallationOwnerError() : error;
+    }
+  }
+
   /** Stores a new key as the current one. Throws `NotInstallationOwnerError` unless `userId` owns the installation. */
   async addKey(userId: string, key: { readonly id: string; readonly keySealed: Buffer; readonly fingerprint: string }, now: Date): Promise<void> {
     try {
@@ -135,4 +149,10 @@ export async function recordRestoreRun(
   now: Date = new Date(),
 ): Promise<void> {
   await sql`SELECT restore_run_record(${run.archiveName}, ${run.requestedBy}, ${now}, ${run.secretKeyChanged === true})`.execute(db);
+}
+
+/** Whether the nightly backup takes the exports of the old system along (`backup_setting_get`; the application role and the owner role may ask). */
+export async function backupSettingNightlyIncludeImport(db: Kysely<Database>): Promise<boolean> {
+  const row = (await sql<{ value: boolean }>`SELECT backup_setting_get() AS value`.execute(db)).rows[0];
+  return row?.value === true;
 }

@@ -9,6 +9,8 @@ export interface BackupStatus {
   readonly keyFingerprint: string | null;
   readonly keyCount: number;
   readonly lastBackup: { readonly finishedAt: string; readonly encrypted: boolean } | null;
+  /** The nightly backup of a server set up with the Proxmox files takes the exports of the old system along; only the installation owner is told, missing on a server from before it. */
+  readonly nightlyIncludeImport?: boolean;
   /** True: the installation holds a restored database whose backup key and sheet no longer fit; missing on a server from before it. */
   readonly sheetOutdated?: boolean;
   /** The newest restore from an archive that this database remembers; missing on a server from before it. */
@@ -135,6 +137,7 @@ export const backupApi = {
   restoreJob: (id: string, signal?: AbortSignal) =>
     apiRequest<{ job: Job }>('GET', `/api/installation/restore/${encodeURIComponent(id)}`, undefined, { redirectOnUnauthenticated: false, ...(signal !== undefined && { signal }) }).then((answer) => answer.job),
   downloadUrl: (name: string) => `/api/installation/backups/${encodeURIComponent(name)}`,
+  setNightlyIncludeImport: (nightlyIncludeImport: boolean) => apiRequest<{ nightlyIncludeImport: boolean }>('PUT', '/api/installation/backup-settings', { nightlyIncludeImport }),
   createKey: (body: { currentPassword: string; code: string }) => apiRequest<RecoverySheet>('POST', '/api/installation/backup-key', body),
 };
 

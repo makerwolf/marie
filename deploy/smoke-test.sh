@@ -172,6 +172,13 @@ compose exec -T marie bash -euo pipefail -c '
 step "the nightly backup of the VM"
 nightly="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly backup"
 [ -f "$nightly" ] && [ -f "$archive" ] || fail "nightly backup removed or missed an archive"
+# The exports go along only if the setting of the web app (page "Sicherung") says so: off by default, then on.
+archive_members() { MARIE_BACKUP_KEY="$backup_key" compose run --rm --no-deps -T -e MARIE_BACKUP_KEY --entrypoint node marie packages/server/dist/backup-crypto.js decrypt < "$1" | tar -tf -; }
+case "$(archive_members "$nightly")" in *import.tar*) fail "the nightly backup holds the import folder although the setting is off" ;; esac
+sql "SELECT backup_setting_set(owner_user_id, true, now()) FROM installation" >/dev/null || fail "switching on the setting of the nightly backup"
+nightly_with="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly backup with the setting on"
+case "$(archive_members "$nightly_with")" in *import.tar*) ;; *) fail "the nightly backup holds no import.tar although the setting is on" ;; esac
+sql "SELECT backup_setting_set(owner_user_id, false, now()) FROM installation" >/dev/null || fail "switching off the setting of the nightly backup"
 
 step "damage, then restore"
 sql "UPDATE smoke_marker SET value = 'after'"

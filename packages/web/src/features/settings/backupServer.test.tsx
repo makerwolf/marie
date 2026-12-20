@@ -147,6 +147,40 @@ describe('backups on the server', () => {
     expect(await screen.findByTestId('backup-include-import')).not.toBeChecked();
   });
 
+  it('offers the nightly backup of the exports, off by default, saves at once and shows a failure', async () => {
+    const user = userEvent.setup();
+    let saved = false;
+    let refuse = false;
+    const api = mockApi(
+      routes(() => withServer({ importFolder: true }, { nightlyIncludeImport: saved }), {
+        'PUT /api/installation/backup-settings': (request) => {
+          if (refuse) return fail(403, 'not_installation_owner', 'no');
+          saved = (request.body as { nightlyIncludeImport: boolean }).nightlyIncludeImport;
+          return ok({ nightlyIncludeImport: saved });
+        },
+      }),
+    );
+    renderApp('/settings/backup');
+    const box = await screen.findByTestId('backup-nightly-import-switch');
+    expect(box).not.toBeChecked();
+    expect(screen.getByTestId('backup-nightly-import')).toHaveTextContent('Proxmox-Dateien');
+    await user.click(box);
+    await waitFor(() => expect(api.callsTo('PUT /api/installation/backup-settings')).toHaveLength(1));
+    expect(api.callsTo('PUT /api/installation/backup-settings')[0]!.body).toEqual({ nightlyIncludeImport: true });
+    await waitFor(() => expect(screen.getByTestId('backup-nightly-import-switch')).toBeChecked());
+    refuse = true;
+    await user.click(screen.getByTestId('backup-nightly-import-switch'));
+    expect(await screen.findByText(/Das kann nur die Person, die diese Installation eingerichtet hat/u)).toBeInTheDocument();
+    expect(screen.getByTestId('backup-nightly-import-switch')).toBeChecked();
+  });
+
+  it('shows no nightly switch without an import folder', async () => {
+    mockApi(routes(withServer({})));
+    renderApp('/settings/backup');
+    await screen.findByTestId('backup-start');
+    expect(screen.queryByTestId('backup-nightly-import')).not.toBeInTheDocument();
+  });
+
   it('says in the restore dialog what happens to the exports', async () => {
     const user = userEvent.setup();
     mockApi(routes(withServer({ importFolder: true })));

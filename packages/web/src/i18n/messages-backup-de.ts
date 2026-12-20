@@ -77,6 +77,8 @@ export const backupDe = {
   'backup.srv.step.import': 'Exporte aus dem alten System werden gesichert',
   'backup.srv.import.label': 'Exporte aus dem alten System mitsichern',
   'backup.srv.import.hint': 'Das sind die Dateien, die Sie für den Import abgerufen oder hochgeladen haben, zum Beispiel aus sevdesk. Ein Beleg, der beim Import ausgelassen wurde, liegt nur dort. Das Backup wird dadurch größer.',
+  'backup.srv.nightly.label': 'Exporte auch im nächtlichen Backup mitsichern',
+  'backup.srv.nightly.hint': 'Gilt für das nächtliche Backup, das ein Server macht, der mit den Proxmox-Dateien eingerichtet wurde. Standardmäßig aus, weil jedes nächtliche Backup sonst eine volle Kopie der Exporte enthält. Ein Backup, das Sie auf dieser Seite oder mit „deploy/marie backup“ von Hand starten, ist davon nicht betroffen.',
   'backup.srv.restore.warn.exports': 'Enthält das Backup Exporte aus dem alten System, ersetzen sie die Exporte auf diesem Server. Enthält es keine, bleiben die Exporte hier, wie sie sind.',
   'backup.srv.rstep.files': 'Dateien werden ersetzt',
   'backup.srv.step.encrypt': 'Backup wird verschlüsselt',

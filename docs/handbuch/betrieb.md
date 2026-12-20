@@ -29,6 +29,8 @@ Die Daten liegen in zwei Docker-Volumes (`marie-app_db`, `marie-app_files`). Ein
 (`marie-app_import`) hält Exporte des alten Systems für den Import. Sie sind ein Teil des Backups,
 den Sie abwählen können (`deploy/marie backup --no-import`; siehe [sicherung.md](sicherung.md) und
 [import-sevdesk.md](import-sevdesk.md)). Das Backup, das `deploy/marie update` vorher macht, lässt sie weg.
+Das nächtliche Backup einer Proxmox-VM (`deploy/marie backup --scheduled`) nimmt sie nur mit, wenn Sie
+unter **Einstellungen > Sicherung** „Exporte auch im nächtlichen Backup mitsichern“ eingeschaltet haben.
 
 ## Installieren
 
@@ -119,8 +121,9 @@ Führen Sie auf einer Installation nie `docker compose down --volumes` aus: Das 
 
 ## Backup
 
-- `deploy/marie backup [Ordner]` schreibt ein Archiv mit Datenbank-Abzug und Dateien, während MARIE
-  weiterläuft. Ohne Ordner gilt `MARIE_BACKUP_DIR` aus der Konfiguration, sonst der Ordner `backups`
+- `deploy/marie backup [Ordner]` schreibt ein Archiv mit Datenbank-Abzug, Dateien und (ohne `--no-import`)
+  den Exporten des alten Systems, während MARIE weiterläuft. Mit `--scheduled` (so ruft das nächtliche
+  Skript es auf) nimmt es die Exporte nur mit, wenn die Einstellung der Seite „Sicherung“ an ist. Ohne Ordner gilt `MARIE_BACKUP_DIR` aus der Konfiguration, sonst der Ordner `backups`
   neben dem Quellcode. Das Skript prüft das Archiv, bevor es meldet, dass es fertig ist.
 - Das Archiv ist mit dem Backup-Schlüssel verschlüsselt, den eine angemeldete Person unter
   **Einstellungen > Backup** anlegt (ADR-0034). Der Schlüssel liegt versiegelt in der Datenbank.

@@ -17,8 +17,9 @@ deploy/marie <command>
   logs [service]      follow the logs
   setup-link          the link that opens the first-run setup (it carries the token)
   setup-token         the one-time token of the first-run setup, to type if the link cannot be used
-  backup [dir] [--unencrypted] [--no-import]  database, files and the exports of the old system (the import folder) into an encrypted archive
-                      (needs the backup key of the web app); --no-import leaves the exports out
+  backup [dir] [--unencrypted] [--no-import] [--scheduled]  database, files and the exports of the old system (the import folder) into an
+                      encrypted archive (needs the backup key of the web app); --no-import leaves the exports out; --scheduled (the nightly
+                      backup of a VM) takes them only if the web app's setting "Exporte auch im nächtlichen Backup mitsichern" is on
   restore <archive> [--yes]     replace database and files with a backup, and the exports if it holds some (may ask for the backup key of the recovery sheet)
   reset-user <email>  new password, authenticator key and recovery codes
 USAGE
@@ -100,13 +101,14 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 backup() {
-  target= unencrypted= plain_if_no_key= with_import=1
+  target= unencrypted= plain_if_no_key= with_import=1 scheduled=
   for argument in "$@"; do
     case "$argument" in
       --unencrypted) unencrypted=1 ;;
       --no-import) with_import= ;; # the exports of the old system (the import folder) stay out; `update` does so: it does not touch that folder
+      --scheduled) scheduled=1 ;; # a backup made by a timer: the exports go along only if the installation's setting says so (an explicit --no-import wins)
       --plain-if-no-key) plain_if_no_key=1 ;; # for `update`: no key yet, write a plain archive and say so
-      -*) die "Usage: deploy/marie backup [directory] [--unencrypted] [--no-import]" ;;
+      -*) die "Usage: deploy/marie backup [directory] [--unencrypted] [--no-import] [--scheduled]" ;;
       *) target="$argument" ;;
     esac
   done
@@ -135,6 +137,18 @@ backup() {
         else
           die "Could not ask the database whether a backup key is set (status $key_status). Is MARIE up and migrated?"
         fi ;;
+    esac
+  fi
+  if [ -n "$scheduled" ] && [ -n "$with_import" ]; then
+    # The setting of the web app (page "Sicherung"). Exit status 0: on, 3: off. Anything else (an image from before the setting): leave the exports out.
+    import_status=0
+    admin backup-nightly-includes-import >/dev/null || import_status=$?
+    case "$import_status" in
+      0) ;;
+      3) with_import= ;;
+      *)
+        echo "Could not ask whether the nightly backup takes the exports of the old system along (status $import_status; an image from before the setting?): they are left out." >&2
+        with_import= ;;
     esac
   fi
   umask 077
