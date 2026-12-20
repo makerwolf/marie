@@ -108,7 +108,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   // Reading again without a model: the rules read a PDF, and a photo or scan when the server recognises text (the setting says so).
   const firstMime = receipt.data?.files[0]?.mimeType;
   const isPicture = firstMime === 'image/jpeg' || firstMime === 'image/png';
-  const recognition = useCommandQuery('extraction_settings.get', {}, { enabled: canWrite && isPicture && receipt.data?.status === 'needs_review', staleTime: 60_000 });
+  const recognition = useCommandQuery('extraction_settings.get', {}, { enabled: canWrite && isPicture && (receipt.data?.status === 'needs_review' || receipt.data?.status === 'inbox'), staleTime: 60_000 });
   const rulesCanRead = firstMime === 'application/pdf' || (isPicture && recognition.data?.textRecognition === true);
 
   const blocker = useBlocker({ shouldBlockFn: () => dirtyRef.current, enableBeforeUnload: () => dirtyRef.current, withResolver: true });

@@ -18,6 +18,8 @@ import { INBOX_STATUSES, RECEIPT_FILTER_OPTIONS, fileMarkOf, missingOf, type Inb
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
 import { clickSort, receiptSortParams, receiptSortToSearch, type ReceiptSort, type ReceiptSortKey } from './receiptSort';
+import { PagesDialog } from './PagesDialog';
+import { asksAboutPages, usesTouch } from './pagesModel';
 import { UploadPanel } from './UploadPanel';
 import { useUploadQueue } from './useUploadQueue';
 
@@ -262,6 +264,24 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
     void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
   });
 
+  // Files that wait for the answer "one receipt or several?" (ADR-0065 section 6); the direction and the hint are those of the moment they were chosen.
+  const [asking, setAsking] = useState<{ files: File[]; direction: ReceiptDirection; hint: string } | undefined>(undefined);
+  const askingRef = useRef(asking);
+  askingRef.current = asking;
+  const offer = useCallback(
+    (files: File[], hint: string): void => {
+      if (asksAboutPages(files, usesTouch())) {
+        setAsking({ files, direction: uploadDirection, hint });
+        return;
+      }
+      queue.add(files, uploadDirection, hint);
+      setUploadHint('');
+    },
+    [queue.add, uploadDirection],
+  );
+  const offerRef = useRef(offer);
+  offerRef.current = offer;
+
   // Files dropped anywhere on the page, not only on a drop zone: the page is the target.
   useEffect(() => {
     if (!canWrite) return;
@@ -284,8 +304,9 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
       event.preventDefault();
       depth = 0;
       setDragging(false);
-      queue.add(Array.from(event.dataTransfer?.files ?? []), uploadDirection, uploadHintRef.current);
-      setUploadHint('');
+      // A drop while the question is open changes nothing: the question is about the files it was opened with.
+      if (askingRef.current !== undefined) return;
+      offerRef.current(Array.from(event.dataTransfer?.files ?? []), uploadHintRef.current);
     };
     document.addEventListener('dragenter', enter);
     document.addEventListener('dragover', over);
@@ -332,8 +353,7 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
                 aria-hidden="true"
                 data-testid="file-input"
                 onChange={(event) => {
-                  queue.add(Array.from(event.target.files ?? []), uploadDirection, uploadHint);
-                  setUploadHint('');
+                  offer(Array.from(event.target.files ?? []), uploadHint);
                   event.target.value = '';
                 }}
               />
@@ -344,6 +364,17 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
             </>
           ) : undefined
         }
+      />
+      <PagesDialog
+        files={asking?.files}
+        onCancel={() => setAsking(undefined)}
+        onSend={(files, asOne) => {
+          if (asking === undefined) return;
+          if (asOne) queue.addAsOne(files, asking.direction, asking.hint);
+          else queue.add(files, asking.direction, asking.hint);
+          setAsking(undefined);
+          setUploadHint('');
+        }}
       />
       {dragging && (
         <div className={styles['drop']} role="presentation" data-testid="drop-overlay">

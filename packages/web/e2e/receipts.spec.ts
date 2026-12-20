@@ -60,6 +60,8 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
     { name: 'rechnung-hofer.pdf', mimeType: 'application/pdf', buffer: invoicePdf },
     { name: 'kassabon.png', mimeType: 'image/png', buffer: receiptPng },
   ]);
+  // Two files: first the question "one receipt or several?" (ADR-0065 section 6); here it is a receipt each.
+  await page.getByTestId('pages-each').click();
   const uploads = page.getByTestId('uploads');
   // The invoice PDF has a text layer: the rules read it, and its row says where it is now.
   await expect(uploads.getByText('Gelesen, jetzt unter „Zu prüfen“')).toHaveCount(1);

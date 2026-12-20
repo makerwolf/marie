@@ -534,4 +534,22 @@ describe('ExtractionNote, run at an external provider', () => {
     renderIn(<ExtractionNote extraction={failed} state={external} />, { locale: 'en' });
     expect(screen.getByText(/did not accept the token/u)).toBeInTheDocument();
   });
+
+  describe('the first reading of a receipt in the inbox without a model (ADR-0065 section 6)', () => {
+    const off = { providerOn: false, setting: 'undecided', jobRunning: false } as never;
+    const note = (extra: Record<string, unknown>) => <ExtractionNote extraction={null} state={off} receiptId="r-1" status="inbox" mimeType="image/jpeg" canWrite {...extra} />;
+
+    it('offers it in words of the rules when they can read the document', () => {
+      renderIn(note({ rulesCanRead: true }));
+      expect(screen.getByText('MARIE kann den Text dieses Dokuments selbst lesen und die Werte als Vorschlag eintragen.')).toBeInTheDocument();
+      expect(screen.getByTestId('extract')).toBeInTheDocument();
+    });
+
+    it('offers nothing when the rules cannot read it, or the person may not write', () => {
+      renderIn(note({}));
+      expect(screen.queryByTestId('extract')).not.toBeInTheDocument();
+      renderIn(note({ rulesCanRead: true, canWrite: false }));
+      expect(screen.queryByTestId('extract')).not.toBeInTheDocument();
+    });
+  });
 });

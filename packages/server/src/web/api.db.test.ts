@@ -1163,6 +1163,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       });
       expect([tooLong.status, tooLong.json().error.reason]).toEqual([400, 'invalid_input']);
       expect((await client.upload(Buffer.from(samplePdf('later')), 'later.pdf', '?read=later')).status).toBe(201);
+      expect((await client.upload(Buffer.from(samplePdf('pages')), 'pages.pdf', '?read=pages')).status).toBe(201);
       expect((await client.upload(Buffer.from(samplePdf('later2')), 'later2.pdf', '?read=never')).status).toBe(400);
     });
 
