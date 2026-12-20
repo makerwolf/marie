@@ -116,3 +116,13 @@ describe('isStrongForReceipt', () => {
     expect(isStrongForReceipt(ranked([movement('a')]), false)).toBe(false);
   });
 });
+
+describe('service period', () => {
+  it('ranks the debit inside the period first although the receipt is issued 40 days later, and can be strong', () => {
+    const c = receipt({ numbers: [], name: null, date: '2026-06-29', servicePeriod: { from: '2026-05-18', to: '2026-05-20' } });
+    const ranked = rankMovementsForReceipt(c, 'EUR', [movement('far', { bookingDate: '2026-06-20' }), movement('in', { bookingDate: '2026-05-19' })]);
+    expect(ranked.map((entry) => [entry.movement.id, entry.distance])).toEqual([['in', 0], ['far', 9]]);
+    expect(ranked[0]?.reasons).toContainEqual({ code: 'date_distance', days: 0, basis: 'service' });
+    expect(isStrongForReceipt(ranked, true)).toBe(true);
+  });
+});

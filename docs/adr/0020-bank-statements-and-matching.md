@@ -442,3 +442,13 @@ for a series receipt (`markReceiptReady` called by a bank command) do not run it
 movements are not all looked at; the pool is loaded per call (one pass over the ready receipts and open invoices, as for a statement); never run
 through a real server and PostgreSQL by hand beyond the database test; the notice was not seen in a browser or on a phone; the sentences were not
 read by the owner.
+
+## As built (2026-12-20): the service period of a receipt
+
+A bill is often fetched long after it was paid (parking statements): its issue date is late, its service period lies at the debit. The
+distance of a receipt to a movement is now the shorter of the days to the issue date and the days to the service period (0 inside it, else
+to the nearer end; one service date alone counts as both ends). `candidateDayDistance` in `suggest.ts` gives it; the order, the reason
+`date_distance` (with `basis: 'service'` only when the period gave the number), `strongMatchIndex`, the receipt direction
+(`receipt-suggest-rank.ts`) and the sort of collective payments use it, so both directions agree. Limits: invoices are unchanged (due
+date); the date in the text of the movement (`date_in_remittance`) still reads the document date only; the 60 and 7 days of the clear-best
+rule in the web app follow the shorter distance too; not seen on screen; the sentences were not read by the owner.

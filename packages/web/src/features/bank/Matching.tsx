@@ -27,7 +27,7 @@ export function reasonText(i18n: Translator, reason: Reason, currency: string): 
     case 'name_close':
       return t(`bankSuggest.reason.name.${reason.how}`, { transactionName: reason.transactionName, candidateName: reason.candidateName });
     case 'date_distance':
-      return t('bankSuggest.reason.date', { days: Math.abs(reason.days) });
+      return t(reason.basis === 'service' ? 'bankSuggest.reason.dateService' : 'bankSuggest.reason.date', { days: Math.abs(reason.days) });
     case 'date_in_remittance':
       return t('bankSuggest.reason.dateInText', { date: date(reason.date) });
   }
