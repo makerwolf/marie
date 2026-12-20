@@ -175,7 +175,9 @@ export function DocumentViewer({
           setPageCount(opened.doc.numPages);
           onCount.current?.(opened.doc.numPages);
           const top = Math.min(pageRange?.to ?? opened.doc.numPages, opened.doc.numPages);
-          setPage(wantLast.current ? top : Math.min(lo, top));
+          // A new version of the same document (a refreshed preview) keeps its page; the page only has to lie inside the range.
+          const last = wantLast.current;
+          setPage((value) => (last ? top : Math.min(Math.max(value, lo), top)));
           wantLast.current = false;
           const first = await opened.doc.getPage(1);
           if (cancelled) return;
