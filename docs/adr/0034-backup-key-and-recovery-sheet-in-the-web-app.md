@@ -1,6 +1,6 @@
 # ADR-0034: The backup key and a recovery sheet in the web app
 
-- Status: Accepted (built 2026-12-05; amended 2026-12-19 and 2026-12-20; not tried on a real installation)
+- Status: Accepted (built 2026-12-05; amended 2026-12-19 and 2026-12-20; the restore during the setup used on a real installation on 2026-12-20)
 - Date: 2026-12-05
 - Decided by: project owner (2026-12-05)
 
@@ -296,8 +296,9 @@ Known limits:
 - Retired signing keys stay sealed with the old key; nothing opens them.
 - An uploaded archive stays on the volume, also after a failed attempt.
 - Sheets printed before name the command line only.
-- No e2e test; not tried on a real installation; the sentences were not read
-  by the owner.
+- No e2e test; the sentences were not read by the owner. Used once on a real
+  installation (2026-12-20,
+  [notes](../spikes/0033-deployment-notes.md)).
 
 ## Consequences
 

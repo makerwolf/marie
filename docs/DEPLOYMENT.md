@@ -156,11 +156,44 @@ read 2026-11-30). An LXC container with Docker is not covered here.
 
 ### 1. Create the VM
 
-In the Proxmox web interface, from a Debian 13 installation image. Suggested
-(not measured): 2 cores, 4 GB memory, 32 GB disk; the image is built on the
-VM. Install the SSH server, give the VM a fixed address, and allow `root` to
-sign in with your SSH key (`ssh-copy-id`, or add the key to
-`/root/.ssh/authorized_keys`).
+Suggested: 2 cores, 4 GB memory, 32 GB disk; the image is built on the VM.
+With these 2 cores and 4 GB the build and the start worked; memory under load
+was not measured.
+
+1. Proxmox brings no installation image. On the storage `local`, under "ISO
+   Images", use "Download from URL" with the `amd64` `netinst` image of
+   <https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/> and compare
+   the checksum (`SHA512SUMS` in the same directory).
+2. "Create VM" (not "Create CT"). The type is "Linux"; Debian is not in that
+   list and need not be. CPU type `host`, start at boot, QEMU agent on.
+3. In the Debian installer choose the SSH server and the standard system
+   utilities only, no desktop. Say yes to GRUB and choose the virtual disk
+   (`/dev/sda` or `/dev/vda`).
+4. The Proxmox console does not paste. Type provisional passwords without
+   special characters and replace them over SSH afterwards. Create a normal
+   user as well: Debian lets `root` in over SSH with a key only.
+
+Then, from your computer (`marie` is the normal user, `marie-vm` the address of
+the VM), copy your key to the user, from there to `root`, and set the final
+passwords:
+
+```bash
+ssh-copy-id marie@marie-vm
+```
+
+```bash
+ssh -t marie@marie-vm "su - -c 'install -d -m 700 /root/.ssh && cat /home/marie/.ssh/authorized_keys >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys'"
+```
+
+```bash
+ssh -t root@marie-vm passwd
+```
+
+```bash
+ssh -t root@marie-vm passwd marie
+```
+
+Debian takes its address by DHCP: reserve it in your router.
 
 ### 2. Send the source
 
@@ -197,6 +230,9 @@ Configuration (choose a way of HTTPS, see below):
 /opt/marie/current/deploy/setup.sh --domain marie.lan --tls internal --backup-dir /var/backups/marie
 ```
 
+With Tailscale, set it up first ([Tailscale](#tailscale)) and use
+`--behind-proxy` with its address instead.
+
 ```bash
 /opt/marie/current/deploy/marie up
 ```
@@ -204,6 +240,9 @@ Configuration (choose a way of HTTPS, see below):
 ```bash
 /opt/marie/current/deploy/marie setup-link
 ```
+
+To move an installation that exists (from a Mac, for example), do not create a
+person here: see [Moving to another machine](#moving-to-another-machine).
 
 ### Updates
 
@@ -238,11 +277,52 @@ using the camera on a phone). Choose one with `deploy/setup.sh`:
 |---|---|---|
 | Public certificate | `--domain marie.example.com` | the name resolves to the host, ports 80 and 443 reachable from the internet |
 | Local network | `--domain marie.lan --tls internal` | the name resolves in your network; every device trusts Caddy's authority |
+| Tailscale | `--behind-proxy https://marie.<tailnet>.ts.net` | Tailscale on the host and on every device; nothing is open to the internet or the local network |
 | Your own reverse proxy | `--behind-proxy https://marie.example.com` | a proxy that terminates TLS and **overwrites** `X-Forwarded-For` and `X-Forwarded-Proto` |
 
 A public certificate makes the sign-in page reachable from the internet. If
 only you use MARIE, prefer the local network, with a VPN for access from
 outside.
+
+### Tailscale
+
+Used on a Debian 13 VM on 2026-12-20. MARIE stays on `127.0.0.1:3950`;
+`tailscale serve` on the same host terminates TLS with a valid certificate. It
+replaced forged `X-Forwarded-For` and `X-Forwarded-Proto` headers in a test
+with version 1.106.6, as MARIE needs it.
+
+1. Install Tailscale on the host ([Tailscale, Linux](https://tailscale.com/kb/1031/install-linux)),
+   then sign it in and open the link it prints:
+
+   ```bash
+   tailscale up --hostname=marie --accept-dns=false
+   ```
+
+2. In the admin console of Tailscale switch on MagicDNS and "HTTPS
+   Certificates" (the name of the machine then stands in a public certificate
+   log), and "Disable key expiry" for this machine. Otherwise it drops out of
+   the network when its key expires.
+3. Configure MARIE with the full name (`tailscale status --json` shows it as
+   `CertDomains`), start it, and publish it inside the tailnet. The setting of
+   `serve` survives a restart of the machine:
+
+   ```bash
+   /opt/marie/current/deploy/setup.sh --behind-proxy https://marie.<tailnet>.ts.net --backup-dir /var/backups/marie
+   ```
+
+   ```bash
+   /opt/marie/current/deploy/marie up
+   ```
+
+   ```bash
+   tailscale serve --bg 3950
+   ```
+
+The first request took about half a minute, probably while the certificate was
+issued. Do not use `tailscale funnel`: it opens the page to the internet. A
+person you invite, such as a tax advisor, needs access to the tailnet too.
+
+### Other ways
 
 **Local authority.** Fetch its root certificate and trust it on each device
 (on iOS also under General → About → Certificate Trust Settings):
@@ -478,6 +558,36 @@ backup; `MARIE_SECRET_KEY` in the env file must be the one of the sheet.
 
 A restore does not make a backup of what it replaces. If that is still worth
 keeping, run `deploy/marie backup` first.
+
+### Moving to another machine
+
+Done from a Mac to a Proxmox VM on 2026-12-20, with the restore in the browser.
+You need the recovery sheet of the old installation.
+
+1. Install and start MARIE on the new machine, with its final address. Do not
+   create a person.
+2. On the old machine make a backup on the page "Sicherung" and download it.
+   Then stop MARIE there, so that nothing is entered twice and only one
+   installation fetches from the bank. The data stays:
+
+   ```bash
+   deploy/marie down
+   ```
+
+3. On the new machine restore it in the browser, as described under
+   [Restore on a new machine](#restore-on-a-new-machine).
+4. Set a new backup key, keep the new sheet, and make a new backup.
+5. Compare a few receipts, invoices and balances before you remove anything on
+   the old machine.
+
+What does not move or has to change:
+
+- The import folder is not in the archive: fetch an export again if needed.
+- `host.docker.internal` as the address of Ollama works with Docker Desktop
+  only. On a Linux host enter the network address of the machine Ollama runs
+  on; Ollama must listen on it.
+- Agents: remove the old entry (`claude mcp remove marie`), add it with the new
+  address and sign in again.
 
 ### Going back to the previous version
 

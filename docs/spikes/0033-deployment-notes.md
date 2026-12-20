@@ -43,15 +43,31 @@ Proxmox `install.sh`, a nightly backup timer and `ship.sh`.
 - `install.sh` in a Debian 13 container with a stand-in for `systemctl`:
   Docker packages installed, units written.
 
+## Tested on a real Proxmox VM (2026-12-20)
+
+Debian 13.8 on amd64, 2 cores, 4 GB, Docker 29.10.2, Tailscale 1.106.6.
+
+- `ship.sh`, `install.sh`, `setup.sh --behind-proxy` and the build on the VM
+  over real SSH; an update with `ship.sh` that brought migration 0104 (47 s,
+  installation still empty).
+- `tailscale serve` as the reverse proxy: valid certificate, HTTP/2, HSTS, MCP
+  metadata with the `https` origin, forged forwarding headers replaced, port
+  3950 closed in the local network.
+- A restart of the VM: MARIE answered again after 28 s, without help.
+- The move of an installation from a Mac through the restore during the
+  first-run setup (archive of about 400 MB, another `MARIE_SECRET_KEY`,
+  migration 0104 applied on the way). Every file matched its checksum in the
+  database; the owner signed in with the old credentials and set a new backup
+  key.
+
 ## Not tested
 
-- A real Proxmox VM: boot, systemd, the timer, the removal of old archives,
-  real SSH, `ship.sh` running the update there, Debian 12.
-- A public certificate (ACME), a reverse proxy of your own, trusting the local
-  authority on a phone, an agent connecting over HTTPS.
-- First-run setup and sign-in in a browser against the container (the app's
-  end-to-end tests run against the server outside Docker).
-- An update that brings a new migration, and going back to an older version.
+- The nightly backup by its timer with a backup key, the removal of old
+  archives, an update of an installation with data on the VM, Debian 12.
+- A public certificate (ACME), another reverse proxy than Tailscale, trusting
+  the local authority on a phone, an agent signed in over HTTPS.
+- The bank fetch and the receipt recognition on the VM after the move.
+- Going back to an older version.
 - The new CI job (there is no remote).
 
 ## Open

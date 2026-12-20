@@ -324,8 +324,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   and in the sevdesk import (expense vouchers come in since 2026-12-08,
   ADR-0041, revenue vouchers since 2026-12-10, ADR-0045; invoices still skip); matching by
   amount on the bank screen (found by its number only).
-- Not verified yet: Claude Code against the server with real sign-in, HTTPS
-  behind a reverse proxy, a real import run, the import totals against the
+- Not verified yet: Claude Code against the server with real sign-in, a
+  real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
   file (camt.053 or CSV) through the import, a real fetch of the ECB rates
   while booking a receipt in a foreign currency.
@@ -1527,8 +1527,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   ticket with a VAT id or "0 %" is read as before; no code before the knowledge of the country module (2024); other fees of authorities
   are not recognised; one real ticket tried by script (it says "Handyparken", not "Parkschein"), the benchmark not run again, no e2e, not seen by eye; the sentences were not read by the owner.
 
-- Restore during the first-run setup (ADR-0034 "Amendment (2026-12-20)", migration 0104, limits in its "As built"): never run on a real
-  installation, only through `deploy/smoke-test.sh` (API); the page has component tests and was looked at with invented answers only; no e2e; archives
+- Restore during the first-run setup (ADR-0034 "Amendment (2026-12-20)", migration 0104, limits in its "As built"): used once on a real
+  installation (the move to the Proxmox VM, 2026-12-20), else through `deploy/smoke-test.sh` (API); the page has component tests and was looked at with invented answers only; no e2e; archives
   from before the move open only on another empty installation or with the script; over plain HTTP the page warns and does not refuse; the sentences
   were not read by the owner. `resealSecrets` covers the signing keys since then: a new kind of sealed value must be added there, or the server
   does not start after such a restore.
@@ -1546,10 +1546,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   next item) and click the link the server prints (Docker: `deploy/marie setup-link`): the page should show no token field. Open `/setup` without
   the link and read the hint under "Einrichtungstoken". Say whether an installation on this computer only should need no token at all.
 
-- Restore during the setup (ADR-0034, 2026-12-20): the installation on port 3950: `deploy/marie update` (migration 0104). To try it, set up a second,
-  empty installation (own folder, `deploy/setup.sh` with another port), open it, choose "Aus einem Backup wiederherstellen", and give the setup token,
-  a downloaded backup and the two keys of the recovery sheet; sign in with the old access and look at the warning about the old sheet. Read the
-  sentences, and the new steps on the recovery sheet.
+- Restore during the setup (ADR-0034): done on 2026-12-20 with the move to the Proxmox VM. Left: say which sentences of that page and
+  of the recovery sheet should read differently.
 
 - Parking tickets without tax (2026-12-19): `pnpm web:build`, restart the server (no migration); the installation on port 3950:
   `deploy/marie update`. Open a ticket of Stadt Salzburg and use "Noch einmal lesen lassen" (or upload it again): one line with
@@ -1956,8 +1954,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   wage accounts, vehicle leasing/parking without a tax code, freight under
   postage, "Kleingeräte" as low-value assets.
 
-- First installation on the real Proxmox VM (not tested there yet,
-  docs/spikes/0033-deployment-notes.md).
+- The owner's installation runs on a Proxmox VM behind Tailscale since 2026-12-20 (docs/spikes/0033-deployment-notes.md); the
+  one on port 3950 of the Mac is stopped and its data kept. Where an item says "the installation on port 3950: `deploy/marie
+  update`", read `deploy/proxmox/ship.sh root@<vm>` (the owner knows the address; it stays out of the repository). Open there: a new
+  backup with the new key, the first nightly run, the bank fetch, the receipt recognition (address of Ollama), a Proxmox backup
+  job on another storage, an agent with the new address.
 - Compare `private/import-totals.csv` with the sevdesk figures before any
   real import.
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).
