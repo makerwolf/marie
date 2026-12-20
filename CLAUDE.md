@@ -1542,7 +1542,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Exports of the old system in a backup (ADR-0034 "Amendment (2026-12-20, exports of the old system in a backup)", no migration, limits in its
   "As built"): the import folder goes into an archive as `import.tar` when the checkbox of the page "Sicherung" is set (default on, remembered per
-  browser) and with `deploy/marie backup` unless `--no-import` (the backup before an update leaves it out; a nightly backup by the script takes it).
+  browser) and with `deploy/marie backup` unless `--no-import` (the backup before an update leaves it out).
+  The nightly backup of a VM follows a setting since 2026-12-20 (migration 0105, table `backup_setting`, `PUT /api/installation/backup-settings`,
+  `deploy/marie backup --scheduled`, ADR-0034 "the nightly backup follows a setting"): off by default, changed by the installation owner on the page
+  "Sicherung". The switch shows only while the server has an import folder; a VM set up before keeps including the exports until it has the new image
+  and the new `nightly-backup.sh`; a timer of one's own that calls `deploy/marie backup` without `--scheduled` includes them; a restore brings the
+  setting of the archive along; no e2e, not seen in a browser; the sentences were not read by the owner.
   An archive with exports replaces the exports of the server at a restore, one without leaves them. The archive list and the restore dialog do not
   say which archive holds exports; all organizations in one archive, no size limit, no progress of the step; the work directory holds a second copy
   of the exports while a backup or restore runs (no disk-space check); an installation not yet updated shows the checkbox and fails such a backup
@@ -1563,10 +1568,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   scripts yet); say what fails (the first run on real Proxmox), whether the questions and the summary read well, and look at
   `/var/log/marie-install.log` in the VM. Then delete the test VM it made, or keep it.
 
-- Exports in the backup (2026-12-20): the installation on port 3950: `deploy/marie update` (it gives the service `backup` the import folder; no
-  migration). On "Einstellungen, Sicherung" look at the checkbox "Exporte aus dem alten System mitsichern", start a backup with it and one without
-  and compare the sizes; restore from the one with exports and look at the import page. Read the sentences. Say whether the nightly backup should
-  leave the exports out (`--no-import`), and whether the archive list should name the archives that hold exports.
+- Exports in the backup (2026-12-20): the installation on port 3950: `deploy/marie update` (it gives the service `backup` the import folder and
+  applies migration 0105; the local server: `pnpm db:migrate`, `pnpm web:build`). On "Einstellungen, Sicherung" look at the checkbox "Exporte aus dem alten System mitsichern", start a backup with it and one without
+  and compare the sizes; restore from the one with exports and look at the import page. Read the sentences. The nightly backup leaves the
+  exports out unless "Exporte auch im nächtlichen Backup mitsichern" is switched on there (migration 0105; the owner, 2026-12-20): look at the switch
+  and, after a night, at the size of the archive. Keep one backup with exports outside the machine. Say whether the archive list should name the
+  archives that hold exports.
 
 - Setup link (2026-12-20): `pnpm web:build`, restart the server on a database without a person (or set up a second, empty installation as in the
   next item) and click the link the server prints (Docker: `deploy/marie setup-link`): the page should show no token field. Open `/setup` without
