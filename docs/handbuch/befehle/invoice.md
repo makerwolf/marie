@@ -2491,6 +2491,14 @@ Eingabe:
     toNumber: string | null;
   }[];
   createdAt: string;
+  /** Present only when something followed: the organization has switched on the automatic booking of clear bank proposals (bank_settings.set) and a bank movement that was open already named this document by its number and amount; MARIE matched and posted it (the link is marked automatic). `refused`: matches a rule of the books stopped (a filed period, a closed year); the movement stays open. */
+  autoBooked?: {
+    booked: {
+      transactionId: string;
+      entryId: string;
+    }[];
+    refused: number;
+  };
 }
 ```
 

@@ -8,7 +8,7 @@
  * none. The explicit command `bank_transaction.book_clear_proposals` is different: an agent's call of it waits for a person (risk irreversible).
  * Only kinds the actor holds the scopes for are looked at; the others are skipped silently.
  */
-import { DomainError, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { DomainError, defineCommand, type CommandRegistry, type DocumentAvailableHook, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { LEDGER_STORE } from '@marie/ledger';
 import { z } from 'zod';
 import { BANK_SETTING_STORE } from './bank-setting.js';
@@ -46,6 +46,8 @@ export type AutoBookFields = { autoBooked: number; autoRefused: number; autoBook
 
 export const NO_AUTO: AutoBookFields = { autoBooked: 0, autoRefused: 0, autoBookings: [] };
 const MAX_PER_RUN = 200;
+/** A run for one document looks at more open movements (its text filter keeps the work small). */
+const MAX_FOR_ONE = 1000;
 
 /** Whether the organization switched the rule on. */
 export async function autoBookingOn(context: HandlerContext): Promise<boolean> {
@@ -61,7 +63,7 @@ function refusalOf(transactionId: string, error: unknown): AutoRefusal {
  * The run itself. `explicit`: called by the command (a person or an approved agent), not by the import or the fetch; then an agent actor is no reason to stop.
  * Returns what was booked and what was refused; throws only for something that is no business of one item (the caller of an implicit run catches it).
  */
-export async function runAutoBook(context: HandlerContext, countries: CountryRegistry, options: { readonly bankAccountId?: string | undefined; readonly explicit: boolean }): Promise<AutoBookResult> {
+export async function runAutoBook(context: HandlerContext, countries: CountryRegistry, options: { readonly bankAccountId?: string | undefined; readonly explicit: boolean; readonly only?: { readonly kind: 'receipt' | 'invoice'; readonly id: string } | undefined }): Promise<AutoBookResult> {
   const result: AutoBookResult = { booked: [], refused: [] };
   if (!(await autoBookingOn(context))) return result;
   const actor = context.actor;
@@ -69,11 +71,12 @@ export async function runAutoBook(context: HandlerContext, countries: CountryReg
   const scopes = actor.scopes;
   if (!scopes.has('bank:write') || !scopes.has('ledger:post') || !scopes.has('ledger:write')) return result;
   const receipts = scopes.has('receipts:write');
-  const { proposals } = await computeStrongProposals(context, countries, { bankAccountId: options.bankAccountId, limit: MAX_PER_RUN, invoices: true, receipts, ledger: true });
+  const { proposals } = await computeStrongProposals(context, countries, { bankAccountId: options.bankAccountId, limit: options.only === undefined ? MAX_PER_RUN : MAX_FOR_ONE, invoices: true, receipts, ledger: true, only: options.only });
   const savepoints = context.tx.tryGet?.(SAVEPOINTS);
   for (const proposal of proposals) {
     if (proposal.kind !== 'document' || !proposal.clear) continue;
     const suggestion = proposal.suggestion;
+    if (options.only !== undefined && (suggestion.kind !== options.only.kind || suggestion.id !== options.only.id)) continue;
     if (suggestion.kind === 'receipt' && !receipts) continue;
     const target = suggestion.kind === 'invoice' ? { invoiceId: suggestion.id } : { receiptId: suggestion.id };
     let entryId: string | undefined;
@@ -137,4 +140,24 @@ export function registerBankAutoBookCommands(registry: CommandRegistry, countrie
       },
     }),
   );
+}
+
+/**
+ * The hook of `receipt.mark_ready` and `invoice.issue` (ADR-0020, "when a document becomes available"): the same rule, for the one document that became available,
+ * so a payment that was on the account before the document was ready is booked now. Never throws: a failure of the rule must not fail the command.
+ */
+export function documentAvailableHook(countries: CountryRegistry): DocumentAvailableHook {
+  return {
+    async documentAvailable(context, document) {
+      try {
+        const savepoints = context.tx.tryGet?.(SAVEPOINTS);
+        const run = (): Promise<AutoBookResult> => runAutoBook(context, countries, { explicit: false, only: document });
+        const result = await (savepoints === undefined ? run() : savepoints.attempt(run));
+        return { followed: result.booked.map((booking) => ({ transactionId: booking.transactionId, entryId: booking.entryId })), refused: result.refused.length };
+      } catch (error) {
+        console.error(`[bank-auto-book] the rule failed for a new document and was skipped (${error instanceof DomainError ? error.code : 'unexpected error'})`);
+        return { followed: [], refused: 0 };
+      }
+    },
+  };
 }

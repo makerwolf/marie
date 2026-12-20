@@ -8,7 +8,8 @@
  *   everything else   the web build (if configured)
  */
 import { createAuthorizationServer, scopeCatalog, type AuthorizationServer, type StaticClient } from '@marie/auth-server';
-import { CommandExecutor, HUMAN_ONLY_SCOPES } from '@marie/core';
+import { CommandExecutor, DOCUMENT_AVAILABLE_HOOK, HUMAN_ONLY_SCOPES } from '@marie/core';
+import { documentAvailableHook } from '@marie/bank';
 import { PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
@@ -150,7 +151,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   // The return address of a bank connection is built from the origin the server is reached at; the port is known after it listens.
   let reachedAt = options.publicOrigin ?? '';
   const { countries, registry } = createCommandRegistry({ maxFileBytes, publicBaseUrl: () => reachedAt, ...(options.bankFetch !== undefined && { bankConnection: bankConnectionOptions(options.bankFetch, options.secrets, () => reachedAt, options.bankFetchGate) }),...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), extraction, tokenSealer: new SecretBoxExtractionTokenSealer(options.secrets) });
-  const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
+  const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], [DOCUMENT_AVAILABLE_HOOK, documentAvailableHook(countries)], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor);
   extraction.attach({ executor, files: options.fileStore });

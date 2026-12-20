@@ -287,7 +287,7 @@ export function candidatesFor(pool: CandidatePool, currency: string, credit: boo
   return candidates;
 }
 
-const remittancesOf = (transaction: BankTransactionRecord): string[] =>
+export const remittancesOf = (transaction: BankTransactionRecord): string[] =>
   [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null);
 
 /** The forward direction of `bank_transaction.suggest` for one transaction with something open: the ranking of all its candidates and what decides `strong`. */

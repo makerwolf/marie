@@ -1619,8 +1619,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `bank_connection.fetch` (the scheduled fetch too, whose system actor holds `ledger:write`, `ledger:post` and `receipts:write` since then) a
   movement is matched and posted when the number of a ready receipt or an issued invoice stands in its text, the amount is equal, no other
   candidate exists, both are in the base currency and the movement was never linked; the link is marked (`bank_match.automatic`). Never inside
-  an agent's own import or fetch. A document that becomes ready later is booked at the next import or fetch only (no hook on
-  `receipt.mark_ready` or `invoice.issue`); the newest 200 open movements per run; statements of the old system are skipped; no list of "booked
+  an agent's own import or fetch. Since the same day also at the end of `receipt.mark_ready` and `invoice.issue`, for that one document only
+  (`DOCUMENT_AVAILABLE_HOOK` of `@marie/core`, filled by `@marie/bank` in `web/server.ts`; output `autoBooked`; a notice on the receipt and
+  the invoice page that is gone after a reload; not for the sevdesk import, nor for the receipt a series proposal marks ready; the notice has
+  a component test of its own only and was not seen in a browser); the newest 200 open movements per run (1000 for one document); statements of the old system are skipped; no list of "booked
   by the rule since I last looked", only the mark and the filter; the undo of a refused posting is tested in memory only; the switch and the
   line above the list were seen in e2e screenshots (German, light), the mark, the filter and the result line of an import not at all; no e2e
   switches it on; never run with a real bank file or a real scheduled fetch; the sentences were not read by the owner or a tax advisor.
@@ -1643,8 +1645,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Clear proposals booked by themselves (2026-12-20): `pnpm db:migrate` (migration 0108), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Read the sentences under "Einstellungen, Bankkonten, Automatisch buchen" and switch it on if they fit;
   after the next statement or fetch look at the result line, at the mark "Automatisch gebucht" and at the filter of the bank page, and reverse
-  one such booking once. Say whether a booking of the rule should also be made when a receipt becomes ready later, and whether the overview
-  should list what the rule booked.
+  one such booking once. With the switch on, mark a receipt ready whose payment is on the account already and names its number: the page
+  should say that it was booked. Say whether the overview should list what the rule booked.
 
 - Very likely matches in the bank list (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On "Bank" with the state "Offen" look at the rows with "Passt sehr wahrscheinlich", press "Zuordnen und buchen"

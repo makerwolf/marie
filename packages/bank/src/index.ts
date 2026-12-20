@@ -33,7 +33,7 @@ export { registerBankEntrySuggestCommands } from './entry-suggest.js';
 export { registerBankStrongProposalCommands } from './strong-proposals.js';
 export * from './bank-setting.js';
 export { registerBankSettingsCommands } from './commands-settings.js';
-export { registerBankAutoBookCommands, runAutoBook, autoBookingOn } from './auto-book.js';
+export { registerBankAutoBookCommands, documentAvailableHook, runAutoBook, autoBookingOn } from './auto-book.js';
 export { isClearProposal, type ClearInput } from './clear-proposal.js';
 export { strongWinner, type StrongFit, type StrongWinner } from './strong-winner.js';
 export { isStrongForReceipt, rankMovementsForReceipt, type MovementForRanking, type RankedMovement } from './receipt-suggest-rank.js';

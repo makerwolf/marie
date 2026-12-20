@@ -10,7 +10,8 @@ import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { isClearProposal } from './clear-proposal.js';
 import { entryOutput, entrySuggestionsOf } from './entry-suggest.js';
-import { forwardSuggestion, loadCandidatePool, settleProposalOutput, settleProposalView, settlementProposals, suggestionOutput } from './matching.js';
+import { forwardSuggestion, loadCandidatePool, remittancesOf, settleProposalOutput, settleProposalView, settlementProposals, suggestionOutput } from './matching.js';
+import { findNumber } from './suggest.js';
 import { seriesProposalFor } from './series-proposals-core.js';
 import { deriveState } from './state.js';
 import { strongWinner } from './strong-winner.js';
@@ -55,16 +56,25 @@ export interface StrongKinds {
 export async function computeStrongProposals(
   context: HandlerContext,
   countries: CountryRegistry,
-  input: StrongKinds & { readonly bankAccountId?: string | undefined; readonly limit: number },
+  input: StrongKinds & { readonly bankAccountId?: string | undefined; readonly limit: number; readonly only?: { readonly kind: 'receipt' | 'invoice'; readonly id: string } | undefined },
 ): Promise<{ proposals: z.output<typeof proposalOutput>[]; capped: boolean }> {
   const { invoices, receipts, ledger } = input;
   const documentKinds = [...(invoices ? (['invoice'] as const) : []), ...(receipts ? (['receipt'] as const) : [])];
   const { startDates } = await startDatesOf(context);
   const found = await repo(context).listTransactions({ bankAccountId: input.bankAccountId, state: 'open', startDates, limit: input.limit + 1, order: 'newest' });
   const capped = found.length > input.limit;
-  const transactions = found.slice(0, input.limit);
+  let transactions = found.slice(0, input.limit);
   if (transactions.length === 0 || (!invoices && !receipts && !ledger)) return { proposals: [], capped };
   const pool = await loadCandidatePool(context, { invoices, receipts });
+  if (input.only !== undefined) {
+    // One document became available: only movements whose text holds one of its numbers can be clear for it, so the per-movement work is done for those alone.
+    // The ranking still sees the whole pool (a rival document makes a proposal not clear).
+    const { kind, id: documentId } = input.only;
+    const pooled = (kind === 'invoice' ? pool.invoices : pool.receipts).find((entry) => entry.candidate.id === documentId);
+    if (pooled === undefined) return { proposals: [], capped };
+    transactions = transactions.filter((transaction) => findNumber(pooled.candidate.numbers, remittancesOf(transaction)) !== undefined);
+    if (transactions.length === 0) return { proposals: [], capped };
+  }
   const baseCurrency = (await organizationOf(context)).baseCurrency;
 
   const proposals: z.output<typeof proposalOutput>[] = [];
@@ -133,7 +143,8 @@ export async function computeStrongProposals(
 
   const count = new Map<string, number>();
   for (const keys of takes) for (const key of new Set(keys)) count.set(key, (count.get(key) ?? 0) + 1);
-  return { proposals: proposals.filter((_, index) => (takes[index] ?? []).every((key) => count.get(key) === 1)), capped };
+  const only = input.only;
+  return { proposals: proposals.filter((proposal, index) => (takes[index] ?? []).every((key) => count.get(key) === 1) && (only === undefined || (proposal.kind === 'document' && proposal.suggestion.kind === only.kind && proposal.suggestion.id === only.id))), capped };
 }
 
 export function registerBankStrongProposalCommands(registry: CommandRegistry, countries: CountryRegistry): void {

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "b8326fbc2dfac238";
+export const GENERATED_COMMANDS_VERSION = "c613b69d283fbdac";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9651,6 +9651,14 @@ export interface CommandTypes {
         toNumber: string | null;
       }[];
       createdAt: string;
+      /** Present only when something followed: the organization has switched on the automatic booking of clear bank proposals (bank_settings.set) and a bank movement that was open already named this document by its number and amount; MARIE matched and posted it (the link is marked automatic). `refused`: matches a rule of the books stopped (a filed period, a closed year); the movement stays open. */
+      autoBooked?: {
+        booked: {
+          transactionId: string;
+          entryId: string;
+        }[];
+        refused: number;
+      };
     };
   };
   /** List invoices and cancellation documents (estimates have estimate.list), newest first by the chosen date (then id), with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the order date descending, id descending). */
@@ -15255,6 +15263,14 @@ export interface CommandTypes {
         model: string | null;
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
+      };
+      /** Present only when something followed: the organization has switched on the automatic booking of clear bank proposals (bank_settings.set) and a bank movement that was open already named this document by its number and amount; MARIE matched and posted it (the link is marked automatic). `refused`: matches a rule of the books stopped (a filed period, a closed year); the movement stays open. */
+      autoBooked?: {
+        booked: {
+          transactionId: string;
+          entryId: string;
+        }[];
+        refused: number;
       };
     };
   };

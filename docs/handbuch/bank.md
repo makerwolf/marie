@@ -385,6 +385,10 @@ Was MARIE selbst gebucht hat, erkennen Sie so:
 - Nach dem Einlesen und dem Abrufen steht dort, wie viele **automatisch gebucht** wurden. Jede solche Buchung steht
   außerdem im Protokoll der Befehle.
 
+Dasselbe geschieht in die andere Richtung: Steht die Zahlung schon auf dem Konto und Sie markieren danach den Beleg als
+**bereit** oder stellen die Rechnung aus, ordnet MARIE sie unter denselben Bedingungen sofort zu und bucht sie. Die Seite
+des Belegs oder der Rechnung sagt es dann mit einem Link zur Kontobewegung.
+
 Ist der Schalter aus und ist eine der gezeigten Zuordnungen eindeutig, steht über der Liste ein Hinweis mit einem
 Link zur Einstellung. Ein verbundener Agent löst das Selbstbuchen nie aus; die Einstellung ändern und es auf
 Zuruf auslösen kann er nur mit der Bestätigung einer Person.
