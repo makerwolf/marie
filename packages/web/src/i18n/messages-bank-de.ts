@@ -390,6 +390,7 @@ export const bankDe = {
   'bankSuggest.reason.name.contains': 'Ein Name enthält den anderen: „{transactionName}“ und „{candidateName}“.',
   'bankSuggest.reason.name.overlap': 'Die Namen ähneln sich: „{transactionName}“ und „{candidateName}“.',
   'bankSuggest.reason.date': '{days, plural, =0 {Am selben Tag wie das Datum der Rechnung oder des Belegs.} one {# Tag Abstand zum Datum der Rechnung oder des Belegs.} other {# Tage Abstand zum Datum der Rechnung oder des Belegs.}}',
+  'bankSuggest.reason.dateService': '{days, plural, =0 {Im Leistungszeitraum des Belegs.} one {# Tag Abstand zum Leistungszeitraum des Belegs.} other {# Tage Abstand zum Leistungszeitraum des Belegs.}}',
   'bankSuggest.reason.dateInText': 'Das Datum der Rechnung oder des Belegs ({date}) steht im Buchungstext der Kontobewegung.',
 
   'bankFind.title': 'Rechnung oder Beleg suchen',
