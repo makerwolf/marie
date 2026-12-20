@@ -104,11 +104,35 @@ of a bench set leaves receipts with several pages out (a case is one
 file). The log of file access names the receipt that held the file at the
 time of the access.
 
-## Not in this slice
+### 6. Several photos as one receipt, at the upload (slice 2)
 
-Uploading several photos as one receipt in one step (a question at the
-upload, "weitere Seite" after each photo on a phone) is slice 2. Until
-then the second photo is added on the review page, or uploaded and merged.
+Decided with the owner on 2026-12-20. Whoever chooses or drops 2 to 20
+files that can be read (PDF, JPEG, PNG) is asked before anything is sent:
+one receipt with these pages, in the order shown, or a receipt each. The
+list can be put in order, a file taken out, a further page added. With an
+XML file among them, or more than 20 files, nothing is asked: a receipt
+each, as before.
+
+On a device that is used with the finger, one photo opens the same dialog:
+"Weitere Seite" or "Fertig". A phone camera hands over one photo at a
+time, so this is the only moment to say that a second page follows.
+
+Nothing is guessed from the pictures or the file names.
+
+The pages are sent one after the other: `receipt.capture` with
+`morePages: true` stores the first and starts no reading, neither of a
+model nor of the rules; `receipt.attach_file` adds the others;
+`receipt.extract` then reads all of them once. One command with all files
+would hold up to 20 documents in memory at once. The price is a receipt
+that may be left with a part of its pages:
+
+- A page that fails is named, the others go on, and what is there is read;
+  the page can be added on the review page.
+- If the first page is stored already, the others are not sent: the
+  existing receipt may be booked or another one. The list links to it.
+- If the page is closed in between, the receipt stays unread in the inbox.
+  The review page therefore offers the first reading of such a receipt
+  without a model, too.
 
 ## As built (2026-12-20, slice 1)
 
