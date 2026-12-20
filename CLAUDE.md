@@ -1673,7 +1673,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   and inbox instead of going back to the oldest; "Gebucht als Nr. …" shows on the page it leads to only. What the owner saw on 2026-12-20
   (dialog and note staying on the next receipt) was not reproduced; the fix is the likely cause read from the code.
 
+- A rounding cent between the printed amounts (built 2026-12-21, no migration, ADR-0057 "As built (2026-12-21, a rounding cent between
+  the printed amounts)"): a till that prints net and tax each rounded from the gross (75,27 = 62,73 + 12,55) gave a line one cent above
+  the paid amount; now the read gross and tax stay and the net of the largest line gives way (`net_adjusted_to_gross`), the header
+  keeps the printed values. Gaps of at most one cent per line only; also in the totals path (a read tax within one cent now wins over
+  gross minus net); receipts read before keep their lines until read again; never run with a real model; the sentence was not read
+  by the owner.
+
 ## Waiting for the owner
+
+- A rounding cent (2026-12-21): restart the server (no migration, `pnpm web:build` for the sentence); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open the fuel receipt of Theo Webersdorfer of 2026-03-03 and use "Noch einmal lesen lassen" (or
+  set the line by hand to gross 75,27 with tax 12,55): the line should read 62,72 + 12,55 = 75,27. Read the sentence of the mark.
 
 - Fewer clicks when booking (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On a receipt in review press "Buchen": with a clear payment the preview opens at once, "Buchen und weiter" leads to the next receipt.
