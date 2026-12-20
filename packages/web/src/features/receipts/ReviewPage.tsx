@@ -16,6 +16,7 @@ import { bookingEntryOf } from './taxCodes';
 import { useLineProposals } from './useLineProposals';
 import { FxBlock } from './FxBlock';
 import { DuplicateNotice } from './DuplicateNotice';
+import { SeveralDocumentsNotice } from './SeveralDocumentsNotice';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
@@ -270,6 +271,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             </div>
           )}
           <ImportedNote receipt={data} />
+          <SeveralDocumentsNotice receipt={data} canWrite={canWrite} />
           <DuplicateNotice receipt={data} />
           {reversal !== undefined && (
             <Alert kind="info" title={t('review.reversed.title')}>

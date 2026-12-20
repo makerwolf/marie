@@ -60,6 +60,8 @@ export function DocumentViewer({
   gutter = 0,
   drawn,
   neighbours,
+  pageRange,
+  onPageCount,
 }: {
   fileId: string;
   mimeType: string;
@@ -88,6 +90,10 @@ export function DocumentViewer({
    * The document is one file of several (a receipt with pages, ADR-0065): after the last page Page Down (and the "next page" button) goes on with the first page of the next
    * file, before the first page Page Up (and the "previous page" button) goes back to the last page of the previous one. Absent or empty: the page turning stops at the ends, as before.
    */
+  /** Only these pages of the PDF (ADR-0066, 1-based, inclusive): the page turning, the counter and the download label follow them; the file itself stays whole. */
+  pageRange?: { from: number; to: number } | undefined;
+  /** Told once a PDF is open: how many pages the whole file has. */
+  onPageCount?: (count: number) => void;
   neighbours?: { next?: () => void; previous?: () => void; /** The page the new file opens at: the first, or the last (after going back). */ landOn?: 'first' | 'last' };
 }) {
   const { t } = useI18n();
@@ -111,11 +117,16 @@ export function DocumentViewer({
   const [saveError, setSaveError] = useState<unknown>(undefined);
   // The file that was opened by going back from the next one shows its last page once it is open.
   const wantLast = useRef(false);
+  // The first and last page the viewer turns to; without a range the whole file.
+  const lo = pageRange?.from ?? 1;
+  const hi = pageRange?.to ?? pageCount;
+  const onCount = useRef(onPageCount);
+  onCount.current = onPageCount;
 
   // A new document starts at the first page, fitted; a new version of the same one (a refreshed preview) keeps the view.
   useEffect(() => {
     setNatural(undefined);
-    setPage(1);
+    setPage(lo);
     setRotation(0);
     setMode(defaultFit);
     wantLast.current = neighbours?.landOn === 'last';
@@ -162,10 +173,10 @@ export function DocumentViewer({
           }
           doc.current = opened;
           setPageCount(opened.doc.numPages);
-          if (wantLast.current) {
-            wantLast.current = false;
-            setPage(opened.doc.numPages);
-          }
+          onCount.current?.(opened.doc.numPages);
+          const top = Math.min(pageRange?.to ?? opened.doc.numPages, opened.doc.numPages);
+          setPage(wantLast.current ? top : Math.min(lo, top));
+          wantLast.current = false;
           const first = await opened.doc.getPage(1);
           if (cancelled) return;
           const viewport = first.getViewport({ scale: 1, rotation: first.rotate });
@@ -203,6 +214,11 @@ export function DocumentViewer({
   useEffect(() => {
     setPage((value) => Math.min(value, Math.max(pageCount, 1)));
   }, [pageCount]);
+  // The range of the same file changed (a split kept the first part): the shown page stays inside it.
+  useEffect(() => {
+    if (pageRange === undefined || doc.current === undefined) return;
+    setPage((value) => Math.min(Math.max(value, pageRange.from), pageRange.to));
+  }, [pageRange?.from, pageRange?.to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const element = stageRef.current;
@@ -301,9 +317,9 @@ export function DocumentViewer({
   // At the end of a file the next page is the first of the next file (when the caller has one).
   const turn = (delta: 1 | -1): void => {
     const past = delta === 1 ? neighbours?.next : neighbours?.previous;
-    if (past !== undefined && page + delta > pageCount) past();
-    else if (past !== undefined && page + delta < 1) past();
-    else setPage((value) => Math.min(Math.max(value + delta, 1), pageCount));
+    if (past !== undefined && page + delta > hi) past();
+    else if (past !== undefined && page + delta < lo) past();
+    else setPage((value) => Math.min(Math.max(value + delta, lo), hi));
   };
 
   // Keys, while the focus is not in something one types into and no dialog is open.
@@ -407,6 +423,7 @@ export function DocumentViewer({
   }
 
   const percent = Math.round(scale * 100);
+  const downloadLabel = t(pageRange !== undefined ? 'viewer.downloadWhole' : 'viewer.download');
   return (
     <div className={styles['viewer']}>
       <div className={styles['toolbar']} role="toolbar" aria-label={t('viewer.toolbar')}>
@@ -430,16 +447,16 @@ export function DocumentViewer({
         </button>
         {kind === 'pdf' && (
           <span className={styles['pages']}>
-            <button type="button" className="btn btn-sm" onClick={() => turn(-1)} disabled={page <= 1 && neighbours?.previous === undefined} aria-label={t('viewer.pagePrev')}>
+            <button type="button" className="btn btn-sm" onClick={() => turn(-1)} disabled={page <= lo && neighbours?.previous === undefined} aria-label={t('viewer.pagePrev')}>
               ‹
             </button>
-            <span role="status">{t('viewer.page', { page, count: pageCount })}</span>
-            <button type="button" className="btn btn-sm" onClick={() => turn(1)} disabled={page >= pageCount && neighbours?.next === undefined} aria-label={t('viewer.pageNext')}>
+            <span role="status">{t('viewer.page', { page: page - lo + 1, count: hi - lo + 1 })}</span>
+            <button type="button" className="btn btn-sm" onClick={() => turn(1)} disabled={page >= hi && neighbours?.next === undefined} aria-label={t('viewer.pageNext')}>
               ›
             </button>
           </span>
         )}
-        <button type="button" className="btn btn-sm btn-quiet" onClick={download} disabled={saving} aria-label={t('viewer.download')} title={t('viewer.download')}>
+        <button type="button" className="btn btn-sm btn-quiet" onClick={download} disabled={saving} aria-label={downloadLabel} title={downloadLabel}>
           <Icon name="download" size={16} />
         </button>
       </div>
@@ -454,10 +471,10 @@ export function DocumentViewer({
             <ErrorNotice error={renderError} />
           </div>
         )}
-        {kind === 'pdf' && overlay === undefined && <canvas ref={canvas} className={styles['page']} role="img" aria-label={t('viewer.pageLabel', { page, count: pageCount, name: fileName })} />}
+        {kind === 'pdf' && overlay === undefined && <canvas ref={canvas} className={styles['page']} role="img" aria-label={t('viewer.pageLabel', { page: page - lo + 1, count: hi - lo + 1, name: fileName })} />}
         {kind === 'pdf' && overlay !== undefined && (
           <div className={styles['frame']} style={natural === undefined ? undefined : { width: Math.floor(shown.width), height: Math.floor(shown.height) }}>
-            <canvas ref={canvas} className={styles['canvas']} role="img" aria-label={t('viewer.pageLabel', { page, count: pageCount, name: fileName })} />
+            <canvas ref={canvas} className={styles['canvas']} role="img" aria-label={t('viewer.pageLabel', { page: page - lo + 1, count: hi - lo + 1, name: fileName })} />
             {natural !== undefined && rotation === 0 && <div className={styles['overlay']}>{overlay({ page, width: Math.floor(shown.width), height: Math.floor(shown.height) })}</div>}
           </div>
         )}
