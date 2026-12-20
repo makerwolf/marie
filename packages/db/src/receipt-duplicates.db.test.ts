@@ -56,9 +56,16 @@ describe.skipIf(!databaseTestsEnabled)('the same document in another file on Pos
 
   it('finds the same number of the same supplier (spaces and case do not matter) and names the reason', async () => {
     const first = await receipt({ ...values, documentNumber: 'RE-2026-001', issueDate: '2026-06-01' });
-    const second = await receipt({ ...values, documentNumber: 're-2026- 001', issueDate: '2026-06-09', grossTotal: 99_00 });
+    const second = await receipt({ ...values, documentNumber: 're-2026- 001', issueDate: '2026-06-01', grossTotal: 99_00 });
     expect(await duplicatesOf(second)).toEqual([[first, 'same_number']]);
     expect(await duplicatesOf(first)).toEqual([[second, 'same_number']]);
+  });
+
+  it('does not match the same number on another date (the bill of a contract every month)', async () => {
+    const june = await receipt({ ...values, documentNumber: 'VERTRAG-77', issueDate: '2026-06-03' });
+    const july = await receipt({ ...values, documentNumber: 'VERTRAG-77', issueDate: '2026-07-03' });
+    expect(await duplicatesOf(july)).toEqual([]);
+    expect(await duplicatesOf(june)).toEqual([]);
   });
 
   it('finds equal date, gross and currency without numbers, and warns without stopping mark_ready', async () => {

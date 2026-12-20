@@ -24,6 +24,9 @@ export interface DuplicateSubject {
   readonly issueDate: string | null;
   readonly grossTotal: number | null;
   readonly currency: string | null;
+  /** The receipt series of the receipt (a recurring bill) and the period it was made or assigned for; both optional, a receipt of no series has none. */
+  readonly series?: { readonly id: string } | null;
+  readonly seriesPeriod?: string | null;
 }
 
 /** A light row of another receipt that may be the same document (the repository's answer). */
@@ -78,13 +81,17 @@ export function compareSuppliers(
   return namesUnrelated(nameA, nameB) ? 'different' : 'unknown';
 }
 
-/** Why `candidate` may be the same document as `receipt`; null when it is not. */
+/** Why `candidate` may be the same document as `receipt`; null when it is not. The same number counts only when the issue dates are equal or one is missing; two receipts of one series for different periods are never one document. */
 export function duplicateReason(receipt: DuplicateSubject, candidate: DuplicateSubject): DuplicateReason | null {
   if (receipt.id === candidate.id || receipt.direction !== candidate.direction) return null;
   const supplier = compareSuppliers(receipt, candidate);
   const numberA = normalizeDocumentNumber(receipt.documentNumber);
   const numberB = normalizeDocumentNumber(candidate.documentNumber);
-  if (supplier === 'same' && numberA !== null && numberA === numberB) return 'same_number';
+  // Two receipts of one series for different periods are the bills of two months, never one document (they often share amount, date and number).
+  if (receipt.series != null && candidate.series != null && receipt.series.id === candidate.series.id && receipt.seriesPeriod != null && candidate.seriesPeriod != null && receipt.seriesPeriod !== candidate.seriesPeriod) return null;
+  // The bills of a contract often carry the same number every month: with two different issue dates they are two documents (a second file of one document has the same date).
+  const datesDiffer = receipt.issueDate !== null && candidate.issueDate !== null && receipt.issueDate !== candidate.issueDate;
+  if (supplier === 'same' && numberA !== null && numberA === numberB && !datesDiffer) return 'same_number';
   const valuesSet =
     receipt.issueDate !== null && receipt.grossTotal !== null && receipt.currency !== null && candidate.issueDate !== null && candidate.grossTotal !== null && candidate.currency !== null;
   if (!valuesSet) return null;

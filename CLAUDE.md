@@ -1438,7 +1438,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   booking would have to be reversed); an imported receipt shows no notice of
   its own; an income receipt says "Lieferant unbekannt"; no e2e; never tried
   with real receipts or a real scan; not seen by eye, on a phone, in dark mode
-  or in English; the sentences were not read by the owner.
+  or in English; the sentences were not read by the owner. Since 2026-12-20
+  (ADR-0062 "As built (2026-12-20, recurring bills)"): the same number counts
+  only on the same issue date (or with one date missing), and two receipts of
+  one series for different periods never match; a scan with a misread date no
+  longer matches by its number; a series receipt beside a captured bill of the
+  same period still advises "Ablehnen" instead of assigning it to the series.
 
 - Website (built 2026-12-19, `site/`, VitePress 1.6, no migration; decisions:
   German first, the handbook read in place, the tax advisor documents, spikes

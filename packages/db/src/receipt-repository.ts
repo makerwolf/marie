@@ -155,6 +155,7 @@ function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptReco
         ? null
         : { vatRate: row.fx_vat_rate, vatRateDate: row.fx_vat_rate_date, vatRateSource: row.fx_vat_rate_source, paidBase: row.fx_paid_base_amount },
     series,
+    seriesPeriod: row.series_period,
   };
 }
 
@@ -519,7 +520,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     if (conditions.length === 0) return [];
     const rows = await this.#db
       .selectFrom('receipt')
-      .select(['id', 'status', 'kind', 'direction', 'supplier_name', 'supplier_vat_id', 'document_number', 'issue_date', 'gross_total', 'currency'])
+      .select(['id', 'status', 'kind', 'direction', 'supplier_name', 'supplier_vat_id', 'document_number', 'issue_date', 'gross_total', 'currency', 'series_id', 'series_period'])
       .where('direction', '=', receipt.direction)
       .where('status', 'not in', ['rejected', 'duplicate'])
       .where('id', '<>', receipt.id)
@@ -539,6 +540,8 @@ export class PgReceiptRepository implements ReceiptRepository {
       issueDate: row.issue_date,
       grossTotal: row.gross_total,
       currency: row.currency,
+      series: row.series_id === null ? null : { id: row.series_id },
+      seriesPeriod: row.series_period,
     }));
   }
 
