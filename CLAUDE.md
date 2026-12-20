@@ -1578,6 +1578,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `flock`, the mount point, a whole update), the checker never asked the real GitHub; the comparison follows the release name the
   host reports (`MARIE_VERSION` is the `package.json` version, without `v`); the overview row names no available update; no e2e;
   not seen in a browser; the sentences were not read by the owner.
+- Review of the updates from the web app before 2026.12.0-alpha.5 (2026-12-20, one read-only pass; nothing held the release back;
+  `write_json` of `deploy/proxmox/update-agent.sh` now sets the mode by the descriptor): a release whose tag is outside the pattern
+  (`-rc.1`) and stands first in GitHub's list makes every look fail with `invalid_tag`, in the server and in `update.sh --check`; the
+  audit event `installation.update_start` is written before the request file, so a failed write leaves a start in the log that
+  never happened; whether an agent's token reaches the update routes was not checked (the route comment says session only). In the
+  runs of that day the development PostgreSQL restarted once more after "untracked child process exited with exit code 2", at the
+  end of a full `pnpm test:db` (all tests had passed, the run ended with "Connection terminated unexpectedly"); the next run met the
+  recovery and failed in most files; about 650 `marie_t_*` databases of stopped runs lie in the cluster.
 
 ## Waiting for the owner
 
