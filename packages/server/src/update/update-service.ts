@@ -46,6 +46,17 @@ export interface UpdateView {
   readonly requestExpired: boolean;
 }
 
+/**
+ * The version an available release is compared with. The host service knows the name of the installed release (a tag, or `local-…` for a source
+ * copied from a computer, which cannot be compared and which the host updates only with the person's word); where it answers, its name decides, so
+ * that the server and the host judge alike. Else `MARIE_VERSION`, which is the version of `package.json` and so lacks the `v` of a tag.
+ */
+export function installedForComparison(imageVersion: string | undefined, host: { readonly available: boolean; readonly installed: string | null }): string | undefined {
+  if (host.available && host.installed !== null) return host.installed;
+  if (imageVersion === undefined) return undefined;
+  return isReleaseTag(`v${imageVersion}`) ? `v${imageVersion}` : imageVersion;
+}
+
 const notOwner = (what: string): HttpError => new HttpError(403, 'not_installation_owner', `Only the person who set up this installation may ${what}.`);
 
 export class UpdateService {
@@ -86,7 +97,7 @@ export class UpdateService {
       checkEnabled,
       lastCheck: check.checkedAt === null ? null : { at: check.checkedAt, error: check.error },
       release,
-      comparison: compareRelease(this.#o.installedVersion, release?.tag),
+      comparison: compareRelease(installedForComparison(this.#o.installedVersion, host), release?.tag),
       host,
       request: files.pending === null ? null : { id: files.pending.id, tag: files.pending.tag, requestedAt: files.pending.requestedAt },
       state: files.state,
@@ -131,14 +142,15 @@ export class UpdateService {
       const known = this.#o.checker.state.release;
       if (known === null) throw new HttpError(409, 'release_unknown', 'No release is known; look for one first.');
       if (!isReleaseTag(input.tag) || input.tag !== known.tag) throw new HttpError(409, 'tag_not_newest', 'Only the newest release can be installed.');
-      const comparison = compareRelease(this.#o.installedVersion, known.tag);
+      const now = this.#o.clock();
+      const host = await readHost(directory, now);
+      if (!host.available) throw new HttpError(409, 'host_unavailable', 'The update service of the host does not answer.');
+      const comparison = compareRelease(installedForComparison(this.#o.installedVersion, host), known.tag);
       if (comparison === 'uncomparable') {
         if (!input.allowUncomparable) throw new HttpError(409, 'uncomparable_needs_confirmation', 'The installed version cannot be compared with the release; confirm to go on.');
       } else if (comparison !== 'newer') {
         throw new HttpError(409, 'not_newer', 'The release is not newer than the installed version.');
       }
-      const now = this.#o.clock();
-      if (!(await readHost(directory, now)).available) throw new HttpError(409, 'host_unavailable', 'The update service of the host does not answer.');
       if ((await readUpdateFiles(directory, now)).busy) throw busy();
       await this.#o.auth.reauthenticate(context, { currentPassword: input.currentPassword, code: input.code, address: input.address });
       const request: UpdateRequest = { id: randomUUID(), tag: known.tag, requestedAt: this.#o.clock().toISOString(), allowUncomparable: comparison === 'uncomparable' };
