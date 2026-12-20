@@ -110,6 +110,42 @@ Uploading several photos as one receipt in one step (a question at the
 upload, "weitere Seite" after each photo on a phone) is slice 2. Until
 then the second photo is added on the review page, or uploaded and merged.
 
+## As built (2026-12-20, slice 1)
+
+Migration 0107 (roles, time and mark of a late file, `merged_into_id`,
+the files a run read); the commands of sections 2 and 3 in
+`packages/receipts/src/commands-files.ts`; the guards are triggers, so a
+booked receipt keeps its files whoever writes. On the review page: the
+strip of files, "Datei hinzufügen" or "Datei nachreichen", "Dateien
+ordnen", and the notice about pages not read.
+
+Tried: all of it on PostgreSQL, the way through the pages in a browser
+test, and two drawn photos read as one receipt with the real model files
+of the text recognition. An agent's late file is held for approval, and
+refused when it names a new file.
+
+Limits:
+
+- Never tried with real receipts, a real phone, a real language model or a
+  screen reader; the sentences were not read by the owner.
+- "First two and last" is not measured. The version text of a model run
+  does not say that the choice of pages changed; the text recognition's
+  does (`-3`).
+- A page that could not be read is left out of the reading and still
+  counts as read (`extraction.fileIds`), without a sentence on the page.
+- The notice about unread pages compares with the newest run, also when
+  that run failed: the failure notice then stands there instead.
+- The list to take another receipt over loads up to 200 receipts per state
+  and shows 50; `receipt.list` has no text search.
+- A merge carries over files only: booking hints, inquiries and values of
+  the other receipt stay with it.
+- The receipt list does not show that a receipt has several files.
+- A receipt of a series and one with a structured e-invoice cannot be
+  taken over.
+- A file that was added late and then the booking reversed can be moved
+  like any other; its mark `added_late` stays until it goes to another
+  receipt.
+
 ## Alternatives considered
 
 - **One PDF made of the photos.** One file to show and to read, but the

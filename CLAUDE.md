@@ -1593,7 +1593,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   end of a full `pnpm test:db` (all tests had passed, the run ended with "Connection terminated unexpectedly"); the next run met the
   recovery and failed in most files; about 650 `marie_t_*` databases of stopped runs lie in the cluster.
 
+- Several files per receipt (ADR-0065 slice 1, built 2026-12-20, migration 0107, limits in its "As built"): never tried with real receipts, a real
+  phone or a real model; "first two pages and the last" is not measured; a page that could not be read still counts as read; the receipt list shows
+  no sign of several files; the take-over list filters in the browser (200 receipts per state); the approval page of an agent's late file has no
+  test of its own; the sentences were not read by the owner. Slice 2 is open: several photos uploaded as one receipt, "weitere Seite" on a phone.
+
 ## Waiting for the owner
+
+- Several files per receipt (ADR-0065, 2026-12-20): `pnpm db:migrate` (migration 0107), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Upload two photos of one receipt, open the first, "Datei hinzufügen, Anderen Beleg übernehmen", then "Noch
+  einmal lesen lassen"; try "Dateien ordnen"; on a booked and on an imported receipt use "Datei nachreichen". Read the sentences. Say whether
+  slice 2 (several photos as one receipt at the upload) should follow.
 
 - Updates from the web app (ADR-0064, 2026-12-20): `pnpm db:migrate` (migration 0106), `pnpm web:build`, restart the local server and
   look at "Einstellungen, Aktualisierung" (it shows the newest release and the command for the host, no button: the first real
