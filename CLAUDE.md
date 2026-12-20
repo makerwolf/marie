@@ -1550,7 +1550,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   browser, on a phone or in English; the sentences were not read by the owner. `packages/server/src/deploy-marie.test.ts` reads the swap script
   out of `deploy/marie` by its variable name `swap_script`.
 
+- Proxmox installer (built 2026-12-20, `deploy/proxmox/create-vm.sh`, `bootstrap.sh`, `update.sh`, `release-lib.sh`,
+  `test-installer.sh`; limits in docs/spikes/0033 "Installer script"): never run on a real Proxmox (stand-ins for `qm`, and
+  one complete installation in an emulated arm64 VM without Proxmox, access `lan`); no release contains the scripts yet, so `--version` fails until one does
+  (`--source-archive` meanwhile); IPv4 only; the download of a release has no checksum beyond HTTPS; the Tailscale part
+  inside the VM was not run; `update.sh` was not run against GitHub and wants `--force` once on a VM that came from `ship.sh`; the German handbook sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Proxmox installer (2026-12-20): on the Proxmox host download `deploy/proxmox/create-vm.sh` (or copy it), run it with
+  `--dry-run`, then for real with `--source-archive` of `git archive --format=tar.gz -o /tmp/marie.tar.gz HEAD` (no release has the
+  scripts yet); say what fails (the first run on real Proxmox), whether the questions and the summary read well, and look at
+  `/var/log/marie-install.log` in the VM. Then delete the test VM it made, or keep it.
 
 - Exports in the backup (2026-12-20): the installation on port 3950: `deploy/marie update` (it gives the service `backup` the import folder; no
   migration). On "Einstellungen, Sicherung" look at the checkbox "Exporte aus dem alten System mitsichern", start a backup with it and one without

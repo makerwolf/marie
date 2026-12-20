@@ -70,7 +70,20 @@ Internet. Jedes Gerät braucht dafür Tailscale. Auf dem Server:
 
 ### Auf Proxmox
 
-Legen Sie eine virtuelle Maschine mit Debian 13 an (2 Kerne, 4 GB Speicher, 32 GB Platte). Alle Befehle
+Das Skript `deploy/proxmox/create-vm.sh` legt die Maschine an und installiert MARIE darin. Sie laden es auf den
+Proxmox-Rechner herunter, lesen es und führen es als `root` aus (nicht per `curl | bash`):
+`bash create-vm.sh --dry-run` zeigt nur den Plan, `bash create-vm.sh` fragt Name, Speicher, Netz, Zugang
+(Tailscale, lokales Netz oder öffentlich) und legt erst nach Ihrem Ja etwas an. Es folgt der Installation und zeigt
+den Anmeldelink von Tailscale und am Ende den Link zur Ersteinrichtung. Bricht die Verbindung ab, läuft die
+Installation in der Maschine weiter: `create-vm.sh --follow <Nummer>` zeigt den Stand wieder an.
+**Das Skript wurde noch nicht auf einem echten Proxmox ausprobiert.** Es braucht eine veröffentlichte Version, die
+die Skripte enthält; bis dahin geben Sie mit `--source-archive` ein Archiv Ihres Quellcodes an. Aktualisieren Sie
+später in der Maschine mit `/opt/marie/current/deploy/proxmox/update.sh` (`--check` zeigt, was neuer ist; es macht
+vorher ein Backup). Danach bleiben drei Dinge: die erste Person anlegen (oder ein Backup einspielen), den
+Backup-Schlüssel anlegen und das Wiederherstellungsblatt aufbewahren, und die Maschine in einen Backup-Job von
+Proxmox auf einem anderen Speicher aufnehmen.
+
+Von Hand: Legen Sie eine virtuelle Maschine mit Debian 13 an (2 Kerne, 4 GB Speicher, 32 GB Platte). Alle Befehle
 stehen in [../DEPLOYMENT.md](../DEPLOYMENT.md), Abschnitt "Proxmox". Woran man dabei leicht hängen bleibt:
 
 - Proxmox bringt kein Debian mit. Laden Sie zuerst das Installationsabbild (`netinst`, `amd64`) unter
@@ -164,7 +177,7 @@ Adresse: `host.docker.internal` gilt nur mit Docker Desktop.
 
 ## Aktualisieren und zurückgehen
 
-- `deploy/marie update` (auf der VM `deploy/proxmox/ship.sh root@marie-vm` vom Entwicklungsrechner aus).
+- `deploy/marie update` (auf einer VM, die das Skript angelegt hat: `/opt/marie/current/deploy/proxmox/update.sh`; sonst `deploy/proxmox/ship.sh root@marie-vm` vom Entwicklungsrechner aus).
   Legen Sie vor dem ersten Update den Backup-Schlüssel an, damit das Backup davor verschlüsselt ist.
 - Zurückgehen heißt das Backup vor dem Update wiederherstellen: Eine neuere Version kann die
   Datenbank migriert haben, und älterer Code lehnt ein neueres Schema ab. **Was seither eingegeben wurde,

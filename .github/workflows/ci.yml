@@ -52,6 +52,13 @@ jobs:
       # With MARIE_TEST_DATABASE_URL set, vitest runs the database tests as part of the check.
       - run: pnpm check
 
+  # The Proxmox installer scripts with stand-ins for qm, curl and tailscale (no network, no Proxmox).
+  proxmox-installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: deploy/proxmox/test-installer.sh
+
   # The deployment on x86-64 Linux: install, backup, restore, update (deploy/smoke-test.sh).
   deployment:
     runs-on: ubuntu-latest
