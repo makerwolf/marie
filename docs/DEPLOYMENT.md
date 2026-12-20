@@ -415,7 +415,7 @@ filtered by `ufw`; use the Proxmox firewall.
 |---|---|
 | `deploy/marie status` | state of the services |
 | `deploy/marie logs marie` | follow the server log |
-| `deploy/marie backup [directory] [--unencrypted]` | database and files into one archive, while MARIE runs; needs the backup key unless `--unencrypted` |
+| `deploy/marie backup [directory] [--unencrypted] [--no-import] [--scheduled]` | database, files and (unless `--no-import`) the exports of the old system into one archive, while MARIE runs; needs the backup key unless `--unencrypted`; `--scheduled` (the nightly job) takes the exports only if the setting of the page "Sicherung" is on |
 | `deploy/marie restore <archive>` | replaces database and files; asks first; may ask for the backup key |
 | `deploy/marie reset-user <email>` | new credentials for a locked-out user |
 | `deploy/marie down` | stop; the data stays (`marie` gets 60 s to finish running commands and mail sends before Docker kills it) |
@@ -557,9 +557,14 @@ name that is left after a crash is removed when the server starts.
 the old system"): a fourth member `import.tar` beside `database.dump` and
 `files.tar`. A document that the import leaves out exists only in the export,
 and the old account may be closed, so the exports are worth keeping.
-`deploy/marie backup` (and so the nightly backup of the VM) takes the folder
-along; `deploy/marie backup --no-import` leaves it out, and so does the backup
-that `deploy/marie update` makes first (an update does not touch the folder).
+`deploy/marie backup` takes the folder along; `deploy/marie backup --no-import`
+leaves it out, and so does the backup that `deploy/marie update` makes first (an
+update does not touch the folder). The nightly backup of the VM
+(`deploy/proxmox/nightly-backup.sh`, which calls `deploy/marie backup
+--scheduled`) takes it along only if the owner switched on "Exporte auch im
+nächtlichen Backup mitsichern" on the page "Sicherung" (off by default: every
+nightly archive, kept 30 days, would otherwise hold a full copy); if the script
+cannot ask the setting, it leaves the folder out and says so.
 On the page "Sicherung" a checkbox "Exporte aus dem alten System mitsichern"
 (on by default) decides per backup. A restore replaces the folder only if the
 archive holds `import.tar`; otherwise the folder stays as it is. The archive

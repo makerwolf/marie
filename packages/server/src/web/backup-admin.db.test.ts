@@ -167,6 +167,18 @@ describe.skipIf(!databaseTestsEnabled)('the operator commands of the backup key'
     expect(await resealSecrets(t.ownerPool(), new SecretBox(rotated))).toMatchObject({ backupKeysResealed: 0 });
   }, 20_000);
 
+  it('tells through its exit code whether the nightly backup takes the exports along: 3 by default, 0 once the owner switched it on', async () => {
+    const ask = async () => {
+      const result = await run(['backup-nightly-includes-import'], undefined);
+      return [result.code, result.stdout.length, result.stderr];
+    };
+    expect(await ask()).toEqual([3, 0, '']);
+    await new PgBackupKeyStore(t.db).setNightlyIncludeImport(userId, true, T0);
+    expect(await ask()).toEqual([0, 0, '']);
+    await new PgBackupKeyStore(t.db).setNightlyIncludeImport(userId, false, T0);
+    expect(await ask()).toEqual([3, 0, '']);
+  });
+
   it('prints the usage for an unknown command and needs the owner URL', async () => {
     expect((await run(['backup-nonsense'], undefined)).code).toBe(2);
     const noUrl = await run(['backup-key-exists'], undefined, { MARIE_DATABASE_OWNER_URL: '' });

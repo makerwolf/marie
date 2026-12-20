@@ -4,14 +4,14 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PgBackupKeyStore, NotInstallationOwnerError, listBackupKeysSealed, recordBackupRun, resealBackupKey } from './backup-key-store.js';
+import { PgBackupKeyStore, NotInstallationOwnerError, backupSettingNightlyIncludeImport, listBackupKeysSealed, recordBackupRun, resealBackupKey } from './backup-key-store.js';
 import { createOrganization } from './bootstrap.js';
 import { createDatabase } from './connection.js';
 import { SetupClosedError, runSetup } from './setup.js';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from './testing.js';
 
-const TABLES = ['installation', 'backup_key', 'backup_run'];
-const APP_FUNCTIONS = ['installation_owner_set_initial', 'installation_owner', 'backup_status', 'backup_key_add', 'backup_key_list_for_owner'];
+const TABLES = ['installation', 'backup_key', 'backup_run', 'backup_setting'];
+const APP_FUNCTIONS = ['installation_owner_set_initial', 'installation_owner', 'backup_status', 'backup_key_add', 'backup_key_list_for_owner', 'backup_setting_get', 'backup_setting_set'];
 const OWNER_FUNCTIONS = ['backup_key_sealed_list', 'backup_key_reseal', 'backup_run_record'];
 const T0 = new Date('2026-12-05T10:00:00Z');
 
@@ -64,6 +64,11 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation on Po
       const args = name === 'backup_key_sealed_list' ? '' : name === 'backup_key_reseal' ? 'gen_random_uuid(), $1::bytea, $1::bytea' : `'x', true, NULL, now()`;
       await expect(t.app.query(`SELECT * FROM ${name}(${args})`, args.includes('$1') ? [Buffer.alloc(40)] : []), name).rejects.toThrow(/permission denied/);
     }
+  });
+
+  it('has the setting for the nightly backup off by default', async () => {
+    expect(await store.nightlyIncludeImport()).toBe(false);
+    expect(await backupSettingNightlyIncludeImport(ownerDb)).toBe(false);
   });
 
   describe('after the first-run setup', () => {
@@ -141,6 +146,18 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation on Po
       expect(after).toHaveLength(2);
       // the old value is gone: the same compare-and-set does not apply twice
       expect(await resealBackupKey(ownerDb, current.id, current.keySealed, sealed('again'))).toBe(false);
+    });
+
+    it('lets only the owner of the installation set the nightly backup setting', async () => {
+      await expect(store.setNightlyIncludeImport(bob.ownerUserId, true, T0)).rejects.toBeInstanceOf(NotInstallationOwnerError);
+      await expect(store.setNightlyIncludeImport(randomUUID(), true, T0)).rejects.toBeInstanceOf(NotInstallationOwnerError);
+      expect(await store.nightlyIncludeImport()).toBe(false);
+      await store.setNightlyIncludeImport(alice.ownerUserId, true, T0);
+      expect(await store.nightlyIncludeImport()).toBe(true);
+      expect(await backupSettingNightlyIncludeImport(ownerDb)).toBe(true);
+      await store.setNightlyIncludeImport(alice.ownerUserId, false, new Date(T0.getTime() + 1000));
+      expect(await store.nightlyIncludeImport()).toBe(false);
+      expect((await t.admin.query(`SELECT count(*)::int AS n FROM backup_setting`)).rows[0]).toEqual({ n: 1 });
     });
 
     it('records finished backups and shows the last one in the status', async () => {

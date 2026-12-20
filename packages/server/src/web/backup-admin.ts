@@ -4,7 +4,7 @@
  * through stdin and stdout, the fingerprint of the key used goes to stderr. The format of the archive is the one of `backup-crypto.ts`.
  */
 import type { Readable, Writable } from 'node:stream';
-import { createDatabase, listBackupKeysSealed, recordBackupRun, type createPool } from '@marie/db';
+import { backupSettingNightlyIncludeImport, createDatabase, listBackupKeysSealed, recordBackupRun, type createPool } from '@marie/db';
 import { BackupCryptoError, decryptBackupStream, encryptBackupStream } from '../backup-crypto.js';
 import { backupKeyAad } from './keys.js';
 import type { SecretBox } from './secret-box.js';
@@ -25,6 +25,11 @@ export async function openStoredBackupKeys(pool: Pool, box: SecretBox): Promise<
 /** Whether a backup key is stored. */
 export async function backupKeyExists(pool: Pool): Promise<boolean> {
   return (await listBackupKeysSealed(createDatabase(pool))).length > 0;
+}
+
+/** Whether the nightly backup takes the exports of the old system along (the setting of the web app, migration 0105; false until switched on). */
+export async function nightlyBackupIncludesImport(pool: Pool): Promise<boolean> {
+  return await backupSettingNightlyIncludeImport(createDatabase(pool));
 }
 
 /** Encrypts `input` to `output` with the current key; the fingerprint of that key, or undefined (nothing was read or written) if no key is stored. */

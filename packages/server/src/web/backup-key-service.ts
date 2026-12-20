@@ -27,6 +27,8 @@ export interface BackupStatusView {
    * backup key makes a new sheet.
    */
   readonly sheetOutdated: boolean;
+  /** For the installation owner only (false for everybody else): the nightly backup of a server set up with the Proxmox files takes the exports of the old system along (default false). */
+  readonly nightlyIncludeImport: boolean;
 }
 
 /** What the recovery sheet shows. Returned once, when the key is created. */
@@ -71,8 +73,10 @@ export class BackupKeyService {
     const [owner, status] = await Promise.all([this.#store.owner(), this.#store.status()]);
     const isInstallationOwner = owner !== undefined && owner === context.userId;
     const restore = isInstallationOwner ? await this.#store.lastRestore() : null;
+    const nightlyIncludeImport = isInstallationOwner ? await this.#store.nightlyIncludeImport() : false;
     return {
       isInstallationOwner,
+      nightlyIncludeImport,
       sheetOutdated: restore !== null && restore.secretKeyChangedAt !== null && status.keySetAt !== null && status.keySetAt.getTime() < restore.secretKeyChangedAt.getTime(),
       keySet: status.keyCount > 0,
       keySetAt: status.keySetAt?.toISOString() ?? null,
@@ -83,6 +87,38 @@ export class BackupKeyService {
   }
 
   /**
+   * Sets whether the nightly backup takes the exports of the old system along. No fresh confirmation: it changes what a later archive holds, not who can read one.
+   * 403 `not_installation_owner` for anybody but the installation owner. The audit log keeps the new value.
+   */
+  async setNightlyIncludeImport(context: SignedInContext, value: boolean): Promise<void> {
+    if ((await this.#store.owner()) !== context.userId) throw notOwner('change the backup settings');
+    const organization = context.organization?.role === 'owner' ? context.organization : context.memberships.find((m) => m.role === 'owner');
+    if (organization === undefined) throw new HttpError(403, 'no_organization', 'This account belongs to no organization.');
+    const now = this.#auth.now();
+    try {
+      await this.#store.setNightlyIncludeImport(context.userId, value, now);
+    } catch (error) {
+      if (error instanceof NotInstallationOwnerError) throw notOwner('change the backup settings');
+      throw error;
+    }
+    await this.#unitOfWork.run(
+      { actor: { type: 'user', id: context.userId, scopes: new Set() }, channel: 'ui', organizationId: organization.organizationId, now },
+      async (scope) => {
+        await scope.audit.append({
+          organizationId: organization.organizationId,
+          occurredAt: now.toISOString(),
+          actorType: 'user',
+          actorId: context.userId,
+          channel: 'ui',
+          command: 'installation.backup_settings_set',
+          input: { nightlyIncludeImport: value },
+          output: { recorded: true },
+        });
+      },
+    );
+  }
+
+  /**
    * Creates a new backup key (the first one or a replacement) and returns the data of the recovery sheet, with every key stored. 403 `not_installation_owner`
    * for anybody but the installation owner, 403 `reauthentication_failed` (throttled like a sign-in) for a wrong password or code.
    */
@@ -90,7 +126,7 @@ export class BackupKeyService {
     context: SignedInContext,
     input: { currentPassword: string; code: string; address: string; origin: string | null },
   ): Promise<RecoverySheet> {
-    if ((await this.#store.owner()) !== context.userId) throw notOwner();
+    if ((await this.#store.owner()) !== context.userId) throw notOwner('set the backup key');
     // The event goes to an organization the person owns, not to one where they are a guest (an owner of the other
     // organization would otherwise read it there); the active one if it is theirs.
     const organization = context.organization?.role === 'owner' ? context.organization : context.memberships.find((m) => m.role === 'owner');
@@ -104,7 +140,7 @@ export class BackupKeyService {
     try {
       await this.#store.addKey(context.userId, { id, keySealed: this.#secrets.seal(key, backupKeyAad(id)), fingerprint }, now);
     } catch (error) {
-      if (error instanceof NotInstallationOwnerError) throw notOwner();
+      if (error instanceof NotInstallationOwnerError) throw notOwner('set the backup key');
       throw error;
     } finally {
       key.fill(0);
@@ -142,4 +178,4 @@ export class BackupKeyService {
   }
 }
 
-const notOwner = (): HttpError => new HttpError(403, 'not_installation_owner', 'Only the person who set up this installation may set the backup key.');
+const notOwner = (what: string): HttpError => new HttpError(403, 'not_installation_owner', `Only the person who set up this installation may ${what}.`);

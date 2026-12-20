@@ -234,6 +234,43 @@ function UploadControl({ busy }: { busy: boolean }) {
   );
 }
 
+/** The setting of the installation: does the nightly backup take the exports of the old system along? Saved at once; a failure is shown and the switch stays as it was. */
+function NightlyImportSetting({ saved }: { saved: boolean }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [pending, setPending] = useState<boolean | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const checked = pending ?? saved;
+  const change = (value: boolean): void => {
+    setPending(value);
+    setError(null);
+    backupApi
+      .setNightlyIncludeImport(value)
+      .then(() => client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }))
+      .catch((caught: unknown) => setError(caught))
+      .finally(() => setPending(null));
+  };
+  return (
+    <div className="stack-sm" data-testid="backup-nightly-import">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={pending !== null}
+          aria-describedby="backup-nightly-import-hint"
+          onChange={(event) => change(event.target.checked)}
+          data-testid="backup-nightly-import-switch"
+        />
+        <span>{t('backup.srv.nightly.label')}</span>
+      </label>
+      <small id="backup-nightly-import-hint" className="muted">
+        {t('backup.srv.nightly.hint')}
+      </small>
+      {error !== null && <CodeNotice error={error} />}
+    </div>
+  );
+}
+
 /** "Backups auf dem Server": start, the running step, the list, upload, delete and the way into a restore. */
 export function ServerBackupCard({ status, server, onRestoreStarted }: { status: BackupStatus; server: BackupServer; onRestoreStarted: (job: Job) => void }) {
   const { t } = useI18n();
@@ -301,6 +338,7 @@ export function ServerBackupCard({ status, server, onRestoreStarted }: { status:
         </div>
         {job !== null && !running && <JobResult job={job} />}
       </div>
+      {importFolder && status.isInstallationOwner && <NightlyImportSetting saved={status.nightlyIncludeImport === true} />}
       <ArchiveList archives={server.archives} busy={running} onDelete={setDeleting} onRestore={setRestoring} />
       <UploadControl busy={running} />
       {deleting !== null && <DeleteDialog archive={deleting} onClose={() => setDeleting(null)} />}

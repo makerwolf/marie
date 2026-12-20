@@ -54,6 +54,12 @@ eine Kopie an einem anderen Ort auf.
   hochgeladen haben, zum Beispiel aus sevdesk. Ein Beleg, der beim Import ausgelassen wurde, liegt nur
   dort; das Backup wird dadurch größer. Das Häkchen ist standardmäßig gesetzt, und die Seite merkt sich
   Ihre Wahl in diesem Browser. Ohne Häkchen enthält das Backup nur die Datenbank und die Dateien.
+- **Exporte auch im nächtlichen Backup mitsichern**: Dieser Schalter erscheint unter der Schaltfläche,
+  ebenfalls nur bei einem Server mit Importordner. Er gilt für das nächtliche Backup, das ein Server
+  macht, der mit den Proxmox-Dateien eingerichtet wurde. Standardmäßig ist er aus, weil sonst jedes
+  nächtliche Backup (30 Tage lang aufbewahrt) eine volle Kopie der Exporte enthielte. Ein Backup, das
+  Sie auf dieser Seite oder mit `deploy/marie backup` von Hand starten, ist davon nicht betroffen. Die
+  Änderung wird sofort gespeichert; schlägt das fehl, sagt die Seite es und der Schalter bleibt, wie er war.
 - **Backup jetzt starten**: Die Schaltfläche ist gesperrt, solange kein Backup-Schlüssel besteht
   (die Seite nennt den Grund) oder ein Auftrag läuft. Während der Arbeit steht der Schritt in Worten
   da (Datenbank, Dateien, Exporte aus dem alten System, Verschlüsseln, Prüfen); die Seite fragt alle 2 Sekunden nach. Danach steht
@@ -188,8 +194,9 @@ davor macht. Der wiederhergestellte Stand nennt die Wiederherstellung in der Kar
 - `deploy/marie update` sichert mit dem alten Abbild; kann es keinen Schlüssel erfragen, ist die
   Backup vor dem Update nicht verschlüsselt, und das Skript sagt es.
 - Die Liste sagt nicht, welches Backup Exporte aus dem alten System enthält. Die Wahl gilt je Backup und je
-  Browser. `deploy/marie backup` und das nächtliche Backup nehmen die Exporte standardmäßig mit
-  (`--no-import` lässt sie weg); das Backup vor einem `deploy/marie update` lässt sie weg.
+  Browser. `deploy/marie backup` nimmt die Exporte standardmäßig mit
+  (`--no-import` lässt sie weg); das nächtliche Backup nimmt sie nur mit, wenn der Schalter „Exporte auch
+  im nächtlichen Backup mitsichern“ an ist; das Backup vor einem `deploy/marie update` lässt sie weg.
 - Die Backups der Seite liegen in einem eigenen Volume auf demselben Rechner; nichts kopiert sie an einen
   anderen Ort und nichts räumt alte weg. Die nächtlichen Backups des Skripts zeigt die Seite nicht.
 - Bleibt der Backup-Dienst mitten in einer Wiederherstellung für immer stehen, bleibt MARIE in der Wartung,
