@@ -70,5 +70,5 @@ export const extractionSetupDe = {
   'error.domain.extraction_trust_needed': 'Für einen anderen Rechner als diesen brauchen wir Ihre Bestätigung, dass er Ihnen gehört und das Netz vertrauenswürdig ist.',
   'error.domain.extraction_consent_needed': 'Für diesen öffentlichen Anbieter fehlt Ihre Zustimmung. Sie müssen bestätigen, dass Ihre Belege dorthin gesendet werden dürfen und dass der Vertrag zur Auftragsverarbeitung abgeschlossen ist.',
   'error.domain.extraction_token_unavailable': 'Dieser Server kann das Token des Anbieters nicht speichern.',
-  'error.domain.no_provider': 'Dieser Server kann Belege nicht mit einem Modell lesen.',
+  'error.domain.no_provider': 'Dieser Server kann dieses Dokument nicht lesen: Es ist kein Modell eingerichtet, und MARIE kann den Text nicht selbst erkennen.',
 } as const;

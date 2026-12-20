@@ -6,6 +6,10 @@
 export const WORDED_COMMANDS = [
   'receipt.capture',
   'receipt.attach_file',
+  'receipt.arrange_files',
+  'receipt.merge',
+  'receipt.detach_file',
+  'receipt.add_late_file',
   'receipt.extract',
   'receipt.update',
   'receipt.mark_ready',

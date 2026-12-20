@@ -18,6 +18,7 @@ import { bankConnectionDe } from './messages-bank-connection-de';
 import { bankFetchKeyDe } from './messages-bank-fetch-key-de';
 import { backupDe } from './messages-backup-de';
 import { updateDe } from './messages-update-de';
+import { receiptFilesDe } from './messages-receiptFiles-de';
 import { extractionProviderDe } from './messages-extractionProvider-de';
 import { extractionSetupDe } from './messages-extractionSetup-de';
 import { membersDe } from './messages-members-de';
@@ -52,6 +53,7 @@ export const de = {
   ...bankFetchKeyDe,
   ...backupDe,
   ...updateDe,
+  ...receiptFilesDe,
   ...extractionSetupDe,
   ...extractionProviderDe,
   ...membersDe,

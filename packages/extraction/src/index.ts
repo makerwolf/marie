@@ -6,7 +6,7 @@ export { EXTRACTOR_VERSION, POSTPROCESS_VERSION, PROMPT_VERSION, SCHEMA_VERSION,
 export { pdfPageCount, renderPdfPage } from './ollama-vision/render.js';
 export { OllamaError, OllamaRefusal, OllamaTimeout, verifyLocalModel, withDefaultTag, type VerifiedModel } from './ollama-vision/client.js';
 export { inProcessPdf, readPdfText, type PdfProcessor, type PdfTextEvidence } from './ollama-vision/pdf-port.js';
-export { renderPdf, type RenderOptions, type RenderedPages } from './ollama-vision/render.js';
+export { renderDocument, renderPdf, selectPages, type DocumentFile, type RenderOptions, type RenderedPages, type RenderPort } from './ollama-vision/render.js';
 export { assignCategories, ASSIGN_VERSION, ASSIGN_TIMEOUT_MS, type AssignCandidate } from './ollama-vision/assign.js';
 export { runProviderCheck, collapseModelIds, PROVIDER_CHECK_CODES, type ProviderCheckCode, type ProviderCheckInput, type ProviderCheckReport, type ProviderCheckStep } from './openai-chat/check.js';
 export { createOpenAiVision, OPENAI_DEFAULTS, OpenAiChatError, OpenAiClient, isPublicAddress, type ModelUsage, type OpenAiErrorCode, type OpenAiNetwork, type OpenAiReading, type OpenAiVisionExtractor, type OpenAiVisionOptions } from './openai-chat/index.js';

@@ -177,7 +177,7 @@ Befehle (Details in [befehle/receipt_series.md](befehle/receipt_series.md)):
 - `receipt_series.create_receipt` legt von Hand den Beleg einer Periode an.
 - `receipt_series.assign_receipt` ordnet einen hochgeladenen Beleg einer Periode zu (Risiko `irreversible`).
 - `receipt_series.hints` liefert die drei Hinweislisten.
-- `receipt.attach_file` fügt einem Beleg ohne Datei das Dokument hinzu.
+- `receipt.attach_file` fügt einem Beleg eine Datei hinzu; bei einem Serienbeleg ohne Datei ist es sein Dokument (weitere Dateien: [belege.md](belege.md#mehrere-dateien-eines-belegs)).
 - `bank_transaction.series_proposals` und `bank_transaction.book_series_proposals` für die Vorschläge der Bank.
 - `receipt_series.import` und `receipt_series.import_link` gehören dem Import ([import-sevdesk.md](import-sevdesk.md)).
 

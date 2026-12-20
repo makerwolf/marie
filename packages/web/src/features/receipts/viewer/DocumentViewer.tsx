@@ -59,6 +59,7 @@ export function DocumentViewer({
   overlay,
   gutter = 0,
   drawn,
+  neighbours,
 }: {
   fileId: string;
   mimeType: string;
@@ -83,6 +84,11 @@ export function DocumentViewer({
    * nothing is fetched or opened. The download button gives the real PDF that `drawn.savePdf` makes.
    */
   drawn?: DrawnDocument;
+  /**
+   * The document is one file of several (a receipt with pages, ADR-0065): after the last page Page Down (and the "next page" button) goes on with the first page of the next
+   * file, before the first page Page Up (and the "previous page" button) goes back to the last page of the previous one. Absent or empty: the page turning stops at the ends, as before.
+   */
+  neighbours?: { next?: () => void; previous?: () => void; /** The page the new file opens at: the first, or the last (after going back). */ landOn?: 'first' | 'last' };
 }) {
   const { t } = useI18n();
   const kind = drawn !== undefined ? 'pdf' : kindOf(mimeType);
@@ -103,6 +109,8 @@ export function DocumentViewer({
   const dpr = globalThis.devicePixelRatio || 1;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(undefined);
+  // The file that was opened by going back from the next one shows its last page once it is open.
+  const wantLast = useRef(false);
 
   // A new document starts at the first page, fitted; a new version of the same one (a refreshed preview) keeps the view.
   useEffect(() => {
@@ -110,6 +118,7 @@ export function DocumentViewer({
     setPage(1);
     setRotation(0);
     setMode(defaultFit);
+    wantLast.current = neighbours?.landOn === 'last';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileId]);
 
@@ -153,6 +162,10 @@ export function DocumentViewer({
           }
           doc.current = opened;
           setPageCount(opened.doc.numPages);
+          if (wantLast.current) {
+            wantLast.current = false;
+            setPage(opened.doc.numPages);
+          }
           const first = await opened.doc.getPage(1);
           if (cancelled) return;
           const viewport = first.getViewport({ scale: 1, rotation: first.rotate });
@@ -163,6 +176,7 @@ export function DocumentViewer({
         }
       })();
     } else if (kind === 'image') {
+      setPageCount(1);
       const url = URL.createObjectURL(new Blob([source.bytes], { type: mimeType }));
       setImageUrl(url);
       return () => {
@@ -284,7 +298,13 @@ export function DocumentViewer({
     setCustom(clamp(scale * (direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP), maxScale));
     setMode('custom');
   };
-  const turn = (delta: 1 | -1): void => setPage((value) => Math.min(Math.max(value + delta, 1), pageCount));
+  // At the end of a file the next page is the first of the next file (when the caller has one).
+  const turn = (delta: 1 | -1): void => {
+    const past = delta === 1 ? neighbours?.next : neighbours?.previous;
+    if (past !== undefined && page + delta > pageCount) past();
+    else if (past !== undefined && page + delta < 1) past();
+    else setPage((value) => Math.min(Math.max(value + delta, 1), pageCount));
+  };
 
   // Keys, while the focus is not in something one types into and no dialog is open.
   useEffect(() => {
@@ -410,11 +430,11 @@ export function DocumentViewer({
         </button>
         {kind === 'pdf' && (
           <span className={styles['pages']}>
-            <button type="button" className="btn btn-sm" onClick={() => turn(-1)} disabled={page <= 1} aria-label={t('viewer.pagePrev')}>
+            <button type="button" className="btn btn-sm" onClick={() => turn(-1)} disabled={page <= 1 && neighbours?.previous === undefined} aria-label={t('viewer.pagePrev')}>
               ‹
             </button>
             <span role="status">{t('viewer.page', { page, count: pageCount })}</span>
-            <button type="button" className="btn btn-sm" onClick={() => turn(1)} disabled={page >= pageCount} aria-label={t('viewer.pageNext')}>
+            <button type="button" className="btn btn-sm" onClick={() => turn(1)} disabled={page >= pageCount && neighbours?.next === undefined} aria-label={t('viewer.pageNext')}>
               ›
             </button>
           </span>

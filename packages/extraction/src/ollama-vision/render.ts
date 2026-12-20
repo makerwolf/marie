@@ -16,7 +16,10 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export interface RenderOptions {
+  /** At most this many pages: of a longer document the first `maxPages - 1` and the last one (`selectPages`). */
   readonly maxPages: number;
+  /** Render exactly these pages (1-based, ascending) of a PDF instead of the selection; an empty list renders none and only reports the page count. */
+  readonly pages?: readonly number[];
   /** Cap for the longer side in pixels. */
   readonly maxLongSide: number;
 }
@@ -27,8 +30,22 @@ export const MAX_IMAGE_PIXELS = 40_000_000;
 
 export interface RenderedPages {
   readonly images: Buffer[];
-  /** Pages in the document (PDF) or 1. */
+  /** Pages in the document (PDF) or 1; the true number, also when images of some pages only were made. */
   readonly totalPages: number;
+  /** Which pages of the document the images are (1-based, as many as images; ADR-0065). */
+  readonly pageNumbers: number[];
+}
+
+/**
+ * The pages a reader looks at when it can take `maxPages` of `total` (ADR-0065 section 4): all of a document that fits, else the first `maxPages - 1` and
+ * the last one (the totals stand at the end); with one page only the first. Ascending, 1-based.
+ */
+export function selectPages(total: number, maxPages: number): number[] {
+  const count = Math.max(0, Math.floor(total));
+  const limit = Math.max(1, Math.floor(maxPages));
+  if (count <= limit) return Array.from({ length: count }, (_, i) => i + 1);
+  if (limit === 1) return [1];
+  return [...Array.from({ length: limit - 1 }, (_, i) => i + 1), count];
 }
 
 function pdfjsAssetUrl(folder: string): string | undefined {
@@ -86,9 +103,9 @@ export async function renderPdf(bytes: Uint8Array, options: RenderOptions): Prom
   const { pdf, destroy } = await openPdf(bytes);
   try {
     const images: Buffer[] = [];
-    const count = Math.min(pdf.numPages, options.maxPages);
-    for (let n = 1; n <= count; n++) images.push(await renderPdfPageOf(pdf, n, options.maxLongSide));
-    return { images, totalPages: pdf.numPages };
+    const pageNumbers = options.pages === undefined ? selectPages(pdf.numPages, options.maxPages) : options.pages.filter((n) => Number.isInteger(n) && n >= 1 && n <= pdf.numPages);
+    for (const n of pageNumbers) images.push(await renderPdfPageOf(pdf, n, options.maxLongSide));
+    return { images, totalPages: pdf.numPages, pageNumbers };
   } finally {
     await destroy();
   }
@@ -221,16 +238,57 @@ export async function prepareImage(bytes: Uint8Array, options: RenderOptions): P
     throw new Error(`image dimensions ${image.width}x${image.height} exceed limit`);
   }
   const longSide = Math.max(image.width, image.height);
-  if (orientation === 1 && longSide <= options.maxLongSide) return { images: [Buffer.from(bytes)], totalPages: 1 };
+  if (orientation === 1 && longSide <= options.maxLongSide) return { images: [Buffer.from(bytes)], totalPages: 1, pageNumbers: [1] };
   const scale = Math.min(1, options.maxLongSide / longSide);
   const canvas = createCanvas(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
   const context = canvas.getContext('2d');
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return { images: [kind === 'jpeg' ? canvas.toBuffer('image/jpeg', 90) : canvas.toBuffer('image/png')], totalPages: 1 };
+  return { images: [kind === 'jpeg' ? canvas.toBuffer('image/jpeg', 90) : canvas.toBuffer('image/png')], totalPages: 1, pageNumbers: [1] };
 }
 
 export async function renderPages(bytes: Uint8Array, mimeType: string, options: RenderOptions): Promise<RenderedPages> {
   if (mimeType === 'application/pdf') return renderPdf(bytes, options);
   if (mimeType === 'image/jpeg' || mimeType === 'image/png') return prepareImage(bytes, options);
   throw new Error(`unsupported file type ${mimeType}`);
+}
+
+/** One file of a document of several files (ADR-0065): a PDF or a JPEG or PNG. */
+export interface DocumentFile {
+  readonly bytes: Uint8Array;
+  readonly mimeType: string;
+}
+
+/** What `renderDocument` needs of a PDF: the same as the PDF port of the extractors (in this process or in a child). */
+export interface RenderPort {
+  render(bytes: Uint8Array, options: RenderOptions): Promise<RenderedPages>;
+}
+
+/**
+ * The page images of a document of several files, read as one document with its pages counted through (a PDF has its own pages, a photo is one page). It
+ * takes the pages `selectPages` names over the whole and opens only the files that hold one of them (a PDF once to count its pages, once more for its
+ * pages); the 20 photos of a long receipt are not all decoded. `totalPages` is the count of all pages.
+ */
+export async function renderDocument(files: readonly DocumentFile[], options: RenderOptions, port: RenderPort): Promise<RenderedPages> {
+  const counts: number[] = [];
+  for (const file of files) {
+    if (file.mimeType === 'application/pdf') counts.push((await port.render(file.bytes, { ...options, pages: [] })).totalPages);
+    else if (file.mimeType === 'image/jpeg' || file.mimeType === 'image/png') counts.push(1);
+    else throw new Error(`unsupported file type ${file.mimeType}`);
+  }
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const wanted = selectPages(total, options.maxPages);
+  const images: Buffer[] = [];
+  const pageNumbers: number[] = [];
+  let first = 1;
+  for (const [index, file] of files.entries()) {
+    const count = counts[index] as number;
+    const local = wanted.filter((n) => n >= first && n < first + count).map((n) => n - first + 1);
+    if (local.length > 0) {
+      const rendered = file.mimeType === 'application/pdf' ? await port.render(file.bytes, { ...options, pages: local }) : await prepareImage(file.bytes, options);
+      images.push(...rendered.images);
+      for (const n of local) pageNumbers.push(first + n - 1);
+    }
+    first += count;
+  }
+  return { images, totalPages: total, pageNumbers };
 }

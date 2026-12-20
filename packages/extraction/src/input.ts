@@ -21,6 +21,8 @@ export interface ExtractorInput {
   readonly path?: string;
   readonly bytes: Uint8Array;
   readonly mimeType: string;
+  /** The further files of the same document, in order (ADR-0065): their pages follow the pages of `bytes`. */
+  readonly further?: readonly { readonly bytes: Uint8Array; readonly mimeType: string }[];
 }
 
 /** What an extractor looks like from outside (the benchmark's `Extractor` has the same shape). */

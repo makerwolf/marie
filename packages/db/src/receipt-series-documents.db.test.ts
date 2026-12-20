@@ -70,7 +70,9 @@ describe.skipIf(!databaseTestsEnabled)('documents and periods for the receipts o
     const attached = await run('receipt.attach_file', { receiptId: made.id, file: pdf('attach-one') });
     expect(attached).toMatchObject({ id: made.id, status: 'needs_review', files: [{ originalName: 'attach-one.pdf', mimeType: 'application/pdf' }] });
     expect(await rows(`SELECT rf.position, f.retain_until > now() AS kept FROM receipt_file rf JOIN file f ON f.id = rf.file_id WHERE rf.receipt_id = $1`, [made.id])).toEqual([{ position: 1, kept: true }]);
-    expect(await refused('receipt.attach_file', { receiptId: made.id, file: pdf('attach-two') })).toMatchObject({ code: 'has_file' });
+    // a second file is a further page at the end (ADR-0065)
+    await run('receipt.attach_file', { receiptId: made.id, file: pdf('attach-two') });
+    expect((await rows(`SELECT rf.position, rf.role FROM receipt_file rf WHERE rf.receipt_id = $1 ORDER BY rf.position`, [made.id]))).toEqual([{ position: 1, role: 'page' }, { position: 2, role: 'page' }]);
     const second = (await run('receipt_series.create_receipt', { seriesId, period: '2026-11-15' }))['receipt'];
     expect(await refused('receipt.attach_file', { receiptId: second.id, file: pdf('attach-one') })).toMatchObject({ code: 'duplicate_file' });
     await run('receipt.reject', { id: second.id, reason: 'made in error' });
