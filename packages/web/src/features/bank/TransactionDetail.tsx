@@ -35,15 +35,17 @@ function DraftEntry({ entryId, focusPost, onChanged }: { entryId: string; focusP
   const post = useMutation({
     mutationFn: () => callCommand('journal.post', { id: entryId }),
     onSuccess: async () => {
-      await refresh();
+      // First the keyboard, then the lists: the refresh waits for every list of the page, and the button that was pressed leaves before that.
       onChanged();
+      await refresh();
     },
   });
   const discard = useMutation({
     mutationFn: () => callCommand('journal.draft.discard', { id: entryId }),
     onSuccess: async () => {
-      await refresh();
+      // First the keyboard, then the lists: the refresh waits for every list of the page, and the button that was pressed leaves before that.
       onChanged();
+      await refresh();
     },
   });
   useEffect(() => {

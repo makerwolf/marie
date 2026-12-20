@@ -337,6 +337,9 @@ test('the main path with the keyboard only: to the transaction, to "Zuordnen", t
   await expect(page.getByTestId('filter-button')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('bank-state')).toBeFocused();
+  // the very likely matches of the list have their button for all above the list
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('bank-strong-bulk-open')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-bank-row]:focus')).toHaveCount(1);
   for (let step = 0; step < 6; step += 1) {
@@ -544,9 +547,16 @@ test('a credit is matched to a ready income receipt: the suggestion carries the 
   await expect(suggestion.getByTestId('income-mark')).toHaveText('Einnahme');
   await suggestion.scrollIntoViewIfNeeded();
   await captureScreen(page, '122-bank-income-suggestion', { fullPage: false });
-  await suggestion.getByRole('button', { name: /zuordnen/u }).click();
-  await panel.getByTestId('post-entry').click();
-  await expect(page.getByTestId('transaction-detail')).toHaveAttribute('data-state', 'matched');
+  // The same proposal stands in the row of the list: one click there assigns and posts (ADR-0020, 2026-12-20).
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('tx-panel')).toHaveCount(0);
+  const item = page.getByTestId('bank-tx-list').getByRole('listitem').filter({ hasText: 'Tagesauszug 2026-07-01' });
+  const proposal = item.getByTestId('bank-strong-proposal');
+  await expect(proposal).toContainText('GS-2026-9');
+  await proposal.scrollIntoViewIfNeeded();
+  await captureScreen(page, '123-bank-list-proposal', { fullPage: false });
+  await proposal.getByTestId('bank-strong-assign').click();
+  await expect(item).toHaveCount(0);
   expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');
 });
 
