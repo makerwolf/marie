@@ -22,6 +22,8 @@ export interface OcrDocument {
   readonly bytes: Uint8Array;
   readonly mimeType: string;
   readonly maxPages: number;
+  /** Read exactly these pages of a PDF (1-based) instead of the selection of `maxPages` (ADR-0065: the job picks them over several files). */
+  readonly pages?: readonly number[];
 }
 
 /** The text recognition as the extractor sees it. Throws when it cannot read; the extractor then goes on without it. */
@@ -65,14 +67,14 @@ async function rasterOf(image: Uint8Array): Promise<Raster> {
 /** Text lines and positions of the first pages of a PDF, or of a JPEG or PNG. */
 export async function recogniseDocument(document: OcrDocument, networks: Networks, signal?: AbortSignal): Promise<PdfTextEvidence> {
   if (signal?.aborted) throw new Error('aborted');
-  const options = { maxPages: document.maxPages, maxLongSide: PAGE_LONG_SIDE };
+  const options = { maxPages: document.maxPages, maxLongSide: PAGE_LONG_SIDE, ...(document.pages !== undefined && { pages: document.pages }) };
   const pages = document.mimeType === 'application/pdf' ? await renderPdf(document.bytes, options) : await prepareImage(document.bytes, options);
   const layout: PdfTextEvidence['layout'] = [];
   for (const [index, image] of pages.images.entries()) {
     if (signal?.aborted) throw new Error('aborted');
-    layout.push(...(await readPage(networks, await rasterOf(image), index + 1)).layout);
+    layout.push(...(await readPage(networks, await rasterOf(image), pages.pageNumbers[index] ?? index + 1)).layout);
   }
-  return { lines: layout.map((line) => line.text), layout };
+  return { lines: layout.map((line) => line.text), layout, pageCount: pages.totalPages };
 }
 
 /** The text recognition in this process (tests, the benchmark). The networks are loaded at the first document and kept. */
