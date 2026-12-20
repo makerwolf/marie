@@ -15,6 +15,7 @@ import { SeriesDocument, useIntervalLabel } from './SeriesParts';
 import { SeriesHintLists } from './SeriesHints';
 import { PeriodTable } from './SeriesPeriods';
 import { NoTemplateCall, TemplatePanel, VersionList } from './SeriesTemplate';
+import { MoreButton } from '../../ui/MoreButton';
 
 /** One series: what it is, its document, and the receipts the old system made from it, newest first. */
 export function SeriesPage({ seriesId, openEnd = false }: { seriesId: string; openEnd?: boolean }) {
@@ -299,9 +300,7 @@ export function SeriesList() {
           </div>
           {list.hasNextPage && (
             <div>
-              <button type="button" className="btn" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-                {list.isFetchingNextPage ? t('common.loading') : t('journal.more')}
-              </button>
+              <MoreButton query={list} label={t('journal.more')} />
             </div>
           )}
         </>

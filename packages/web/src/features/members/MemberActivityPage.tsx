@@ -8,6 +8,7 @@ import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { ActivitySubjectLink } from '../agents/ActivitySubject';
 import { isWordedCommand } from './activityWords';
+import { MoreButton } from '../../ui/MoreButton';
 
 type Entry = CommandOutput<'member.list_activity'>['entries'][number];
 
@@ -114,9 +115,7 @@ export function MemberActivityPage({ memberId }: { memberId: string }) {
         )}
         {query.hasNextPage && (
           <div>
-            <button type="button" className="btn btn-sm" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-              {query.isFetchingNextPage ? t('common.loading') : t('members.activity.more')}
-            </button>
+            <MoreButton query={query} label={t('members.activity.more')} className="btn btn-sm" />
           </div>
         )}
       </div>

@@ -11,6 +11,7 @@ import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, empt
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import styles from './Invoices.module.css';
+import { MoreButton } from '../../ui/MoreButton';
 
 export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue', 'all'] as const;
 export type InvoiceTab = (typeof INVOICE_TABS)[number];
@@ -249,9 +250,7 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
           )}
           {list.hasNextPage && (
             <div>
-              <button type="button" className="btn" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-                {list.isFetchingNextPage ? t('common.loading') : t('invoices.more')}
-              </button>
+              <MoreButton query={list} label={t('invoices.more')} />
             </div>
           )}
         </div>

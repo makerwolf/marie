@@ -24,7 +24,7 @@ und, mit Schreibrecht, den Aktionen. Der Name ist ein Link auf den Kontakt.
 | **Anzeigen**: **Alle**, **Kunden**, **Lieferanten** | Zeigt nur Kunden oder nur Lieferanten. |
 | **Archivierte anzeigen** | Nimmt archivierte Kontakte mit in die Liste; sie tragen den Zusatz "archiviert". |
 | **Archivieren** / **Wiederherstellen** | Pro Zeile: archiviert den Kontakt oder holt ihn zurück. |
-| **Weitere laden** | Lädt die nächsten 50, wenn die Liste länger ist. |
+| **Weitere laden** | Lädt die nächsten 50, wenn die Liste länger ist; am Ende der Liste kommen sie auch von selbst. |
 | **Neuer Kontakt** | Öffnet das Formular (nur mit Schreibrecht). |
 
 Findet die Liste nichts, steht **Keine Kontakte gefunden**.

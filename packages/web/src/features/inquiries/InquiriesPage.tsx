@@ -12,6 +12,7 @@ import { AskDialog } from './AskDialog';
 import { InquiryRow } from './InquiryRow';
 import styles from './Inquiries.module.css';
 import { INQUIRY_FILTER_OPTIONS, invalidateInquiries, type InquirySummary } from './inquiryModel';
+import { MoreButton } from '../../ui/MoreButton';
 
 export type InquiryFilter = 'waiting' | 'open' | 'done' | 'all';
 export const INQUIRY_FILTERS: readonly InquiryFilter[] = ['waiting', 'open', 'done', 'all'];
@@ -148,9 +149,7 @@ export function InquiriesPage({ filter, filters = emptyListFilters(), onFilters 
           )}
           {query.hasNextPage && (
             <div>
-              <button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} data-testid="inquiries-more">
-                {query.isFetchingNextPage ? t('common.loading') : t('inq.page.more')}
-              </button>
+              <MoreButton query={query} label={t('inq.page.more')} data-testid="inquiries-more" />
             </div>
           )}
           {query.isError && query.data !== undefined && <ErrorNotice error={query.error} />}
