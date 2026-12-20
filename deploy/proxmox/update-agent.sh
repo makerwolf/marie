@@ -54,7 +54,8 @@ fd, tmp = tempfile.mkstemp(prefix="." + os.path.basename(path) + ".", dir=os.pat
 try:
     with os.fdopen(fd, "w") as f:
         f.write(json.dumps(obj) + "\n")
-    os.chmod(tmp, 0o644)
+        # By the descriptor, not the path: the container can write this folder and could put a link in its place.
+        os.fchmod(f.fileno(), 0o644)
     os.replace(tmp, path)
 except BaseException:
     try:
