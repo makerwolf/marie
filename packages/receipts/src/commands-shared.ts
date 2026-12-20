@@ -420,6 +420,13 @@ export interface OwnIdentity {
   readonly names: readonly string[];
 }
 
+/** A file of a receipt that a reading takes as a page (or pages) of the document. */
+export interface ReadingFile {
+  readonly fileId: string;
+  readonly storageKey: string;
+  readonly mimeType: string;
+}
+
 interface ExtractionRequestBase {
   readonly organizationId: string;
   readonly receiptId: string;
@@ -429,6 +436,8 @@ interface ExtractionRequestBase {
   readonly mimeType: string;
   /** The person the job acts as: the one who captured, or the user an agent acts for. */
   readonly userId: string;
+  /** The further pages of the document, after the first file and in order (ADR-0065): all are read as one document. Absent or empty: the document is one file. */
+  readonly furtherPages?: readonly ReadingFile[];
 }
 
 /** A reading by a local model (ADR-0030). */
@@ -470,6 +479,8 @@ export interface RulesExtractionRequest extends ExtractionRequestBase {
   readonly own: OwnIdentity;
   /** The model lane of the organization is paused for this cause (ADR-0063 point 5): the run of the rules says why the model did not read. */
   readonly modelFailure?: ModelFailureCode;
+  /** As `replaces` of a model request: a second reading without a model (ADR-0065 section 4). */
+  readonly replaces?: string;
 }
 
 export type ExtractionRequest = ModelExtractionRequest | RulesExtractionRequest;
