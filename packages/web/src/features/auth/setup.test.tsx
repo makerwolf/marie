@@ -5,7 +5,11 @@ import { fail, mockApi, ok, sessionView } from '../../test/mockApi';
 import { renderIn } from '../../test/render';
 import { SetupPage } from './Setup';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
 
 const TOTP = { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/MARIE:maria%40example.test?secret=JBSWY3DPEHPK3PXP&issuer=MARIE' };
 const CODES = Array.from({ length: 10 }, (_, index) => `abcd${index}-efgh${index}`);
@@ -17,6 +21,57 @@ async function fillAccount(user: ReturnType<typeof userEvent.setup>, overrides: 
   await user.type(screen.getByLabelText('Passwort'), overrides.password ?? 'ein-sehr-langes-passwort');
   await user.type(screen.getByLabelText('Name Ihres Unternehmens'), 'Muster Beratung');
 }
+
+async function fillAccountWithoutToken(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText('Ihr Name'), 'Maria Muster');
+  await user.type(screen.getByLabelText('E-Mail-Adresse'), 'maria@example.test');
+  await user.type(screen.getByLabelText('Passwort'), 'ein-sehr-langes-passwort');
+  await user.type(screen.getByLabelText('Name Ihres Unternehmens'), 'Muster Beratung');
+}
+
+describe('first-run setup with a setup link', () => {
+  it('shows no token field, sends the token of the link and removes the fragment from the address', async () => {
+    window.history.replaceState(null, '', '/setup#token=link-token_1');
+    const api = mockApi({ 'POST /api/setup': () => ok({ totp: TOTP, baseCurrency: 'EUR' }) });
+    const user = userEvent.setup();
+    renderIn(<SetupPage stage="none" onSignedIn={() => undefined} />);
+    expect(screen.queryByLabelText('Einrichtungstoken')).not.toBeInTheDocument();
+    expect(screen.getByText('Der Einrichtungstoken kommt aus dem Link, den Sie geöffnet haben.')).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+    await fillAccountWithoutToken(user);
+    await user.click(screen.getByRole('button', { name: 'Weiter zum Authenticator' }));
+    expect(await screen.findByRole('heading', { name: 'Authenticator-App verbinden' })).toBeInTheDocument();
+    expect(api.callsTo('POST /api/setup')[0]?.body).toMatchObject({ setupToken: 'link-token_1' });
+  });
+
+  it('keeps the token for a reload of the page', () => {
+    window.history.replaceState(null, '', '/setup#token=link-token_1');
+    mockApi({});
+    const first = renderIn(<SetupPage stage="none" onSignedIn={() => undefined} />);
+    first.unmount();
+    renderIn(<SetupPage stage="none" onSignedIn={() => undefined} />);
+    expect(screen.queryByLabelText('Einrichtungstoken')).not.toBeInTheDocument();
+  });
+
+  it('shows the field again, empty, when the server refuses the token of the link', async () => {
+    window.history.replaceState(null, '', '/setup#token=old');
+    mockApi({ 'POST /api/setup': () => fail(403, 'invalid_setup_token', 'Wrong token.') });
+    const user = userEvent.setup();
+    renderIn(<SetupPage stage="none" onSignedIn={() => undefined} />);
+    await fillAccountWithoutToken(user);
+    await user.click(screen.getByRole('button', { name: 'Weiter zum Authenticator' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Einrichtungstoken stimmt nicht');
+    expect(await screen.findByLabelText('Einrichtungstoken')).toHaveValue('');
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('shows the field with the hint that names the link when there is no link', () => {
+    mockApi({});
+    renderIn(<SetupPage stage="none" onSignedIn={() => undefined} />);
+    expect(screen.getByLabelText('Einrichtungstoken')).toBeInTheDocument();
+    expect(screen.getByText(/deploy\/marie setup-link/u)).toBeInTheDocument();
+  });
+});
 
 describe('first-run setup', () => {
   it('names every missing field and sends nothing', async () => {
