@@ -1540,7 +1540,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   component tests only: no e2e opens a link, `deploy/marie` was not run against Docker, nothing was seen in a browser or on a phone; the sentences
   were not read by the owner. A setup without any token for an installation on this computer only was considered and not built.
 
+- Proxmox installer (built 2026-12-20, `deploy/proxmox/create-vm.sh`, `bootstrap.sh`, `update.sh`, `release-lib.sh`,
+  `test-installer.sh`; limits in docs/spikes/0033 "Installer script"): never run on a real Proxmox (only stand-ins, the
+  cloud-init files by `cloud-init schema`); no release contains the scripts yet, so `--version` fails until one does
+  (`--source-archive` meanwhile); IPv4 only; the download of a release has no checksum beyond HTTPS; the installation of Docker
+  and Tailscale inside the VM by the script was not run; the German handbook sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Proxmox installer (2026-12-20): on the Proxmox host download `deploy/proxmox/create-vm.sh` (or copy it), run it with
+  `--dry-run`, then for real with `--source-archive` of `git archive --format=tar.gz -o /tmp/marie.tar.gz HEAD` (no release has the
+  scripts yet); say what fails (the first run on real Proxmox), whether the questions and the summary read well, and look at
+  `/var/log/marie-install.log` in the VM. Then delete the test VM it made, or keep it.
 
 - Setup link (2026-12-20): `pnpm web:build`, restart the server on a database without a person (or set up a second, empty installation as in the
   next item) and click the link the server prints (Docker: `deploy/marie setup-link`): the page should show no token field. Open `/setup` without
