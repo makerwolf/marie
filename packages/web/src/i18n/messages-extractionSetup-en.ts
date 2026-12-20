@@ -70,5 +70,5 @@ export const extractionSetupEn = {
   'error.domain.extraction_trust_needed': 'For a machine other than this one we need your confirmation that it is yours and the network is trusted.',
   'error.domain.extraction_consent_needed': 'Your consent for this public provider is missing. You have to confirm that your documents may be sent there and that the data processing agreement is concluded.',
   'error.domain.extraction_token_unavailable': 'This server cannot store the provider token.',
-  'error.domain.no_provider': 'This server cannot read receipts with a model.',
+  'error.domain.no_provider': 'This server cannot read this document: no model is set up and MARIE cannot recognise the text itself.',
 } as const;

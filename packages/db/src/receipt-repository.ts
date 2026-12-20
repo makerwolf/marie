@@ -4,6 +4,9 @@ import {
   ReceiptError,
   type ActorRef,
   type FileRecord,
+  type ReceiptFileRecord,
+  type ReceiptFileRole,
+  MAX_RECEIPT_FILES,
   type ExtractionSummary,
   type NewExtractionRun,
   type NewModelRun,
@@ -88,6 +91,7 @@ export function translateReceiptDbError(error: unknown): unknown {
   const match = /^marie:([a-z_]+)/.exec(error.message);
   const message = error.message.replace(/^marie:[a-z_]+:\s*/, '');
   if (match?.[1] === 'receipt_frozen') return new ReceiptError('frozen', message);
+  if (match?.[1] === 'receipt_merged') return new ReceiptError('merged_receipt', message);
   if (match?.[1] === 'receipt_transition') return new ReceiptError('wrong_status', message);
   if (match?.[1] === 'receipt_kept' && /do not change once it has made a receipt/.test(message)) return new ReceiptError('series_started', message);
   if (match?.[1] === 'receipt_kept' && /template version that a receipt names|lines of a template version that a receipt names/.test(message)) return new ReceiptError('template_in_use', message);
@@ -109,6 +113,12 @@ function toFile(row: FileRow): FileRecord {
     createdAt: row.created_at.toISOString(),
     createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
   };
+}
+
+type ReceiptFileRow = FileRow & { rf_role: 'page' | 'attachment'; rf_added_late: boolean; rf_added_at: Date | null };
+
+function toReceiptFile(row: ReceiptFileRow): ReceiptFileRecord {
+  return { ...toFile(row), role: row.rf_role, addedLate: row.rf_added_late, addedAt: row.rf_added_at === null ? null : row.rf_added_at.toISOString() };
 }
 
 function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptRecord {
@@ -382,6 +392,7 @@ export class PgReceiptRepository implements ReceiptRepository {
       .selectFrom('receipt_file as rf')
       .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
       .selectAll('f')
+      .select(['rf.role as rf_role', 'rf.added_late as rf_added_late', 'rf.added_at as rf_added_at'])
       .where('rf.receipt_id', '=', id)
       .orderBy('rf.position')
       .execute();
@@ -401,7 +412,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     }));
     const run = await this.#db
       .selectFrom('extraction_run')
-      .select(['id', 'method', 'syntax', 'specification', 'container', 'problems', 'outcome', 'provider', 'model', 'model_digest', 'provider_host', 'tokens_prompt', 'tokens_cached', 'tokens_completion', 'tokens_reasoning', 'pipeline_version', 'duration_ms', 'created_at'])
+      .select(['id', 'file_id', 'further_file_ids', 'method', 'syntax', 'specification', 'container', 'problems', 'outcome', 'provider', 'model', 'model_digest', 'provider_host', 'tokens_prompt', 'tokens_cached', 'tokens_completion', 'tokens_reasoning', 'pipeline_version', 'duration_ms', 'created_at'])
       .where('receipt_id', '=', id)
       .orderBy('id', 'desc')
       .limit(1)
@@ -414,6 +425,7 @@ export class PgReceiptRepository implements ReceiptRepository {
         specification: run.specification,
         container: run.container,
         problems: run.problems as { code: string; message: string }[],
+        fileIds: [run.file_id],
         createdAt: run.created_at.toISOString(),
       };
     } else if (run !== undefined && run.method === 'rules' && run.outcome !== null && run.pipeline_version !== null && run.duration_ms !== null) {
@@ -427,6 +439,7 @@ export class PgReceiptRepository implements ReceiptRepository {
         fields: fields
           .map((field) => ({ name: field.name as ExtractionFieldName, value: field.value, confidence: field.confidence, reasons: field.reasons }))
           .sort((a, b) => EXTRACTION_FIELD_NAMES.indexOf(a.name) - EXTRACTION_FIELD_NAMES.indexOf(b.name)),
+        fileIds: [run.file_id, ...run.further_file_ids],
         createdAt: run.created_at.toISOString(),
       };
     } else if (run !== undefined && run.method === 'model' && run.outcome !== null && run.provider !== null && run.model !== null && run.pipeline_version !== null && run.duration_ms !== null) {
@@ -448,11 +461,12 @@ export class PgReceiptRepository implements ReceiptRepository {
         fields: fields
           .map((field) => ({ name: field.name as ExtractionFieldName, value: field.value, confidence: field.confidence, reasons: field.reasons }))
           .sort((a, b) => EXTRACTION_FIELD_NAMES.indexOf(a.name) - EXTRACTION_FIELD_NAMES.indexOf(b.name)),
+        fileIds: [run.file_id, ...run.further_file_ids],
         createdAt: run.created_at.toISOString(),
       };
     }
     const series = row.series_id === null ? null : ((await this.#seriesRefs([row.series_id])).get(row.series_id) ?? null);
-    return { ...toRecord(row, series), files: files.map(toFile), lines: lines.map(toLine), entries: refs, extraction };
+    return { ...toRecord(row, series), mergedIntoId: row.merged_into_id, files: files.map(toReceiptFile), lines: lines.map(toLine), entries: refs, extraction };
   }
 
   async incomeTurnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<IncomeReceiptTurnover> {
@@ -577,7 +591,30 @@ export class PgReceiptRepository implements ReceiptRepository {
       .where((eb) => eb.not(eb.exists(eb.selectFrom('extraction_run as x').select('x.id').whereRef('x.receipt_id', '=', 'r.id').whereRef('x.organization_id', '=', 'r.organization_id'))));
     const total = await waiting.select(sql<string>`count(*)`.as('n')).executeTakeFirstOrThrow();
     const rows = await waiting.select(['r.id as receipt_id', 'f.id as file_id', 'f.storage_key', 'f.mime_type']).orderBy('r.id').limit(limit).execute();
-    return { total: Number(total.n), items: rows.map((row) => ({ receiptId: row.receipt_id, fileId: row.file_id, storageKey: row.storage_key, mimeType: row.mime_type })) };
+    const further =
+      rows.length === 0
+        ? []
+        : await this.#db
+            .selectFrom('receipt_file as rf')
+            .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
+            .select(['rf.receipt_id', 'f.id as file_id', 'f.storage_key', 'f.mime_type'])
+            .where('rf.receipt_id', 'in', rows.map((row) => row.receipt_id))
+            .where('rf.role', '=', 'page')
+            .where('rf.position', '>', 1)
+            .where('f.mime_type', 'in', [...mimeTypes])
+            .orderBy('rf.receipt_id')
+            .orderBy('rf.position')
+            .execute();
+    return {
+      total: Number(total.n),
+      items: rows.map((row) => ({
+        receiptId: row.receipt_id,
+        fileId: row.file_id,
+        storageKey: row.storage_key,
+        mimeType: row.mime_type,
+        furtherPages: further.filter((page) => page.receipt_id === row.receipt_id).map((page) => ({ fileId: page.file_id, storageKey: page.storage_key, mimeType: page.mime_type })),
+      })),
+    };
   }
 
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
@@ -879,6 +916,7 @@ export class PgReceiptRepository implements ReceiptRepository {
         tokens_reasoning: run.method === 'rules' ? null : (run.tokens?.reasoning ?? null),
         pipeline_version: run.pipelineVersion,
         duration_ms: Math.round(run.durationMs),
+        further_file_ids: [...(run.furtherFileIds ?? [])],
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -1210,7 +1248,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     return row === undefined ? undefined : this.get(row.id);
   }
 
-  async attachFile(receiptId: string, file: NewFileRecord): Promise<void> {
+  async attachFile(receiptId: string, file: NewFileRecord, role: ReceiptFileRole = 'page'): Promise<void> {
     try {
       const stored = await this.#insertOwnedFile(file);
       if (stored === null) {
@@ -1218,7 +1256,86 @@ export class PgReceiptRepository implements ReceiptRepository {
         if (existing === undefined) throw new FileError('file_kind_conflict', 'This file is already stored as a bank statement or another document, so it cannot also be a receipt.');
         throw new ReceiptError('duplicate_file', 'These bytes are stored already.');
       }
-      await this.#db.insertInto('receipt_file').values({ organization_id: this.#organizationId, receipt_id: receiptId, file_id: stored, position: 1 }).execute();
+      await this.#db
+        .insertInto('receipt_file')
+        .values({ organization_id: this.#organizationId, receipt_id: receiptId, file_id: stored, position: (await this.#lastPosition(receiptId)) + 1, role })
+        .execute();
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async #lastPosition(receiptId: string): Promise<number> {
+    const row = await this.#db.selectFrom('receipt_file').select(sql<number | null>`max(position)`.as('last')).where('receipt_id', '=', receiptId).executeTakeFirst();
+    return row?.last ?? 0;
+  }
+
+  async #filesOf(receiptId: string): Promise<{ id: string; file_id: string; position: number }[]> {
+    return this.#db.selectFrom('receipt_file').select(['id', 'file_id', 'position']).where('receipt_id', '=', receiptId).orderBy('position').execute();
+  }
+
+  async arrangeFiles(receiptId: string, files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[]): Promise<void> {
+    try {
+      const held = await this.#filesOf(receiptId);
+      const ids = files.map((file) => file.fileId);
+      if (ids.length !== held.length || new Set(ids).size !== ids.length || ids.some((fileId) => !held.some((row) => row.file_id === fileId))) {
+        throw new ReceiptError('invalid_input', 'The list must hold every file of the receipt exactly once.');
+      }
+      // The positions are unique only at the end of the transaction, so files can swap places.
+      for (const [index, file] of files.entries()) {
+        await this.#db.updateTable('receipt_file').set({ position: index + 1, role: file.role }).where('receipt_id', '=', receiptId).where('file_id', '=', file.fileId).execute();
+      }
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async moveFiles(input: { readonly fromReceiptId: string; readonly toReceiptId: string; readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[] }): Promise<void> {
+    try {
+      if (input.fromReceiptId === input.toReceiptId) throw new ReceiptError('invalid_input', 'The files already belong to this receipt.');
+      const held = await this.#filesOf(input.fromReceiptId);
+      if (input.files.some((file) => !held.some((row) => row.file_id === file.fileId))) throw new ReceiptError('invalid_input', 'A file does not belong to the receipt it is taken from.');
+      let position = await this.#lastPosition(input.toReceiptId);
+      if ((await this.#filesOf(input.toReceiptId)).length + input.files.length > MAX_RECEIPT_FILES) {
+        throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files.`);
+      }
+      for (const file of input.files) {
+        position += 1;
+        await this.#db.updateTable('receipt_file').set({ receipt_id: input.toReceiptId, position, role: file.role }).where('receipt_id', '=', input.fromReceiptId).where('file_id', '=', file.fileId).execute();
+      }
+      // The files that stay are numbered from 1 again.
+      const moved = new Set(input.files.map((file) => file.fileId));
+      for (const [index, row] of held.filter((candidate) => !moved.has(candidate.file_id)).entries()) {
+        if (row.position !== index + 1) await this.#db.updateTable('receipt_file').set({ position: index + 1 }).where('id', '=', row.id).execute();
+      }
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async createEmptyReceipt(input: { readonly kind: ReceiptKind; readonly direction: ReceiptDirection }): Promise<string> {
+    try {
+      const receipt = await this.#db
+        .insertInto('receipt')
+        .values({ organization_id: this.#organizationId, kind: input.kind, direction: input.direction, payment_hints: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return receipt.id;
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async markMerged(receiptId: string, intoReceiptId: string, reason: string): Promise<void> {
+    try {
+      const row = await this.#db.selectFrom('receipt').select(['status', 'merged_into_id']).where('id', '=', receiptId).executeTakeFirst();
+      if (row === undefined) throw new ReceiptError('not_found', `No receipt ${receiptId}.`);
+      if (row.merged_into_id !== null) throw new ReceiptError('merged_receipt', 'This receipt was merged already.');
+      await this.#db
+        .updateTable('receipt')
+        .set(row.status === 'rejected' ? { merged_into_id: intoReceiptId } : { status: 'rejected', rejected_reason: reason, reviewed_at: null, reviewed_by_actor_type: null, reviewed_by_actor_id: null, merged_into_id: intoReceiptId })
+        .where('id', '=', receiptId)
+        .execute();
     } catch (error) {
       throw translateReceiptDbError(error);
     }

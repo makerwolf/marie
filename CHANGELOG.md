@@ -2,6 +2,27 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- **Several files per receipt** (ADR-0065): a receipt holds up to 20 files,
+  as pages (read together) or attachments (kept only). On the review page
+  files are added, put in order, split off as a receipt of their own, or
+  taken over from a receipt that exists. A booked or imported receipt takes
+  files too ("Datei nachreichen"): the booking does not change, and the
+  file is marked as added later. Migration 0107.
+- **Reading again works without a model**: the rules of MARIE then read the
+  document with all its pages.
+
+### Changed
+
+- Of a document with more than three pages the model and the text
+  recognition read the first two and the last page (before: the first
+  three), because the total stands at the end.
+- For agents: `receipt.attach_file` no longer refuses a receipt that has a
+  file (the error `has_file` is gone) and adds the file as a further page.
+
 ## 2026.12.0-alpha.5 (2026-12-20)
 
 The fifth alpha: backups and updates are made in the web app, an

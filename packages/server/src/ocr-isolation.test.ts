@@ -66,7 +66,7 @@ describe.skipIf(!present)('a photo, read in the child process', () => {
     const mock = await startMockOllama({ chat: JSON.stringify({ ...ANSWER, documentNumber: '766606' }) });
     try {
       const extractor = createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, pdf: isolatedPdf, ocr });
-      expect(extractor.version).toMatch(/-ocr:ppocrv5-latin-mobile-2$/);
+      expect(extractor.version).toMatch(/-ocr:ppocrv5-latin-mobile-3$/);
       const { fields } = await extractor.extract({ bytes: await photo(), mimeType: 'image/jpeg' });
       expect(fields.gross).toEqual({ value: 4304, confidence: 0.97, reasons: ['ocr_grounded', 'role_confirmed', 'arithmetic_ok'] });
       expect(fields.issueDate).toMatchObject({ confidence: 0.95, reasons: ['ocr_grounded', 'role_confirmed'] });
@@ -89,6 +89,29 @@ describe.skipIf(!present)('a photo, read in the child process', () => {
     const fields = Object.fromEntries((receipt['extraction'].fields as { name: string; reasons: string[] }[]).map((field) => [field.name, field]));
     expect(fields).not.toHaveProperty('documentNumber');
     expect(fields['issueDate']?.reasons).toEqual(expect.arrayContaining(['ocr_grounded', 'recognised_once']));
+  }, 120_000);
+
+  it('two photos of one receipt are read as one document: the date of the first, the total of the second (ADR-0065)', async () => {
+    const sheet = (lines: readonly string[]): string => {
+      const canvas = createCanvas(1000, 1400);
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, 1000, 1400);
+      context.fillStyle = '#000000';
+      context.font = '34px Helvetica, Arial, sans-serif';
+      lines.forEach((line, index) => context.fillText(line, 80, 120 + index * 70));
+      return encodeBase64(new Uint8Array(canvas.toBuffer('image/png')));
+    };
+    const job = new ExtractionJob({ ocrDirectory: MODELS });
+    const env = setup({ extraction: job });
+    const id = (await run(env, 'receipt.capture', { fileName: 'seite-1.png', contentBase64: sheet(['Muster Papier GmbH', 'Rechnung', 'Rechnungsdatum: 12.07.2026', 'UID: ATU12345675']) }))['receipt'].id as string;
+    await job.idle();
+    await run(env, 'receipt.attach_file', { receiptId: id, file: { fileName: 'seite-2.png', contentBase64: sheet(['Nettobetrag 100,00', '20 % USt 20,00', 'Gesamtbetrag EUR 120,00']) } });
+    const before = await run(env, 'receipt.get', { id });
+    expect(before).toMatchObject({ grossTotal: null, unreadPages: 1 });
+    await run(env, 'receipt.extract', { id, replace: true });
+    await job.idle();
+    expect(await run(env, 'receipt.get', { id })).toMatchObject({ grossTotal: 12_000, issueDate: '2026-07-12', unreadPages: 0, extraction: { method: 'rules', outcome: 'applied' } });
   }, 120_000);
 
   it('an unreadable file is an error of the text recognition only', async () => {

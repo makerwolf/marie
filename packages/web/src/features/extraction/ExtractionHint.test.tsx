@@ -88,7 +88,7 @@ describe('the hint on the review page of a receipt in the inbox', () => {
       expect(container).toBeEmptyDOMElement();
       unmount();
     }
-    const structured = { method: 'structured' as const, syntax: 'cii' as const, specification: null, container: 'xml' as const, problems: [], createdAt: '2026-12-02T10:00:00Z' };
+    const structured = { method: 'structured' as const, syntax: 'cii' as const, specification: null, container: 'xml' as const, problems: [], fileIds: [], createdAt: '2026-12-02T10:00:00Z' };
     renderIn(<ExtractionNote extraction={structured} state={undecidedState} receiptId="r-1" status="inbox" canWrite canSetUp />);
     expect(screen.queryByTestId('extraction-hint')).not.toBeInTheDocument();
   });

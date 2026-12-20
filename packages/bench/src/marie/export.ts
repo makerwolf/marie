@@ -20,11 +20,11 @@ export class ExportError extends Error {
   override readonly name = 'ExportError';
 }
 
-export const SKIP_REASONS = ['no_file', 'file_type_unsupported', 'no_supplier_name', 'no_issue_date', 'no_currency', 'no_gross', 'file_unavailable', 'receipt_unavailable'] as const;
+export const SKIP_REASONS = ['no_file', 'several_pages', 'file_type_unsupported', 'no_supplier_name', 'no_issue_date', 'no_currency', 'no_gross', 'file_unavailable', 'receipt_unavailable'] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
 /** The parts of `receipt.get` this export reads. Everything else the server sends is ignored. */
-interface ReceiptFile { readonly id: string; readonly mimeType: string }
+interface ReceiptFile { readonly id: string; readonly mimeType: string; readonly role?: string }
 interface ReceiptLine { readonly net: number; readonly tax: number; readonly rateBpSnapshot: number | null }
 interface ReceiptData {
   readonly id: string;
@@ -282,8 +282,11 @@ export async function runExport(options: ExportOptions): Promise<ExportSummary> 
         continue;
       }
       if (receipt.status !== 'booked') { skip('receipt_unavailable'); continue; }
-      const file = receipt.files.find((f) => MIME_EXTENSION[f.mimeType] !== undefined);
+      // A case of the bench is one file: a receipt of several pages (ADR-0065) is left out; an attachment beside one page does not matter.
+      const pages = receipt.files.filter((f) => f.role === undefined || f.role === 'page');
       if (receipt.files.length === 0) { skip('no_file'); continue; }
+      if (pages.length > 1) { skip('several_pages'); continue; }
+      const file = pages.find((f) => MIME_EXTENSION[f.mimeType] !== undefined);
       if (file === undefined) { skip('file_type_unsupported'); continue; }
       const mapped = truthOf(receipt);
       if ('skip' in mapped) { skip(mapped.skip); continue; }
