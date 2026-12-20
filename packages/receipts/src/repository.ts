@@ -59,6 +59,20 @@ export interface FileRecord {
   readonly createdBy: ActorRef;
 }
 
+/** What a file is for on its receipt (ADR-0065): a `page` is part of the document and is read with the others, an `attachment` is only kept. */
+export const RECEIPT_FILE_ROLES = ['page', 'attachment'] as const;
+export type ReceiptFileRole = (typeof RECEIPT_FILE_ROLES)[number];
+
+/** The most files a receipt holds (ADR-0065). */
+export const MAX_RECEIPT_FILES = 20;
+
+/** A stored file as one receipt holds it: its role, and when it came after the booking (`addedLate`, set by the database, with the time in `addedAt`; null for a file stored before 0107). */
+export interface ReceiptFileRecord extends FileRecord {
+  readonly role: ReceiptFileRole;
+  readonly addedLate: boolean;
+  readonly addedAt: string | null;
+}
+
 export interface PaymentHints {
   readonly iban?: string | undefined;
   readonly reference?: string | undefined;
@@ -367,6 +381,8 @@ export interface StructuredExtractionSummary {
   readonly specification: string | null;
   readonly container: 'xml' | 'pdf';
   readonly problems: readonly { readonly code: string; readonly message: string }[];
+  /** The files the run read: the first file only. */
+  readonly fileIds: readonly string[];
   readonly createdAt: string;
 }
 
@@ -393,6 +409,8 @@ export interface ModelExtractionSummary {
   readonly durationMs: number;
   readonly problems: readonly { readonly code: string; readonly message: string }[];
   readonly fields: readonly StoredExtractionField[];
+  /** The files the run read, the first file first (ADR-0065). */
+  readonly fileIds: readonly string[];
   readonly createdAt: string;
 }
 
@@ -405,6 +423,8 @@ export interface RulesExtractionSummary {
   readonly durationMs: number;
   readonly problems: readonly { readonly code: string; readonly message: string }[];
   readonly fields: readonly StoredExtractionField[];
+  /** The files the run read, the first file first (ADR-0065). */
+  readonly fileIds: readonly string[];
   readonly createdAt: string;
 }
 
@@ -416,6 +436,8 @@ export interface NewModelRun {
   readonly method?: 'model';
   readonly receiptId: string;
   readonly fileId: string;
+  /** The page files after the first that the run read (ADR-0065). */
+  readonly furtherFileIds?: readonly string[] | undefined;
   readonly outcome: ExtractionOutcome;
   readonly provider: string;
   readonly model: string;
@@ -434,6 +456,8 @@ export interface NewRulesRun {
   readonly method: 'rules';
   readonly receiptId: string;
   readonly fileId: string;
+  /** The page files after the first that the run read (ADR-0065). */
+  readonly furtherFileIds?: readonly string[] | undefined;
   readonly outcome: ExtractionOutcome;
   readonly pipelineVersion: string;
   readonly durationMs: number;
@@ -458,8 +482,10 @@ export interface ReceiptProposal {
 }
 
 export interface ReceiptDetail extends ReceiptRecord {
-  /** Original first. */
-  readonly files: readonly FileRecord[];
+  /** In order, the original first (a page). */
+  readonly files: readonly ReceiptFileRecord[];
+  /** The receipt that took the files of this one (a merge, ADR-0065); only a rejected receipt has one. */
+  readonly mergedIntoId: string | null;
   readonly lines: readonly ReceiptLineRecord[];
   /** Every entry whose lines carry this receipt, oldest first: the booking and its reversal. */
   readonly entries: readonly ReceiptEntryRef[];
@@ -624,6 +650,9 @@ export type ReceiptErrorCode =
   | 'series_started'
   | 'duplicate_file'
   | 'has_file'
+  | 'too_many_files'
+  | 'last_file'
+  | 'merged_receipt'
   | 'period_taken'
   | 'kind_not_for_direction'
   | 'asset_on_income_receipt'
@@ -665,6 +694,8 @@ export interface WaitingReceipt {
   readonly fileId: string;
   readonly storageKey: string;
   readonly mimeType: string;
+  /** The page files after the first with a readable type, in order (ADR-0065). */
+  readonly furtherPages: readonly { readonly fileId: string; readonly storageKey: string; readonly mimeType: string }[];
 }
 
 export interface ReceiptRepository {
@@ -802,7 +833,24 @@ export interface ReceiptRepository {
    * Adds the first document to a receipt that has none: the file record and the link, written like the file of a captured receipt. `duplicate_file`
    * when the bytes are stored already (a file belongs to one owner). The caller has checked the receipt (no file, not frozen).
    */
-  attachFile(receiptId: string, file: NewFileRecord): Promise<void>;
+  attachFile(receiptId: string, file: NewFileRecord, role?: ReceiptFileRole): Promise<void>;
+  /**
+   * Gives the files of a receipt their order and roles: `files` is the complete list (each file once), positions become 1..n. Refused (`frozen`) for a
+   * booked or imported receipt or one with a booking draft; `invalid_input` when the list is not the files of the receipt.
+   */
+  arrangeFiles(receiptId: string, files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[]): Promise<void>;
+  /**
+   * Moves files from one receipt to the end of another, in the order given, with the role given; the files left in the source are numbered from 1 again.
+   * The source must not be frozen. A target that is frozen takes them at its end and marks them `addedLate`. `invalid_input` for a file the source does not hold.
+   */
+  moveFiles(input: { readonly fromReceiptId: string; readonly toReceiptId: string; readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[] }): Promise<void>;
+  /** Makes a receipt in the inbox without a file (the target of a split); its id. */
+  createEmptyReceipt(input: { readonly kind: ReceiptKind; readonly direction: ReceiptDirection }): Promise<string>;
+  /**
+   * Marks the receipt as merged into another: it becomes `rejected` with the reason (a receipt that is rejected already keeps its reason) and names the other
+   * (`mergedIntoId`); never taken back. `frozen` when it is booked or imported.
+   */
+  markMerged(receiptId: string, intoReceiptId: string, reason: string): Promise<void>;
   /**
    * A receipt that has no series takes a period of a series with the template version of that period, once (migration 0070). A receipt of the
    * period that is rejected may exist; one that is not rejected makes `period_taken`.

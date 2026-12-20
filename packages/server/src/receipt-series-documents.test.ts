@@ -39,8 +39,9 @@ describe('receipt.attach_file', () => {
     expect(made.files).toEqual([]);
     const attached = await call(env, 'receipt.attach_file', { receiptId: made.id, file: pdf('october') });
     expect(attached).toMatchObject({ id: made.id, status: 'needs_review', files: [{ mimeType: 'application/pdf', originalName: 'october.pdf', source: 'upload' }] });
-    // never replaced
-    expect(await refusal(env, 'receipt.attach_file', { receiptId: made.id, file: pdf('other') })).toMatchObject({ code: 'has_file' });
+    // a second file is a further page at the end (ADR-0065): nothing is replaced
+    const twice = await call(env, 'receipt.attach_file', { receiptId: made.id, file: pdf('other') });
+    expect(twice.files.map((file: { originalName: string; role: string }) => [file.originalName, file.role])).toEqual([['october.pdf', 'page'], ['other.pdf', 'page']]);
     // the same bytes belong to that receipt already
     const second = (await call(env, 'receipt_series.create_receipt', { seriesId: series['id'], period: '2026-11-15' }))['receipt'];
     expect(await refusal(env, 'receipt.attach_file', { receiptId: second.id, file: pdf('october') })).toMatchObject({ code: 'duplicate_file' });

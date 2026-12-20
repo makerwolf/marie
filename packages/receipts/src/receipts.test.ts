@@ -203,6 +203,11 @@ describe('receipt commands (in memory, toy country)', () => {
       // pure arithmetic for the review screen: changes nothing
       'receipt.derive_amounts': ['receipts:read', 'read'],
       'receipt.get_file': ['files:read', 'read'],
+      // ADR-0065: several files of a receipt
+      'receipt.arrange_files': ['receipts:write', 'draft'],
+      'receipt.merge': ['receipts:write', 'draft'],
+      'receipt.detach_file': ['receipts:write', 'draft'],
+      'receipt.add_late_file': ['receipts:write', 'irreversible'],
     });
   });
 
