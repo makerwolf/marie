@@ -71,7 +71,7 @@ export async function runAutoBook(context: HandlerContext, countries: CountryReg
   const scopes = actor.scopes;
   if (!scopes.has('bank:write') || !scopes.has('ledger:post') || !scopes.has('ledger:write')) return result;
   const receipts = scopes.has('receipts:write');
-  const { proposals } = await computeStrongProposals(context, countries, { bankAccountId: options.bankAccountId, limit: options.only === undefined ? MAX_PER_RUN : MAX_FOR_ONE, invoices: true, receipts, ledger: options.only === undefined, only: options.only });
+  const { proposals } = await computeStrongProposals(context, countries, { bankAccountId: options.bankAccountId, limit: options.only === undefined ? MAX_PER_RUN : MAX_FOR_ONE, invoices: true, receipts, ledger: true, only: options.only });
   const savepoints = context.tx.tryGet?.(SAVEPOINTS);
   for (const proposal of proposals) {
     if (proposal.kind !== 'document' || !proposal.clear) continue;
