@@ -94,3 +94,10 @@ export function proposalFileOf<T extends SplitReceiptLike['files'][number]>(rece
   const read = receipt.extraction?.fileIds ?? [];
   return candidates.find((file) => read.includes(file.id)) ?? candidates[0];
 }
+
+/** The documents the first reading found in one file (ADR-0066), or none: only a reading by rules or model has them, an e-invoice reading does not. */
+export function documentRangesOf(extraction: object | null | undefined): PageRange[] | undefined {
+  if (extraction === null || extraction === undefined || !('documentRanges' in extraction)) return undefined;
+  const ranges = (extraction as { documentRanges?: PageRange[] }).documentRanges;
+  return ranges === undefined || ranges.length < 2 ? undefined : ranges;
+}

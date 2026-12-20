@@ -6,7 +6,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { refreshAfterFiles } from './receiptFilesModel';
 import type { ReceiptDetail } from './receiptModel';
 import { SplitDialog, useRangesText } from './SplitDialog';
-import { proposalFileOf } from './splitModel';
+import { documentRangesOf, proposalFileOf } from './splitModel';
 
 /**
  * The first reading found several documents in one PDF (ADR-0066 section 4): no values were stored and the receipt waits in the inbox. Three ways on, nothing happens by itself:
@@ -17,7 +17,7 @@ export function SeveralDocumentsNotice({ receipt, canWrite }: { receipt: Receipt
   const client = useQueryClient();
   const textOf = useRangesText();
   const [looking, setLooking] = useState(false);
-  const proposal = receipt.extraction?.documentRanges ?? [];
+  const proposal = documentRangesOf(receipt.extraction) ?? [];
   // The dialog outlives the proposal: once the split went through the run is gone, and the dialog still names the new receipts.
   const kept = useRef(proposal);
   if (proposal.length >= 2) kept.current = proposal;
