@@ -36,6 +36,8 @@ export interface SuggestCandidate {
   readonly openAmount: number;
   /** Invoice: due date, else issue date. Receipt: issue date. */
   readonly date: string | null;
+  /** A receipt: the period of the service (parking, a rental) when it is known; the date counts as far as it is nearer than the issue date. */
+  readonly servicePeriod?: { readonly from: string; readonly to: string } | undefined;
   /** A receipt: its direction (ADR-0045). */
   readonly receiptDirection?: 'expense' | 'income' | undefined;
   /** What to look for in the remittance (invoice number; receipt document number and payment reference). */
@@ -59,7 +61,7 @@ export type SuggestReason =
   | { readonly code: 'amount_differs'; readonly open: number; readonly remaining: number }
   | { readonly code: 'iban_known'; readonly iban: string; readonly source: 'receipt_hint' | 'earlier_payment' }
   | { readonly code: 'name_close'; readonly transactionName: string; readonly candidateName: string; readonly how: 'equal' | 'contains' | 'overlap' }
-  | { readonly code: 'date_distance'; readonly days: number }
+  | { readonly code: 'date_distance'; readonly days: number; readonly basis?: 'service' }
   /** The date of the candidate stands in the text of the transaction: for the order it counts as no distance. `date_distance` follows it and still says how far the booking date lies away. */
   | { readonly code: 'date_in_remittance'; readonly date: string };
 
@@ -127,6 +129,18 @@ export function dayDistance(a: string, b: string | null): number {
   return Math.abs(Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY));
 }
 
+/**
+ * Days between the booking date and a candidate, the shorter of the distance to its date and the distance to its service period (0
+ * inside it). A bill fetched weeks later has a late issue date, but its service lies at the debit. `basis` says what gave the number.
+ */
+export function candidateDayDistance(bookingDate: string, candidate: Pick<SuggestCandidate, 'date' | 'servicePeriod'>): { readonly days: number; readonly basis: 'document' | 'service' } {
+  const document = dayDistance(bookingDate, candidate.date);
+  const period = candidate.servicePeriod;
+  if (period === undefined) return { days: document, basis: 'document' };
+  const service = bookingDate >= period.from && bookingDate <= period.to ? 0 : Math.min(dayDistance(bookingDate, period.from), dayDistance(bookingDate, period.to));
+  return service < document ? { days: service, basis: 'service' } : { days: document, basis: 'document' };
+}
+
 /** A candidate's date is looked for in the text only when it lies at most this many days before the booking date. */
 export const DATE_IN_REMITTANCE_MAX_DAYS = 31;
 
@@ -155,8 +169,8 @@ export function dateInRemittance(bookingDate: string, date: string | null, remit
 }
 
 /** Days between the booking date and the candidate's date, 0 when that date stands in the text of the transaction. */
-export function dateDistanceOf(transaction: Pick<SuggestTransaction, 'bookingDate' | 'remittances'>, date: string | null): number {
-  return dateInRemittance(transaction.bookingDate, date, transaction.remittances) ? 0 : dayDistance(transaction.bookingDate, date);
+export function dateDistanceOf(transaction: Pick<SuggestTransaction, 'bookingDate' | 'remittances'>, candidate: Pick<SuggestCandidate, 'date' | 'servicePeriod'>): number {
+  return dateInRemittance(transaction.bookingDate, candidate.date, transaction.remittances) ? 0 : candidateDayDistance(transaction.bookingDate, candidate).days;
 }
 
 /** Ranks the candidates for one transaction; those that fit no step are left out. Ties keep the order the caller gave. */
@@ -187,10 +201,10 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
     }
     if (step === undefined) return;
     const written = dateInRemittance(transaction.bookingDate, candidate.date, transaction.remittances);
-    const days = dayDistance(transaction.bookingDate, candidate.date);
+    const { days, basis } = candidateDayDistance(transaction.bookingDate, candidate);
     const distance = written ? 0 : days;
     if (written) reasons.push({ code: 'date_in_remittance', date: candidate.date as string });
-    if (days !== Number.MAX_SAFE_INTEGER) reasons.push({ code: 'date_distance', days });
+    if (days !== Number.MAX_SAFE_INTEGER) reasons.push(basis === 'service' ? { code: 'date_distance', days, basis } : { code: 'date_distance', days });
     ranked.push({ candidate, step, reasons, distance, index });
   });
   ranked.sort((a, b) => a.step - b.step || a.distance - b.distance || a.index - b.index);
