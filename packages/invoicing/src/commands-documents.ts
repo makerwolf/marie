@@ -13,7 +13,7 @@
  * Scopes: `invoices:read` (list, get, validate, preview), `invoices:write` (drafts), `invoices:issue` (issue, cancel:
  * risk `irreversible`, so an agent always needs a human), `files:read` (the issued file).
  */
-import { canonicalJson, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { canonicalJson, defineCommand, followDocument, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, encodeBase64, readFileContent, sanitizeFileName, sha256Hex } from '@marie/files';
 import { advanceFinalViewOf, advanceInfoOf, advanceRefusal, loadAdvances, planOf, type AdvancePlan } from './advance.js';
 import { episodeOutput, reopenInfoOutput, reopenState, revisionOutput, toEpisodeOutput, toRevisionOutput } from './commands-reopen.js';
@@ -782,7 +782,13 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         'final_needs_advance_invoice, advance_invoice_invalid, advance_taken. An advance invoice on which nothing was received gives a warning to acknowledge (AT:invoice.advance_not_paid@advance:<number>). '+
         'When the text of the document does not fit a free frame of its layout (lines would be cut off) the issue is refused with warnings_not_acknowledged until layout_content_overflows@layout is acknowledged.',
       input: z.object({ id, acknowledgedWarnings: z.array(z.string().max(300)).max(100).default([]) }),
-      output: documentOutput,
+      output: documentOutput.extend({ autoBooked: z
+    .object({
+      booked: z.array(z.object({ transactionId: id, entryId: id })),
+      refused: z.int(),
+    })
+    .optional()
+    .describe('Present only when something followed: the organization has switched on the automatic booking of clear bank proposals (bank_settings.set) and a bank movement that was open already named this document by its number and amount; MARIE matched and posted it (the link is marked automatic). `refused`: matches a rule of the books stopped (a filed period, a closed year); the movement stays open.') }),
       scope: 'invoices:issue',
       risk: 'irreversible',
       handler: async (input, context) => {
@@ -835,7 +841,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
             },
           }),
         }, (document) => draftView(context, document, evaluated.plan));
-        return toDocumentOutput(context, issued);
+        const followed = await followDocument(context, { kind: 'invoice', id: issued.id });
+        return { ...(await toDocumentOutput(context, issued)), ...(followed !== undefined && { autoBooked: { booked: [...followed.followed], refused: followed.refused } }) };
       },
       // What a human sees before releasing an agent's request: the number to be, the recipient, the totals, the legal notes.
       preview: async (input, context) => {

@@ -1,6 +1,7 @@
 export * from './agents.js';
 export * from './audit.js';
 export * from './commands.js';
+export * from './document-available.js';
 export * from './countries.js';
 export * from './errors.js';
 export * from './money.js';
