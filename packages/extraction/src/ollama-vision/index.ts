@@ -139,7 +139,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       // The caller read the text already (the job: once, for the rules and for this check): it is awaited after the model's call, a failure of it is no text.
       const handed = extra?.text;
       // A document of several files (ADR-0065): its pages are counted through; the text is read by the caller only (`handed`), the extractor reads none itself.
-      const several = file.further !== undefined && file.further.length > 0;
+      const several = (file.further !== undefined && file.further.length > 0) || file.pages !== undefined;
       if (several) {
         pages = await renderDocument([file, ...(file.further ?? [])], { maxPages, maxLongSide }, pdfProcessor);
       } else if (file.mimeType === 'application/pdf') {

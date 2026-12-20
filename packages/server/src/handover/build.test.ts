@@ -129,6 +129,16 @@ describe('handover tables', () => {
     expect(rows[3]?.[6]).toBe('');
   });
 
+  it('names the pages a receipt holds of a shared file (ADR-0066)', () => {
+    const file = { fileId: 'f1', name: 'order.pdf', size: 1, sha256: 'x', mimeType: 'application/pdf', role: 'file' as const, revision: null };
+    const shared: PathIndex = { receipt: new Map([['r1-0000', ['dokumente/belege/order.pdf']], ['r2-0000', ['dokumente/belege/order.pdf']]]), invoice: new Map() };
+    const rows = parse(
+      receiptsCsv([receipt({ files: [{ ...file, pages: { from: 1, to: 2 } }] }), receipt({ id: 'r2-0000', files: [{ ...file, pages: { from: 3, to: 3 } }] }), receipt({ id: 'r1-0000', files: [{ ...file, pages: null }] })], { baseCurrency: 'EUR', locale: 'en', paths: shared }),
+    );
+    expect(rows[1]?.[16]).toBe('dokumente/belege/order.pdf (pages 1-2)');
+    expect(rows[3]?.[16]).toBe('dokumente/belege/order.pdf');
+  });
+
   it('shows an unpaid invoice without a payment date and the open items with what is open', () => {
     const rows = parse(invoicesCsv([invoice(), invoice({ id: 'd2', number: 'RE-2', status: 'partly_paid', paid: 50000, paidOn: '2026-06-03', entryNumbers: [7] })], { baseCurrency: 'EUR', locale: 'en', paths }));
     expect(rows[1]).toEqual(['RE-1', 'Invoice', '2026-05-10', 'Kunde AG', 'issued', '', '1000.00', '200.00', '1200.00', '0.00', 'EUR', '', '', '', '', '', 'dokumente/rechnungen/RE-1_RE-1.pdf', '0.00']);

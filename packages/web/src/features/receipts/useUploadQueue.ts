@@ -22,6 +22,8 @@ export interface UploadItem {
   readonly hintTaken?: boolean;
   /** The receipt that was made, or the one that already had these bytes. */
   readonly receiptId?: string;
+  /** The file was stored already and several receipts hold it (ADR-0066: parts of one PDF): all of them. Absent for one holder. */
+  readonly receiptIds?: readonly string[];
   readonly error?: unknown;
   /** The file came without a hint and a local model would read it: the person is asked first (`open`), the answer is on its way (`asking`), the model was started (`reading`). */
   readonly question?: 'open' | 'asking' | 'reading';
@@ -41,6 +43,12 @@ export interface UploadItem {
   readonly answer?: string;
   /** Why the model could not be started; the question is open again. */
   readonly questionError?: unknown;
+}
+
+/** The receipts that hold a file that was stored before, when it is more than one (ADR-0066). Older answers lack the field. */
+export function holdersOf(result: CaptureResult): { receiptIds?: readonly string[] } {
+  const all = (result as { duplicateOfAll?: string[] }).duplicateOfAll ?? [];
+  return all.length > 1 ? { receiptIds: all } : {};
 }
 
 export type Uploader = (file: File, options: { onProgress: (fraction: number) => void; direction: ReceiptDirection; extractionHint?: string; readLater?: boolean; morePages?: boolean }) => Promise<CaptureResult>;
@@ -178,7 +186,7 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
       const duplicate = result.created === false || (result.duplicateOf ?? null) !== null;
       const receiptId = duplicate ? (result.duplicateOf ?? result.receipt.id) : result.receipt.id;
       if (duplicate) {
-        const change = { state: 'duplicate', progress: 1, receiptId, pagesNotSent: true } as const;
+        const change = { state: 'duplicate', progress: 1, receiptId, pagesNotSent: true, ...holdersOf(result) } as const;
         patch(waiting.id, change);
         settled.current?.({ ...waiting, ...change });
         return;
@@ -248,6 +256,7 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
             state: duplicate ? 'duplicate' : 'new',
             progress: 1,
             receiptId,
+            ...(duplicate && holdersOf(result)),
             ...(waiting.extractionHint !== undefined && { hintTaken: !duplicate && (result.receipt.extractionHint ?? null) !== null }),
             ...(waiting.extractionHint === undefined && waitsForReading(result) && { question: 'open' as const, answer: '' }),
             ...(readByRulesNow(result) && { textReading: 'running' as const }),

@@ -1625,7 +1625,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   line above the list were seen in e2e screenshots (German, light), the mark, the filter and the result line of an import not at all; no e2e
   switches it on; never run with a real bank file or a real scheduled fetch; the sentences were not read by the owner or a tax advisor.
 
+- One PDF with several invoices (ADR-0066, built 2026-12-20, migration 0109, limits in its "As built"): receipts share a file, each with its
+  pages; `receipt.split`, a proposal from page counters or document numbers, the dialog "Beleg teilen". The recognition was run on one real file by
+  script; nothing else was tried with real files, a real model or a phone; no screenshot of the dialog was looked at; a receipt holds a file once
+  (parts whose pages do not touch cannot be merged); the page does not link the other receipts of the file; no proposal for scans or above 20
+  pages; one debit for several parts gets no settlement proposal (ADR-0025 proposes invoices only); the sentences were not read by the owner. In
+  this worktree `pnpm test:e2e:only receipt-split` matched every spec (the path held the word): name the file `e2e/receipt-split.spec.ts`.
+
 ## Waiting for the owner
+
+- One PDF with several invoices (ADR-0066, 2026-12-20): `pnpm db:migrate` (migration 0109), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Upload the marketplace PDF with two invoices: the receipt should wait in the inbox with "Diese Datei enthält
+  vermutlich 2 Rechnungen"; split as proposed and look at both receipts (pages shown, supplier, amount), then open "Beleg teilen" by hand on
+  another PDF of several pages. Read the sentences. Say whether a file should be split without a click when the rules are sure, whether the
+  receipts of one file should link each other, and whether a debit that pays several receipts should get a proposal on the bank page.
 
 - Clear proposals booked by themselves (2026-12-20): `pnpm db:migrate` (migration 0108), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Read the sentences under "Einstellungen, Bankkonten, Automatisch buchen" and switch it on if they fit;

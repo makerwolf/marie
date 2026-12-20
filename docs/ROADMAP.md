@@ -58,6 +58,10 @@ Built on 2026-12-05, before the owner's first real import:
   receipt, page after page on a phone
   ([ADR-0065](adr/0065-several-files-of-a-receipt.md), "As built" has the
   limits). Never tried on a real phone
+- One PDF with several invoices: a proposal of the pages of each, a split
+  into receipts that share the file
+  ([ADR-0066](adr/0066-one-file-with-several-documents.md), "As built" has
+  the limits). Never tried through the server with a real file
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

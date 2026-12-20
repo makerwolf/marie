@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 290 Befehle in 51 Gruppen.
+Stand: 291 Befehle in 51 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -68,7 +68,7 @@ Stand: 290 Befehle in 51 Gruppen.
 | [`overview.*`](overview.md) | 1 | [Übersicht](../uebersicht.md) |
 | [`private.*`](private.md) | 1 | [Privat](../privat.md) |
 | [`recapitulative_statement.*`](recapitulative_statement.md) | 3 | – |
-| [`receipt.*`](receipt.md) | 21 | [Belege](../belege.md) |
+| [`receipt.*`](receipt.md) | 22 | [Belege](../belege.md) |
 | [`receipt_series.*`](receipt_series.md) | 12 | [Wiederkehrende Belege](../wiederkehrende-belege.md) |
 | [`setup.*`](setup.md) | 3 | [Erste Schritte](../erste-schritte.md) |
 | [`tax_account.*`](tax_account.md) | 1 | [Steuerkonto](../steuerkonto.md) |
@@ -120,7 +120,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `members:read` | 2 | ja | – | – | – |
 | `members:write` | 5 | ja | – | – | – |
 | `receipts:read` | 9 | ja | ja | ja | ja |
-| `receipts:write` | 19 | ja | ja | – | ja |
+| `receipts:write` | 20 | ja | ja | – | ja |
 | `setup:write` | 2 | ja | ja | – | – |
 
 ## Alle Befehle
@@ -392,6 +392,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`receipt.merge`](receipt.md#receiptmerge) | `receipts:write` | `draft` |
 | [`receipt.reject`](receipt.md#receiptreject) | `receipts:write` | `draft` |
 | [`receipt.reopen`](receipt.md#receiptreopen) | `receipts:write` | `draft` |
+| [`receipt.split`](receipt.md#receiptsplit) | `receipts:write` | `draft` |
 | [`receipt.update`](receipt.md#receiptupdate) | `receipts:write` | `draft` |
 | [`setup.get`](setup.md#setupget) | `ledger:read` | `read` |
 | [`setup.set_list_dismissed`](setup.md#setupset_list_dismissed) | `setup:write` | `draft` |

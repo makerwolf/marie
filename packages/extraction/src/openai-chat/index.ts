@@ -182,7 +182,7 @@ export function createOpenAiVision(options: OpenAiVisionOptions): OpenAiVisionEx
       let evidence: TextEvidence | null = null;
       const handed = extra?.text;
       // A document of several files (ADR-0065): its pages are counted through; the text is read by the caller only (`handed`), the extractor reads none itself.
-      const several = file.further !== undefined && file.further.length > 0;
+      const several = (file.further !== undefined && file.further.length > 0) || file.pages !== undefined;
       if (several) {
         pages = await renderDocument([file, ...(file.further ?? [])], { maxPages, maxLongSide }, pdfProcessor);
       } else if (file.mimeType === 'application/pdf') {

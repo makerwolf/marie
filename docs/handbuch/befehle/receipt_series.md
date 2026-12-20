@@ -100,6 +100,8 @@ Eingabe:
       role: "page" | "attachment";
       addedLate: boolean;
       addedAt: string | null;
+      pageFrom: number | null;
+      pageTo: number | null;
     }[];
     mergedInto: string | null;
     unreadPages: number;
@@ -193,6 +195,10 @@ Eingabe:
         }[];
       }[];
       fileIds: string[];
+      documentRanges?: {
+        pageFrom: number;
+        pageTo: number;
+      }[];
       createdAt: string;
     }) | null;
     checks: {
@@ -450,6 +456,8 @@ Eingabe:
       role: "page" | "attachment";
       addedLate: boolean;
       addedAt: string | null;
+      pageFrom: number | null;
+      pageTo: number | null;
     }[];
     mergedInto: string | null;
     unreadPages: number;
@@ -543,6 +551,10 @@ Eingabe:
         }[];
       }[];
       fileIds: string[];
+      documentRanges?: {
+        pageFrom: number;
+        pageTo: number;
+      }[];
       createdAt: string;
     }) | null;
     checks: {

@@ -21,8 +21,10 @@ export interface ExtractorInput {
   readonly path?: string;
   readonly bytes: Uint8Array;
   readonly mimeType: string;
+  /** A PDF only: the pages of the file that belong to the document (1-based, inclusive); absent: all of them (ADR-0066). */
+  readonly pages?: { readonly from: number; readonly to: number } | undefined;
   /** The further files of the same document, in order (ADR-0065): their pages follow the pages of `bytes`. */
-  readonly further?: readonly { readonly bytes: Uint8Array; readonly mimeType: string }[];
+  readonly further?: readonly { readonly bytes: Uint8Array; readonly mimeType: string; readonly pages?: { readonly from: number; readonly to: number } | undefined }[];
 }
 
 /** What an extractor looks like from outside (the benchmark's `Extractor` has the same shape). */

@@ -230,10 +230,17 @@ export function receiptsCsv(receipts: readonly HandoverReceipt[], input: ThingsI
       foreign ? amount(receipt.tax, locale) : '',
       foreign ? amount(receipt.gross, locale) : '',
       receipt.entryNumbers.join(' | '),
-      (input.paths.receipt.get(receipt.id) ?? []).join(' | '),
+      (input.paths.receipt.get(receipt.id) ?? []).map((path, index) => path + pagesNote(receipt.files[index]?.pages, locale)).join(' | '),
     ]);
   }
   return renderCsv(rows);
+}
+
+/** " (Seiten 3-4)": the pages of a file that one receipt holds of it (ADR-0066); nothing for the whole file. */
+function pagesNote(pages: { readonly from: number; readonly to: number } | null | undefined, locale: HandoverLocale): string {
+  if (pages === null || pages === undefined) return '';
+  const range = pages.from === pages.to ? String(pages.from) : `${pages.from}-${pages.to}`;
+  return pages.from === pages.to ? ` (${pick(locale, 'Seite', 'page')} ${range})` : ` (${pick(locale, 'Seiten', 'pages')} ${range})`;
 }
 
 export function invoicesCsv(invoices: readonly HandoverInvoice[], input: ThingsInput): string {

@@ -22,6 +22,7 @@ import { RULE_CONFIDENCE, scored, type ConfidenceSpec, type Fields } from './uti
 
 export { vatIdsInText, type OwnIdentity } from './identifiers.js';
 export { hasUsableText } from './context.js';
+export { detectDocuments, type DocumentRange } from './documents.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
 export const TEXT_RULES_VERSION = 'text-rules-9';

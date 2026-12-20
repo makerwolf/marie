@@ -568,6 +568,43 @@ gesperrt, und der Grund steht darunter. **Als eigenen Beleg abtrennen** macht au
 Eingang (gleiche Richtung, nichts gelesen, keine Werte) und zeigt den Link dorthin. Die letzte Datei eines Belegs
 bleibt bei ihm. Das Abtrennen wartet, solange das Formular ungespeicherte Eingaben hat.
 
+### Eine Datei mit mehreren Rechnungen
+
+Manche Händler und Plattformen schicken eine einzige PDF-Datei, in der mehrere Rechnungen hintereinander stehen. MARIE schneidet
+die Datei nicht: Sie bleibt ganz, und jeder Beleg nennt nur seine Seiten. Die Leiste und der Hinweis über dem Dokument sagen dann
+zum Beispiel **Seiten 3–4 von 7**, der Betrachter zeigt nur diese Seiten, und **Ganze Datei herunterladen** gibt immer die
+vollständige Originaldatei.
+
+**Was MARIE vorschlägt.** Beim ersten Lesen schaut MARIE bei jeder PDF-Datei mit Textebene alle Seiten an. Zählt jede Seite
+(„Seite 1 von 2“) oder trägt jede Seite eine Rechnungsnummer, beginnt eine neue Rechnung dort, wo der Zähler wieder bei 1 steht
+oder die Nummer wechselt. Findet MARIE so zwei oder mehr Rechnungen, liest es nichts ein, und der Beleg bleibt im Eingang mit dem
+Kasten **Diese Datei enthält vermutlich 2 Rechnungen** und den Seiten, die MARIE vorschlägt. Eine Datei ohne Textebene (ein Scan)
+bekommt keinen Vorschlag. Nichts wird geteilt, bevor Sie es wollen.
+
+**Die drei Wege.**
+
+- **Wie vorgeschlagen teilen.** Der Beleg behält die ersten Seiten, jeder weitere Teil wird ein neuer Beleg im Eingang. Alle Teile
+  werden wie neu hochgeladene Belege gelesen.
+- **Ansehen und Schnitte setzen.** Das Fenster **Beleg teilen** zeigt die Seiten der Reihe nach als kleine Vorschau. Zwischen zwei
+  Seiten steht **Hier trennen**: Ein gesetzter Schnitt beginnt dort einen neuen Beleg (mit der Tastatur erreichbar, der Name der
+  Schaltfläche nennt die beiden Seiten). Eine Seite lässt sich als **Gehört zu keinem Beleg** abhaken, zum Beispiel ein
+  Deckblatt oder Werbung. Unter den Seiten steht, wie viele Belege entstehen. Der Vorschlag ist voreingestellt.
+- **Als ein Dokument lesen.** Die Datei bleibt ein Beleg und wird als Ganzes gelesen.
+
+**Ohne Vorschlag.** Dasselbe Fenster öffnet **Beleg teilen** neben **Dateien ordnen** bei jeder PDF-Datei eines offenen Belegs, die
+mehr als eine Seite hat. Ein Beleg einer Serie, ein Beleg aus einer E-Rechnung, ein gebuchter und ein übernommener Beleg lassen sich
+nicht teilen; eine schon gebuchte Datei erst, wenn die Buchung storniert ist.
+
+**Was beim Teilen geschieht.** Der Beleg wird neu gelesen; **was Sie bei ihm schon eingetragen haben, wird ersetzt**. Das Fenster
+sagt es vor dem Teilen. Danach bleiben Sie beim ersten Teil, und die neuen Belege stehen mit einem Link im Fenster. Lädt jemand
+dieselbe Datei noch einmal hoch, sagt die Liste „Schon vorhanden“ und nennt alle Belege, die Seiten daraus halten.
+
+**Der Weg zurück.** War der Schnitt falsch, öffnen Sie einen der Belege, wählen **Datei hinzufügen**, **Anderen Beleg übernehmen** und
+den anderen Teil: Aneinandergrenzende Seiten werden wieder ein Teil, und deckt der Beleg die ganze Datei ab, hat sie keine
+Seitenangabe mehr. Wer anders schneiden will, führt zusammen und teilt noch einmal. Gibt der Server einen Fehler, sagt das Fenster
+es in Worten: eine Seite gehört schon zu einem anderen Beleg, die Seiten passen nicht, die Datei lässt sich nicht öffnen, die Seiten
+liegen in der Datei nicht nebeneinander.
+
 ### Nach dem Buchen: Datei nachreichen
 
 Bei einem gebuchten oder übernommenen Beleg und bei einem mit Buchungsentwurf heißt die Schaltfläche **Datei nachreichen**

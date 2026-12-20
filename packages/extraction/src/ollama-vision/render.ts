@@ -256,6 +256,8 @@ export async function renderPages(bytes: Uint8Array, mimeType: string, options: 
 export interface DocumentFile {
   readonly bytes: Uint8Array;
   readonly mimeType: string;
+  /** A PDF only: the pages of the file that belong to the document (1-based, inclusive); absent: all (ADR-0066). The other pages are neither counted nor read. */
+  readonly pages?: { readonly from: number; readonly to: number } | undefined;
 }
 
 /** What `renderDocument` needs of a PDF: the same as the PDF port of the extractors (in this process or in a child). */
@@ -271,7 +273,11 @@ export interface RenderPort {
 export async function renderDocument(files: readonly DocumentFile[], options: RenderOptions, port: RenderPort): Promise<RenderedPages> {
   const counts: number[] = [];
   for (const file of files) {
-    if (file.mimeType === 'application/pdf') counts.push((await port.render(file.bytes, { ...options, pages: [] })).totalPages);
+    if (file.mimeType === 'application/pdf' && file.pages !== undefined) {
+      // the range names the pages of the document; one that reaches past the end of the file is cut to it
+      const total = (await port.render(file.bytes, { ...options, pages: [] })).totalPages;
+      counts.push(Math.max(0, Math.min(file.pages.to, total) - file.pages.from + 1));
+    } else if (file.mimeType === 'application/pdf') counts.push((await port.render(file.bytes, { ...options, pages: [] })).totalPages);
     else if (file.mimeType === 'image/jpeg' || file.mimeType === 'image/png') counts.push(1);
     else throw new Error(`unsupported file type ${file.mimeType}`);
   }
@@ -284,7 +290,8 @@ export async function renderDocument(files: readonly DocumentFile[], options: Re
     const count = counts[index] as number;
     const local = wanted.filter((n) => n >= first && n < first + count).map((n) => n - first + 1);
     if (local.length > 0) {
-      const rendered = file.mimeType === 'application/pdf' ? await port.render(file.bytes, { ...options, pages: local }) : await prepareImage(file.bytes, options);
+      const offset = file.mimeType === 'application/pdf' && file.pages !== undefined ? file.pages.from - 1 : 0;
+      const rendered = file.mimeType === 'application/pdf' ? await port.render(file.bytes, { ...options, pages: local.map((n) => n + offset) }) : await prepareImage(file.bytes, options);
       images.push(...rendered.images);
       for (const n of local) pageNumbers.push(first + n - 1);
     }

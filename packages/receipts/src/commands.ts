@@ -70,6 +70,8 @@ import {
   retainUntilSafe,
   roleOfAddedFile,
   furtherPagesOf,
+  firstRangeOf,
+  receiptStateOf,
   currency,
   toDetailWithState,
   today,
@@ -112,16 +114,6 @@ export async function markReceiptReady(context: HandlerContext, receiptId: strin
     throw new ReceiptError('not_ready', `The receipt cannot be marked ready: ${errors.map((check) => check.message).join(' ')}`);
   }
   await repository(context).setStatus(receiptId, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
-}
-
-/**
- * The state of a receipt as a short hash: its header, payment hints, status and lines, never the run or the files. A second reading
- * (`receipt.extract` with `replace`) remembers it when it is asked for and is applied only while the receipt still has it, so a change made while
- * the model read (also a change back) is never written over. The value is a hash of document content: it is not output and not audited.
- */
-function receiptStateOf(receipt: ReceiptDetail): string {
-  const { files: _files, mergedIntoId: _mergedIntoId, entries: _entries, extraction: _extraction, reviewedAt: _reviewedAt, extractionHint: _extractionHint, ...rest } = receipt;
-  return sha256Hex(new TextEncoder().encode(JSON.stringify(rest)));
 }
 
 /** The longest description of a line (as in the extraction). */
@@ -169,8 +161,10 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       output: z.object({
         /** False when the bytes existed already. */
         created: z.boolean(),
-        /** The receipt that holds these bytes already, if any. Then `receipt` is that one. */
+        /** The receipt that holds these bytes already, if any (the oldest when several do). Then `receipt` is that one. */
         duplicateOf: id.nullable(),
+        /** Every receipt that holds these bytes already, oldest first (ADR-0066: a file with several documents is held by several receipts, each with its pages); empty for a new file. */
+        duplicateOfAll: z.array(id),
         receipt: receiptWithStateOutput,
       }),
       scope: 'receipts:write',
@@ -181,7 +175,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const bytes = Buffer.from(input.contentBase64, 'base64');
         return { fileName: input.fileName, source: input.source ?? null, direction: input.direction, kind: input.kind ?? null, hasExtractionHint: hintOf(input.extractionHint) !== null, ...(input.readLater === true && { readLater: true }), ...(input.morePages === true && { morePages: true }), size: bytes.length, sha256: sha256Hex(bytes) };
       },
-      auditOutput: (output) => ({ created: output.created, duplicateOf: output.duplicateOf, receipt: redactReceiptForAudit(output.receipt) }),
+      auditOutput: (output) => ({ created: output.created, duplicateOf: output.duplicateOf, duplicateOfAll: output.duplicateOfAll, receipt: redactReceiptForAudit(output.receipt) }),
       handler: async (input, context) => {
         // `?? 'expense'`: a caller that runs the handler without the schema (a test of the transaction) leaves the default out.
         const captureDirection = input.direction ?? 'expense';
@@ -192,7 +186,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const sha256 = sha256Hex(bytes);
         const repo = repository(context);
 
-        const existing = await repo.findByContent(sha256);
+        const holders = await repo.findAllByContent(sha256);
+        const existing = holders[0];
         if (existing !== undefined) {
           // Nothing new is recorded. But if the store lost the bytes (a disk that was restored from an old backup),
           // this upload is the chance to put them back: the same hash, the same key, written without overwriting.
@@ -203,7 +198,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           }
           // The same file again, its receipt still unread in the inbox (the reading was never asked for, or read nothing): the rules read it now (ADR-0060).
           const asking = await askForRulesReading(context, options, existing);
-          return { created: false, duplicateOf: existing.id, receipt: await withState(context, existing, asking) };
+          return { created: false, duplicateOf: existing.id, duplicateOfAll: holders.map((holder) => holder.id), receipt: await withState(context, existing, asking) };
         }
 
         const organization = await organizationOf(context);
@@ -282,7 +277,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           // No structured values and no model set up (or none asked for yet): the rules read the text layer of a PDF after the commit (ADR-0060). A question about the model (readLater) does not hold them back.
           asking = await askForRulesReading(context, options, receipt);
         }
-        return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, receipt: await withState(context, (await repo.get(receipt.id)) ?? receipt, asking) };
+        return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, duplicateOfAll: duplicate ? [receipt.id] : [], receipt: await withState(context, (await repo.get(receipt.id)) ?? receipt, asking) };
       },
     }),
   );
@@ -375,13 +370,18 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         replace: z.boolean().optional(),
         /** Stored on the receipt before the reading starts (null or empty clears it); absent keeps the stored hint. The assigning step uses it. */
         extractionHint: extractionHintInput.nullable().optional(),
+        /**
+         * True: read the file as one document, although the rules found several documents in it (the proposal of a first reading, `extraction.documentRanges` of receipt.get; ADR-0066 section 4).
+         * The job then does not look for documents at all. Absent or false: a PDF without a range may give a new proposal and no values.
+         */
+        asOneDocument: z.boolean().optional(),
       }),
       output: receiptWithStateOutput,
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.reject',
       auditOutput: (output) => redactReceiptForAudit(output),
-      handler: async ({ id: receiptId, replace, extractionHint: givenHint }, context) => {
+      handler: async ({ id: receiptId, replace, extractionHint: givenHint, asOneDocument }, context) => {
         const reading = await readingSetting(context, options);
         if (extraction === undefined) throw new ReceiptError('no_provider', await noProviderMessage(context, extraction));
         const receipt = await requireReceipt(context, receiptId);
@@ -417,7 +417,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           if (extraction.isBusy(context.organizationId, receiptId)) throw new ReceiptError('job_running', 'A job is reading this receipt already.');
           if (givenHint !== undefined) await repository(context).updateHeader(receiptId, { extractionHint: hintOf(givenHint) });
           const current = givenHint !== undefined ? await requireReceipt(context, receiptId) : receipt;
-          const asked = await askForRulesReading(context, options, current, { ...(again && { replaces: receiptStateOf(current) }) });
+          const asked = await askForRulesReading(context, options, current, { ...(again && { replaces: receiptStateOf(current) }), ...(asOneDocument === true && { asOneDocument: true }) });
           if (!asked) throw new ReceiptError('job_running', 'A job is reading this receipt already.');
           return withState(context, current, true);
         }
@@ -436,6 +436,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           userId,
           own: await ownIdentityOf(context, options),
           ...(further.length > 0 && { furtherPages: further }),
+          ...firstRangeOf(file),
+          ...(asOneDocument === true && { asOneDocument: true }),
           ...(reading as NonNullable<typeof reading>),
           ...(again && { replaces: receiptStateOf(current) }),
         };
@@ -497,6 +499,11 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         assignFailed: z.boolean().optional(),
         /** The state of the receipt when a second reading was asked for (`receipt.extract` with `replace`); absent for a first reading. Never audited. */
         replaces: z.string().min(1).max(100).optional(),
+        /**
+         * Rules runs only (ADR-0066 section 4): the file holds several documents, one range per document, in order, not overlapping, at least two. The run is stored with the outcome
+         * not_applied and no values; the receipt stays in the inbox. Only for a first reading (not with replaces) of a receipt whose first file has no range.
+         */
+        documentRanges: z.array(z.object({ pageFrom: z.int().min(1), pageTo: z.int().min(1) })).min(2).max(MAX_RECEIPT_FILES).optional(),
         result: z.discriminatedUnion('status', [
           z.object({
             status: z.literal('read'),
@@ -530,6 +537,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         status: input.result.status,
         ...(input.assignFailed === true && { assignFailed: true }),
         ...(input.replaces !== undefined && { replace: true }),
+        ...(input.documentRanges !== undefined && { documentRanges: input.documentRanges.length }),
         ...(input.result.status === 'failed' && { failure: input.result.failure }),
         ...(input.result.status === 'read' && { fieldsGiven: Object.entries(input.result.prediction.fields).filter(([, field]) => field?.value != null).map(([name]) => name) }),
       }),
@@ -559,6 +567,20 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           if (input.rulesVersion !== undefined && input.result.status !== 'read') throw new ReceiptError('invalid_input', 'rulesVersion belongs to a model run that read values: a failed run has none.');
         }
         if (input.modelFailure !== undefined && input.replaces !== undefined) throw new ReceiptError('invalid_input', 'A model that failed on a second reading leaves the receipt as it is: no run of the rules is stored.');
+        if (input.documentRanges !== undefined) {
+          if (!byRules || input.replaces !== undefined || input.modelFailure !== undefined || furtherGiven.length > 0) {
+            throw new ReceiptError('invalid_input', 'documentRanges belong to a first reading by the rules of a single file.');
+          }
+          const ranges = input.documentRanges;
+          if (ranges.some((range, index) => range.pageTo < range.pageFrom || (index > 0 && range.pageFrom <= (ranges[index - 1] as { pageTo: number }).pageTo))) {
+            throw new ReceiptError('page_range_invalid', 'The ranges must be in order, not overlap, and each must end on or after its first page.');
+          }
+          const own = receipt.files.find((file) => file.id === input.fileId);
+          if (own?.pageFrom != null) throw new ReceiptError('invalid_input', 'The file has a page range already: it is not searched for several documents.');
+          // A proposal is a first reading that finds nothing to apply: the receipt stays where it is (in the inbox) and no value changes.
+          await repo.addModelRun({ method: 'rules', receiptId: input.receiptId, fileId: input.fileId, furtherFileIds: [], pipelineVersion: input.pipelineVersion, durationMs: input.durationMs, outcome: 'not_applied', problems: [], fields: [], documentRanges: ranges });
+          return { outcome: 'not_applied' as const, fieldsStored: 0 };
+        }
         const run = byRules
           ? { method: 'rules' as const, receiptId: input.receiptId, fileId: input.fileId, furtherFileIds, pipelineVersion: input.pipelineVersion, durationMs: input.durationMs }
           : {
