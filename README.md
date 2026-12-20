@@ -31,6 +31,7 @@ Befehle benutzt wie die Oberfläche.
 ## Inhalt
 
 - [Für wen MARIE gedacht ist](#für-wen-marie-gedacht-ist)
+- [So sieht MARIE aus](#so-sieht-marie-aus)
 - [Was MARIE heute kann](#was-marie-heute-kann)
 - [Was noch fehlt](#was-noch-fehlt)
 - [Alpha: Rückmeldungen willkommen](#alpha-rückmeldungen-willkommen)
@@ -56,6 +57,53 @@ Befehle benutzt wie die Oberfläche.
 
 Warum es MARIE gibt und nach welchen Grundsätzen es gebaut wird, steht in
 der [Vision](docs/VISION.md) (englisch).
+
+## So sieht MARIE aus
+
+Alle Bilder zeigen Testdaten. Ein Rechnungsentwurf mit der Vorschau daneben:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/rechnung-bearbeiten.webp">
+  <img src="docs/assets/screenshots/light/rechnung-bearbeiten.webp" alt="Der Rechnungsentwurf mit den Angaben links und der Vorschau des Dokuments rechts" width="100%">
+</picture>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/beleg-pruefen.webp">
+        <img src="docs/assets/screenshots/light/beleg-pruefen.webp" alt="Ein Beleg in der Prüfung: links das Dokument, rechts die gelesenen Angaben" width="100%">
+      </picture>
+      <br><b>Belege:</b> das Dokument neben den gelesenen Angaben
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/bank-vorschlag.webp">
+        <img src="docs/assets/screenshots/light/bank-vorschlag.webp" alt="Eine Bankbewegung mit dem Vorschlag, sie zwei Belegen zuzuordnen, und der Begründung dazu" width="100%">
+      </picture>
+      <br><b>Bank:</b> Vorschläge zum Zuordnen, mit Begründung
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/umsatzsteuer-zeitraum.webp">
+        <img src="docs/assets/screenshots/light/umsatzsteuer-zeitraum.webp" alt="Ein vorbereiteter Meldezeitraum: die Kennzahlen der U 30 und die Schätzung der Zahllast" width="100%">
+      </picture>
+      <br><b>Umsatzsteuer:</b> die Kennzahlen der U 30 mit Weg zur Buchung
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/freigabe.webp">
+        <img src="docs/assets/screenshots/light/freigabe.webp" alt="Eine offene Freigabe: das Vorhaben eines Agenten mit der Buchung, die entstehen würde" width="100%">
+      </picture>
+      <br><b>Agenten:</b> Freigabe mit Vorschau der Buchung
+    </td>
+  </tr>
+</table>
+
+Mehr Bilder zeigt der [Rundgang](https://makerwolf.github.io/marie/rundgang)
+auf der Website.
 
 ## Was MARIE heute kann
 
