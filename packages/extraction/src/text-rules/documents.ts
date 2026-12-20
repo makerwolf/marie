@@ -9,6 +9,7 @@
  * A page without what the rule needs makes the rule say nothing. Fewer than two documents found: nothing. Pure over the layout lines (the text layer); no network, no model.
  */
 import type { LayoutLine } from '../ollama-vision/layout.js';
+import { DEFAULT_MAX_PDF_PAGES } from '../pdf-text.js';
 import { createContext } from './context.js';
 import { documentNumberOf } from './numbers.js';
 
@@ -75,7 +76,8 @@ function byNumbers(pages: readonly (readonly LayoutLine[])[]): DocumentRange[] |
  * pages of the file (`page` 1-based) and `pageCount` the number of pages of the file; a file of which not every page was read (a longer one than the text reader takes) gives undefined.
  */
 export function detectDocuments(layout: readonly LayoutLine[], pageCount: number): DocumentRange[] | undefined {
-  if (!Number.isInteger(pageCount) || pageCount < 2) return undefined;
+  // not every page of a longer file is read by the text reader: no proposal
+  if (!Number.isInteger(pageCount) || pageCount < 2 || pageCount > DEFAULT_MAX_PDF_PAGES) return undefined;
   const pages: LayoutLine[][] = Array.from({ length: pageCount }, () => []);
   for (const line of layout) {
     if (line.page >= 1 && line.page <= pageCount) (pages[line.page - 1] as LayoutLine[]).push(line);
