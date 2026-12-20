@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of create-vm.sh, bootstrap.sh, update.sh and release-lib.sh without network, Proxmox or root: the tools
+# Tests of create-vm.sh, bootstrap.sh, update.sh, update-agent.sh, install-units.sh and release-lib.sh without network, Proxmox or root: the tools
 # they call (qm, pvesh, curl, genisoimage, tailscale ...) are stubs in a PATH directory that record their calls.
 # Runs on Linux and macOS (bash 3.2). Usage: deploy/proxmox/test-installer.sh
 set -uo pipefail
@@ -119,6 +119,10 @@ make_tree() { # DIR VERSIONLABEL
   local d="$1/makerwolf-marie-abc123"; mkdir -p "$d/deploy/proxmox"
   : > "$d/deploy/compose.yaml"
   cp "$here/bootstrap.sh" "$here/release-lib.sh" "$here/update.sh" "$d/deploy/proxmox/"
+  cat > "$d/deploy/proxmox/install-units.sh" <<'EOF2'
+#!/usr/bin/env bash
+echo "install-units.sh ($(basename "$(dirname "$(dirname "$(cd "$(dirname "$0")" && pwd -P)")")"))" >> "$STUB_LOG"
+EOF2
   cat > "$d/deploy/proxmox/install.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "install.sh" >> "$STUB_LOG"
@@ -135,6 +139,13 @@ EOF
 #!/usr/bin/env bash
 echo "marie $* ($(basename "$(dirname "$(cd "$(dirname "$0")" && pwd -P)")"))" >> "$STUB_LOG"
 case "$1" in
+  update)
+    # What the real one does for the update service: names its parts in the step file; the state file is copied while a part runs.
+    if [ -n "${MARIE_UPDATE_STEP_FILE:-}" ]; then
+      printf 'building\n' > "$MARIE_UPDATE_STEP_FILE"; sleep 1
+      [ -z "${STUB_UPDATE_DIR:-}" ] || cp "$STUB_UPDATE_DIR/state.json" "$STUB_STATE/seen-building.json"
+    fi
+    [ -z "${STUB_FAIL_UPDATE:-}" ] || exit 1 ;;
   up) echo "MARIE: https://x"; echo "First setup: open https://x/setup#token=SECRETTOKEN123" ;;
 esac
 EOF
@@ -154,7 +165,7 @@ new_case() {
   export STUB_STATE="$T/state$case_no" STUB_LOG="$T/state$case_no/log"
   mkdir -p "$STUB_STATE"; : > "$STUB_LOG"
   unset STUB_BAD_IMAGE STUB_NO_TARBALL STUB_OLD_TARBALL STUB_GARBAGE_TARBALL STUB_FAIL_CREATE STUB_FAIL_RESIZE \
-    STUB_FAIL_UNLINK STUB_NO_AGENT STUB_VMSTATUS STUB_STORAGES STUB_NEXTID STUB_FAIL_INSTALL
+    STUB_FAIL_UNLINK STUB_NO_AGENT STUB_VMSTATUS STUB_STORAGES STUB_NEXTID STUB_FAIL_INSTALL STUB_FAIL_UPDATE STUB_UPDATE_DIR
   printf 'state=running\nstep=unpack\nmessage=Unpacking\n' > "$STUB_STATE/status.1"
   printf 'state=running\nstep=tailscale-login\nmessage=Waiting for you to sign in\ntailscale_login=https://login.example/a/xyz\n' > "$STUB_STATE/status.2"
   printf 'state=running\nstep=tailscale-https\nmessage=Waiting for certificates\nhttps_hint=Switch on HTTPS Certificates in the console\n' > "$STUB_STATE/status.3"
@@ -385,6 +396,7 @@ install_fake() { # TARGET TAG: an installed release with the layout of ship.sh
   : > "$r/deploy/compose.yaml"
   cat > "$r/deploy/marie" <<'EOF'
 #!/usr/bin/env bash
+case "$1" in update-dir) [ -n "${STUB_UPDATE_DIR:-}" ] && echo "$STUB_UPDATE_DIR"; exit ;; esac
 echo "marie $*" >> "$STUB_LOG"
 EOF
   chmod +x "$r/deploy/marie"
@@ -441,6 +453,22 @@ upd
 [ "$RC" != 0 ] && [ "$(cur)" = 4d152d6afc9a ] && has 'cannot be told' "$OUT" && ok "a version from ship.sh is not replaced without --force" || bad "a version from ship.sh is not replaced without --force" "$(cat "$OUT")"
 upd --force v2026.12.0-alpha.9
 [ "$RC" = 0 ] && [ "$(cur)" = v2026.12.0-alpha.9 ] && ok "--force moves from a ship.sh version to a release" || bad "--force moves from a ship.sh version to a release" "$(cat "$OUT")"
+new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
+upd v2026.12.0-alpha.9
+assert_has "the units are installed again from the new source, before the update" 'install-units\.sh \(v2026\.12\.0-alpha\.9\)' "$STUB_LOG"
+awk '/^install-units\.sh/{u=NR} /^marie update/{m=NR} END{exit !(u && m && u < m)}' "$STUB_LOG" && ok "units come before deploy/marie update" || bad "units come before deploy/marie update"
+sf="$T/step$case_no"
+new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
+upds() { PATH="$BIN:$PATH" MARIE_TARGET_DIR="$TG" MARIE_UPDATE_STEP_FILE="$sf" "$here/update.sh" "$@" >"$OUT" 2>&1 </dev/null; RC=$?; }
+upds v2026.12.0-alpha.9
+[ "$RC" = 0 ] && [ "$(cat "$sf")" = building ] && ok "with the step file: the steps are named (last one from deploy/marie)" || bad "with the step file: the steps are named ($RC $(cat "$sf"))"
+new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
+export STUB_NO_TARBALL=1; upds v2026.12.0-alpha.9; [ "$RC" = 10 ] && [ "$(cat "$sf")" = downloading ] && ok "status 10: the download failed" || bad "status 10 ($RC)"; unset STUB_NO_TARBALL
+export STUB_GARBAGE_TARBALL=1; upds v2026.12.0-alpha.9; [ "$RC" = 11 ] && ok "status 11: unpacking failed" || bad "status 11 ($RC)"; unset STUB_GARBAGE_TARBALL
+export STUB_FAIL_UPDATE=1; upds v2026.12.0-alpha.9; [ "$RC" = 12 ] && ok "status 12: deploy/marie update failed" || bad "status 12 ($RC)"; unset STUB_FAIL_UPDATE
+upds v1\;rm; [ "$RC" = 1 ] && ok "anything else is status 1" || bad "status 1 ($RC)"
+new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
+export STUB_NO_TARBALL=1; upd v2026.12.0-alpha.9; [ "$RC" = 1 ] && ok "without the step file the status stays 1" || bad "status stays 1 ($RC)"; unset STUB_NO_TARBALL
 rm "$TG/marie.env"; upd
 [ "$RC" != 0 ] && has 'marie.env is missing' "$OUT" && ok "refuses without marie.env" || bad "refuses without marie.env"
 
@@ -541,6 +569,142 @@ boot
 prep_boot lan marie.example.lan; cp "$FIX/source-flat.tar" "$ID/source.tar.gz"
 boot
 [ "$RC" = 0 ] && [ -f "$TG/releases/v2026.12.0-alpha.9/deploy/compose.yaml" ] && ok "an archive without a top directory unpacks" || bad "an archive without a top directory unpacks" "$(cat "$ID/install.log")"
+
+# ------------------------------------------------------------------ install-units.sh
+group "install-units.sh"
+new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
+mkdir -p "$TG/releases/v2026.12.0-alpha.4/deploy/proxmox" "$T/units$case_no"
+cp "$here"/marie-backup.* "$here"/marie-update.* "$here"/install-units.sh "$here"/release-lib.sh "$TG/releases/v2026.12.0-alpha.4/deploy/proxmox/"
+iu() { PATH="$BIN:$PATH" MARIE_TARGET_DIR="$TG" MARIE_UNIT_DIR="$T/units$case_no" "$TG/current/deploy/proxmox/install-units.sh" >"$OUT" 2>&1 </dev/null; RC=$?; }
+iu
+[ "$RC" = 0 ] && ok "units are installed" || bad "units are installed" "$(cat "$OUT")"
+ls "$T/units$case_no" | tr '\n' ' ' > "$T/ls$case_no"
+assert_has "all four units are there" '^marie-backup.service marie-backup.timer marie-update.service marie-update.timer $' "$T/ls$case_no"
+assert_not "no placeholder is left" '@DEPLOY@' "$T/units$case_no/marie-update.service"
+assert_has "the units point to current, not to the release" "ExecStart=$TG/current/deploy/proxmox/update-agent.sh" "$T/units$case_no/marie-update.service"
+assert_has "the backup unit points to current" "ExecStart=$TG/current/deploy/proxmox/nightly-backup.sh" "$T/units$case_no/marie-backup.service"
+assert_has "the update unit has no start timeout" '^TimeoutStartSec=infinity' "$T/units$case_no/marie-update.service"
+assert_has "the update timer: every minute after the last run" '^OnUnitInactiveSec=1min' "$T/units$case_no/marie-update.timer"
+assert_has "the update timer: after boot" '^OnBootSec=2min' "$T/units$case_no/marie-update.timer"
+assert_has "systemd reloads and starts both timers" '^systemctl enable --now marie-backup.timer marie-update.timer' "$STUB_LOG"
+iu; [ "$RC" = 0 ] && ok "a second run is fine" || bad "a second run is fine"
+
+# ------------------------------------------------------------------ update-agent.sh
+group "update-agent.sh"
+agent_case() { # TAG-INSTALLED
+  new_case; TG="$T/t$case_no"; install_fake "$TG" "$1"
+  UD="$T/ud$case_no"; mkdir -p "$UD"; export STUB_UPDATE_DIR="$UD"
+  LOGF="$T/update$case_no.log"
+}
+agent() { PATH="$BIN:$PATH" MARIE_TARGET_DIR="$TG" MARIE_UPDATE_NO_LOCK=1 MARIE_UPDATE_LOG="$LOGF" MARIE_UPDATE_POLL=0.2 "$here/update-agent.sh" >"$OUT" 2>&1 </dev/null; RC=$?; }
+# stamp SECONDS-AGO: an ISO time in UTC
+stamp() { python3 -I -c 'import sys, datetime; print((datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%S.123Z"))' "$1"; }
+UUID1=3f2b8a52-6c2d-4b0a-9f3e-1a2b3c4d5e6f
+mkreq() { # TAG AGE ALLOW [ID]
+  printf '{"id":"%s","tag":"%s","requestedAt":"%s","allowUncomparable":%s}' "${4:-$UUID1}" "$1" "$(stamp "$2")" "$3" > "$UD/request.json"
+}
+jget() { python3 -I -c 'import json, sys; v = json.load(open(sys.argv[1])).get(sys.argv[2]); print("" if v is None else v)' "$1" "$2"; }
+state() { jget "$UD/state.json" "$1"; }
+no_update_ran() { ! grep -Eq '^marie update' "$STUB_LOG"; }
+
+agent_case v2026.12.0-alpha.4
+agent
+[ "$RC" = 0 ] && ok "no request: the run succeeds" || bad "no request: the run succeeds" "$(cat "$OUT")"
+[ "$(jget "$UD/host.json" installed)" = v2026.12.0-alpha.4 ] && [ "$(jget "$UD/host.json" agent)" = 1 ] && ok "heartbeat: installed release and agent 1" || bad "heartbeat" "$(cat "$UD/host.json")"
+assert_has "heartbeat: time in UTC ISO 8601" '"at": "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"' "$UD/host.json"
+case "$(ls -l "$UD/host.json" | cut -c1-10)" in -rw-r--r--) ok "host.json is mode 644" ;; *) bad "host.json is mode 644" ;; esac
+[ ! -e "$UD/state.json" ] && ok "no request: no state" || bad "no request: no state"
+[ "$(ls -A "$UD" | wc -l | tr -d ' ')" = 1 ] && ok "no temporary file is left" || bad "no temporary file is left" "$(ls -A "$UD")"
+
+# No volume: nothing happens
+new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4; unset STUB_UPDATE_DIR; LOGF="$T/update$case_no.log"
+agent
+[ "$RC" = 0 ] && ok "no volume: exit 0" || bad "no volume: exit 0"
+
+# A good request
+agent_case v2026.12.0-alpha.4
+mkreq v2026.12.0-alpha.9 60 false
+agent
+[ "$RC" = 0 ] && ok "a good request: the run succeeds" || bad "a good request: the run succeeds" "$(cat "$OUT") $(cat "$LOGF" 2>/dev/null)"
+[ "$(state step)" = done ] && [ -z "$(state error)" ] && ok "state: done" || bad "state: done" "$(cat "$UD/state.json")"
+[ "$(state id)" = "$UUID1" ] && [ "$(state tag)" = v2026.12.0-alpha.9 ] && [ "$(state from)" = v2026.12.0-alpha.4 ] && ok "state: id, tag and from" || bad "state: id, tag and from" "$(cat "$UD/state.json")"
+[ -n "$(state startedAt)" ] && [ -n "$(state endedAt)" ] && ok "state: start and end" || bad "state: start and end"
+[ ! -e "$UD/request.json" ] && ok "the request is gone" || bad "the request is gone"
+[ "$(cur)" = v2026.12.0-alpha.9 ] && ok "current points to the new release" || bad "current points to the new release"
+assert_has "update.sh ran deploy/marie update of the new release" '^marie update \(v2026\.12\.0-alpha\.9\)' "$STUB_LOG"
+[ "$(jget "$UD/host.json" installed)" = v2026.12.0-alpha.9 ] && ok "the next heartbeat names the new release" || bad "the next heartbeat names the new release"
+[ "$(jget "$T/ud$case_no/seen-building.json" step 2>/dev/null)" = "" ] || true
+[ "$(jget "$STUB_STATE/seen-building.json" step)" = building ] && ok "the step of deploy/marie is mirrored into state.json while it runs" || bad "the step is mirrored" "$(cat "$STUB_STATE/seen-building.json" 2>&1)"
+assert_has "the log has a header with id and tag" "update id=$UUID1 tag=v2026.12.0-alpha.9 from=v2026.12.0-alpha.4" "$LOGF"
+assert_has "the output of update.sh is in the log" 'Active now: v2026\.12\.0-alpha\.9' "$LOGF"
+assert_not "no output and no path in state.json" 'Active now|/opt|/tmp|Downloading' "$UD/state.json"
+assert_not "--force is not passed for a comparable version" 'update\.sh .*--force' "$LOGF"
+
+# Refusals
+refuse() { # DESCRIPTION INSTALLED (the request is already written)
+  local d="$1"
+  agent
+  if [ "$RC" = 0 ] && [ "$(state step)" = failed ] && [ "$(state error)" = refused ] && [ ! -e "$UD/request.json" ] && no_update_ran && [ "$(cur)" = "$2" ]; then ok "refused: $d"
+  else bad "refused: $d (rc $RC)" "$(cat "$UD/state.json" 2>&1) $(cat "$OUT")"; fi
+}
+agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false 'not-a-uuid'; refuse "a bad uuid" v2026.12.0-alpha.4
+[ -z "$(state id)" ] && ok "a bad id is not echoed into the state" || bad "a bad id is not echoed"
+agent_case v2026.12.0-alpha.4; mkreq 'v1;rm -rf' 60 false; refuse "a bad tag" v2026.12.0-alpha.4
+[ -z "$(state tag)" ] && ok "a bad tag is not echoed into the state" || bad "a bad tag is not echoed"
+agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 1000 false; refuse "a request older than 15 minutes" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 -400 false; refuse "a request more than 5 minutes in the future" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.9; mkreq v2026.12.0-alpha.4 60 false; refuse "an older tag" v2026.12.0-alpha.9
+agent_case v2026.12.0-alpha.9; mkreq v2026.12.0-alpha.9 60 false; refuse "the same tag" v2026.12.0-alpha.9
+agent_case v2026.12.0-alpha.9; mkreq v2026.12.0-alpha.4 60 true; refuse "an older tag, also with allowUncomparable" v2026.12.0-alpha.9
+agent_case 4d152d6afc9a; mkreq v2026.12.0-alpha.9 60 false; refuse "an installed version that cannot be compared, without the flag" 4d152d6afc9a
+agent_case v2026.12.0-alpha.4
+printf '{"id":"%s","tag":"v2026.12.0-alpha.9","requestedAt":"%s","allowUncomparable":false,"extra":1}' "$UUID1" "$(stamp 60)" > "$UD/request.json"; refuse "an extra key" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4
+printf '{"id":"%s","tag":"v2026.12.0-alpha.9","requestedAt":"%s"}' "$UUID1" "$(stamp 60)" > "$UD/request.json"; refuse "a missing key" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4
+printf '{"id":"%s","tag":"v2026.12.0-alpha.9","requestedAt":"%s","allowUncomparable":"false"}' "$UUID1" "$(stamp 60)" > "$UD/request.json"; refuse "a string where a boolean belongs" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4
+printf '{"id":"%s","id":"%s","tag":"v2026.12.0-alpha.9","requestedAt":"%s","allowUncomparable":false}' "$UUID1" "$UUID1" "$(stamp 60)" > "$UD/request.json"; refuse "a duplicate key" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4
+printf '{"id":"%s","tag":"v2026.12.0-alpha.9","requestedAt":"yesterday","allowUncomparable":false}' "$UUID1" > "$UD/request.json"; refuse "a time that is no ISO time" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4
+python3 -I -c 'import sys; sys.stdout.write("{\"id\": \"" + "a" * 5000 + "\"}")' > "$UD/request.json"; refuse "an oversized file" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4; printf 'this is not json' > "$UD/request.json"; refuse "a file that is no JSON" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4; printf '[1,2]' > "$UD/request.json"; refuse "JSON that is no object" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4; : > "$UD/request.json"; refuse "an empty file" v2026.12.0-alpha.4
+agent_case v2026.12.0-alpha.4; ln -s /etc/hosts "$UD/request.json"; refuse "a link instead of a file" v2026.12.0-alpha.4
+[ -e /etc/hosts ] && ok "the link target was not touched" || bad "the link target was not touched"
+agent_case v2026.12.0-alpha.4; mkdir "$UD/request.json"; refuse "a directory instead of a file" v2026.12.0-alpha.4
+
+# Uncomparable with the flag
+agent_case 4d152d6afc9a
+mkreq v2026.12.0-alpha.9 60 true
+agent
+[ "$RC" = 0 ] && [ "$(state step)" = done ] && [ "$(cur)" = v2026.12.0-alpha.9 ] && ok "an installed version that cannot be compared: with the flag the update runs" || bad "uncomparable with the flag" "$(cat "$UD/state.json" 2>&1) $(cat "$LOGF")"
+[ "$(state from)" = 4d152d6afc9a ] && ok "from names the version that was installed" || bad "from names the version that was installed"
+[ ! -e "$UD/request.json" ] && ok "the request is gone (flag)" || bad "the request is gone (flag)"
+
+# Failures of update.sh
+failing() { # DESCRIPTION CODE
+  agent
+  if [ "$RC" = 0 ] && [ "$(state step)" = failed ] && [ "$(state error)" = "$2" ] && [ ! -e "$UD/request.json" ]; then ok "$1"; else bad "$1" "$(cat "$UD/state.json" 2>&1)"; fi
+}
+agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false; export STUB_NO_TARBALL=1; failing "a failed download: download_failed" download_failed; unset STUB_NO_TARBALL
+[ "$(cur)" = v2026.12.0-alpha.4 ] && ok "the failed download left current alone" || bad "the failed download left current alone"
+agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false; export STUB_GARBAGE_TARBALL=1; failing "a broken archive: unpack_failed" unpack_failed; unset STUB_GARBAGE_TARBALL
+agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false; export STUB_FAIL_UPDATE=1; failing "a failing deploy/marie update: update_failed" update_failed; unset STUB_FAIL_UPDATE
+[ "$(jget "$UD/host.json" installed)" = v2026.12.0-alpha.9 ] && ok "after a failed update the heartbeat names the active source" || bad "heartbeat after a failed update"
+assert_not "no output of a tool in the state of a failure" 'docker|Downloading|/opt' "$UD/state.json"
+
+# Two runs never overlap, where flock exists
+if command -v flock >/dev/null 2>&1; then
+  agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false
+  ( exec 8>"$T/lock$case_no"; flock 8; PATH="$BIN:$PATH" MARIE_TARGET_DIR="$TG" MARIE_UPDATE_LOCK="$T/lock$case_no" MARIE_UPDATE_LOG="$LOGF" "$here/update-agent.sh" >"$OUT" 2>&1 )
+  [ -e "$UD/request.json" ] && ok "a run that finds the lock taken does nothing" || bad "a run that finds the lock taken does nothing"
+else
+  printf '  skip flock is not installed here (macOS); the lock was not tested\n'
+fi
+unset STUB_UPDATE_DIR
 
 group "user-data and network-config in the seed are YAML"
 if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' 2>/dev/null; then

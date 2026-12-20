@@ -1,0 +1,12 @@
+[Unit]
+Description=MARIE update service of the web app (ADR-0064)
+After=docker.service
+Requires=docker.service
+# Nothing to do before deploy/setup.sh has run.
+ConditionPathExists=@DEPLOY@/.env
+
+[Service]
+Type=oneshot
+# An update takes minutes; the timer does not start the unit again while it runs.
+TimeoutStartSec=infinity
+ExecStart=@DEPLOY@/proxmox/update-agent.sh
