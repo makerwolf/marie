@@ -696,6 +696,22 @@ agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false; export STUB_FA
 [ "$(jget "$UD/host.json" installed)" = v2026.12.0-alpha.9 ] && ok "after a failed update the heartbeat names the active source" || bad "heartbeat after a failed update"
 assert_not "no output of a tool in the state of a failure" 'docker|Downloading|/opt' "$UD/state.json"
 
+# An update that was cut off (a reboot): the state that still says "building" ends as failed
+agent_case v2026.12.0-alpha.4
+printf '{"id":"%s","tag":"v2026.12.0-alpha.9","from":"v2026.12.0-alpha.4","step":"building","error":null,"startedAt":"2026-12-20T10:00:00Z","endedAt":null}' "$UUID1" > "$UD/state.json"
+agent
+[ "$(state step)" = failed ] && [ "$(state error)" = update_failed ] && [ -n "$(state endedAt)" ] && ok "a cut-off update ends as failed" || bad "a cut-off update ends as failed" "$(cat "$UD/state.json")"
+[ "$(state id)" = "$UUID1" ] && [ "$(state tag)" = v2026.12.0-alpha.9 ] && [ "$(state startedAt)" = 2026-12-20T10:00:00Z ] && ok "it keeps id, tag and start" || bad "it keeps id, tag and start" "$(cat "$UD/state.json")"
+no_update_ran && ok "and nothing is run" || bad "and nothing is run"
+agent_case v2026.12.0-alpha.4
+printf '{"id":"x; rm -rf /","tag":"../etc","from":"/opt","step":"starting","startedAt":"now"}' > "$UD/state.json"
+agent
+[ "$(state step)" = failed ] && [ -z "$(state id)$(state tag)$(state from)$(state startedAt)" ] && ok "a cut-off state with foreign values keeps none of them" || bad "foreign values in a cut-off state" "$(cat "$UD/state.json")"
+agent_case v2026.12.0-alpha.4
+printf '{"id":"%s","tag":"v2026.12.0-alpha.9","from":"v2026.12.0-alpha.4","step":"done","error":null,"startedAt":"2026-12-20T10:00:00Z","endedAt":"2026-12-20T10:05:00Z"}' "$UUID1" > "$UD/state.json"
+agent
+[ "$(state step)" = done ] && ok "a finished state stays as it is" || bad "a finished state stays as it is"
+
 # Two runs never overlap, where flock exists
 if command -v flock >/dev/null 2>&1; then
   agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false
