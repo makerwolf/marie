@@ -70,7 +70,7 @@ async function signIn() {
 
 await signIn();
 if (command === 'backup') {
-  const started = await call('start a backup', 'POST', '/api/installation/backups', { json: {}, expect: [202] });
+  const started = await call('start a backup', 'POST', '/api/installation/backups', { json: { includeImport: true }, expect: [202] });
   let job;
   for (let i = 0; i < 120; i += 1) {
     const status = await call('status', 'GET', '/api/installation/backup');

@@ -450,8 +450,10 @@ Die Kommandozeile: [import-kommandozeile.md](import-kommandozeile.md).
   echten Export ausgeführt.
 - Der Stand eines Laufs und eines Abrufs liegt im Arbeitsspeicher des Servers; nach einem Neustart ist er "unklar".
   Es gibt kein Fortsetzen eines Abrufs und keine Prüfung des Plattenplatzes.
-- Der Importordner gehört nicht zum Backup von `deploy/marie backup`; ein Beleg, der nicht mitkommt, existiert
-  nur im versiegelten Export ([betrieb.md](betrieb.md)).
+- Der Importordner ist ein Teil des Backups, den Sie auf der Seite Backup abwählen können (Häkchen „Exporte aus
+  dem alten System mitsichern“, standardmäßig an; `deploy/marie backup --no-import`); ein Beleg, der nicht mitkommt,
+  existiert nur im versiegelten Export, also nur dort und in einem Backup, das ihn enthält
+  ([sicherung.md](sicherung.md), [betrieb.md](betrieb.md)).
 - Das Lesen der Originaldatei eines Belegs, der nicht mitkommt, steht nicht im Zugriffsprotokoll der Dateien.
 - Eine Zuordnung speichert die ganze Kombination; eine Änderung eines anderen Fensters dazwischen wird
   überschrieben. Der Entwurf hat eine Versionsnummer für den Entwurf als Ganzes: Jede Änderung macht ein anderes

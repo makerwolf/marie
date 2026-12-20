@@ -125,7 +125,8 @@ services:
       MARIE_AGENT_GRANT_DAYS: ${MARIE_AGENT_GRANT_DAYS:-}
       MARIE_AGENT_DCR: ${MARIE_AGENT_DCR:-}
       MARIE_AGENT_DCR_TOKEN: ${MARIE_AGENT_DCR_TOKEN:-}
-      # The folder of the import from another system (ADR-0024): exports of the old account, in plain files. Not part of `deploy/marie backup`.
+      # The folder of the import from another system (ADR-0024): exports of the old account, in plain files. An optional part of a backup (`import.tar`):
+      # the `backup` service mounts the same volume; `deploy/marie backup` includes it unless it is called with --no-import (the backup of `update` does so).
       MARIE_IMPORT_DIR: /data/import
       # The folder shared with the `backup` service: requests go in, archives and states come out (the web app starts and downloads backups).
       MARIE_BACKUP_DIR: /data/backups
@@ -164,8 +165,11 @@ services:
       MARIE_SECRET_KEY_PREVIOUS: ${MARIE_SECRET_KEY_PREVIOUS:-}
       MARIE_BACKUP_DIR: /data/backups
       MARIE_FILE_DIR: /data/files
+      # The exports of the old system, for a backup that includes them and a restore of one that holds them (the same volume as `marie`).
+      MARIE_IMPORT_DIR: /data/import
     volumes:
       - files:/data/files
+      - import:/data/import
       - backups:/data/backups
     # The worker touches its heartbeat file every 5 seconds; the web app trusts it for 30.
     healthcheck:
