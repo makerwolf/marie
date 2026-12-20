@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 286 Befehle in 50 Gruppen.
+Stand: 287 Befehle in 50 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -34,7 +34,7 @@ Stand: 286 Befehle in 50 Gruppen.
 | [`bank_connection.*`](bank_connection.md) | 7 | [Bankabruf](../bankabruf.md) |
 | [`bank_fetch_key.*`](bank_fetch_key.md) | 3 | [Bankabruf](../bankabruf.md) |
 | [`bank_statement.*`](bank_statement.md) | 5 | [Bank](../bank.md) |
-| [`bank_transaction.*`](bank_transaction.md) | 17 | [Bank](../bank.md) |
+| [`bank_transaction.*`](bank_transaction.md) | 18 | [Bank](../bank.md) |
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
@@ -85,7 +85,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `agents:read` | 2 | ja | ja | ja | ja |
 | `agents:write` | 1 | ja | ja | ja | ja |
 | `audit:read` | 1 | ja | ja | ja | ja |
-| `bank:read` | 15 | ja | ja | ja | ja |
+| `bank:read` | 16 | ja | ja | ja | ja |
 | `bank:write` | 14 | ja | ja | – | ja |
 | `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 1 | ja | – | – | – |
@@ -180,6 +180,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_transaction.series_proposals`](bank_transaction.md#bank_transactionseries_proposals) | `bank:read` | `read` |
 | [`bank_transaction.settle`](bank_transaction.md#bank_transactionsettle) | `bank:write` | `draft` |
 | [`bank_transaction.settle_preview`](bank_transaction.md#bank_transactionsettle_preview) | `bank:read` | `read` |
+| [`bank_transaction.strong_proposals`](bank_transaction.md#bank_transactionstrong_proposals) | `bank:read` | `read` |
 | [`bank_transaction.suggest`](bank_transaction.md#bank_transactionsuggest) | `bank:read` | `read` |
 | [`bank_transaction.suggest_entries`](bank_transaction.md#bank_transactionsuggest_entries) | `bank:read` | `read` |
 | [`bank_transaction.suggest_for_receipt`](bank_transaction.md#bank_transactionsuggest_for_receipt) | `bank:read` | `read` |
