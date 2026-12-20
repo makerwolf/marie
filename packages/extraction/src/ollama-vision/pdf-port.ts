@@ -13,10 +13,12 @@ export interface PdfTextEvidence {
   readonly lines: string[];
   /** The same text with positions (see `buildLines`). */
   readonly layout: LayoutLine[];
+  /** The number of pages of the PDF (the text of the first pages only is read); absent for a text that did not come from a PDF. */
+  readonly pageCount?: number;
 }
 
 export interface PdfProcessor {
-  /** PNG images of the first `maxPages` pages and the number of pages. Throws when the PDF cannot be opened. */
+  /** PNG images of the pages `selectPages` names (`options.pages`: exactly these) and the number of pages. Throws when the PDF cannot be opened. */
   render(bytes: Uint8Array, options: RenderOptions): Promise<RenderedPages>;
   /** Text lines and layout of up to `maxPages` pages (default 20). Throws when the PDF cannot be opened. */
   text(bytes: Uint8Array, options?: { readonly maxPages?: number }): Promise<PdfTextEvidence>;
@@ -40,7 +42,7 @@ export async function readPdfText(bytes: Uint8Array, options?: { readonly maxPag
         page.cleanup();
       }
     }
-    return { lines, layout };
+    return { lines, layout, pageCount: pdf.numPages };
   } finally {
     await destroy();
   }

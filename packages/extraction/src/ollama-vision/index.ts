@@ -12,7 +12,7 @@ import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError,
 import { assignCategories, ASSIGN_VERSION, type AssignCandidate } from './assign.js';
 import { convert } from './convert.js';
 import { taxNoteOf } from './tax-note.js';
-import { DEFAULT_RENDER, prepareImage, type RenderedPages } from './render.js';
+import { DEFAULT_RENDER, prepareImage, renderDocument, type RenderedPages } from './render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from './spec.js';
 
 export { DEFAULT_OLLAMA_URL } from './client.js';
@@ -138,7 +138,11 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       let evidence: TextEvidence | null = null;
       // The caller read the text already (the job: once, for the rules and for this check): it is awaited after the model's call, a failure of it is no text.
       const handed = extra?.text;
-      if (file.mimeType === 'application/pdf') {
+      // A document of several files (ADR-0065): its pages are counted through; the text is read by the caller only (`handed`), the extractor reads none itself.
+      const several = file.further !== undefined && file.further.length > 0;
+      if (several) {
+        pages = await renderDocument([file, ...(file.further ?? [])], { maxPages, maxLongSide }, pdfProcessor);
+      } else if (file.mimeType === 'application/pdf') {
         pages = await pdfProcessor.render(file.bytes, { maxPages, maxLongSide });
         if (handed === undefined) {
           try {
@@ -154,7 +158,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
         throw new Error(`unsupported file type ${file.mimeType}`);
       }
       // A scan or photo has no text of its own: the text recognition reads it while the model works. It never fails a run.
-      const ocrAbort = handed === undefined && evidence === null && ocr !== undefined ? new AbortController() : undefined;
+      const ocrAbort = handed === undefined && !several && evidence === null && ocr !== undefined ? new AbortController() : undefined;
       const recognised =
         handed !== undefined
           ? handed.then(
@@ -175,7 +179,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
             model: model.tag,
             messages: [
               { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt(pages.images.length), images: pages.images.map((b) => b.toString('base64')) },
+              { role: 'user', content: userPrompt(pages.images.length, pages), images: pages.images.map((b) => b.toString('base64')) },
             ],
             format: INTERMEDIATE_JSON_SCHEMA,
             ...(model.sendThinkFalse ? { think: false } : {}),

@@ -158,7 +158,12 @@ export const PROMPTS: Readonly<Record<string, string>> = { '1': SYSTEM_PROMPT_V1
 /** The current prompt. */
 export const SYSTEM_PROMPT = SYSTEM_PROMPT_V3;
 
-export function userPrompt(pageCount: number): string {
+export function userPrompt(pageCount: number, pages?: { readonly totalPages: number; readonly pageNumbers: readonly number[] }): string {
+  // Pages were left out (ADR-0065): say which of how many are shown. A document of up to three pages keeps the text it always had.
+  if (pages !== undefined && pages.totalPages > pageCount && pageCount >= 1) {
+    const shown = pages.pageNumbers.length === pageCount ? pages.pageNumbers.join(', ') : null;
+    return `Extract the fields from this document. It has ${pages.totalPages} pages; ${pageCount === 1 ? 'only page' : 'only pages'} ${shown ?? `${pageCount} of them`} ${pageCount === 1 ? 'is' : 'are'} shown, in order. Totals are usually on the last page, which is shown.`;
+  }
   return pageCount === 1
     ? 'Extract the fields from this document page.'
     : `Extract the fields from this document. It has ${pageCount} pages, shown in order. Totals are usually on the last page shown.`;
