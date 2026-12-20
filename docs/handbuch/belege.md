@@ -141,6 +141,7 @@ zurück. Die Leiste **Dokumentansicht** bietet **Höhe**, **Breite**, **Vergrö�
 drehen**, **Vorherige Seite**, **Nächste Seite** und **Datei herunterladen**. Tasten außerhalb von Eingabefeldern:
 `h` ganze Höhe, `w` ganze Breite, `+` und `-` Zoom, `r` drehen, `Bild auf` und `Bild ab` Seiten.
 XML-Dateien werden gespeichert, aber nicht angezeigt; Sie können sie herunterladen. Andere Dateitypen ebenso.
+Hat der Beleg mehrere Dateien, zeigt die Leiste über dem Dokument sie alle ([Mehrere Dateien eines Belegs](#mehrere-dateien-eines-belegs)).
 
 ### Angaben auf dem Beleg
 
@@ -261,7 +262,9 @@ Ungespeicherte Änderungen gehen nie still verloren: Beim Verlassen der Seite fr
 
 Ein abgelehnter Beleg zeigt die Begründung und den Knopf **Wieder öffnen**. Er geht auf **Zu prüfen** zurück
 (auf **Eingang**, wenn noch nichts eingetragen war). Ein Beleg, den eine Serie durch ein hochgeladenes Dokument
-ersetzt hat, trägt einen eigenen Satz dazu ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
+ersetzt hat, trägt einen eigenen Satz dazu ([wiederkehrende-belege.md](wiederkehrende-belege.md)). Ein Beleg, dessen Dateien ein
+anderer Beleg übernommen hat, zeigt statt der Begründung **Die Dateien dieses Belegs liegen jetzt bei einem anderen
+Beleg.** mit dem Link **Zum anderen Beleg** und hat keinen Knopf **Wieder öffnen** ([Mehrere Dateien eines Belegs](#mehrere-dateien-eines-belegs)).
 
 ## Privatanteil einer Ausgabe
 
@@ -474,12 +477,80 @@ Bankseite unter **Ohne Beleg buchen** ([bank.md](bank.md)). Bar erhaltene Einnah
 eigenen Bildschirm (`booking.record_income` für Agenten, [journal.md](journal.md)); mit einem Einnahmebeleg und
 **Bar** unter **Eingegangen auf** lassen sie sich aber buchen, wenn es ein Dokument dazu gibt.
 
-## Dokument zu einem Beleg hinzufügen
+## Mehrere Dateien eines Belegs
 
-Ein Beleg ohne Datei (zum Beispiel der leere Beleg einer Serie) zeigt **Zu diesem Beleg gibt es keine Datei.** und
-den Knopf **Dokument hinzufügen**. Erlaubt sind PDF, JPEG, PNG und XML. Ein Beleg hat genau ein Dokument; es wird nie
-ersetzt, und derselbe Inhalt darf nicht bei einem zweiten Beleg liegen. Nach dem Hinzufügen liest MARIE nichts aus
-dem Dokument; die Werte tragen Sie selbst ein.
+Ein Beleg kann bis zu 20 Dateien haben (ADR-0065): zwei Fotos eines zweiseitigen Kassabons, die Seiten einer
+Rechnung, dazu ein Lieferschein. Jede Datei behält ihre Bytes; MARIE macht keine gemeinsame PDF daraus, und nichts
+wird gelöscht. Jede Datei hat eine Rolle:
+
+- **Seite** (auch „weitere Seite“): gehört zum Dokument. Beim Lesen werden alle Seiten zusammen gelesen. Die erste Datei
+  ist immer eine Seite.
+- **Anlage**: wird nur aufbewahrt, zum Beispiel ein Lieferschein mit Preisen. MARIE liest sie nie, damit ihre Beträge das
+  Lesen nicht stören.
+
+Eine XML-Datei (E-Rechnung) ist nur an erster Stelle eine Seite, sonst immer eine Anlage. Stammen die Werte eines Belegs
+aus einer E-Rechnung, bleibt deren Datei an erster Stelle und alle weiteren Dateien sind Anlagen.
+
+### Die Dateien ansehen
+
+Hat der Beleg mehrere Dateien, steht über dem Dokument eine Leiste mit einer Schaltfläche je Datei: **Seite 1**,
+**Seite 2**, **Anlage 1** …. Der Dateiname steht als Hinweis dabei und im Namen für Screenreader; die gezeigte Datei
+ist hervorgehoben. Mit Tab und den Pfeiltasten links und rechts kommen Sie hin, mit Enter zeigen Sie die Datei.
+`Bild ab` auf der letzten Seite einer Datei zeigt die erste Seite der nächsten Datei, `Bild auf` auf der ersten Seite
+die letzte Seite der vorigen; die Knöpfe **Vorherige Seite** und **Nächste Seite** tun dasselbe. Wer keine Dokumente
+ansehen darf, sieht die Leiste trotzdem und weiß so, welche Dateien der Beleg hat. Hat der Beleg nur eine Datei, sieht
+die Seite aus wie früher.
+
+### Eine Datei hinzufügen
+
+Bei einem offenen Beleg (Eingang, Zu prüfen, Bereit zum Buchen; nicht abgelehnt) steht neben der Leiste
+**Datei hinzufügen**. Das Fenster fragt zuerst, was die Datei ist (**Weitere Seite** oder **Anlage**), dann, woher sie kommt:
+
+- **Neue Datei.** Sie wählen eine oder mehrere Dateien (PDF, JPEG, PNG, XML). Sie gehen in der Reihenfolge der Auswahl
+  nacheinander hoch. Misslingt eine, sagt das Fenster, welche schon dabei sind und welche nicht. Gehört die Datei
+  schon zu einem anderen Beleg (**Die Datei … gehört schon zu einem anderen Beleg**), nimmt sie dieser nicht ein
+  zweites Mal: Wählen Sie dann **Anderen Beleg übernehmen**.
+- **Anderen Beleg übernehmen.** Die zweite Seite wurde schon als eigener Beleg hochgeladen. Das Fenster zeigt die offenen
+  Belege derselben Richtung (Ausgabe oder Einnahme) aus Eingang, Zu prüfen und Bereit zum Buchen, die neuesten zuerst,
+  mit Lieferant (oder Dateiname), Datum und Betrag. Die Suche findet nach Lieferant, Dateiname und Belegnummer, ohne
+  Rücksicht auf Groß- und Kleinschreibung und Akzente; ein abgelehnter Beleg erscheint nur, wenn die Suche ihn findet.
+  Mit **Übernehmen** kommen alle seine Dateien ans Ende dieses Belegs. **Der andere Beleg wird abgelehnt** und bleibt als
+  abgelehnter Beleg erhalten; **seine eingetragenen Werte (Lieferant, Beträge, Zeilen) werden nicht übernommen**, es
+  gelten die Werte dieses Belegs. Die Seite des anderen Belegs sagt dann **Die Dateien dieses Belegs liegen jetzt bei
+  einem anderen Beleg.** mit einem Link; er lässt sich nicht wieder öffnen, den Weg zurück bietet **Als eigenen Beleg abtrennen**.
+  Nicht übernommen werden kann ein Beleg einer Serie, ein Beleg, dessen Werte aus einer E-Rechnung stammen, ein
+  gebuchter Beleg und ein Beleg, den gerade ein Lesevorgang bearbeitet; die Seite nennt den Grund mit den Worten des Servers.
+
+Nichts wird dabei gelesen und kein Wert ändert sich; ungespeicherte Eingaben im Formular bleiben stehen.
+
+### Dateien ordnen und abtrennen
+
+Hat ein offener Beleg mehrere Dateien, steht neben der Leiste **Dateien ordnen**. Das Fenster zeigt die Dateien untereinander,
+jede mit **Nach oben**, **Nach unten**, der Rolle (**Seite** oder **Anlage**) und **Als eigenen Beleg abtrennen**. Jede
+Änderung gilt sofort; gezogen werden muss nichts, alles geht mit der Tastatur. Eine Schaltfläche, die gegen die Regeln
+oben verstößt (zum Beispiel eine Anlage an erster Stelle, die Rolle der ersten Datei oder einer XML-Datei), ist
+gesperrt, und der Grund steht darunter. **Als eigenen Beleg abtrennen** macht aus der Datei einen neuen Beleg im
+Eingang (gleiche Richtung, nichts gelesen, keine Werte) und zeigt den Link dorthin. Die letzte Datei eines Belegs
+bleibt bei ihm. Das Abtrennen wartet, solange das Formular ungespeicherte Eingaben hat.
+
+### Nach dem Buchen: Datei nachreichen
+
+Bei einem gebuchten oder übernommenen Beleg und bei einem mit Buchungsentwurf heißt die Schaltfläche **Datei nachreichen**
+(auch ein Beleg ganz ohne Datei bietet sie an). Das Fenster ist dasselbe, mit dem Satz: **Die Buchung ändert sich dadurch
+nicht**: Beträge, Konten und Steuer bleiben, wie sie sind; die Datei wird nur dazugelegt, und **solange der Beleg gebucht
+ist, lässt sie sich nicht mehr entfernen oder verschieben**. Das geht auch in einem abgeschlossenen Jahr. Die Leiste
+zeigt unter der Datei **nachgereicht am** und das Datum. Ein abgelehnter oder doppelter Beleg bietet beides nicht an.
+Ein Agent braucht für `receipt.add_late_file` Ihre Freigabe; sie zeigt beide Belege mit Link, die Rolle und die Dateien.
+
+### Zusätzliche Seiten lesen lassen
+
+Eine Seite, die nach dem letzten Lesen dazukam, ist noch nicht gelesen. Bei einem Beleg in **Zu prüfen** steht dann der
+Kasten **Eine Seite ist noch nicht gelesen** (oder „2 Seiten sind …“) mit dem Knopf **Noch einmal lesen lassen**. Er
+ersetzt die Werte und Zeilen, auch die, die Sie geändert haben, und sagt das im Fenster
+([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)). Bei einem Beleg in **Bereit zum Buchen** sagt der Kasten, dass
+Sie ihn erst in die Prüfung zurücknehmen müssen (etwas an den Angaben ändern), einen Knopf gibt es dort nicht. Bei
+einem gebuchten Beleg steht nichts davon. Kann der Server das Dokument gar nicht lesen (kein Modell, keine
+Texterkennung für ein Foto), sagt die Seite es in Worten.
 
 ## Belege aus dem alten System
 
@@ -516,13 +587,23 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - `receipt.mark_ready`, `receipt.reject`, `receipt.reopen` führen die Stände.
 - `bank_transaction.suggest_for_receipt` sucht die Kontobewegung zu einem Beleg; `bank_transaction.match` bucht ihn darauf.
 - `receipt.book` legt den Buchungsentwurf ohne Kontobewegung an; gebucht wird mit `journal.post`.
-- `receipt.attach_file` fügt einem Beleg ohne Datei das Dokument hinzu.
-- `receipt.extract` lässt ein lokales Modell lesen ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)).
+- `receipt.attach_file` fügt einem offenen Beleg eine Datei am Ende hinzu (Rolle `page` oder `attachment`; bis zu 20 Dateien; ein
+  Beleg ohne Datei bekommt so sein Dokument).
+- `receipt.arrange_files` gibt den Dateien Reihenfolge und Rollen, `receipt.merge` holt alle Dateien eines anderen Belegs
+  (der wird abgelehnt und nennt `mergedInto`), `receipt.detach_file` macht aus einer Datei einen eigenen Beleg.
+- `receipt.add_late_file` fügt einem gebuchten, übernommenen oder in Buchung stehenden Beleg eine Datei hinzu (nur dazu, nicht
+  rückgängig; ein Agent braucht Ihre Freigabe und nennt dafür einen schon erfassten Beleg, nie eine neue Datei).
+- `receipt.extract` lässt ein Modell oder, ohne Modell, die Regeln von MARIE lesen, mit allen Seiten ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)).
 - `receipt.import` und `receipt.import_open` gehören dem Import.
 
 ## Grenzen
 
 - Mehrere Dateien gehen nacheinander hoch, nicht gleichzeitig.
+- Mehrere Fotos als ein Beleg in einem Hochladen gibt es noch nicht: Jede Datei, die Sie hochladen, wird ein eigener Beleg. Die
+  zweite Seite fügen Sie auf der Prüfseite hinzu oder übernehmen den Beleg, den sie schon hat ([Mehrere Dateien eines Belegs](#mehrere-dateien-eines-belegs)).
+- Dateien: höchstens 20 je Beleg; eine nachgereichte Datei bleibt, solange der Beleg gebucht ist; ein Beleg aus einer Serie oder aus einer
+  E-Rechnung lässt sich nicht mit einem anderen zusammenlegen; die Seiten wurden nicht auf einem echten Telefon angesehen. Dass beim Lesen die ersten zwei und die letzte Seite
+  zählen (nicht die ersten drei), ist nicht gemessen.
 - Die Beschreibung einer Zeile hat höchstens 300 Zeichen; sie folgt der Kategorie nur, solange sie leer oder noch deren Name ist. Der Buchungstext hat höchstens 500 Zeichen und lässt sich nicht nachträglich ändern (die Buchung stornieren und neu buchen).
 - Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen. Der Privatanteil ist die Ausnahme: Er teilt eine Zeile in den betrieblichen und den privaten Teil.
 - Privatanteil: je Belegzeile, mit Vorgabe je Kategorie (nur beim Wählen der Kategorie, nie rückwirkend); nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
