@@ -31,6 +31,8 @@ describe('the hint of an upload on the page "Belege"', () => {
     const field = await screen.findByTestId('upload-hint');
     await user.type(field, 'Tankrechnung Firmenauto');
     fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: [file('neu.pdf'), file('alt.pdf')] } });
+    // Two files: the question "one receipt or several?" comes first (ADR-0065 section 6); the hint stays in its field until something is sent.
+    await user.click(await screen.findByTestId('pages-each'));
 
     await waitFor(() => expect(screen.getAllByTestId('upload-item-hint').map((node) => node.textContent)).toEqual([
       'Hinweis beim Beleg gespeichert: „Tankrechnung Firmenauto“',
@@ -83,6 +85,7 @@ describe('the hint of an upload on the page "Belege"', () => {
       vi.mocked(uploadReceipt).mockImplementation(async (sent) => unread(sent.name));
       const api = await start();
       drop('a.pdf', 'b.pdf');
+      await user.click(await screen.findByTestId('pages-each'));
       await waitFor(() => expect(screen.getAllByTestId('upload-question')).toHaveLength(2));
       expect(screen.queryByRole('button', { name: 'Fertige entfernen' })).not.toBeInTheDocument();
       await user.type(screen.getAllByTestId('upload-question-hint')[1]!, 'Hosting');
@@ -105,6 +108,7 @@ describe('the hint of an upload on the page "Belege"', () => {
       vi.mocked(uploadReceipt).mockImplementation(async (sent) => (sent.name === 'a.pdf' ? unread('r-1', 'application/pdf', false) : unread('r-2', 'application/xml')));
       await start();
       drop('a.pdf', 'b.xml');
+      await userEvent.click(await screen.findByTestId('pages-each'));
       await waitFor(() => expect(screen.getAllByText(/Neu im Eingang/u)).toHaveLength(2));
       expect(screen.queryByTestId('upload-question')).not.toBeInTheDocument();
     });

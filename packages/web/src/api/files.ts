@@ -95,8 +95,8 @@ function postFile<T>(url: string, file: File, options: UploadOptions & { headers
  * Uploads one receipt file. Resolves with the capture result (`created: false` and `duplicateOf` when the bytes were there
  * already).
  */
-export function uploadReceipt(file: File, options: UploadOptions & { kind?: ReceiptKind; direction?: ReceiptDirection; extractionHint?: string; readLater?: boolean } = {}): Promise<CaptureResult> {
-  const parts = [...(options.kind === undefined ? [] : [`kind=${options.kind}`]), ...(options.direction === undefined ? [] : [`direction=${options.direction}`]), ...(options.readLater === true ? ['read=later'] : [])];
+export function uploadReceipt(file: File, options: UploadOptions & { kind?: ReceiptKind; direction?: ReceiptDirection; extractionHint?: string; readLater?: boolean; morePages?: boolean } = {}): Promise<CaptureResult> {
+  const parts = [...(options.kind === undefined ? [] : [`kind=${options.kind}`]), ...(options.direction === undefined ? [] : [`direction=${options.direction}`]), ...(options.morePages === true ? ['read=pages'] : options.readLater === true ? ['read=later'] : [])];
   const query = parts.length === 0 ? '' : `?${parts.join('&')}`;
   // The hint travels in a header, not in the address (which is logged); the server reads it percent-decoded.
   const hint = options.extractionHint?.trim() ?? '';
