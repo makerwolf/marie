@@ -10,7 +10,8 @@ const MARIE_SCRIPT = join(REPO_ROOT, 'deploy/marie');
 
 function extractSwapScript(): string {
   const source = readFileSync(MARIE_SCRIPT, 'utf8');
-  const match = /-e RESTORE_NEW="\$new_dir" -e RESTORE_OLD="\$old_dir" --entrypoint sh marie -c '\n([\s\S]*?)\n  ' \|\| swap_status=\$\?/.exec(source);
+  // The script is a shell string run once per tree (the stored files, and the import folder when the archive holds exports).
+  const match = /\n  swap_script='\n([\s\S]*?)\n  '\n/.exec(source);
   if (match === null || match[1] === undefined) {
     throw new Error('Could not locate file-swap sh snippet in deploy/marie');
   }
