@@ -467,8 +467,8 @@ export async function bookReceiptOnTransaction(context: HandlerContext, countrie
 }
 
 /** Links the new entry, and returns the transaction as it stands then. */
-export async function linkAndShow(context: HandlerContext, transaction: BankTransactionRecord, entryId: string, amount: number) {
-  await repo(context).insertMatch({ transactionId: transaction.id, entryId, amount });
+export async function linkAndShow(context: HandlerContext, transaction: BankTransactionRecord, entryId: string, amount: number, automatic = false) {
+  await repo(context).insertMatch({ transactionId: transaction.id, entryId, amount, ...(automatic && { automatic: true }) });
   return viewOf(context, transaction);
 }
 
@@ -868,6 +868,99 @@ async function proposeTaxOfficeBooking(context: HandlerContext, countries: Count
   return { basis: proposal.basis, parts: proposal.parts.map((part) => ({ ...part })), reasons: proposal.reasons.map((reason) => ({ ...reason })) };
 }
 
+/** What `bank_transaction.match` takes. */
+export interface MatchInput {
+  readonly id: string;
+  readonly target: z.output<typeof matchTarget>;
+  readonly paymentDate?: string | undefined;
+}
+
+/**
+ * The work of `bank_transaction.match`: creates or links the entry (a draft) and links it to the transaction. `automatic` marks the link as made by the rule of
+ * clear proposals (ADR-0020, amendment of 2026-12-20); the automatic run calls this very function.
+ */
+export async function matchTransaction(context: HandlerContext, countries: CountryRegistry, input: MatchInput, automatic = false) {
+  const target = input.target;
+  requireScopes(context, 'receiptId' in target ? ['receipts:write'] : ['ledger:write'], 'matching to ' + ('receiptId' in target ? 'a receipt' : 'an invoice or an entry'));
+  const open = await openTransactionOf(context, input.id);
+  const { transaction, bankAccount, remaining } = open;
+  const paymentDate = input.paymentDate ?? transaction.bookingDate;
+
+  if ('invoiceId' in target && 'refund' in target) {
+    if (transaction.amount > 0) {
+      throw new BankError('wrong_direction', 'A refund to a customer is money paid out (a debit); this transaction is a credit. Money received for an invoice is matched with {invoiceId}.');
+    }
+    assertActive(bankAccount);
+    const amount = target.amount ?? Math.abs(remaining);
+    if (amount > Math.abs(remaining)) {
+      throw new BankError(
+        'amount_exceeds_remaining',
+        `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(Math.abs(remaining), transaction.currency)} of the transaction that no link covers yet.`,
+      );
+    }
+    const refunded = await recordInvoiceRefund(context, countries, { id: target.invoiceId, refundDate: paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+    return { transaction: await linkAndShow(context, transaction, refunded.entry.id, -amount, automatic), entry: refunded.entry, warnings: refunded.warnings };
+  }
+
+  if ('invoiceId' in target) {
+    if (transaction.amount < 0) {
+      throw new BankError('wrong_direction', 'An invoice is paid by money received (a credit); this transaction is a debit. A payment you made is matched to a receipt, or booked with bank_transaction.book.');
+    }
+    assertActive(bankAccount);
+    const document = await context.tx.get(DOCUMENT_STORE).get(target.invoiceId);
+    if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${target.invoiceId}. List them with invoice.list.`);
+    const documentOpen = openAmountOf(document);
+    const amount = target.amount ?? (documentOpen > 0 ? Math.min(remaining, documentOpen) : remaining);
+    if (amount > remaining) {
+      throw new BankError(
+        'amount_exceeds_remaining',
+        `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(remaining, transaction.currency)} of the transaction that no link covers yet.`,
+      );
+    }
+    const paid = await recordInvoicePayment(context, countries, { id: target.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...('rateByPaymentDate' in target && target.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+    return { transaction: await linkAndShow(context, transaction, paid.entry.id, amount, automatic), entry: paid.entry, warnings: paid.warnings };
+  }
+
+  if ('receiptId' in target) {
+    const booked = await bookReceiptOnTransaction(context, countries, open, target, paymentDate);
+    return { transaction: await linkAndShow(context, transaction, booked.entry.id, booked.moved, automatic), entry: booked.entry, warnings: booked.warnings };
+  }
+
+  const entry = await context.tx.get(LEDGER_STORE).getEntry(target.entryId);
+  if (entry === undefined) throw new BankError('unknown_entry', `There is no journal entry ${target.entryId}. List them with journal.list.`);
+  if (entry.sourceType === 'opening') throw new BankError('entry_not_linkable', 'This entry is an opening entry; an opening entry is not linked to a bank transaction.');
+  if (entry.reversesEntryId !== null) throw new BankError('entry_not_linkable', 'This entry is a reversal; a reversal is not linked to a bank transaction.');
+  if ((await repo(context).entryStatus(entry.id)) === 'reversed') throw new BankError('entry_not_linkable', 'This entry is reversed and no longer counts. Link the entry that replaced it.');
+  if ((await linksOf(context, transaction.id)).some((link) => link.entryId === entry.id)) {
+    throw new BankError('already_linked', 'This transaction is linked to this entry already.');
+  }
+  const moved = sumOn(entry.lines, bankAccount.ledgerAccountId);
+  if (moved === 0) throw new BankError('entry_not_linkable', `This entry moves nothing on the ledger account of the bank account "${bankAccount.name}".`);
+  if (Math.sign(moved) !== Math.sign(transaction.amount)) {
+    throw new BankError(
+      'wrong_direction',
+      `The entry moves ${formatMinor(moved, bankAccount.currency)} on the bank account, but the transaction is ${formatMinor(transaction.amount, transaction.currency)}: they must go the same way.`,
+    );
+  }
+  const free = moved - (await repo(context).linkedAmountOfEntry(entry.id, bankAccount.id));
+  if (free === 0) throw new BankError('amount_exceeds_entry', 'The links to this entry cover everything it moves on this bank account already.');
+  const sign = Math.sign(transaction.amount);
+  const amount = target.amount === undefined ? sign * Math.min(Math.abs(remaining), Math.abs(free)) : sign * target.amount;
+  if (Math.abs(amount) > Math.abs(remaining)) {
+    throw new BankError(
+      'amount_exceeds_remaining',
+      `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(remaining, transaction.currency)} of the transaction that no link covers yet.`,
+    );
+  }
+  if (Math.abs(amount) > Math.abs(free)) {
+    throw new BankError(
+      'amount_exceeds_entry',
+      `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(free, bankAccount.currency)} that the entry moves on this bank account and no other link covers.`,
+    );
+  }
+  return { transaction: await linkAndShow(context, transaction, entry.id, amount, automatic), entry: entryOutput.parse(entry), warnings: [] };
+}
+
 export function registerBankMatchingCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
     defineCommand({
@@ -888,87 +981,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       scope: 'bank:write',
       risk: 'draft',
       inverse: 'journal.draft.discard',
-      handler: async (input, context) => {
-        const target = input.target;
-        requireScopes(context, 'receiptId' in target ? ['receipts:write'] : ['ledger:write'], 'matching to ' + ('receiptId' in target ? 'a receipt' : 'an invoice or an entry'));
-        const open = await openTransactionOf(context, input.id);
-        const { transaction, bankAccount, remaining } = open;
-        const paymentDate = input.paymentDate ?? transaction.bookingDate;
-
-        if ('invoiceId' in target && 'refund' in target) {
-          if (transaction.amount > 0) {
-            throw new BankError('wrong_direction', 'A refund to a customer is money paid out (a debit); this transaction is a credit. Money received for an invoice is matched with {invoiceId}.');
-          }
-          assertActive(bankAccount);
-          const amount = target.amount ?? Math.abs(remaining);
-          if (amount > Math.abs(remaining)) {
-            throw new BankError(
-              'amount_exceeds_remaining',
-              `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(Math.abs(remaining), transaction.currency)} of the transaction that no link covers yet.`,
-            );
-          }
-          const refunded = await recordInvoiceRefund(context, countries, { id: target.invoiceId, refundDate: paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }) });
-          return { transaction: await linkAndShow(context, transaction, refunded.entry.id, -amount), entry: refunded.entry, warnings: refunded.warnings };
-        }
-
-        if ('invoiceId' in target) {
-          if (transaction.amount < 0) {
-            throw new BankError('wrong_direction', 'An invoice is paid by money received (a credit); this transaction is a debit. A payment you made is matched to a receipt, or booked with bank_transaction.book.');
-          }
-          assertActive(bankAccount);
-          const document = await context.tx.get(DOCUMENT_STORE).get(target.invoiceId);
-          if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${target.invoiceId}. List them with invoice.list.`);
-          const documentOpen = openAmountOf(document);
-          const amount = target.amount ?? (documentOpen > 0 ? Math.min(remaining, documentOpen) : remaining);
-          if (amount > remaining) {
-            throw new BankError(
-              'amount_exceeds_remaining',
-              `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(remaining, transaction.currency)} of the transaction that no link covers yet.`,
-            );
-          }
-          const paid = await recordInvoicePayment(context, countries, { id: target.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...('rateByPaymentDate' in target && target.rateByPaymentDate === true && { rateByPaymentDate: true }) });
-          return { transaction: await linkAndShow(context, transaction, paid.entry.id, amount), entry: paid.entry, warnings: paid.warnings };
-        }
-
-        if ('receiptId' in target) {
-          const booked = await bookReceiptOnTransaction(context, countries, open, target, paymentDate);
-          return { transaction: await linkAndShow(context, transaction, booked.entry.id, booked.moved), entry: booked.entry, warnings: booked.warnings };
-        }
-
-        const entry = await context.tx.get(LEDGER_STORE).getEntry(target.entryId);
-        if (entry === undefined) throw new BankError('unknown_entry', `There is no journal entry ${target.entryId}. List them with journal.list.`);
-        if (entry.sourceType === 'opening') throw new BankError('entry_not_linkable', 'This entry is an opening entry; an opening entry is not linked to a bank transaction.');
-        if (entry.reversesEntryId !== null) throw new BankError('entry_not_linkable', 'This entry is a reversal; a reversal is not linked to a bank transaction.');
-        if ((await repo(context).entryStatus(entry.id)) === 'reversed') throw new BankError('entry_not_linkable', 'This entry is reversed and no longer counts. Link the entry that replaced it.');
-        if ((await linksOf(context, transaction.id)).some((link) => link.entryId === entry.id)) {
-          throw new BankError('already_linked', 'This transaction is linked to this entry already.');
-        }
-        const moved = sumOn(entry.lines, bankAccount.ledgerAccountId);
-        if (moved === 0) throw new BankError('entry_not_linkable', `This entry moves nothing on the ledger account of the bank account "${bankAccount.name}".`);
-        if (Math.sign(moved) !== Math.sign(transaction.amount)) {
-          throw new BankError(
-            'wrong_direction',
-            `The entry moves ${formatMinor(moved, bankAccount.currency)} on the bank account, but the transaction is ${formatMinor(transaction.amount, transaction.currency)}: they must go the same way.`,
-          );
-        }
-        const free = moved - (await repo(context).linkedAmountOfEntry(entry.id, bankAccount.id));
-        if (free === 0) throw new BankError('amount_exceeds_entry', 'The links to this entry cover everything it moves on this bank account already.');
-        const sign = Math.sign(transaction.amount);
-        const amount = target.amount === undefined ? sign * Math.min(Math.abs(remaining), Math.abs(free)) : sign * target.amount;
-        if (Math.abs(amount) > Math.abs(remaining)) {
-          throw new BankError(
-            'amount_exceeds_remaining',
-            `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(remaining, transaction.currency)} of the transaction that no link covers yet.`,
-          );
-        }
-        if (Math.abs(amount) > Math.abs(free)) {
-          throw new BankError(
-            'amount_exceeds_entry',
-            `The amount ${formatMinor(amount, transaction.currency)} is more than the ${formatMinor(free, bankAccount.currency)} that the entry moves on this bank account and no other link covers.`,
-          );
-        }
-        return { transaction: await linkAndShow(context, transaction, entry.id, amount), entry: entryOutput.parse(entry), warnings: [] };
-      },
+      handler: (input, context) => matchTransaction(context, countries, input),
     }),
   );
 

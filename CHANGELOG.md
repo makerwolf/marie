@@ -6,6 +6,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **Book clear matches by themselves** (ADR-0020, amendment of 2026-12-20; migration 0108): an organization may switch on
+  "Eindeutige Zuordnungen automatisch buchen" (off by default; "Einstellungen, Bankkonten"). After an import or a fetch a
+  movement is matched and posted without a question when a ready receipt or an issued invoice has its number in the
+  text, the amount is exactly the open amount, no other candidate exists, both are in the base currency and the
+  movement was never linked. Both or nothing; a refused posting leaves the movement open. The link is marked
+  ("Automatisch gebucht", list filter, `automatic` on links, `automatic: true` in `bank_transaction.list`) and the audit
+  event of the import or fetch names each booking. Never triggered by an agent. New commands `bank_settings.get`,
+  `bank_settings.set`, `bank_transaction.book_clear_proposals`; `bank_transaction.strong_proposals` says `clear`.
 - **Very likely matches in the bank list** (ADR-0020): a row of an open transaction shows the one very likely
   match (invoice, receipt, collective payment or entry booked already) with **Zuordnen und buchen**; **Alle
   ansehen und buchen** above the list books the chosen ones one after the other. For agents:
