@@ -202,6 +202,7 @@ export const receiptsDe = {
   'extraction.reason.kind_sign_mismatch': 'Der Betrag ist negativ, die Art des Belegs ist aber keine Gutschrift.',
   'extraction.reason.no_tax_shown': 'Auf diesem Beleg wurde keine Umsatzsteuer gefunden. Die Zeile hat deshalb den ganzen Betrag und keine Steuer.',
   'extraction.reason.derived_from_totals': 'Die Zeile wurde aus den Summen des Dokuments berechnet (Steuer = Brutto minus Netto), nicht als Zeile darin gefunden.',
+  'extraction.reason.net_adjusted_to_gross': 'Netto um einen Rundungscent angepasst, damit die Zeile den bezahlten Betrag ergibt. Der Beleg druckt ein anderes Netto (siehe „Laut Dokument“).',
   'extraction.reason.arithmetic_failed': 'Die Summen gehen nicht auf.',
   'extraction.reason.format_invalid': 'Die Schreibweise ist nicht gültig (Aufbau oder Prüfziffer).',
   'extraction.reason.date_order_broken': 'Das Fälligkeitsdatum liegt vor dem Belegdatum.',
