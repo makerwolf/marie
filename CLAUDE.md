@@ -1614,7 +1614,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   English; the dialog for all has component tests only; the sentences were not read by the owner. Posting on the transaction panel now moves the
   keyboard before the lists refresh (`DraftEntry` in `TransactionDetail.tsx`).
 
+- One PDF with several invoices (ADR-0066, built 2026-12-20, migration 0108, limits in its "As built"): receipts share a file, each with its
+  pages; `receipt.split`, a proposal from page counters or document numbers, the dialog "Beleg teilen". The recognition was run on one real file by
+  script; nothing else was tried with real files, a real model or a phone; no screenshot of the dialog was looked at; a receipt holds a file once
+  (parts whose pages do not touch cannot be merged); the page does not link the other receipts of the file; no proposal for scans or above 20
+  pages; one debit for several parts gets no settlement proposal (ADR-0025 proposes invoices only); the sentences were not read by the owner. In
+  this worktree `pnpm test:e2e:only receipt-split` matched every spec (the path held the word): name the file `e2e/receipt-split.spec.ts`.
+
 ## Waiting for the owner
+
+- One PDF with several invoices (ADR-0066, 2026-12-20): `pnpm db:migrate` (migration 0108), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Upload the marketplace PDF with two invoices: the receipt should wait in the inbox with "Diese Datei enthält
+  vermutlich 2 Rechnungen"; split as proposed and look at both receipts (pages shown, supplier, amount), then open "Beleg teilen" by hand on
+  another PDF of several pages. Read the sentences. Say whether a file should be split without a click when the rules are sure, whether the
+  receipts of one file should link each other, and whether a debit that pays several receipts should get a proposal on the bank page.
 
 - Very likely matches in the bank list (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On "Bank" with the state "Offen" look at the rows with "Passt sehr wahrscheinlich", press "Zuordnen und buchen"
