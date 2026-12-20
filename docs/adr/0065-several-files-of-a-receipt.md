@@ -71,7 +71,9 @@ cannot be moved, reordered or given another role while the receipt is
 frozen. The new file always goes to the end.
 
 It is a command of its own because its risk is another one: it cannot be
-taken back, so an agent needs a person's approval (`irreversible`).
+taken back, so an agent needs a person's approval (`irreversible`). An
+agent names a receipt it captured before, never a new file: the person who
+approves must be able to look at the document.
 
 What an e-invoice or the law asks of a record kept on paper is not decided
 here: MARIE keeps what it is given, adds to it visibly, and loses nothing.
