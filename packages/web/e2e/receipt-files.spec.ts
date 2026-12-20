@@ -1,0 +1,200 @@
+/**
+ * Several files of a receipt in a real browser (ADR-0065): the second page taken over from a receipt of its own, the strip and the keys that turn from one file to the next,
+ * a file added from the disk, arranging, splitting a file off, a file handed in after the booking, and a phone. Its own server and database.
+ */
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { bootstrapOwner, type Owner } from './bootstrap.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { makePdf } from './files.ts';
+import { startHarness, type Harness } from './harness.ts';
+
+test.describe.configure({ mode: 'serial' });
+
+let harness: Harness;
+let owner: Owner;
+let context: BrowserContext;
+let page: Page;
+let requests: string[] = [];
+let expenseId = '';
+
+const secondPage = makePdf(['Papier Hofer GmbH', 'Rechnung RE-77, Seite 2', 'Summe 120,00 EUR inkl. 20 % USt']);
+let firstId = '';
+let secondId = '';
+
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
+  harness = await startHarness();
+  owner = await bootstrapOwner(harness);
+  ({ context, page, requests } = await openApp(browser, harness));
+  await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
+  const accounts = await owner.command<{ accounts: { kind: string; id: string }[] }>('account.list', { activeOnly: true });
+  expenseId = (accounts.accounts.find((account) => account.kind === 'expense') as { id: string }).id;
+});
+
+test.afterAll(async () => {
+  expectNoForeignRequests(requests, harness.origin);
+  await context.close();
+  await harness.stop();
+});
+
+type Detail = { extractionState: { jobRunning: boolean }; status: string; files: { id: string; role: string }[]; unreadPages: number };
+const capture = async (fileName: string, bytes: Buffer): Promise<string> => (await owner.command<{ receipt: { id: string } }>('receipt.capture', { fileName, contentBase64: bytes.toString('base64') })).receipt.id;
+/** The rules read a text PDF in the background; a command that touches the receipt waits until the job is over (job_running). */
+const settled = async (id: string): Promise<Detail> => {
+  let detail = await owner.command<Detail>('receipt.get', { id });
+  for (let attempt = 0; attempt < 60 && detail.extractionState.jobRunning; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    detail = await owner.command<Detail>('receipt.get', { id });
+  }
+  return detail;
+};
+
+test('the second page is taken over from a receipt of its own: strip, keys, reading the new page', async () => {
+  firstId = await capture('rechnung-seite1.pdf', makePdf(['Papier Hofer GmbH', 'Rechnung RE-77 vom 15.03.2026', 'Summe 120,00 EUR inkl. 20 % USt']));
+  secondId = await capture('rechnung-seite2.pdf', secondPage);
+  // Both are read by the rules (no model here) while they lie in the inbox.
+  await expect.poll(async () => (await settled(firstId)).status, { timeout: 20_000 }).toBe('needs_review');
+  await settled(secondId);
+
+  await page.goto(`/receipts/${firstId}`);
+  await expect(page.getByTestId('file-strip')).toHaveCount(0);
+  await page.getByTestId('add-file').click();
+  const dialog = page.getByTestId('add-file-dialog');
+  await dialog.getByTestId('add-source-existing').check();
+  await dialog.getByTestId('take-search').fill('seite2');
+  await expect(dialog.getByTestId(`take-${secondId}`)).toBeVisible();
+  await expect(dialog.getByTestId(`take-${firstId}`)).toHaveCount(0);
+  await dialog.getByTestId(`take-${secondId}`).check();
+  await captureScreen(page, 'files-30-take-over');
+  await dialog.getByTestId('add-file-confirm').click();
+
+  const strip = page.getByTestId('file-strip');
+  await expect(strip.getByRole('button')).toHaveText(['Seite 1', 'Seite 2']);
+  await expect(strip.getByRole('button', { name: /Seite 1: rechnung-seite1\.pdf/u })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('img', { name: /Seite 1 von 1 des Dokuments rechnung-seite1\.pdf/u })).toBeVisible();
+
+  // Page Down at the last page of a file goes to the first page of the next file; Page Up goes back.
+  await page.getByRole('region', { name: /Dokument rechnung-seite1\.pdf/u }).focus();
+  await page.keyboard.press('PageDown');
+  await expect(strip.getByRole('button', { name: /Seite 2: rechnung-seite2\.pdf/u })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('img', { name: /Seite 1 von 1 des Dokuments rechnung-seite2\.pdf/u })).toBeVisible();
+  await page.keyboard.press('PageUp');
+  await expect(strip.getByRole('button', { name: /Seite 1:/u })).toHaveAttribute('aria-pressed', 'true');
+  await strip.getByRole('button', { name: /Seite 2:/u }).click();
+  await expect(page.getByRole('img', { name: /rechnung-seite2\.pdf/u })).toBeVisible();
+
+  // The new page was not read: the notice offers the reading (it replaces values, and says so).
+  await expect(page.getByTestId('unread-pages')).toContainText('Die Werte dieses Belegs stammen aus einer früheren Lesung');
+  await captureScreen(page, 'files-31-two-pages');
+
+  // The other receipt is set aside and says where its files are.
+  await page.goto(`/receipts/${secondId}`);
+  await expect(page.getByTestId('merged-note')).toContainText('Die Dateien dieses Belegs liegen jetzt bei einem anderen Beleg.');
+  await expect(page.getByTestId('merged-link')).toHaveAttribute('href', `/receipts/${firstId}`);
+  await expect(page.getByTestId('reopen')).toHaveCount(0);
+  await expect(page.getByTestId('add-file')).toHaveCount(0);
+  await captureScreen(page, 'files-32-merged');
+});
+
+test('a file from the disk: several at once, an attachment, a file that exists already; unsaved input stays', async () => {
+  await page.goto(`/receipts/${firstId}`);
+  const supplier = page.getByTestId('review-form').getByLabel('Lieferant', { exact: true });
+  await supplier.fill('Papier Hofer (geändert)');
+  await page.getByTestId('add-file').click();
+  const dialog = page.getByTestId('add-file-dialog');
+
+  // The bytes of the page that was taken over: refused, with the way out.
+  await dialog.getByTestId('add-file-input').setInputFiles([{ name: 'nochmal.pdf', mimeType: 'application/pdf', buffer: secondPage }]);
+  await dialog.getByTestId('add-file-confirm').click();
+  await expect(dialog.getByTestId('add-duplicate')).toContainText('gehört schon zu einem anderen Beleg');
+  await expect(dialog.getByTestId('add-duplicate')).toContainText('Anderen Beleg übernehmen');
+
+  // Two new files as attachments, sent one after the other.
+  await dialog.getByTestId('add-role-attachment').check();
+  await dialog.getByTestId('add-file-input').setInputFiles([
+    { name: 'lieferschein.pdf', mimeType: 'application/pdf', buffer: makePdf(['Lieferschein 5512', 'Papier A4, 5 Pakete']) },
+    { name: 'zeiten.pdf', mimeType: 'application/pdf', buffer: makePdf(['Stundenzettel', 'Dezember 2026']) },
+  ]);
+  await expect(dialog.getByTestId('add-picked')).toContainText('2 Dateien gewählt');
+  await captureScreen(page, 'files-33-add-dialog', { locales: ['de-AT'] });
+  await dialog.getByTestId('add-file-confirm').click();
+  await expect(page.getByTestId('file-strip').getByRole('button')).toHaveText(['Seite 1', 'Seite 2', 'Anlage 1', 'Anlage 2']);
+  // Adding files did not rebuild the form.
+  await expect(supplier).toHaveValue('Papier Hofer (geändert)');
+  await expect(page.getByText('Nicht gespeicherte Änderungen').first()).toBeVisible();
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Gespeichert.', { exact: true })).toBeVisible();
+});
+
+test('arranging by keyboard, and splitting a file off as a receipt of its own', async () => {
+  await page.goto(`/receipts/${firstId}`);
+  await page.getByTestId('arrange-files').click();
+  const dialog = page.getByTestId('arrange-dialog');
+  const rows = dialog.getByTestId('arrange-row');
+  await expect(rows).toHaveCount(4);
+  // The first file stays a page; an attachment cannot come first.
+  await expect(rows.nth(0).getByTestId('arrange-role')).toBeDisabled();
+  await expect(rows.nth(0).getByTestId('arrange-why')).toContainText('Die erste Datei ist immer eine Seite.');
+  await expect(rows.nth(2).getByTestId('arrange-up')).toBeEnabled();
+  // Moves with the keyboard only: the focus stays on the button that moved.
+  await rows.nth(3).getByTestId('arrange-up').focus();
+  await page.keyboard.press('Enter');
+  await expect(rows.nth(2).getByTestId('arrange-up')).toBeFocused();
+  await rows.nth(1).getByTestId('arrange-role').selectOption('attachment');
+  await expect(page.getByTestId('file-strip').getByRole('button')).toHaveText(['Seite 1', 'Anlage 1', 'Anlage 2', 'Anlage 3']);
+  await rows.nth(1).getByTestId('arrange-role').selectOption('page');
+  await captureScreen(page, 'files-34-arrange');
+
+  await rows.nth(3).getByTestId('arrange-detach').click();
+  await expect(dialog.getByTestId('detached')).toContainText('ist jetzt ein eigener Beleg im Eingang');
+  const link = dialog.getByTestId('detached-link');
+  await expect(link).toHaveAttribute('href', /\/receipts\/[0-9a-f-]{36}$/u);
+  await dialog.getByRole('button', { name: 'Fertig' }).click();
+  await expect(page.getByTestId('file-strip').getByRole('button')).toHaveCount(3);
+});
+
+test('a file handed in after the booking: the booking stays, the file says when it came', async () => {
+  const id = await capture('buero.pdf', makePdf(['Buero Plus GmbH', 'Rechnung B-1 vom 10.03.2026', 'Summe 120,00 EUR inkl. 20 % USt']));
+  await settled(id);
+  await owner.command('receipt.update', {
+    id, kind: 'invoice', supplierName: 'Buero Plus GmbH', documentNumber: 'B-1', issueDate: '2026-03-10', currency: 'EUR', netTotal: 100_00, taxTotal: 20_00, grossTotal: 120_00,
+    lines: [{ description: 'Papier', accountId: expenseId, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
+  });
+  await owner.command('receipt.mark_ready', { id });
+  const booked = await owner.command<{ entry: { id: string } }>('receipt.book', { id, paymentDate: '2026-03-10', paymentAccount: 'bank' });
+  await owner.command('journal.post', { id: booked.entry.id });
+
+  await page.goto(`/receipts/${id}`);
+  await expect(page.getByTestId('arrange-files')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Datei nachreichen' }).click();
+  const dialog = page.getByTestId('add-file-dialog');
+  await expect(dialog.getByTestId('late-note')).toContainText('Die Buchung ändert sich dadurch nicht');
+  await dialog.getByTestId('add-file-input').setInputFiles([{ name: 'seite-zwei.pdf', mimeType: 'application/pdf', buffer: makePdf(['Buero Plus GmbH', 'Rechnung B-1, Seite 2']) }]);
+  await captureScreen(page, 'files-35-late-dialog', { locales: ['de-AT'] });
+  await dialog.getByTestId('add-file-confirm').click();
+  const strip = page.getByTestId('file-strip');
+  await expect(strip.getByRole('button')).toHaveText(['Seite 1', 'Seite 2']);
+  await expect(strip.getByTestId('file-late')).toContainText(/nachgereicht am \d\d\.\d\d\.\d{4}/u);
+  await expect(page.getByTestId('unread-pages')).toHaveCount(0);
+  const after = await settled(id);
+  expect(after.status).toBe('booked');
+  await captureScreen(page, 'files-36-late-file');
+});
+
+test('phone: the strip and the buttons above the document, the dialogs', async () => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/receipts/${firstId}`);
+  await page.getByRole('tab', { name: 'Dokument' }).click();
+  await expect(page.getByTestId('file-strip')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-files-30-strip', { locales: ['de-AT'] });
+  await page.getByTestId('arrange-files').click();
+  await expect(page.getByTestId('arrange-dialog')).toBeVisible();
+  await captureScreen(page, 'phone-files-31-arrange', { locales: ['de-AT'], fullPage: false });
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await page.getByTestId('add-file').click();
+  await expect(page.getByTestId('add-file-dialog')).toBeVisible();
+  await captureScreen(page, 'phone-files-32-add', { locales: ['de-AT'], fullPage: false });
+  await page.keyboard.press('Escape');
+  await expectAccessible(page, 'review with several files on a phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
