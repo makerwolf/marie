@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { checkReceipt, type CheckContext, type ReceiptCheck } from './checks.js';
 import { DUPLICATE_REASONS, findDuplicates, type DuplicateMatch } from './duplicates.js';
 import { EXTRACTION_SETTING_STORE, hostOf, viewOf, type ProbeResult, type ProviderCheckRequest, type ProviderCheckResult } from './extraction-setting.js';
+import { sha256Hex } from '@marie/files';
 import { networkOfHost, type ExtractionNetwork } from './extraction-destinations.js';
 import { EXTRACTION_TOKEN_STORE, type ExtractionTokenSealer } from './extraction-token.js';
 import { FIELD_LEVELS, fieldLevel, fieldUnchanged, heldLinePositions, type ModelFailureCode, type ModelPrediction, type PausingFailureCode } from './extraction.js';
@@ -77,7 +78,13 @@ export const receiptFileOutput = fileOutput.extend({
   addedLate: z.boolean(),
   /** When the file was added to this receipt; null for a file stored before this was recorded. */
   addedAt: z.string().nullable(),
+  /** The pages of the file that belong to this receipt (1-based, inclusive; a PDF only; ADR-0066): the same file can be the document of several receipts. Both null: the whole file. */
+  pageFrom: z.int().min(1).nullable(),
+  pageTo: z.int().min(1).nullable(),
 });
+
+/** A range of pages of a file (1-based, inclusive). */
+export const pageRangeOutput = z.object({ pageFrom: z.int().min(1), pageTo: z.int().min(1) });
 
 export const assetChoice = z.object({
   designation: z.string().min(1).max(200),
@@ -274,6 +281,11 @@ export const rulesExtractionOutput = z.object({
   fields: z.array(extractionFieldOutput),
   /** The files the run read, the first file first (ADR-0065). */
   fileIds: z.array(id),
+  /**
+   * The file holds several documents (ADR-0066 section 4): the pages of each, in order, at least two. Present only on a run that found them; such a first reading stored no values and the
+   * receipt waits in the inbox (outcome not_applied). `receipt.split` with these ranges cuts the receipt; `receipt.extract` with asOneDocument reads the file as one document.
+   */
+  documentRanges: z.array(pageRangeOutput).min(2).optional(),
   createdAt: z.string(),
 });
 
@@ -284,8 +296,10 @@ export function toExtractionOutput(detail: ReceiptDetail): z.output<typeof extra
   const run: ExtractionSummary | null = detail.extraction;
   if (run === null) return null;
   if (run.method === 'structured') return { ...run, problems: [...run.problems], fileIds: [...run.fileIds] };
+  const { documentRanges, ...rest } = run as typeof run & { documentRanges?: readonly { pageFrom: number; pageTo: number }[] };
   return {
-    ...run,
+    ...rest,
+    ...(documentRanges !== undefined && documentRanges.length >= 2 && { documentRanges: documentRanges.map((range) => ({ pageFrom: range.pageFrom, pageTo: range.pageTo })) }),
     problems: [...run.problems],
     fileIds: [...run.fileIds],
     fields: run.fields.map((field) => ({
@@ -452,6 +466,9 @@ export interface ReadingFile {
   readonly fileId: string;
   readonly storageKey: string;
   readonly mimeType: string;
+  /** The pages of the file that belong to the receipt (ADR-0066); absent: all. */
+  readonly pageFrom?: number | null | undefined;
+  readonly pageTo?: number | null | undefined;
 }
 
 interface ExtractionRequestBase {
@@ -465,6 +482,11 @@ interface ExtractionRequestBase {
   readonly userId: string;
   /** The further pages of the document, after the first file and in order (ADR-0065): all are read as one document. Absent or empty: the document is one file. */
   readonly furtherPages?: readonly ReadingFile[];
+  /** The pages of the first file that belong to the receipt (ADR-0066); absent: all. Only these pages are read, counted through the receipt's pages. */
+  readonly pageFrom?: number;
+  readonly pageTo?: number;
+  /** The person asked for the file to be read as one document: the job does not look for several documents in it (ADR-0066 section 4). */
+  readonly asOneDocument?: boolean;
 }
 
 /** A reading by a local model (ADR-0030). */
@@ -529,6 +551,11 @@ export interface ReceiptCommandOptions {
   readonly extraction?: ExtractionPort | undefined;
   /** What the organization knows about itself (VAT ids, names, own and private IBANs) for the reading by rules; absent: nothing is known, nothing is excluded. */
   readonly ownIdentity?: ((context: HandlerContext) => Promise<OwnIdentity>) | undefined;
+  /**
+   * The number of pages of a PDF (read in the isolated PDF process by the server); undefined when it cannot be told. Needed by `receipt.split` to check the ranges (without it the command is
+   * refused with `page_count_unavailable`); `receipt.merge` uses it to drop a range that covers the whole file again.
+   */
+  readonly pageCount?: ((bytes: Uint8Array, mimeType: string) => Promise<number | undefined>) | undefined;
   /** The contacts of the organization (name and VAT id, not archived) for the supplier name that a reading by rules looks up; absent: no contacts. */
   readonly knownContacts?: ((context: HandlerContext) => Promise<readonly { readonly name: string; readonly vatId: string | null }[]>) | undefined;
   /** Seals the token of an OpenAI-compatible provider for storage (ADR-0063); absent: `extraction_token.set` is refused with `extraction_token_unavailable`. */
@@ -596,6 +623,26 @@ export async function noProviderMessage(context: HandlerContext, extraction: Rec
   return 'Reading documents with a model is not turned on for this organization (extraction_settings.get says its state).';
 }
 
+/** What a reading needs of a receipt. */
+export interface ReadableReceipt {
+  readonly id: string;
+  readonly status: string;
+  readonly series: unknown;
+  readonly extraction: unknown;
+  readonly files: readonly { readonly id: string; readonly storageKey: string; readonly mimeType: string; readonly role?: string; readonly pageFrom?: number | null; readonly pageTo?: number | null }[];
+}
+
+/** How a reading was asked for: `replaces` (the state of a receipt in needs_review that the reading may replace), `asOneDocument` (do not look for several documents in the file). */
+export interface ReadingAsked {
+  readonly replaces?: string;
+  readonly asOneDocument?: boolean;
+}
+
+/** The pages of the first file of a receipt, for a request: nothing when the receipt takes the whole file. */
+export function firstRangeOf(file: { readonly pageFrom?: number | null; readonly pageTo?: number | null }): { pageFrom?: number; pageTo?: number } {
+  return file.pageFrom != null && file.pageTo != null ? { pageFrom: file.pageFrom, pageTo: file.pageTo } : {};
+}
+
 /**
  * Asks for a reading by rules (ADR-0060) after the command has committed: of the text layer of a PDF, or of the text that the server's recognition reads from a scan or photo
  * (slice 4, only when the port says the recognition is there). For a receipt in the inbox without a run, when the caller acts
@@ -605,9 +652,9 @@ export async function noProviderMessage(context: HandlerContext, extraction: Rec
 export async function askForRulesReading(
   context: HandlerContext,
   options: ReceiptCommandOptions,
-  receipt: { readonly id: string; readonly status: string; readonly series: unknown; readonly extraction: unknown; readonly files: readonly { readonly id: string; readonly storageKey: string; readonly mimeType: string; readonly role?: string }[] },
+  receipt: ReadableReceipt,
   /** Set when the person asked for the reading (`receipt.extract`): a receipt that was read before is read again, and `replaces` (the state of a receipt in needs_review) is handed to the request. */
-  asked?: { readonly replaces?: string },
+  asked?: ReadingAsked,
 ): Promise<boolean> {
   const extraction = options.extraction;
   const file = receipt.files[0];
@@ -633,8 +680,47 @@ export async function askForRulesReading(
     userId,
     own,
     ...(further.length > 0 && { furtherPages: further }),
+    ...firstRangeOf(file),
+    ...(asked?.asOneDocument === true && { asOneDocument: true }),
     ...(paused != null && { modelFailure: paused.code }),
     ...(asked?.replaces !== undefined && { replaces: asked.replaces }),
+  };
+  const organizationId = context.organizationId;
+  context.tx.get(COMMIT_HOOKS).add(
+    () => extraction.start(request),
+    () => extraction.release(organizationId, receipt.id),
+  );
+  return true;
+}
+
+/**
+ * Asks for the reading of a receipt after the command has committed, the way a newly captured receipt is read: by the model of the organization when one is set up, else by the rules.
+ * `asked` lifts the condition of a first reading (a receipt in the inbox without a run): the receipt is read now, and `replaces` lets a reading replace what a person entered
+ * (a receipt in needs_review). Returns whether a job was asked for. Used after a split (ADR-0066 section 2).
+ */
+export async function askForReading(context: HandlerContext, options: ReceiptCommandOptions, receipt: ReadableReceipt, asked: ReadingAsked = {}): Promise<boolean> {
+  const extraction = options.extraction;
+  const file = receipt.files[0];
+  const userId = personOf(context);
+  if (extraction === undefined || file === undefined || userId === undefined || receipt.series !== null || !MODEL_READABLE.test(file.mimeType)) return false;
+  const reading = await readingSetting(context, options);
+  if (reading === undefined) return askForRulesReading(context, options, receipt, asked);
+  if (!extraction.reserve(context.organizationId, receipt.id)) return false;
+  const further = furtherPagesOf(receipt.files);
+  const request: ModelExtractionRequest = {
+    kind: 'model',
+    organizationId: context.organizationId,
+    receiptId: receipt.id,
+    fileId: file.id,
+    storageKey: file.storageKey,
+    mimeType: file.mimeType,
+    userId,
+    own: await ownIdentityOf(context, options),
+    ...(further.length > 0 && { furtherPages: further }),
+    ...firstRangeOf(file),
+    ...(asked.asOneDocument === true && { asOneDocument: true }),
+    ...reading,
+    ...(asked.replaces !== undefined && { replaces: asked.replaces }),
   };
   const organizationId = context.organizationId;
   context.tx.get(COMMIT_HOOKS).add(
@@ -728,8 +814,21 @@ export function roleOfAddedFile(receipt: { readonly files: readonly unknown[]; r
 }
 
 /** The pages of a document after the first file, as a reading takes them: files with the role page and a type a reading takes, in order. */
-export function furtherPagesOf(files: readonly { readonly id: string; readonly storageKey: string; readonly mimeType: string; readonly role?: string }[]): ReadingFile[] {
-  return files.slice(1).filter((file) => (file.role ?? 'page') === 'page' && MODEL_READABLE.test(file.mimeType)).map((file) => ({ fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType }));
+export function furtherPagesOf(files: readonly { readonly id: string; readonly storageKey: string; readonly mimeType: string; readonly role?: string; readonly pageFrom?: number | null; readonly pageTo?: number | null }[]): ReadingFile[] {
+  return files
+    .slice(1)
+    .filter((file) => (file.role ?? 'page') === 'page' && MODEL_READABLE.test(file.mimeType))
+    .map((file) => ({ fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, ...firstRangeOf(file) }));
+}
+
+/**
+ * The state of a receipt as a short hash: its header, payment hints, status and lines, never the run or the files. A second reading
+ * (`receipt.extract` with `replace`) remembers it when it is asked for and is applied only while the receipt still has it, so a change made while
+ * the model read (also a change back) is never written over. The value is a hash of document content: it is not output and not audited.
+ */
+export function receiptStateOf(receipt: ReceiptDetail): string {
+  const { files: _files, mergedIntoId: _mergedIntoId, entries: _entries, extraction: _extraction, reviewedAt: _reviewedAt, extractionHint: _extractionHint, ...rest } = receipt;
+  return sha256Hex(new TextEncoder().encode(JSON.stringify(rest)));
 }
 
 export async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<DetailOutput> {

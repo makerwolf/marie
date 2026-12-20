@@ -207,6 +207,8 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.arrange_files': ['receipts:write', 'draft'],
       'receipt.merge': ['receipts:write', 'draft'],
       'receipt.detach_file': ['receipts:write', 'draft'],
+      // ADR-0066: one file with several documents
+      'receipt.split': ['receipts:write', 'draft'],
       'receipt.add_late_file': ['receipts:write', 'irreversible'],
     });
   });
