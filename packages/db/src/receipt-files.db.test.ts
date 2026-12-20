@@ -202,6 +202,17 @@ describe.skipIf(!databaseTestsEnabled)('several files of a receipt on PostgreSQL
       expect(event?.entry).not.toContain(png(41).contentBase64.slice(0, 60));
     });
 
+    it('an agent is held for approval with the receipt it names, and is refused a file nobody has seen', async () => {
+      const other = await capture(orgs.main, 'agent-page');
+      const agent: CommandContext = { ...ctx(orgs.main), channel: 'mcp', actor: { type: 'agent', id: 'agent-1', onBehalfOfUserId: orgs.main.user, grantId: '00000000-0000-7000-8000-000000000001', scopes: SCOPES } };
+      expect(await executor.execute('receipt.add_late_file', { receiptId: booked, file: png(45) }, agent)).toMatchObject({ status: 'rejected', reason: 'preview_failed' });
+      expect(await executor.execute('receipt.add_late_file', { receiptId: booked, fromReceiptId: other }, agent)).toMatchObject({
+        status: 'confirmation_required',
+        preview: { receipt: { id: booked }, from: { id: other }, files: [{ originalName: 'agent-page.pdf' }] },
+      });
+      expect(await run(orgs.main, 'receipt.get', { id: other })).toMatchObject({ mergedInto: null, status: 'inbox' });
+    });
+
     it('takes the files of another receipt, which is rejected and names the booked one', async () => {
       const other = await capture(orgs.main);
       await run(orgs.main, 'receipt.attach_file', { receiptId: other, file: png(51) });

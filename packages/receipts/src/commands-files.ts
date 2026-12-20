@@ -39,6 +39,33 @@ async function retentionOf(context: HandlerContext, countries: CountryRegistry, 
   return retainUntilSafe(countries, organization.country, receipt.issueDate ?? today(context), today(context));
 }
 
+/** Refuses a merge of `source` into `target` that the rules of ADR-0065 section 2 do not allow; changes nothing. */
+function assertCanTake(context: HandlerContext, options: ReceiptCommandOptions, target: ReceiptDetail, source: ReceiptDetail): void {
+  if (source.id === target.id) throw new ReceiptError('invalid_input', 'A receipt cannot take its own files.');
+  if (source.mergedIntoId !== null) throw new ReceiptError('merged_receipt', 'The other receipt was merged into a receipt already; its files are there.');
+  if (isFrozen(source)) throw new ReceiptError('frozen', 'The other receipt is booked, imported or has a booking draft; its files cannot be moved.');
+  if (source.status === 'duplicate') throw new ReceiptError('wrong_status', 'The other receipt is marked as a duplicate; reopen or reject it first.');
+  if (source.series !== null) throw new ReceiptError('series_receipt', 'The other receipt belongs to a receipt series; its files stay with it.');
+  if (source.extraction?.method === 'structured') throw new ReceiptError('structured_run', 'The values of the other receipt come from a structured e-invoice; it is a document of its own and cannot be merged.');
+  if (source.direction !== target.direction) throw new ReceiptError('invalid_input', `The other receipt is ${source.direction === 'income' ? 'an income' : 'an expense'} receipt, this one is ${target.direction === 'income' ? 'an income' : 'an expense'} receipt; change the direction of one first.`);
+  if (source.files.length === 0) throw new ReceiptError('file_not_found', 'The other receipt has no file to move.');
+  if (options.extraction?.isBusy(context.organizationId, source.id) === true) throw new ReceiptError('job_running', 'A job is reading the other receipt; wait until it is done.');
+  if (target.files.length + source.files.length > MAX_RECEIPT_FILES) {
+    throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files; this one has ${target.files.length}, the other ${source.files.length}.`);
+  }
+}
+
+function assertLate(receipt: ReceiptDetail): void {
+  if (isFrozen(receipt)) return;
+  throw new ReceiptError(
+    'wrong_status',
+    `The receipt is ${receipt.status} and not booked, imported or in booking: a late file is for those. Use receipt.attach_file (a new file) or receipt.merge (a receipt that exists) for a receipt that is still open.`,
+  );
+}
+
+/** What names a receipt to the person who approves. */
+const named = (receipt: ReceiptDetail) => ({ id: receipt.id, supplierName: receipt.supplierName, documentNumber: receipt.documentNumber, issueDate: receipt.issueDate, currency: receipt.currency, grossTotal: receipt.grossTotal });
+
 /**
  * Moves all files of `source` to the end of `target` and sets `source` aside as merged (ADR-0065 section 2). The pages of the source take `pageRole`, its attachments stay
  * attachments; an XML file, and every file on a target whose values come from a structured e-invoice, is an attachment. The source is open (inbox, needs_review, ready) or rejected,
@@ -52,18 +79,7 @@ async function takeFilesOf(
   source: ReceiptDetail,
   pageRole: ReceiptFileRole,
 ): Promise<void> {
-  if (source.id === target.id) throw new ReceiptError('invalid_input', 'A receipt cannot take its own files.');
-  if (source.mergedIntoId !== null) throw new ReceiptError('merged_receipt', 'The other receipt was merged into a receipt already; its files are there.');
-  if (isFrozen(source)) throw new ReceiptError('frozen', 'The other receipt is booked, imported or has a booking draft; its files cannot be moved.');
-  if (source.status === 'duplicate') throw new ReceiptError('wrong_status', 'The other receipt is marked as a duplicate; reopen or reject it first.');
-  if (source.series !== null) throw new ReceiptError('series_receipt', 'The other receipt belongs to a receipt series; its files stay with it.');
-  if (source.extraction?.method === 'structured') throw new ReceiptError('structured_run', 'The values of the other receipt come from a structured e-invoice; it is a document of its own and cannot be merged.');
-  if (source.direction !== target.direction) throw new ReceiptError('invalid_input', `The other receipt is ${source.direction === 'income' ? 'an income' : 'an expense'} receipt, this one is ${target.direction === 'income' ? 'an income' : 'an expense'} receipt; change the direction of one first.`);
-  if (source.files.length === 0) throw new ReceiptError('file_not_found', 'The other receipt has no file to move.');
-  if (options.extraction?.isBusy(context.organizationId, source.id) === true) throw new ReceiptError('job_running', 'A job is reading the other receipt; wait until it is done.');
-  if (target.files.length + source.files.length > MAX_RECEIPT_FILES) {
-    throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files; this one has ${target.files.length}, the other ${source.files.length}.`);
-  }
+  assertCanTake(context, options, target, source);
   const moved = source.files.map((file, index): { fileId: string; role: ReceiptFileRole } => {
     if (target.files.length === 0 && index === 0) return { fileId: file.id, role: 'page' };
     const forced = file.role === 'attachment' || file.mimeType === 'application/xml' || target.extraction?.method === 'structured';
@@ -196,7 +212,7 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
         'Add a file to a receipt that is booked, imported or has a booking draft (ADR-0065 section 3): the second page found later, a delivery note, the document of an imported receipt that came without one. ' +
         'Either file (a new document: fileName, contentBase64) or fromReceiptId (all files of another receipt, as receipt.merge moves them: the other receipt is rejected and names this one), exactly one of them. ' +
         'The file goes to the end, with the role (page by default; an XML file on a receipt that has a file is an attachment). No value of the receipt changes and no entry is made or changed; the file is marked addedLate with its time and cannot be moved, reordered or given another role while the receipt stays booked. ' +
-        'It works in a closed year too, and it cannot be taken back, so an agent needs a person\'s approval. Only for such a frozen receipt (wrong_status otherwise: for a receipt that is still open use receipt.attach_file with a new file or receipt.merge with a receipt that exists). ' +
+        'It works in a closed year too, and it cannot be taken back, so an agent needs a person\'s approval; an agent gives fromReceiptId, never file (capture the document first with receipt.capture: the person who approves must be able to look at it). Only for such a frozen receipt (wrong_status otherwise: for a receipt that is still open use receipt.attach_file with a new file or receipt.merge with a receipt that exists). ' +
         'The same rules as receipt.merge hold for the other receipt, and a new file must be new to the organization (duplicate_file). At most 20 files (too_many_files). Nothing is read.',
       input: z
         .object({
@@ -220,16 +236,22 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
         };
       },
       auditOutput: (output) => redactReceiptForAudit(output),
+      // Shown to the person who approves; a command that would be refused is never held.
+      preview: async (input, context) => {
+        if (input.fromReceiptId === undefined) {
+          throw new ReceiptError('invalid_input', 'An agent gives fromReceiptId, not file: capture the document first (receipt.capture), so that the person who approves can look at it.');
+        }
+        const receipt = await requireReceipt(context, input.receiptId);
+        assertLate(receipt);
+        const source = await requireReceipt(context, input.fromReceiptId);
+        assertCanTake(context, options, receipt, source);
+        return { receipt: named(receipt), from: named(source), role: input.role ?? 'page', files: source.files.map((file) => ({ id: file.id, originalName: file.originalName })) };
+      },
       handler: async (input, context) => {
         const repo = repository(context);
         await lockInOrder(context, input.receiptId, ...(input.fromReceiptId === undefined ? [] : [input.fromReceiptId]));
         const receipt = await requireReceipt(context, input.receiptId);
-        if (!isFrozen(receipt)) {
-          throw new ReceiptError(
-            'wrong_status',
-            `The receipt is ${receipt.status} and not booked, imported or in booking: a late file is for those. Use receipt.attach_file (a new file) or receipt.merge (a receipt that exists) for a receipt that is still open.`,
-          );
-        }
+        assertLate(receipt);
         const requested = input.role ?? 'page';
         if (input.fromReceiptId !== undefined) {
           const source = await requireReceipt(context, input.fromReceiptId);
