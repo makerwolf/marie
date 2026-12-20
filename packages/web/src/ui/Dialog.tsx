@@ -54,7 +54,10 @@ export function Dialog({
       ref={ref}
       className={`${styles['dialog']} ${wide === 'table' ? styles['table'] : wide === 'entry' ? styles['entry'] : wide ? styles['wide'] : ''}`}
       aria-labelledby={labelledBy}
-      onClose={onClose}
+      // The `close` event arrives a task after `close()`: a dialog opened again in between is open, and the late event is not its own.
+      onClose={() => {
+        if (ref.current?.open !== true) onClose();
+      }}
       onClick={(event) => {
         if (event.target === ref.current) onClose();
       }}

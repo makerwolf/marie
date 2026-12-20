@@ -102,6 +102,7 @@ export function ExtractionNote({
     );
   }
   const canAsk = canWrite && state?.providerOn === true && status === 'inbox' && receiptId !== undefined && modelReadable(mimeType);
+  const canAskByRules = canWrite && state?.providerOn === false && rulesCanRead && status === 'inbox' && receiptId !== undefined && modelReadable(mimeType) && !inSeries;
   // A second reading (`receipt.extract` with `replace`): a receipt in review, read before or filled by hand, never a series receipt or a structured e-invoice.
   const canAskAgain =
     canWrite && (state?.providerOn === true || rulesCanRead) && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method !== 'structured');
@@ -116,6 +117,16 @@ export function ExtractionNote({
       );
     }
     // Nothing was decided about receipt recognition: a receipt in the inbox that no model will read says where to set it up (ADR-0056, section 4).
+    // No model, but MARIE's rules can read it (a PDF, or a photo or scan with the server's text recognition): the first reading is offered here too (ADR-0065 section 6: pages that were
+    // uploaded one by one are not read before the last one is there, and a closed page leaves them unread).
+    if (canAskByRules) {
+      return (
+        <Alert kind="info" title={t('extraction.idle.title')} live={false}>
+          <span>{t('rfiles.idle.rules.body')}</span>
+          <ReadAgain first modelOn={false} receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} />
+        </Alert>
+      );
+    }
     if (canSetUp && state?.setting === 'undecided' && status === 'inbox') return <ExtractionHintBox title={t('extraction.idle.title')} />;
     if (!canAsk) return null;
     return (
@@ -292,7 +303,7 @@ export function ReadAgain({ receiptId, unsaved, storedHint, first = false, model
         <div className="stack">
           <h2 id={titleId}>{t(first ? 'extraction.first.title' : 'extraction.again.title')}</h2>
           {!first && <p>{t(modelOn ? 'extraction.again.body' : 'rfiles.again.rules.body')}</p>}
-          <ExtractionHintField value={hint} onChange={setHint} label={t(first ? 'upload.ask.label' : 'extraction.again.hint.label')} help={t(first ? 'extraction.first.help' : 'extraction.again.hint.help')} autoFocus={first} testId="extract-again-hint" onEnter={() => !ask.isPending && ask.mutate()} />
+          <ExtractionHintField value={hint} onChange={setHint} label={t(first ? 'upload.ask.label' : 'extraction.again.hint.label')} help={t(first ? (modelOn ? 'extraction.first.help' : 'rfiles.first.rules.help') : 'extraction.again.hint.help')} autoFocus={first} testId="extract-again-hint" onEnter={() => !ask.isPending && ask.mutate()} />
           {ask.error !== null && <ErrorNotice error={ask.error} />}
           <div className="cluster">
             <button type="button" className="btn btn-primary" disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract-again-confirm">
