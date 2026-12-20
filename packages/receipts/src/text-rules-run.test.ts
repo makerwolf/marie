@@ -54,12 +54,12 @@ const toy: CountryModule = {
   meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2030-12-31' },
   taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
   tax: {
-    codes: () => [code('XX:vat.std'), code('XX:vat.in', { direction: 'input' }), code('XX:vat.ic', { direction: 'input', category: 'intra_community', rate: 1000 }), code('XX:vat.none', { direction: 'input', category: 'exempt', rate: 0 })],
+    codes: () => [code('XX:vat.std'), code('XX:vat.in', { direction: 'input' }), code('XX:vat.ic', { direction: 'input', category: 'intra_community', rate: 1000 }), code('XX:vat.foreign', { direction: 'input', category: 'reverse_charge', rate: 2000 }), code('XX:vat.none', { direction: 'input', category: 'exempt', rate: 0 })],
     taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
     resolve: NO_INVOICING.resolve,
     rateDate: (input) => ({ date: input.supplyDate ?? input.paymentDate, assumed: false, source }),
   },
-  chart: { template: () => [], systemAccounts: () => ({}), parkingWithoutTax: { categoryKey: 'XX:car', taxCodeKey: 'XX:vat.none', source } },
+  chart: { template: () => [], systemAccounts: () => ({}), parkingWithoutTax: { categoryKey: 'XX:car', taxCodeKey: 'XX:vat.none', source }, serviceFromThirdCountry: { taxCodeKey: 'XX:vat.foreign', source } },
   forms: { lineLabels: () => ({}), dueDate: () => undefined, versions: () => [], finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); } },
   thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
@@ -517,6 +517,58 @@ describe('a parking ticket that shows no tax (ADR-0057)', () => {
     const receipt = (await capture(env, samplePdf('park4'), { direction: 'income' }))['receipt'];
     await storeRules(env, receipt, ticket());
     expect((await run(env, 'receipt.get', { id: receipt['id'] }))['lines']).toEqual([]);
+  });
+});
+
+describe('a supplier outside the EU that shows no tax (ADR-0057)', () => {
+  const derived = { confidence: 0.7, reasons: ['grounded', 'role_confirmed', 'arithmetic_ok', 'no_tax_shown'] };
+  const invoice = (extra: Record<string, unknown> = {}): ModelPrediction => ({
+    fields: {
+      issueDate: { value: '2026-11-20', confidence: 0.95, reasons: ['grounded'] },
+      net: { value: 12900, ...derived },
+      tax: { value: 0, ...derived },
+      gross: { value: 12900, confidence: 0.7, reasons: ['grounded', 'role_confirmed'] },
+      taxBreakdown: { value: [{ rateBp: 0, base: 12900, tax: 0 }], ...derived },
+      taxNote: { value: 'third_country_without_tax', confidence: 0.8, reasons: ['grounded'] },
+      ...extra,
+    },
+  });
+  const fieldOf = (got: Record<string, any>, name: string) => (got['extraction'].fields as { name: string; reasons: string[]; level: string; held?: unknown }[]).find((entry) => entry.name === name);
+
+  it('gives one line without tax and the code of the country module, to be checked', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('us')))['receipt'];
+    await storeRules(env, receipt, invoice());
+    const got = await run(env, 'receipt.get', { id: receipt['id'] });
+    expect(got).toMatchObject({ status: 'needs_review', netTotal: 12900, taxTotal: 0, grossTotal: 12900, lines: [{ net: 12900, tax: 0, accountId: null, taxCodeKey: 'XX:vat.foreign' }] });
+    expect(got['extraction'].problems).toEqual([]);
+    expect(fieldOf(got, 'lines')).toMatchObject({ level: 'check' });
+    expect(fieldOf(got, 'lineTaxCodes')).toMatchObject({ held: [{ position: 1, reason: 'from_foreign_supplier' }] });
+  });
+
+  it('takes the code the earlier booked receipts of the supplier agree on, and the usual one when they do not', async () => {
+    const line = (taxCodeKey: string) => ({ position: 1, accountId: null, taxCodeKey, net: 5000, tax: 0, description: 'Plan' });
+    const earlier = (id: string, taxCodeKey: string) => ({ id, issueDate: '2026-10-20', createdAt: '2026-10-21T10:00:00Z', supplierName: null, supplierVatId: 'EU372012345', lines: [line(taxCodeKey)] });
+    const codeWith = async (history: ReturnType<typeof earlier>[], name: string) => {
+      const env = setup();
+      env.receipts.supplierHistory = async () => history;
+      const receipt = (await capture(env, samplePdf(name)))['receipt'];
+      await storeRules(env, receipt, invoice({ supplierVatId: { value: 'EU372012345', confidence: 0.95, reasons: ['grounded'] } }));
+      const got = await run(env, 'receipt.get', { id: receipt['id'] });
+      return [got['lines'][0].taxCodeKey, fieldOf(got, 'lineTaxCodes')?.reasons];
+    };
+    expect(await codeWith([earlier('a', 'XX:vat.none')], 'us1')).toEqual(['XX:vat.none', ['from_history']]);
+    expect(await codeWith([earlier('a', 'XX:vat.none'), earlier('b', 'XX:vat.foreign')], 'us2')).toEqual(['XX:vat.foreign', ['from_foreign_supplier']]);
+  });
+
+  it('gives no code to a supplier with a VAT id of the own country, nor to an income receipt', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('us3')))['receipt'];
+    await storeRules(env, receipt, invoice({ supplierVatId: { value: 'XX123456789', confidence: 0.95, reasons: ['grounded'] } }));
+    expect((await run(env, 'receipt.get', { id: receipt['id'] }))['lines']).toMatchObject([{ taxCodeKey: null }]);
+    const income = (await capture(env, samplePdf('us4'), { direction: 'income' }))['receipt'];
+    await storeRules(env, income, invoice());
+    expect((await run(env, 'receipt.get', { id: income['id'] }))['lines']).toMatchObject([{ taxCodeKey: null }]);
   });
 });
 
