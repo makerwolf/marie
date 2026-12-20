@@ -17,6 +17,7 @@ import { useLineProposals } from './useLineProposals';
 import { FxBlock } from './FxBlock';
 import { AutoBookedNotice } from '../bank/AutoBookedNotice';
 import { DuplicateNotice } from './DuplicateNotice';
+import { JustBookedNotice } from './JustBookedNotice';
 import { SeveralDocumentsNotice } from './SeveralDocumentsNotice';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
@@ -156,7 +157,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
       } else if (modifier && event.key === 'Enter' && document.querySelector('dialog[open]') === null) {
         event.preventDefault();
         if (api.current?.canBook === true) api.current.book();
-        else if (api.current?.canMarkReady === true) api.current.markReady();
+        else if (api.current?.canMarkReady === true) api.current.readyAndBook();
       } else if (event.key === 'n' && !modifier && !event.altKey && !isTyping(event.target) && document.querySelector('dialog[open]') === null && next.data !== null && next.data !== undefined && !dirtyRef.current) {
         event.preventDefault();
         goNext();
@@ -274,6 +275,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
           <ImportedNote receipt={data} />
           <SeveralDocumentsNotice receipt={data} canWrite={canWrite} />
           <DuplicateNotice receipt={data} />
+          <JustBookedNotice />
           <AutoBookedNotice kind="receipt" id={data.id} />
           {reversal !== undefined && (
             <Alert kind="info" title={t('review.reversed.title')}>
