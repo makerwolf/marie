@@ -512,3 +512,12 @@ Limits:
   UStG) was **not** found in the UStR (Rz 1931 assumed, not read): the
   default tax code of the category stays a proposal the person checks. Not
   reviewed by a tax advisor.
+
+## As built (2026-12-21, a rounding cent between the printed amounts)
+
+A till may round net and tax each up from the gross, so that the printed net and tax add up to one cent more than the amount paid (75,27
+gross, 12,55 tax, 62,73 net). When the lines built from a reading miss the read gross total by at most one cent per line, the gross and
+the printed tax stay and the net of the line with the largest net gives way (`net_adjusted_to_gross` among the reasons of the `lines`
+field; for the line of the totals the net becomes gross minus the read tax). The header totals stay as printed, so "Laut Dokument" shows
+the printed net. Limits: only gaps up to one cent per line; the net, not the tax, gives way; receipts read before keep their lines until
+read again; not tried with a real model run.
