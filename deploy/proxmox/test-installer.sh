@@ -436,6 +436,11 @@ export STUB_OLD_TARBALL=1; upd v2026.12.0-alpha.9
 unset STUB_OLD_TARBALL
 upd 'v1;rm'
 [ "$RC" != 0 ] && ok "a bad tag is refused" || bad "a bad tag is refused"
+new_case; TG="$T/t$case_no"; install_fake "$TG" 4d152d6afc9a
+upd
+[ "$RC" != 0 ] && [ "$(cur)" = 4d152d6afc9a ] && has 'cannot be told' "$OUT" && ok "a version from ship.sh is not replaced without --force" || bad "a version from ship.sh is not replaced without --force" "$(cat "$OUT")"
+upd --force v2026.12.0-alpha.9
+[ "$RC" = 0 ] && [ "$(cur)" = v2026.12.0-alpha.9 ] && ok "--force moves from a ship.sh version to a release" || bad "--force moves from a ship.sh version to a release" "$(cat "$OUT")"
 rm "$TG/marie.env"; upd
 [ "$RC" != 0 ] && has 'marie.env is missing' "$OUT" && ok "refuses without marie.env" || bad "refuses without marie.env"
 
@@ -462,7 +467,7 @@ chmod +x "$BIN"/*
 
 boot() { # sets RC; env: ACCESS DOMAIN
   PATH="$BIN:$PATH" MARIE_INSTALL_DIR="$ID" MARIE_INSTALL_LOG="$ID/install.log" MARIE_TARGET_DIR="$TG" MARIE_BOOTSTRAP_POLL=0 MARIE_INSTALL_BACKUP_DIR="$TG/bk" \
-    "$here/bootstrap.sh" >"$OUT" 2>&1 </dev/null
+    "${BOOT:-$here/bootstrap.sh}" >"$OUT" 2>&1 </dev/null
   RC=$?
 }
 prep_boot() { # ACCESS DOMAIN
@@ -492,6 +497,15 @@ boot
 [ "$(grep -c '^marie up' "$STUB_LOG")" = 2 ] && ok "marie up runs again" || bad "marie up runs again"
 [ "$(ls -A "$TG/releases" | wc -l | tr -d ' ')" = 1 ] && ok "no leftovers in releases" || bad "no leftovers in releases" "$(ls -A "$TG/releases")"
 [ "$(grep -c '^MARIE_SECRET_KEY' "$TG/marie.env")" = 1 ] && ok "marie.env not rewritten" || bad "marie.env not rewritten"
+
+mkdir -p "$TG/releases/v2026.12.0-alpha.10"; ln -sfn releases/v2026.12.0-alpha.10 "$TG/current"
+boot
+[ "$RC" = 0 ] && [ "$(basename "$(readlink "$TG/current")")" = v2026.12.0-alpha.10 ] && ok "a run after a later update does not go back" || bad "a run after a later update does not go back"
+
+prep_boot lan marie.example.lan
+ln -s "$here/bootstrap.sh" "$T/marie-install"
+BOOT="$T/marie-install" boot
+[ "$RC" = 0 ] && [ "$(sval state)" = "done" ] && ok "started through a link, as in the VM" || bad "started through a link, as in the VM" "$(cat "$OUT")"
 
 prep_boot public marie.example.com
 boot

@@ -10,7 +10,8 @@
 # /var/log/marie-install.log      everything, mode 600. The setup token is never written to it.
 set -euo pipefail
 umask 077
-here="$(cd "$(dirname "$0")" && pwd)"
+# Started through the link /usr/local/sbin/marie-install: the files beside this one lie where the link points.
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 # shellcheck source=release-lib.sh
 . "$here/release-lib.sh"
 
@@ -19,6 +20,7 @@ log_file="${MARIE_INSTALL_LOG:-/var/log/marie-install.log}"
 target="$(marie_target)"
 status_file="$state_dir/status"
 poll="${MARIE_BOOTSTRAP_POLL:-5}"
+export HOME="${HOME:-/root}" DEBIAN_FRONTEND=noninteractive   # systemd-run sets no HOME
 tailscale_wait_seconds="${MARIE_TAILSCALE_WAIT:-86400}"
 
 mkdir -p "$state_dir"
@@ -75,6 +77,13 @@ if [ "$access" != tailscale ]; then
 fi
 log "Installing release $release_name, access $access."
 
+# After a later update.sh this installer has nothing to do: going on would switch back to its older release.
+installed="$(marie_installed_release)"
+if [ -f "$target/marie.env" ] && [ -n "$installed" ] && [ "$installed" != "$release_name" ]; then
+  log "Release $installed is installed, not $release_name of this installer. Nothing was changed; use update.sh."
+  exit 0
+fi
+
 # --- 1. source
 step unpack "Unpacking the source of $release_name"
 marie_unpack_release "$state_dir/source.tar.gz" "$release_name"
@@ -83,6 +92,13 @@ deploy="$target/current/deploy"
 status_set release "$release_name"
 
 # --- 2. Docker and the nightly backup
+# The first start of Debian runs its own apt jobs, which hold the locks that install.sh needs.
+waited=0
+while grep -Eq '^(active|activating)$' <<<"$(systemctl show -p ActiveState --value apt-daily.service apt-daily-upgrade.service 2>/dev/null || true)"; do
+  [ "$waited" != 0 ] || step apt "Waiting for Debian's own package update to end"
+  [ "$waited" -lt 900 ] || { log "apt is still busy after 15 minutes."; exit 1; }
+  sleep 5; waited=$((waited + 5))
+done
 step docker "Installing Docker and the nightly backup (a few minutes)"
 "$deploy/proxmox/install.sh"
 
@@ -164,7 +180,7 @@ elif f == "domain":
         link="$(grep -Eo 'https://[A-Za-z0-9./_-]+' "$up_out" | head -n 1 || true)"
         if [ -n "$link" ] && [ "$link" != "$shown" ]; then
           shown="$link"; log "Sign-in link for Tailscale: $link"
-          status_set tailscale_login "$link" message "Open the link to sign in to Tailscale (tailscale_login)"
+          status_set tailscale_login "$link" message "Waiting for you to open the sign-in link of Tailscale"
         fi
         if ! kill -0 "$up_pid" 2>/dev/null && [ "$(json_get state)" != Running ]; then
           wait "$up_pid" || { log "tailscale up failed:"; cat "$up_out"; exit 1; }

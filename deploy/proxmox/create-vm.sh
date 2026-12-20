@@ -126,7 +126,10 @@ on_error() {
 on_interrupt() {
   trap - INT TERM
   warn ""
-  if [ "$phase" = following ] || [ "$phase" = created ]; then
+  if [ "$phase" = created ]; then
+    warn "Stopped while VM $vm_id_created was being created. It may be incomplete. To remove it, with its disks:"
+    warn "  qm stop $vm_id_created; qm destroy $vm_id_created --purge 1 --destroy-unreferenced-disks 1"
+  elif [ "$phase" = following ]; then
     warn "Stopped. The installation inside VM $vm_id_created goes on without this script. Follow it again with:"
     warn "  $0 --follow $vm_id_created"
   else
@@ -337,7 +340,7 @@ YAML
   fi
   cat <<'YAML'
 runcmd:
-  - [systemctl, enable, --now, qemu-guest-agent]
+  - [systemctl, start, qemu-guest-agent]
   - |
     set -eu
     install -d -m 700 /var/lib/marie-install /mnt/marie-seed
