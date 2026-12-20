@@ -160,7 +160,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     const status = await ownerClient.get('/api/installation/backup');
     expect(status.status).toBe(200);
     expect(status.headers.get('cache-control')).toBe('no-store');
-    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
+    expect(status.json()).toEqual({ isInstallationOwner: true, nightlyIncludeImport: false, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
   });
 
   it('shows any signed-in person the status, owner or not, and nobody who is not signed in', async () => {
@@ -191,6 +191,30 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     const refused = await create(memberClient, member);
     expect([refused.status, refused.json().error.reason]).toEqual([403, 'not_installation_owner']);
     expect(await storedKeys()).toHaveLength(0);
+  });
+
+  it('lets only the installation owner switch the nightly backup of the exports, strictly with a boolean, and writes it to the audit log', async () => {
+    const put = (client: Client, body: unknown) => client.send('PUT', '/api/installation/backup-settings', body);
+    const memberClient = await signIn(member);
+    const refused = await put(memberClient, { nightlyIncludeImport: true });
+    expect([refused.status, refused.json().error.reason]).toEqual([403, 'not_installation_owner']);
+    expect((await put(new Client(app.origin), { nightlyIncludeImport: true })).status).toBe(401);
+    for (const bad of [{}, { nightlyIncludeImport: 'true' }, { nightlyIncludeImport: 1 }, { nightlyIncludeImport: null }]) {
+      expect((await put(ownerClient, bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await ownerClient.get('/api/installation/backup')).json().nightlyIncludeImport).toBe(false);
+    const done = await put(ownerClient, { nightlyIncludeImport: true });
+    expect([done.status, done.json()]).toEqual([200, { nightlyIncludeImport: true }]);
+    expect((await ownerClient.get('/api/installation/backup')).json().nightlyIncludeImport).toBe(true);
+    // a member never sees it
+    expect((await memberClient.get('/api/installation/backup')).json().nightlyIncludeImport).toBe(false);
+    expect((await put(ownerClient, { nightlyIncludeImport: false })).status).toBe(200);
+    expect((await ownerClient.get('/api/installation/backup')).json().nightlyIncludeImport).toBe(false);
+    const events = (await t.admin.query<{ entry: { actorId: string; input: unknown } }>(`SELECT entry FROM audit_event WHERE entry->>'command' = 'installation.backup_settings_set' ORDER BY seq`)).rows;
+    expect(events.map((event) => [event.entry.actorId, event.entry.input])).toEqual([
+      [owner.userId, { nightlyIncludeImport: true }],
+      [owner.userId, { nightlyIncludeImport: false }],
+    ]);
   });
 
   it('needs the password and a fresh code, counts a wrong answer like a failed sign-in and then makes the person wait', async () => {
@@ -235,7 +259,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     expect(stored?.fingerprint).toBe(backupKeyFingerprint(key));
     // the status shows no secret
     const status = await ownerClient.get('/api/installation/backup');
-    expect(status.json()).toEqual({ isInstallationOwner: true, keySet: true, keySetAt: now.toISOString(), keyFingerprint: stored?.fingerprint, keyCount: 1, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
+    expect(status.json()).toEqual({ isInstallationOwner: true, nightlyIncludeImport: false, keySet: true, keySetAt: now.toISOString(), keyFingerprint: stored?.fingerprint, keyCount: 1, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
     expect(status.text).not.toContain(sheet.backupKeys[0].key);
     expect(status.text).not.toContain(sheet.secretKey);
   });

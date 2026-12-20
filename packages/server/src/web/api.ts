@@ -521,6 +521,15 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     res.end();
   });
+  // The settings of the backups (ADR-0034): the installation owner only; `nightlyIncludeImport` must be a boolean, nothing else is accepted.
+  route('PUT', '/api/installation/backup-settings', async (req, res) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const value = optionalBoolean(body, 'nightlyIncludeImport');
+    if (value === undefined) throw new HttpError(400, 'invalid_input', '"nightlyIncludeImport" must be true or false.');
+    await backupKeys().setNightlyIncludeImport(signed, value);
+    sendJson(res, 200, { nightlyIncludeImport: value }, { 'Cache-Control': 'no-store' });
+  });
   route('POST', '/api/installation/backup-key', async (req, res, info) => {
     const signed = await authenticate(req);
     const body = await readJson(req, SMALL_BODY_LIMIT);

@@ -316,10 +316,11 @@ for an account that was closed meanwhile.
    (strictly a boolean, absent means no). The page "Sicherung" shows the
    checkbox "Exporte aus dem alten System mitsichern" (default on, remembered
    in the browser) when the server has an import folder. `deploy/marie
-   backup` takes the folder along unless it is called with `--no-import`; so
-   does the nightly backup of the VM. The backup inside `deploy/marie update`
-   passes `--no-import`: an update does not touch the folder, and the folder
-   may be large.
+   backup` takes the folder along unless it is called with `--no-import`. The
+   backup inside `deploy/marie update` passes `--no-import`: an update does not
+   touch the folder, and the folder may be large. (Changed on 2026-12-20 by
+   the next amendment: the nightly backup of the VM no longer takes the folder
+   along by default; it follows a setting.)
 3. **A restore replaces the exports only if the archive holds them.** The
    worker and the script extract `import.tar` beside the live folder
    (`<folder>/.restore-new-<id>`), swap it with the files in one swap (the old
@@ -370,6 +371,64 @@ Known limits:
   nothing limits it and no step shows a progress of its own.
 - An export that a fetch is writing is left out (`.partial-*`); one finished
   while the tar runs may or may not be in.
+
+## Amendment (2026-12-20, the nightly backup follows a setting)
+
+Decided by the project owner on 2026-12-20: with the exports in every nightly
+archive (kept 30 days), the VM would hold thirty full copies of them. The
+nightly backup therefore takes the exports along only if the installation's
+owner switched that on; the default is off.
+
+1. **A setting of the installation**, `nightlyIncludeImport` (default false),
+   in the table `backup_setting` (migration 0105; `installation` itself
+   refuses every update, so it is a table of its own, one row at most). Same
+   pattern as `installation` and `backup_key`: the application role has no
+   privilege on it, row-level security is forced, the application reaches it
+   through `backup_setting_get()` and `backup_setting_set(user, value, now)`;
+   the setter raises unless the user owns the installation.
+2. **The page.** For the installation owner, when the server has an import
+   folder, "Exporte auch im nächtlichen Backup mitsichern" saves at once
+   (`PUT /api/installation/backup-settings`, body `{ "nightlyIncludeImport":
+   true | false }`, strictly a boolean; no password or code: it changes what a
+   later archive holds, not who can read one). `GET /api/installation/backup`
+   shows the value to the owner (false to everybody else). The audit entry is
+   `installation.backup_settings_set`, with the new value.
+3. **The script.** `deploy/marie backup --scheduled` asks the operator command
+   `backup-nightly-includes-import` of the image (exit 0: on, 3: off) and takes
+   the folder along only when it is on. If it cannot ask (an image from before
+   this change), it leaves the folder out and says so on stderr. An explicit
+   `--no-import` wins. Without `--scheduled` nothing changes: a backup by hand
+   takes the folder along. `deploy/proxmox/nightly-backup.sh` passes
+   `--scheduled`.
+
+### As built (2026-12-20, the nightly backup follows a setting)
+
+- Names: table `backup_setting`, functions `backup_setting_get`,
+  `backup_setting_set`, store methods `nightlyIncludeImport` and
+  `setNightlyIncludeImport`, route `PUT /api/installation/backup-settings`,
+  command `admin-main.js backup-nightly-includes-import`.
+- Tests: the database test of the functions (owner, another person, default),
+  the route test (refusal, strict boolean, audit), the command through its exit
+  code, the component test of the switch, the harnesses of `--scheduled` and
+  of `nightly-backup.sh` in `deploy-marie.test.ts`, and `deploy/smoke-test.sh`
+  (the nightly archive holds no `import.tar` by default and holds it once the
+  setting is on).
+
+Known limits:
+
+- The setting is read when the backup starts; it does not change an archive
+  made before.
+- It concerns the script on the host only. A backup started on the page
+  decides by its own checkbox; a backup by hand by `--no-import`.
+- A server whose nightly job is not the Proxmox script (a cron line of its
+  own) is not affected unless it passes `--scheduled`.
+- The page shows the switch only to the installation owner and only on a server
+  with an import folder (the same condition as the other checkbox); the
+  setting stays stored when the folder is gone.
+- A restore brings the setting of the restored archive along (it is part of
+  the database).
+- Not seen in a browser, on a phone or in English; the sentences were not read
+  by the owner.
 
 ## Consequences
 
