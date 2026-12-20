@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -267,6 +267,51 @@ ${checkSnippet}
     expect(stderr).toContain('No backup key is set.');
     expect(stderr).toContain('Sicherung');
     expect(stderr).not.toContain('MARIE_BACKUP_KEY');
+  });
+
+  it('nightly-backup.sh makes its backup with --scheduled, so that the setting of the web app decides about the exports', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'marie-nightly-scheduled-'));
+    tempDirs.push(dir);
+    mkdirSync(join(dir, 'proxmox'));
+    const envFile = join(dir, 'marie.env');
+    writeFileSync(envFile, 'MARIE_PUBLIC_ORIGIN=https://marie.lan\n', 'utf8');
+    const calls = join(dir, 'calls');
+    // A stand-in for deploy/marie: records its arguments and names an archive.
+    writeFileSync(join(dir, 'marie'), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\necho "${dir}/marie-backup-x.tar.enc"\n`, 'utf8');
+    chmodSync(join(dir, 'marie'), 0o755);
+    const script = join(dir, 'proxmox', 'nightly-backup.sh');
+    writeFileSync(script, readFileSync(join(REPO_ROOT, 'deploy/proxmox/nightly-backup.sh'), 'utf8'), 'utf8');
+    execFileSync('bash', [script], { env: { ...process.env, MARIE_ENV_FILE: envFile }, encoding: 'utf8', stdio: 'pipe' });
+    expect(readFileSync(calls, 'utf8').trim()).toBe('backup --scheduled');
+  });
+
+  it('marie backup --scheduled takes the exports along only when the setting says so, and an explicit --no-import wins', () => {
+    const source = readFileSync(MARIE_SCRIPT, 'utf8');
+    const argumentLoop = /\n(  target= unencrypted=[\s\S]*?\n  done)\n/.exec(source);
+    const decision = /\n(  if \[ -n "\$scheduled" \][\s\S]*?\n  fi)\n  umask 077/.exec(source);
+    expect(argumentLoop).not.toBeNull();
+    expect(decision).not.toBeNull();
+    const harness = (status: number): string => `
+set -uo pipefail
+die() { echo "$*" >&2; exit 1; }
+admin() { return ${status}; }
+${argumentLoop![1]}
+${decision![1]}
+echo "with_import=$with_import"
+`;
+    const run = (status: number, args: string[]): { out: string; err: string } => {
+      const result = spawnSync('bash', ['-c', harness(status), '_', ...args], { encoding: 'utf8' });
+      return { out: result.stdout.trim(), err: result.stderr };
+    };
+    expect(run(0, ['--scheduled']).out).toBe('with_import=1');
+    expect(run(3, ['--scheduled']).out).toBe('with_import=');
+    expect(run(3, ['--scheduled']).err).toBe('');
+    const unknown = run(1, ['--scheduled']);
+    expect(unknown.out).toBe('with_import=');
+    expect(unknown.err).toContain('left out');
+    expect(run(0, ['--scheduled', '--no-import']).out).toBe('with_import=');
+    // a backup by hand does not ask at all
+    expect(run(3, []).out).toBe('with_import=1');
   });
 
   it('cleanup leaves service stopped and staging directories intact when interrupted during swap', () => {
