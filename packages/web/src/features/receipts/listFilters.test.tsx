@@ -165,3 +165,39 @@ describe('the sort buttons of the receipt list', () => {
   });
 });
 
+
+describe('the receipt list loads its next receipts by itself', () => {
+  it('fetches the next page when the end of the list comes into view, and once more when it is still in view', async () => {
+    const observers: { callback: IntersectionObserverCallback; live: boolean }[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      private readonly entry: { callback: IntersectionObserverCallback; live: boolean };
+      constructor(callback: IntersectionObserverCallback) {
+        this.entry = { callback, live: true };
+        observers.push(this.entry);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {
+        this.entry.live = false;
+      }
+    });
+    const show = (): void => {
+      const entry = observers.filter((each) => each.live).at(-1);
+      entry?.callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    };
+    const api = mockApi(routes((body) => (body.afterId === undefined ? page([receipt('1')], { nextAfterId: '1' }) : body.afterId === '1' ? page([receipt('2')], { nextAfterId: '2' }) : page([receipt('3')]))));
+    renderApp('/receipts?status=booked');
+    await screen.findByText('Lieferant 1');
+    expect(screen.queryByText('Lieferant 2')).not.toBeInTheDocument();
+    await waitFor(() => expect(observers.some((each) => each.live)).toBe(true));
+    show();
+    await screen.findByText('Lieferant 2');
+    // A new look after the rows arrived: an end that is still in view loads again.
+    await waitFor(() => expect(observers.filter((each) => each.live)).toHaveLength(1));
+    show();
+    await screen.findByText('Lieferant 3');
+    await waitFor(() => expect(screen.queryByTestId('receipts-more')).not.toBeInTheDocument());
+    expect(observers.every((each) => !each.live)).toBe(true);
+    expect(api.callsTo('POST /api/commands/receipt.list').map((call) => call.body.afterId)).toEqual([undefined, '1', '2']);
+  });
+});
