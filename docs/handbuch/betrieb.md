@@ -58,6 +58,30 @@ Optionen von `deploy/setup.sh`:
 Alles jenseits von `localhost` braucht HTTPS (auch zum Installieren der Web-App und für die
 Kamera am Telefon). Mehr dazu im Abschnitt "HTTPS" von [../DEPLOYMENT.md](../DEPLOYMENT.md).
 
+**Über Tailscale** ist MARIE auf Ihren eigenen Geräten erreichbar, auch unterwegs, und nicht offen im
+Internet. Jedes Gerät braucht dafür Tailscale. Auf dem Server:
+
+1. Tailscale installieren und mit `tailscale up --hostname=marie --accept-dns=false` anmelden.
+2. In der Verwaltung von Tailscale **MagicDNS** und **HTTPS Certificates** einschalten und für den Server
+   **Disable key expiry** wählen, damit er nicht eines Tages aus dem Netz fällt.
+3. `deploy/setup.sh --behind-proxy https://marie.<Ihr-Tailnet>.ts.net` und `deploy/marie up` ausführen, dann
+   `tailscale serve --bg 3950`.
+
+### Auf Proxmox
+
+Legen Sie eine virtuelle Maschine mit Debian 13 an (2 Kerne, 4 GB Speicher, 32 GB Platte). Alle Befehle
+stehen in [../DEPLOYMENT.md](../DEPLOYMENT.md), Abschnitt "Proxmox". Woran man dabei leicht hängen bleibt:
+
+- Proxmox bringt kein Debian mit. Laden Sie zuerst das Installationsabbild (`netinst`, `amd64`) unter
+  **local > ISO-Images**. Als Typ der Maschine wählen Sie **Linux**, Debian steht dort nicht zur Wahl.
+- In die Konsole von Proxmox lässt sich nichts einfügen. Tippen Sie bei der Installation vorläufige
+  Passwörter ohne Sonderzeichen und setzen Sie die endgültigen danach über SSH.
+- Legen Sie neben `root` einen normalen Benutzer an: Debian lässt `root` über SSH nur mit einem Schlüssel herein.
+- Die Frage nach GRUB beantworten Sie mit Ja und wählen die virtuelle Platte (`/dev/sda` oder `/dev/vda`).
+- Reservieren Sie die Adresse der Maschine im Router, damit sie sich nicht ändert.
+- Die Backups liegen auf derselben Platte. Nehmen Sie die Maschine in einen Backup-Job von Proxmox auf
+  einem anderen Speicher auf.
+
 ## Das Skript `deploy/marie`
 
 `deploy/marie help` listet die Unterbefehle. Das Skript liest `deploy/.env` (oder die Datei aus
@@ -120,6 +144,22 @@ der Einrichtung **Aus einem Backup wiederherstellen** wählen (siehe [erste-schr
 die `.env` behält dabei ihren neuen `MARIE_SECRET_KEY`. Auf der Kommandozeile: zuerst `deploy/setup.sh --recovery` (mit Ihren üblichen Optionen), dann
 `deploy/marie restore <Archiv>`. Führen Sie dort nicht vorher `deploy/marie up` aus. In der `.env` muss
 nach der Wiederherstellung der `MARIE_SECRET_KEY` vom Blatt stehen.
+
+## Auf einen anderen Rechner umziehen
+
+1. MARIE auf dem neuen Rechner installieren und starten, aber noch keine Person anlegen.
+2. Auf dem alten Rechner unter **Einstellungen > Backup** ein Backup machen und herunterladen. Dann MARIE
+   dort mit `deploy/marie down` stoppen, damit nicht zwei Buchhaltungen nebeneinander laufen und die Bank nur
+   einmal abgerufen wird. Die Daten bleiben erhalten.
+3. Auf dem neuen Rechner **Aus einem Backup wiederherstellen** wählen und beide Schlüssel vom
+   Wiederherstellungsblatt eingeben (siehe [erste-schritte.md](erste-schritte.md)).
+4. Wie bisher anmelden, einen neuen Backup-Schlüssel setzen, das neue Blatt aufbewahren und gleich ein
+   neues Backup machen.
+5. Einige Belege, Rechnungen und Kontostände vergleichen, bevor Sie auf dem alten Rechner etwas entfernen.
+
+Nicht mit umgezogen sind die Exporte im Importordner. Verbundene Agenten brauchen die neue Adresse und eine
+neue Anmeldung. Liest ein lokales Modell Ihre Belege, prüfen Sie unter **Einstellungen, Belegerkennung** die
+Adresse: `host.docker.internal` gilt nur mit Docker Desktop.
 
 ## Aktualisieren und zurückgehen
 
@@ -271,11 +311,12 @@ erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `au
 
 ## Grenzen
 
-- Die erste Installation auf der echten Proxmox-VM ist nicht getestet.
+- Auf einer echten Proxmox-VM läuft MARIE seit dem 20. Dezember 2026; das nächtliche Backup wurde dort noch
+  nicht beobachtet.
 - `cap_drop: ALL` in `compose.yaml` wurde nur mit Docker Desktop probiert.
 - Ein fehlschlagender `reseal`, der `marie` am Start hindert, wurde nur im Erfolgsfall in einem echten
   Stapel getestet.
-- HTTPS hinter einem Reverse-Proxy ist noch nicht überprüft.
+- HTTPS hinter einem Reverse-Proxy ist nur mit Tailscale überprüft.
 - Die festgelegten Image-Digests werden von Hand aktualisiert.
 - Das Wiederherstellungsblatt wurde im Druck nicht begutachtet; die Eingabeaufforderungen von
   `restore` und `setup.sh --recovery` wurden nie von Hand getippt (der Smoke-Test nutzt die Umgebung).

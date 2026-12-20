@@ -50,13 +50,14 @@ Built on 2026-12-05, before the owner's first real import:
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
-  amendment of 2026-12-20). Not tried on a real installation
+  amendment of 2026-12-20). Used once to move a real installation (2026-12-20)
 
 What stands between this state and the MVP, in this order:
 
 1. **Real data.** The import was never run on the real export, the totals
    were not compared with the filed figures, no real bank statement went
-   through the import, the installation was not tried on the real server.
+   through the import. The installation runs on a real Proxmox VM since
+   2026-12-20 ([notes](spikes/0033-deployment-notes.md)).
 2. **The tax advisor.** The Austrian rules and form mappings are
    unreviewed; several rules in the code are marked as assumptions.
 3. **The year-end**
@@ -128,7 +129,7 @@ Open:
   period of the tax profile
 - The complete export of an organization (the handover package of
   ADR-0048 is its first form)
-- A trial on a real Proxmox VM, HTTPS behind a reverse proxy, TrueNAS,
+- A public certificate and other reverse proxies than Tailscale, TrueNAS,
   images from a registry
 
 ### E – Estimates
