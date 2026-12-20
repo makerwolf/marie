@@ -453,7 +453,9 @@ to the nearer end; one service date alone counts as both ends). `candidateDayDis
 date); the date in the text of the movement (`date_in_remittance`) still reads the document date only; the 60 and 7 days of the clear-best
 rule in the web app follow the shorter distance too; not seen on screen; the sentences were not read by the owner.
 
-**As built (2026-12-20, fewer clicks).** Web only, no server change, no migration. On the review page the primary button of a receipt that is not ready is
+## As built (2026-12-20): fewer clicks
+
+Web only, no server change, no migration. On the review page the primary button of a receipt that is not ready is
 "Buchen" (`ready-and-book`; Ctrl/Cmd+Enter does the same): it saves if needed, calls `receipt.mark_ready` and opens the dialog, unless the answer says the
 rule above booked the receipt (`autoBooked.booked` not empty; the notice shows it). "Als bereit markieren" (`mark-ready`) stays, no longer primary. The
 dialog "Beleg buchen" makes the draft by itself and opens at the preview when, once the payment data have loaded, the choice that counts is one movement
