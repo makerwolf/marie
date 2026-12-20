@@ -80,3 +80,66 @@ Debian 13.8 on amd64, 2 cores, 4 GB, Docker 29.10.2, Tailscale 1.106.6.
   `ocr` and `ollama` do not exist yet.
 - The complete export of an organization as open formats (ARCHITECTURE.md 8)
   is something else than this backup and does not exist yet.
+
+## Installer script (2026-12-20)
+
+`deploy/proxmox/create-vm.sh` (on the Proxmox host), `bootstrap.sh` (inside
+the VM, from cloud-init), `update.sh` (inside the VM), `release-lib.sh`
+(unpacking, switching `current`, version order; shared by the last two) and
+`test-installer.sh`.
+
+Design: the Debian 13 `generic` cloud image (not `genericcloud`, whose kernel
+lacks drivers) is imported with `--scsi0 STORAGE:0,import-from=...`; a
+cloud-init NoCloud disk (label `cidata`, built with `genisoimage` or
+`xorriso`) is imported the same way as `scsi1`, so any storage with content
+`images` works and no snippet or storage setting of the host is touched. The
+seed holds user-data, meta-data, network-config, the source archive and four
+answers; no secret. The VM copies archive and answers off the seed, unmounts
+it, and starts `bootstrap.sh` as the transient unit `marie-install`, so a
+lost host connection or Ctrl-C does not stop it. Progress is the file
+`/var/lib/marie-install/status` (`key=value`), read by the host through
+`qm guest exec`. The seed disk is removed at the end, only when its VM
+description carries the marker the script wrote.
+
+Tested (2026-12-20):
+
+- `test-installer.sh` (172 checks, about 8 s on macOS with bash 3.2, 3 s in a
+  `debian:13` container): defaults, options, DHCP and fixed addresses, SSH
+  key, `--dry-run` (nothing created, nothing downloaded), refusal of an id in
+  use (VM, container, other node), about two dozen bad values (newline, quote, `$(...)`,
+  bad CIDR, ...), checksum mismatch and a release without installer stop before
+  `qm create`, a failure after `qm create` leaves the VM and names it, a failed
+  installation shows the log's end, `--follow` (own and foreign VM), timeout,
+  source archive, questions from a terminal; version order; `update.sh`
+  (newest, same tag, older refused, `--force`, broken archive, failed download,
+  missing `marie.env`); `bootstrap.sh` for lan, public and Tailscale (with a
+  late certificate name), run twice, rerun after a failed step, the setup
+  token never in the log. All with stand-ins for `qm`, `pvesh`, `curl`,
+  `genisoimage`, `tailscale`, `systemctl`; the same file runs in CI.
+- The user-data and the network-config (fixed address) passed
+  `cloud-init schema` in a `debian:13` container; shellcheck (warnings) is
+  clean on all scripts.
+
+Not tested, assumed:
+
+- **Everything on a real Proxmox**: `qm create` with two `import-from` disks
+  (the second with `format=raw`, on LVM-thin, ZFS, directory storage), `q35`
+  with the generic image and SeaBIOS, the serial console, `qm guest exec` output
+  keys (`out-data`, read as the Proxmox API documents them, not seen), `qm disk
+  unlink` of a disk of a running VM, the order of `--boot`, the output of
+  `pvesm status --content images`, `pvesh get /cluster/nextid --vmid`.
+- A real boot of the image with the seed: that cloud-init finds the disk by
+  its label on a SCSI disk, that `qemu-guest-agent` starts after the package
+  install and `systemctl enable --now`, that the network match `en*` fits,
+  that `package_update` works before the network is up. The installation of
+  Docker and Tailscale from their repositories by `bootstrap.sh` (the
+  Tailscale steps are those that worked by hand on 2026-12-20; the repository
+  setup by script was not run).
+- `update.sh` against GitHub (API list of releases, tarball path
+  `archive/refs/tags/<tag>.tar.gz`); no checksum of the tarball exists beyond
+  HTTPS. `deploy/marie update` runs after `current` was switched: if it fails,
+  `current` stays on the new release.
+- No IPv6 and no VLAN tag; only IPv4 fixed addresses. The script checks amd64
+  and root; PVE 8 or 9 is assumed, not checked.
+- `--version` needs a release that contains the scripts (none does yet); until
+  then `--source-archive` of `git archive`.

@@ -154,7 +154,72 @@ a recommended practice where isolation and live migration matter
 ([Proxmox, Linux Container](https://pve.proxmox.com/pve-docs/chapter-pct.html),
 read 2026-11-30). An LXC container with Docker is not covered here.
 
-### 1. Create the VM
+### The installer script
+
+`deploy/proxmox/create-vm.sh` makes the VM and installs MARIE in it, on the
+Proxmox VE host (8 or 9, amd64, as root). **It was not tried on a real
+Proxmox yet.** Its pieces were tested with stand-ins for `qm` and the network
+(`deploy/proxmox/test-installer.sh`), and its cloud-init files were validated
+with `cloud-init schema`; see
+[spikes/0033](spikes/0033-deployment-notes.md), "Installer script". A
+release that contains the scripts must exist before `--version` works (the
+newest release is the default); until then give a source archive made by
+`git archive` with `--source-archive`.
+
+Download the script, read it, then run it (do not pipe it into a shell):
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/makerwolf/marie/main/deploy/proxmox/create-vm.sh
+less create-vm.sh
+bash create-vm.sh --dry-run
+bash create-vm.sh
+```
+
+It asks for name, id, storage, bridge, size, address (DHCP or fixed), a public
+SSH key (optional) and the way of access (`tailscale`, `lan` or `public`, see
+[HTTPS](#https)), shows a summary and asks before it creates anything. Every
+question is also an option; `--yes` asks nothing. `--dry-run` prints the plan
+and the `qm` commands and changes nothing.
+
+What it does: downloads the Debian 13 `generic` cloud image and checks it
+against `SHA512SUMS` of Debian; downloads the source of the chosen release;
+puts the source and your answers (no secret) on a small cloud-init disk;
+creates the VM from that; starts it. The VM installs Docker, sets up access,
+writes the configuration and starts MARIE by itself. The script follows the
+progress through the QEMU guest agent and shows the Tailscale sign-in link
+(and a hint when HTTPS certificates are not switched on in the Tailscale
+console). At the end it removes the cloud-init disk and prints the address and
+the setup link. It never changes or removes a VM it did not create; if
+something fails after the VM exists, the VM stays and the script names its id
+and the command to remove it. Ctrl-C or a lost connection does not stop the
+installation inside the VM; `create-vm.sh --follow 120` picks the progress up
+again. The log inside the VM is `/var/log/marie-install.log` (mode 600, never
+holds the setup token); after a failure fix the cause and run `marie-install`
+there again.
+
+Three things remain afterwards: create the first person (or restore, see
+[Moving to another machine](#moving-to-another-machine)), create the backup key
+and keep the recovery sheet, and add the VM to a Proxmox backup job on another
+storage ([Backups on Proxmox](#backups-on-proxmox)).
+
+Update inside the VM, as root:
+
+```bash
+/opt/marie/current/deploy/proxmox/update.sh --check   # installed and newest
+/opt/marie/current/deploy/proxmox/update.sh           # the newest release
+/opt/marie/current/deploy/proxmox/update.sh v2026.12.0-alpha.5
+```
+
+It downloads the release over HTTPS, unpacks it next to the others, switches
+`current` and runs `deploy/marie update` (which makes a backup first). A failed
+download leaves everything as it was. An older release than the installed one
+is refused unless you add `--force`: a newer version may have changed the
+database schema, and older code may not work with it.
+
+The manual way follows; it is also the way for `ship.sh`, which sends the
+source of your own checkout.
+
+### 1. Create the VM (by hand)
 
 Suggested: 2 cores, 4 GB memory, 32 GB disk; the image is built on the VM.
 With these 2 cores and 4 GB the build and the start worked; memory under load
