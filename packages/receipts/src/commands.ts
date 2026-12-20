@@ -91,7 +91,7 @@ import { BUYER_NOT_ORGANIZATION, buyerIsNotOrganization, proposeFromStructured, 
 export type { BookReceiptInput, ImportedFileInput, ReceiptBookingPlan } from './commands-booking.js';
 export { REPLACED_BY_DOCUMENT_REASON, seriesHintsOf } from './commands-series.js';
 export { attachReceiptBooking, bookReceipt, planReceiptBooking, storeReceiptBooking } from './commands-booking.js';
-export type { ExtractionPort, ExtractionRequest, ModelExtractionRequest, OwnIdentity, ReceiptCommandOptions, RulesExtractionRequest } from './commands-shared.js';
+export type { ExtractionPort, ExtractionRequest, ModelExtractionRequest, OwnIdentity, ReceiptCommandOptions, RulesExtractionRequest, ReadingFile } from './commands-shared.js';
 
 /**
  * The logic of `receipt.mark_ready`: the receipt becomes ready to book and the acting person or agent is recorded as its reviewer. A receipt that is ready
