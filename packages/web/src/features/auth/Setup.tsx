@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { authApi, setupApi, type SessionView, type SetupRestoreState, type SetupStage, type TotpEnrolment as Enrolment } from '../../api/auth';
 import { useI18n } from '../../i18n';
+import { ApiError } from '../../api/errors';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PasswordField, TextField } from '../../ui/Field';
 import { AuthPage } from './AuthPage';
@@ -10,6 +11,7 @@ import { RecoveryCodes } from './RecoveryCodes';
 import { SecondFactorStep } from './SignIn';
 import { RestoreOffer, SetupRestore } from './SetupRestore';
 import { TotpEnrolment } from './TotpEnrolment';
+import { forgetSetupLinkToken, takeSetupLinkToken } from './setupLink';
 import { PASSWORD_MAX, PASSWORD_MIN, passwordProblem, passwordStrength } from './code';
 
 export type SetupStep = 'account' | 'authenticator' | 'codes' | 'signin' | 'organization';
@@ -55,13 +57,31 @@ interface Account {
   readonly organizationName: string;
 }
 
-function AccountStep({ stage, initial, onStarted, restore, onRestore }: { stage: SetupStage; initial: Account | undefined; onStarted: (account: Account, enrolment: Enrolment) => void; restore: SetupRestoreState; onRestore: () => void }) {
+interface AccountStepProps {
+  readonly stage: SetupStage;
+  readonly initial: Account | undefined;
+  /** The token of the setup link: the field is not shown while there is one. */
+  readonly linkToken: string | undefined;
+  readonly onTokenRefused: () => void;
+  readonly onStarted: (account: Account, enrolment: Enrolment) => void;
+  readonly restore: SetupRestoreState;
+  readonly onRestore: () => void;
+}
+
+function AccountStep({ stage, initial, linkToken, onTokenRefused, onStarted, restore, onRestore }: AccountStepProps) {
   const { t } = useI18n();
-  const [values, setValues] = useState<Account>(initial ?? { setupToken: '', email: '', displayName: '', password: '', organizationName: '' });
+  const [values, setValues] = useState<Account>(initial ?? { setupToken: linkToken ?? '', email: '', displayName: '', password: '', organizationName: '' });
   const [errors, setErrors] = useState<Partial<Record<keyof Account, string>>>({});
   const mutation = useMutation({
     mutationFn: (account: Account) => setupApi.start({ ...account, country: 'AT' }),
     onSuccess: (answer, account) => onStarted(account, answer.totp),
+    onError: (error) => {
+      // A refused token from the link is forgotten: the field comes back, empty, with the error above it.
+      if (linkToken !== undefined && error instanceof ApiError && error.reason === 'invalid_setup_token') {
+        setValues((current) => ({ ...current, setupToken: '' }));
+        onTokenRefused();
+      }
+    },
   });
   const set = (name: keyof Account) => (event: { target: { value: string } }) => setValues((current) => ({ ...current, [name]: event.target.value }));
 
@@ -86,7 +106,11 @@ function AccountStep({ stage, initial, onStarted, restore, onRestore }: { stage:
       <form className="stack" onSubmit={submit} noValidate>
         {stage === 'enrolment_pending' && <Alert kind="info">{t('setup.account.pending')}</Alert>}
         {mutation.error !== null && <ErrorNotice error={mutation.error} />}
-        <TextField label={t('setup.token.label')} hint={t('setup.token.hint')} name="setupToken" autoComplete="off" autoCapitalize="none" spellCheck={false} value={values.setupToken} onChange={set('setupToken')} error={errors.setupToken} />
+        {linkToken === undefined ? (
+          <TextField label={t('setup.token.label')} hint={t('setup.token.hint')} name="setupToken" autoComplete="off" autoCapitalize="none" spellCheck={false} value={values.setupToken} onChange={set('setupToken')} error={errors.setupToken} />
+        ) : (
+          <p className="hint" data-testid="setup-token-from-link">{t('setup.token.fromLink')}</p>
+        )}
         <TextField label={t('setup.name.label')} name="displayName" autoComplete="name" value={values.displayName} onChange={set('displayName')} error={errors.displayName} />
         <TextField label={t('field.email')} type="email" name="email" autoComplete="username" autoCapitalize="none" spellCheck={false} value={values.email} onChange={set('email')} error={errors.email} />
         <PasswordField label={t('setup.password.label')} name="password" autoComplete="new-password" hint={<StrengthHint password={values.password} email={values.email} />} value={values.password} onChange={set('password')} error={errors.password} />
@@ -113,12 +137,18 @@ type State =
 export function SetupPage({ stage, restore = 'none', resumeJobId, onRestoreLeft, onSignedIn }: { stage: SetupStage; restore?: SetupRestoreState; resumeJobId?: string | undefined; /** The progress of a restore was left: the setup status may have changed. */ onRestoreLeft?: () => void; onSignedIn: (session: SessionView) => void }) {
   const { t } = useI18n();
   const [state, setState] = useState<State>(resumeJobId !== undefined ? { step: 'restore' } : { step: 'account' });
+  // Read once, before anything can drop the address fragment; the module keeps it for a reload.
+  const [linkToken, setLinkToken] = useState<string | undefined>(() => takeSetupLinkToken());
+  const refuseLinkToken = (): void => {
+    forgetSetupLinkToken();
+    setLinkToken(undefined);
+  };
   const signIn = useMutation({
     mutationFn: (account: Account) => authApi.signIn({ email: account.email, password: account.password }),
     onSuccess: (answer, account) => setState({ step: 'signin', account, pendingToken: answer.pendingToken }),
   });
 
-  if (state.step === 'restore') return <SetupRestore availability={restore} resumeJobId={resumeJobId} onLeft={onRestoreLeft} onBack={() => setState({ step: 'account' })} />;
+  if (state.step === 'restore') return <SetupRestore availability={restore} resumeJobId={resumeJobId} linkToken={linkToken} onTokenRefused={refuseLinkToken} onLeft={onRestoreLeft} onBack={() => setState({ step: 'account' })} />;
 
   const titles: Record<Exclude<State['step'], 'restore'>, string> = {
     account: t('setup.account.title'),
@@ -137,6 +167,8 @@ export function SetupPage({ stage, restore = 'none', resumeJobId, onRestoreLeft,
             initial={state.account}
             restore={restore}
             onRestore={() => setState({ step: 'restore' })}
+            linkToken={linkToken}
+            onTokenRefused={refuseLinkToken}
             onStarted={(account, enrolment) => setState({ step: 'authenticator', account, enrolment })}
           />
         )}
@@ -147,6 +179,7 @@ export function SetupPage({ stage, restore = 'none', resumeJobId, onRestoreLeft,
               submitLabel={t('setup.authenticator.submit')}
               confirm={async (code) => {
                 const { recoveryCodes } = await setupApi.confirm({ setupToken: state.account.setupToken, code });
+                forgetSetupLinkToken();
                 setState({ step: 'codes', account: state.account, codes: recoveryCodes });
               }}
             />

@@ -160,10 +160,12 @@ deploy/marie up
 ```
 
 ```bash
-deploy/marie setup-token
+deploy/marie setup-link
 ```
 
-Then open <http://localhost:3950> and create the first user with the token.
+Open the link (it leads to <http://localhost:3950> and carries the one-time
+token) and create the first user. Without the link, `deploy/marie setup-token`
+shows the token to type in.
 Use dummy data only. Proxmox, HTTPS, updates, backup and restore:
 [DEPLOYMENT.md](docs/DEPLOYMENT.md).
 

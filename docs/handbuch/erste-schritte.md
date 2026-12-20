@@ -27,10 +27,16 @@ Die Einrichtung läuft einmal, auf einem neuen Server. Der Fortschritt steht obe
 ("Einrichtung, Schritt 1 von 5"): **Zugang**, **Authenticator**, **Wiederherstellungscodes**,
 **Anmelden**, **Start**.
 
-1. Beim Start gibt der Server einen Einrichtungstoken aus. Er steht im Protokoll des Servers
-   unter "FIRST-RUN SETUP" (wo Sie das Protokoll finden, steht in [betrieb.md](betrieb.md)). Er gilt, bis der erste Zugang bestätigt ist.
-2. Öffnen Sie `/setup`. Auf der Seite **MARIE einrichten** tragen Sie **Einrichtungstoken**,
-   **Ihr Name**, **E-Mail-Adresse**, **Passwort** und **Name Ihres Unternehmens** ein. Das **Land**
+1. Beim Start gibt der Server einen Link zur Einrichtung aus. Er steht im Protokoll des Servers
+   unter "FIRST-RUN SETUP" (wo Sie das Protokoll finden, steht in [betrieb.md](betrieb.md)); mit der
+   Docker-Installation zeigt ihn `deploy/marie setup-link`. Der Link enthält den Einrichtungstoken
+   und gilt, bis der erste Zugang bestätigt ist.
+2. Öffnen Sie den Link. Auf der Seite **MARIE einrichten** fehlt dann das Feld **Einrichtungstoken**;
+   die Seite sagt, dass der Token aus dem Link kommt. Tragen Sie **Ihr Name**, **E-Mail-Adresse**,
+   **Passwort** und **Name Ihres Unternehmens** ein. Haben Sie nur die Adresse `/setup` ohne Link
+   geöffnet, tragen Sie zusätzlich den **Einrichtungstoken** ein (`deploy/marie setup-token` oder
+   die Zeile unter "FIRST-RUN SETUP"). Nimmt der Server den Token aus dem Link nicht an, erscheint
+   das Feld wieder. Das **Land**
    ist fest Österreich (AT). Das Passwort braucht eine Mindestlänge; weitere Regeln gibt es nicht,
    eine lange Wortfolge ist besser als ein kurzes Passwort mit Sonderzeichen. Die Seite zeigt beim
    Tippen, wie stark das Passwort ist. **Weiter zum Authenticator**.
@@ -55,10 +61,11 @@ zurück. Ist die Einrichtung abgeschlossen, führt `/setup` zur Anmeldung.
 
 Hat der Server den Backup-Dienst, steht über dem Formular **Haben Sie schon ein Backup von MARIE?**
 mit **Aus einem Backup wiederherstellen**. Startet der Dienst noch, sagt die Seite es und fragt von
-selbst weiter. Auf dem Bildschirm geben Sie den Einrichtungstoken ein, wählen die Backup-Datei (oder
+selbst weiter. Auf dem Bildschirm wählen Sie die Backup-Datei (oder
 ein Backup, das schon auf dem Server liegt; die Liste lädt erst auf Ihren Wunsch) und tippen den
 **Backup-Schlüssel** und den **MARIE_SECRET_KEY** vom Wiederherstellungsblatt ein. Ohne das Blatt
-lässt sich das Backup nicht öffnen. Ist das Backup älter als der jetzige Schlüssel, brauchen Sie einen
+lässt sich das Backup nicht öffnen. Haben Sie die Seite ohne den Link geöffnet, tragen Sie auch hier
+den Einrichtungstoken ein. Ist das Backup älter als der jetzige Schlüssel, brauchen Sie einen
 der früheren Schlüssel vom Blatt. MARIE prüft vorher, ob beide Schlüssel aus 32 Byte in Base64
 bestehen. Die Schlüssel gehen nur an den Server und bleiben nirgends im Browser gespeichert; wird die
 Seite nicht über HTTPS aufgerufen, warnt MARIE, dass sie unverschlüsselt durchs Netz gingen. Die Seite

@@ -43,13 +43,13 @@ MARIE starten (baut beim ersten Mal das Image, das dauert einige Minuten):
 deploy/marie up
 ```
 
-Das einmalige Token für den ersten Zugang anzeigen:
+Den Link zur Einrichtung anzeigen (er enthält das einmalige Token für den ersten Zugang):
 
 ```bash
-deploy/marie setup-token
+deploy/marie setup-link
 ```
 
-Dann <http://localhost:3950> öffnen und mit dem Token die erste Person anlegen. Verwenden Sie `localhost`, nicht
+Den Link öffnen und die erste Person anlegen. Geht der Link nicht, zeigt `deploy/marie setup-token` das Token zum Eintippen. Verwenden Sie `localhost`, nicht
 `127.0.0.1`.
 
 ## Die ersten zehn Minuten
