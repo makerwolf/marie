@@ -300,6 +300,44 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(within(dialog).getByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
   });
 
+  describe('the payment in the action bar', () => {
+    it('names the movement the rules choose beforehand, and "Andere Zahlung" opens the form without a draft', async () => {
+      const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }) }));
+      const user = userEvent.setup();
+      renderApp('/receipts/r-1');
+      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Zahlung: 12.05.2026 · 120,00 € · Papier Müller GmbH · PayPal'));
+      await user.click(screen.getByTestId('payment-other'));
+      const dialog = await screen.findByRole('dialog');
+      expect(await within(dialog).findByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(0);
+      expect(api.callsTo('POST /api/commands/receipt.book')).toHaveLength(0);
+    });
+
+    it('says the payment is chosen when booking when candidates exist but none is chosen', async () => {
+      const weak = { ...strongSuggestion, strong: false, step: 2, reasons: [{ code: 'amount_equal', amount: 120_00 }, { code: 'date_distance', days: 90 }] };
+      mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [weak] })) }));
+      renderApp('/receipts/r-1');
+      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Zahlung wählen Sie beim Buchen (1 passende Kontobewegungen).'));
+      expect(screen.queryByTestId('payment-other')).toBeNull();
+    });
+
+    it('says so when no movement was found', async () => {
+      mockApi(routes());
+      renderApp('/receipts/r-1');
+      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Keine passende Kontobewegung gefunden.'));
+    });
+
+    it('waits for the save while the form has unsaved input', async () => {
+      mockApi(routes());
+      const user = userEvent.setup();
+      renderApp('/receipts/r-1');
+      const name = await screen.findByDisplayValue('Papier Müller GmbH');
+      await user.type(name, 'x');
+      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Die Zahlung wird nach dem Speichern gesucht.'));
+    });
+  });
+
   it('moves the keyboard to the movement that is chosen when the suggestions arrive, away from the option it stood on', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
@@ -588,6 +626,37 @@ describe('fewer clicks: "Buchen" marks ready and opens the booking, "Buchen und 
     expect(api.callsTo('POST /api/commands/journal.post')).toHaveLength(1);
     expect(await screen.findByTestId('just-booked')).toHaveTextContent('Gebucht als Nr. 77');
     expect(screen.getByTestId('just-booked-link')).toBeInTheDocument();
+  });
+
+  it('the note stays on the page it was left for, and "Nächster Beleg" moves on instead of back to the oldest', async () => {
+    const r1 = { ...receipt('r-1', '2026-04-01', 'Alpha GmbH'), journalEntryId: 'e-draft', entries: [{ id: 'e-draft', status: 'draft', entryDate: '2026-04-01', sequenceNo: null }] };
+    const r2 = { ...receipt('r-2', '2026-05-15', 'Beta GmbH'), status: 'needs_review' };
+    const r3 = { ...receipt('r-3', '2026-06-15', 'Gamma GmbH'), status: 'needs_review' };
+    const posted = { ...ENTRY, id: 'e-draft', status: 'posted', sequenceNo: 77 };
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': (call) => ok(call.body.id === 'r-2' ? r2 : call.body.id === 'r-3' ? r3 : r1),
+        'POST /api/commands/receipt.list': (call) => ok({ receipts: call.body.status === 'needs_review' ? [r1, r2, r3] : [] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok(derived),
+        'POST /api/commands/asset.classes': () => noAssets,
+        'POST /api/commands/journal.get': () => ok({ ...ENTRY, id: 'e-draft', status: 'draft' }),
+        'POST /api/commands/journal.post': () => ok(posted),
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/receipts/r-1');
+    await user.click(await screen.findByTestId('open-draft'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByTestId('post-entry'));
+    await waitFor(() => expect(history.location.pathname).toBe('/receipts/r-2'));
+    expect(await screen.findByTestId('just-booked')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const next = await screen.findByTestId('next');
+    await waitFor(() => expect(next).toBeEnabled());
+    await user.click(next);
+    await waitFor(() => expect(history.location.pathname).toBe('/receipts/r-3'));
+    expect(await screen.findByText('Gamma GmbH', { exact: false })).toBeInTheDocument();
+    expect(screen.queryByTestId('just-booked')).not.toBeInTheDocument();
   });
 
   it('"Nur buchen" posts and shows the done step', async () => {

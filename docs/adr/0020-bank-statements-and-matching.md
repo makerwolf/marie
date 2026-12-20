@@ -463,9 +463,28 @@ chosen by the rules and not by the person (very likely or clearly best), the rec
 offers "Zahlung ändern" (discards that draft, back to the form, no second automatic draft). A draft made that way is discarded when the dialog is closed
 without posting (also one still being made when it is closed); a draft that existed before or that the person made with "Entwurf erstellen und ansehen"
 stays on "Später entscheiden". The primary button of the preview is "Buchen und weiter" when a next receipt exists: it posts, goes on at once and leaves
-"Gebucht als Nr. …" with a link in the query cache (shown on the next review page or the receipt list for a minute, gone after a reload); "Nur buchen"
+"Gebucht als Nr. …" with a link in the query cache (shown on the page it leads to only, the next review page or the receipt list, gone after a reload; until 2026-12-21 it showed on every receipt page for a minute); "Nur buchen"
 posts and shows the done step; without a next receipt the primary is "Buchen". Ctrl/Cmd+Enter in the dialog does the primary action of the step.
 Limits: seen in component tests and e2e only, not by eye, on a phone or in English; Ctrl/Cmd+Enter inside the dialog has no test of its own; a draft the
 dialog made by itself and that was left behind by a closed tab or a crash is an ordinary draft (the receipt then shows "Buchungsentwurf vorhanden"); the
 automatic draft also happens for a payment of a very likely movement the person may not have looked at (the preview is the check before posting); the
 sentences were not read by the owner.
+
+The next receipt (2026-12-21): "Nächster Beleg" took the oldest receipt that needs work other than the current one, so from the second
+oldest it went back to the oldest and two receipts took turns. It now reads the receipts in review, then those in the inbox, oldest first,
+as one row and takes the one after the current receipt (the first other one when the current one is no longer in the row or is the last);
+at most 200 of each list are read. A dialog of the receipt before closes when the page shows another receipt. Seen in a component test
+only; that this was what the owner saw (the booking dialog and "Gebucht als Nr. …" staying on the next receipt) was not reproduced.
+
+## As built (2026-12-21): the payment in the action bar
+
+The review page shows, under its buttons, the payment the booking will take before the person clicks "Buchen" (`PaymentPreview`, test id
+`payment-preview`): with one movement chosen beforehand "Zahlung: date · amount · party · account", with candidates but none chosen the number of
+candidates, with none a sentence that the payment is chosen when booking, while loading a muted "Zahlung wird gesucht …", and with unsaved input a
+muted sentence that the payment is looked for after saving. The line and the dialog share one decision, `preselectedMovement` in
+`bookPaymentModel.ts` (a very likely or the clearly best movement the receipt fits); the dialog's automatic draft uses it too. With a movement chosen
+the quiet button "Andere Zahlung" marks the receipt ready if needed and opens the dialog at its form (`autoDraft={false}` of `BookDialog`), without
+the draft the dialog makes by itself. Web only, no server change. Limits: the suggestions come from the stored receipt, so a dirty form shows no
+payment; a payment of several documents is never chosen beforehand and counts as candidates; the line asks the same query as the dialog (one more
+request per page view); the count includes collective payments; not seen by eye, on a phone or in English (the line wraps under the buttons by CSS);
+the sentences were not read by the owner.

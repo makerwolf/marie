@@ -33,6 +33,7 @@ import {
 import { bookingEntryOf, useTaxCodes } from './taxCodes';
 import { useRememberAutoBooked } from '../bank/AutoBookedNotice';
 import { useDebounced } from './useDebounced';
+import { PaymentPreview } from './PaymentPreview';
 import { useLineProposals } from './useLineProposals';
 
 /** The text of a server check in the current language; a check this app has no sentence for shows the server's own. */
@@ -82,7 +83,8 @@ export function ReviewFields({
   receipt: ReceiptDetail;
   onDirtyChange: (dirty: boolean) => void;
   onApi: (api: ReviewApi) => void;
-  onBook: () => void;
+  /** `autoDraft: false` opens the dialog at its form, without the draft it makes by itself ("Andere Zahlung"). */
+  onBook: (options?: { readonly autoDraft: boolean }) => void;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -332,7 +334,7 @@ export function ReviewFields({
   // `andBook`: the primary button "Buchen" marks the receipt ready and goes straight on to the booking dialog; a receipt that the
   // rule of ADR-0020 booked by itself has no dialog (the notice on the page says so).
   const markReady = useMutation({
-    mutationFn: async (_andBook: boolean) => {
+    mutationFn: async (_andBook: boolean | 'form') => {
       setShowMissing(true);
       if (dirty) await save.mutateAsync();
       return callCommand('receipt.mark_ready', { id: receipt.id });
@@ -340,7 +342,7 @@ export function ReviewFields({
     onSuccess: (updated, andBook) => {
       remember('receipt', receipt.id, updated.autoBooked);
       client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
-      if (andBook && (updated.autoBooked?.booked.length ?? 0) === 0) onBook();
+      if (andBook !== false && (updated.autoBooked?.booked.length ?? 0) === 0) onBook(andBook === 'form' ? { autoDraft: false } : undefined);
     },
     onError: () => void reload(),
   });
@@ -359,7 +361,7 @@ export function ReviewFields({
   const canMarkReady = !readOnly && (receipt.status === 'needs_review' || receipt.status === 'inbox' || (receipt.status === 'ready' && dirty));
   const canBook = !readOnly && receipt.status === 'ready' && !dirty;
   useEffect(() => {
-    onApi({ save: saveNow, markReady: () => markReady.mutate(false), readyAndBook: () => markReady.mutate(true), book: onBook, dirty, canMarkReady, canBook });
+    onApi({ save: saveNow, markReady: () => markReady.mutate(false), readyAndBook: () => markReady.mutate(true), book: () => onBook(), dirty, canMarkReady, canBook });
   }, [onApi, saveNow, markReady, onBook, dirty, canMarkReady, canBook]);
 
   const setHeader = (change: Partial<ReviewForm['header']>): void => setForm((current) => ({ ...current, header: { ...current.header, ...change } }));
@@ -518,7 +520,7 @@ export function ReviewFields({
               </>
             )}
             {canBook && (
-              <button type="button" className="btn btn-primary" onClick={onBook} data-testid="book">
+              <button type="button" className="btn btn-primary" onClick={() => onBook()} data-testid="book">
                 {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>
               </button>
             )}
@@ -526,6 +528,15 @@ export function ReviewFields({
               {t('review.reject')}
             </button>
           </div>
+          {(canMarkReady || canBook || (receipt.status === 'ready' && dirty)) && (
+            <PaymentPreview
+              receipt={receipt}
+              dirty={dirty}
+              foreign={receipt.currency !== null && receipt.currency !== session.organization.baseCurrency}
+              busy={markReady.isPending || save.isPending}
+              onOther={() => (canMarkReady ? markReady.mutate('form') : onBook({ autoDraft: false }))}
+            />
+          )}
         </div>
       )}
 

@@ -731,4 +731,10 @@ export const receiptsDe = {
   'bookPay.hint.notYet': 'Für diesen Tag sind noch keine Kontobewegungen importiert. Sie können das Fenster schließen und den Beleg bereit lassen: sobald der Kontoauszug importiert ist, schlägt MARIE die Bewegung vor. Buchen Sie jetzt, verknüpfen Sie nach dem Import auf der Bankseite die Bewegung mit dieser Buchung, statt sie noch einmal zu buchen.',
   'bookPay.via': 'Gebucht auf der Kontobewegung vom {date} über {amount} ({party}, {account}).',
   'bookPay.via.collective': 'Gebucht als Sammelzahlung vom {date} über {amount} ({party}, {account}) mit {count} Dokumenten.',
+  'review.payment.label': 'Zahlung:',
+  'review.payment.other': 'Andere Zahlung',
+  'review.payment.choose': 'Zahlung wählen Sie beim Buchen ({count} passende Kontobewegungen).',
+  'review.payment.none': 'Keine passende Kontobewegung gefunden. Sie wählen die Zahlung beim Buchen.',
+  'review.payment.loading': 'Zahlung wird gesucht …',
+  'review.payment.dirty': 'Die Zahlung wird nach dem Speichern gesucht.',
 } as const satisfies Record<string, string>;
