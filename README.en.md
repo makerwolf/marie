@@ -30,6 +30,7 @@ documents are English.
 ## Contents
 
 - [Who MARIE is for](#who-marie-is-for)
+- [What MARIE looks like](#what-marie-looks-like)
 - [What MARIE does today](#what-marie-does-today)
 - [What is missing](#what-is-missing)
 - [Alpha: feedback welcome](#alpha-feedback-welcome)
@@ -54,6 +55,53 @@ documents are English.
   ([handbook: Personen](docs/handbuch/personen.md)).
 
 Why MARIE exists and the principles it is built on: [VISION.md](docs/VISION.md).
+
+## What MARIE looks like
+
+All pictures show dummy data and the German interface. An invoice draft with its preview beside it:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/rechnung-bearbeiten.webp">
+  <img src="docs/assets/screenshots/light/rechnung-bearbeiten.webp" alt="An invoice draft with its details on the left and the preview of the document on the right" width="100%">
+</picture>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/beleg-pruefen.webp">
+        <img src="docs/assets/screenshots/light/beleg-pruefen.webp" alt="A receipt in review: the document on the left, the values read from it on the right" width="100%">
+      </picture>
+      <br><b>Receipts:</b> the document beside the values read from it
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/bank-vorschlag.webp">
+        <img src="docs/assets/screenshots/light/bank-vorschlag.webp" alt="A bank transaction with the proposal to match it to two receipts, and the reasons" width="100%">
+      </picture>
+      <br><b>Bank:</b> proposals for matching, with reasons
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/umsatzsteuer-zeitraum.webp">
+        <img src="docs/assets/screenshots/light/umsatzsteuer-zeitraum.webp" alt="A prepared VAT period: the lines of the U 30 and the estimate of the amount payable" width="100%">
+      </picture>
+      <br><b>VAT:</b> the lines of the U 30 with drill-down to the booking
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dark/freigabe.webp">
+        <img src="docs/assets/screenshots/light/freigabe.webp" alt="An open approval: what an agent wants to do, with the entry that would be made" width="100%">
+      </picture>
+      <br><b>Agents:</b> approval with a preview of the entry
+    </td>
+  </tr>
+</table>
+
+More pictures are in the [tour](https://makerwolf.github.io/marie/rundgang) on
+the website (German).
 
 ## What MARIE does today
 
