@@ -117,10 +117,11 @@ deploy/marie up
 ```
 
 ```bash
-deploy/marie setup-token
+deploy/marie setup-link
 ```
 
-Open <http://localhost:3950> and create the first user with the token. Use
+Open the link (it leads to <http://localhost:3950> and carries the setup token in the part after `#`, which no server or proxy log sees) and create the first user.
+If the link cannot be used, `deploy/marie setup-token` prints the token to type into the setup page. Use
 `localhost`, not `127.0.0.1`: the server accepts requests of its configured
 origin only. This setup is reachable from this Mac only, over plain HTTP. For
 phones or other computers, set it up with HTTPS (below).
@@ -201,7 +202,7 @@ Configuration (choose a way of HTTPS, see below):
 ```
 
 ```bash
-/opt/marie/current/deploy/marie setup-token
+/opt/marie/current/deploy/marie setup-link
 ```
 
 ### Updates
@@ -433,9 +434,9 @@ in your env file (`deploy/.env`, or `/opt/marie/marie.env` on a VM) and run
 You need the archive and the recovery sheet.
 
 **In the browser.** Install and start MARIE as for a new installation
-(`deploy/setup.sh`, `deploy/marie up`), open it and choose "Aus einem Backup
-wiederherstellen" above the setup form. Enter the setup token
-(`deploy/marie setup-token`), the archive (`.tar.enc`), and the backup key and
+(`deploy/setup.sh`, `deploy/marie up`), open the setup link it prints
+(`deploy/marie setup-link`) and choose "Aus einem Backup wiederherstellen"
+above the setup form. Enter the archive (`.tar.enc`), and the backup key and
 `MARIE_SECRET_KEY` of the sheet. The env file keeps its own, new
 `MARIE_SECRET_KEY`: the restored secrets are sealed again with it. The old
 sheet therefore no longer fits the new installation. Sign in as before, set a

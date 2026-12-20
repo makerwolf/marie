@@ -52,9 +52,9 @@ export function RestoreOffer({ restore, onOpen }: { restore: SetupRestoreState; 
  * storage) and are dropped when the restore has ended successfully. An archive that was uploaded stays known until a different file is
  * chosen, so a wrong key is corrected without a second upload.
  */
-export function SetupRestore({ availability, resumeJobId, onBack, onLeft }: { availability: SetupRestoreState; resumeJobId?: string | undefined; onBack: () => void; onLeft?: (() => void) | undefined }) {
+export function SetupRestore({ availability, resumeJobId, linkToken, onTokenRefused, onBack, onLeft }: { availability: SetupRestoreState; resumeJobId?: string | undefined; /** The token of the setup link: the field is not shown while there is one. */ linkToken?: string | undefined; onTokenRefused?: (() => void) | undefined; onBack: () => void; onLeft?: (() => void) | undefined }) {
   const { t, has, locale, dateTime } = useI18n();
-  const [setupToken, setSetupToken] = useState('');
+  const [setupToken, setSetupToken] = useState(linkToken ?? '');
   const [backupKey, setBackupKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
   const [source, setSource] = useState<Source | undefined>();
@@ -117,6 +117,11 @@ export function SetupRestore({ availability, resumeJobId, onBack, onLeft }: { av
     const key = `setup.restore.error.${code ?? ''}`;
     setErrors({});
     setNotice(null);
+    if (code === 'invalid_setup_token' && linkToken !== undefined) {
+      // The token of the link is not the current one: the field comes back, empty, so the person can type one.
+      setSetupToken('');
+      onTokenRefused?.();
+    }
     if (field !== undefined && code !== undefined && has(key)) setErrors({ [field]: t(key as MessageKey) });
     else setNotice(error);
     setFocusTick((tick) => tick + 1);
@@ -214,7 +219,11 @@ export function SetupRestore({ availability, resumeJobId, onBack, onLeft }: { av
             <div ref={noticeBox} tabIndex={-1}>
               {notice !== null && <ErrorNotice error={notice} />}
             </div>
-            <TextField label={t('setup.token.label')} hint={t('setup.token.hint')} name="setupToken" autoComplete="off" autoCapitalize="none" spellCheck={false} value={setupToken} onChange={(event) => setSetupToken(event.target.value)} error={errors.setupToken} />
+            {linkToken === undefined ? (
+              <TextField label={t('setup.token.label')} hint={t('setup.token.hint')} name="setupToken" autoComplete="off" autoCapitalize="none" spellCheck={false} value={setupToken} onChange={(event) => setSetupToken(event.target.value)} error={errors.setupToken} />
+            ) : (
+              <p className="hint" data-testid="setup-token-from-link">{t('setup.token.fromLink')}</p>
+            )}
             <Field label={t('setup.restore.archive.label')} hint={t('backup.srv.upload.hint')} error={errors.archive}>
               {(aria) => (
                 <input

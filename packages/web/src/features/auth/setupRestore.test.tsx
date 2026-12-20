@@ -73,6 +73,37 @@ describe('restore during the first-run setup', () => {
     expect(screen.queryByTestId('setup-restore-starting')).not.toBeInTheDocument();
   });
 
+  it('with a setup link: shows no token field and sends the token of the link', async () => {
+    window.history.replaceState(null, '', '/setup#token=link-token_1');
+    const api = mockApi({ 'POST /api/setup/restore/archives': () => ok({ archives: [ARCHIVE] }), 'POST /api/setup/restore': () => ({ status: 202, body: { job: job() } }) });
+    const user = userEvent.setup();
+    renderIn(<SetupPage stage="none" restore="available" onSignedIn={() => undefined} />);
+    await openRestore(user);
+    expect(screen.queryByLabelText('Einrichtungstoken')).not.toBeInTheDocument();
+    expect(screen.getByTestId('setup-token-from-link')).toBeInTheDocument();
+    await user.click(screen.getByTestId('setup-restore-list'));
+    await user.click(await screen.findByRole('radio', { name: /upload-1\.tar\.enc/u }));
+    expect(api.callsTo('POST /api/setup/restore/archives')[0]!.body).toEqual({ setupToken: 'link-token_1' });
+    await user.type(screen.getByLabelText('Backup-Schlüssel'), KEY);
+    await user.type(screen.getByLabelText('MARIE_SECRET_KEY'), SECRET);
+    await user.click(screen.getByTestId('setup-restore-submit'));
+    expect(await screen.findByTestId('backup-restore-progress')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/setup/restore')[0]!.body).toMatchObject({ setupToken: 'link-token_1' });
+  });
+
+  it('with a setup link the server refuses: the token field comes back, empty, also on the account form', async () => {
+    window.history.replaceState(null, '', '/setup#token=old');
+    mockApi({ 'POST /api/setup/restore/archives': () => fail(403, 'invalid_setup_token', 'Wrong token.') });
+    const user = userEvent.setup();
+    renderIn(<SetupPage stage="none" restore="available" onSignedIn={() => undefined} />);
+    await openRestore(user);
+    await user.click(screen.getByTestId('setup-restore-list'));
+    const field = await screen.findByLabelText('Einrichtungstoken');
+    expect(field).toHaveValue('');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(window.sessionStorage.getItem('marie.setupToken')).toBeNull();
+  });
+
   it('checks both keys before it sends anything', async () => {
     const api = mockApi({});
     const user = userEvent.setup();

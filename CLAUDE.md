@@ -1533,7 +1533,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   were not read by the owner. `resealSecrets` covers the signing keys since then: a new kind of sealed value must be added there, or the server
   does not start after such a restore.
 
+- Setup link (built 2026-12-20, no migration): the server prints `<origin>/setup#token=…` beside the token, `deploy/marie setup-link` shows it and
+  `deploy/marie up` prints it while no first person exists; the setup page and the restore form read the token from the fragment, keep it in
+  `sessionStorage` of the tab and show no token field (the field comes back when the server refuses the token). With a `MARIE_PUBLIC_ORIGIN` the
+  person cannot reach, the link points there all the same; `deploy/marie update` prints no link; `setup-token` reads the latest start of the log only;
+  component tests only: no e2e opens a link, `deploy/marie` was not run against Docker, nothing was seen in a browser or on a phone; the sentences
+  were not read by the owner. A setup without any token for an installation on this computer only was considered and not built.
+
 ## Waiting for the owner
+
+- Setup link (2026-12-20): `pnpm web:build`, restart the server on a database without a person (or set up a second, empty installation as in the
+  next item) and click the link the server prints (Docker: `deploy/marie setup-link`): the page should show no token field. Open `/setup` without
+  the link and read the hint under "Einrichtungstoken". Say whether an installation on this computer only should need no token at all.
 
 - Restore during the setup (ADR-0034, 2026-12-20): the installation on port 3950: `deploy/marie update` (migration 0104). To try it, set up a second,
   empty installation (own folder, `deploy/setup.sh` with another port), open it, choose "Aus einem Backup wiederherstellen", and give the setup token,
