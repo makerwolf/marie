@@ -114,7 +114,7 @@ test('the receipt is booked and the asset is in the register with its planned de
   await dialog.getByRole('radio', { name: /Bank/u }).check();
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
   await expect(dialog.getByTestId('post-entry')).toBeVisible();
-  await dialog.getByTestId('post-entry').click();
+  await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
   await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
 
   // The navigation leads to the register, next to the journal.

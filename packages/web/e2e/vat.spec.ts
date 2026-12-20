@@ -169,7 +169,7 @@ test('the lock: a booking into July is refused in plain words; a reversal does n
   await page.goto(`/receipts/${third.receiptId}`);
   await page.getByTestId('open-draft').click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByTestId('post-entry').click();
+  await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
   await expect(dialog.getByText('Nicht gebucht').first()).toBeVisible();
   await expect(dialog.getByRole('alert').last()).toContainText('als eingereicht markiert');
   await expect(dialog.getByText(/Der Entwurf bleibt bestehen/u)).toBeVisible();

@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { JustBookedNotice } from './JustBookedNotice';
 import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
 import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilters, type SecondDate } from '../filters';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
@@ -364,6 +365,7 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
           ) : undefined
         }
       />
+      <JustBookedNotice />
       <PagesDialog
         files={asking?.files}
         onCancel={() => setAsking(undefined)}

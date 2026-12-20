@@ -55,6 +55,8 @@ export interface ReviewApi {
   /** Saves (when there are changes); resolves true when the receipt is saved or there was nothing to save. */
   readonly save: () => Promise<boolean>;
   readonly markReady: () => void;
+  /** Saves when needed, marks the receipt ready and opens the booking dialog (unless the rule of ADR-0020 booked it by itself). */
+  readonly readyAndBook: () => void;
   readonly book: () => void;
   readonly dirty: boolean;
   readonly canMarkReady: boolean;
@@ -327,15 +329,18 @@ export function ReviewFields({
   });
 
   const remember = useRememberAutoBooked();
+  // `andBook`: the primary button "Buchen" marks the receipt ready and goes straight on to the booking dialog; a receipt that the
+  // rule of ADR-0020 booked by itself has no dialog (the notice on the page says so).
   const markReady = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (_andBook: boolean) => {
       setShowMissing(true);
       if (dirty) await save.mutateAsync();
       return callCommand('receipt.mark_ready', { id: receipt.id });
     },
-    onSuccess: (updated) => {
+    onSuccess: (updated, andBook) => {
       remember('receipt', receipt.id, updated.autoBooked);
       client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
+      if (andBook && (updated.autoBooked?.booked.length ?? 0) === 0) onBook();
     },
     onError: () => void reload(),
   });
@@ -354,7 +359,7 @@ export function ReviewFields({
   const canMarkReady = !readOnly && (receipt.status === 'needs_review' || receipt.status === 'inbox' || (receipt.status === 'ready' && dirty));
   const canBook = !readOnly && receipt.status === 'ready' && !dirty;
   useEffect(() => {
-    onApi({ save: saveNow, markReady: () => markReady.mutate(), book: onBook, dirty, canMarkReady, canBook });
+    onApi({ save: saveNow, markReady: () => markReady.mutate(false), readyAndBook: () => markReady.mutate(true), book: onBook, dirty, canMarkReady, canBook });
   }, [onApi, saveNow, markReady, onBook, dirty, canMarkReady, canBook]);
 
   const setHeader = (change: Partial<ReviewForm['header']>): void => setForm((current) => ({ ...current, header: { ...current.header, ...change } }));
@@ -503,13 +508,18 @@ export function ReviewFields({
               {t('review.save')} <kbd>{isMacKey() ? '⌘S' : 'Ctrl S'}</kbd>
             </button>
             {canMarkReady && (
-              <button type="button" className="btn btn-primary" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate()} data-testid="mark-ready">
-                {t('review.markReady')}
-              </button>
+              <>
+                <button type="button" className="btn" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(false)} data-testid="mark-ready">
+                  {t('review.markReady')}
+                </button>
+                <button type="button" className="btn btn-primary" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(true)} data-testid="ready-and-book">
+                  {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>
+                </button>
+              </>
             )}
             {canBook && (
               <button type="button" className="btn btn-primary" onClick={onBook} data-testid="book">
-                {t('review.book')}
+                {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>
               </button>
             )}
             <button type="button" className="btn btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
