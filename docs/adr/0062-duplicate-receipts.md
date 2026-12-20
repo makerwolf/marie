@@ -83,6 +83,24 @@ built: which fingerprint tells a second photo of one receipt from two
 receipts of one shop has to be measured first (the benchmark set has
 pairs of neither kind).
 
+## As built (2026-12-20, recurring bills)
+
+The owner (2026-12-20): a receipt of a recurring bill was warned as a possible
+duplicate of the bill of another month. Two changes in `duplicateReason`:
+
+- The same supplier and number count as `same_number` only when the issue
+  dates are equal or one of them is missing. The bills of a contract often
+  carry the same number every month; a second file of one document carries
+  its date. A scan whose date was misread therefore no longer matches by its
+  number.
+- Two receipts of one receipt series (ADR-0043, ADR-0044) for different
+  periods are never one document, whatever their values (a bill assigned to
+  January and dated 1 February meets the series receipt of February).
+
+A series receipt next to a captured bill of the same period is still
+reported; the advice there says "Ablehnen", where "assign to the series"
+would fit. Tested with unit tests of the pure comparison only.
+
 ## Open
 
 - Setting `duplicate` as a status, with the receipt it is a duplicate of
