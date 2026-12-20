@@ -503,4 +503,23 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankCredit.note': 'Now match the rest of the bank transaction of {date} ({amount}) to this advance invoice.',
   'bankCredit.note.draft': 'This draft holds the credit from the bank transaction of {date} ({amount}). Issue it, then match the rest of the transaction to it.',
   'bankCredit.note.link': 'To the bank transaction',
+
+  // --- the clearest proposals booked by themselves (ADR-0020, amendment of 2026-12-20)
+  'bankAuto.title': 'Book automatically',
+  'bankAuto.switch': 'Book clear matches automatically',
+  'bankAuto.explain': 'After a statement or a fetch MARIE books a transaction by itself when the match is clear. Without this switch MARIE never books by itself.',
+  'bankAuto.rules.label': 'What "clear" means',
+  'bankAuto.rule.clear': 'Clear means: the number of the receipt or invoice is in the text of the transaction, the amount is exactly what is open, and no other document comes into question. The transaction and the document are in your currency (euro), and the transaction was never matched before.',
+  'bankAuto.rule.documents': 'Only receipts you have marked "ready" and issued invoices are taken. A receipt in review or a draft is never booked by itself.',
+  'bankAuto.rule.reverse': 'Every such booking is marked "Booked automatically", is in the log and can be reversed like any booking. MARIE does not book a reversed transaction again by itself.',
+  'bankAuto.rule.off': 'If a period is filed already or a year is closed, the transaction stays open. An agent never triggers this. The switch is off until you switch it on.',
+  'bankAuto.readOnly': 'Only people who may change bank bookings can flip the switch.',
+  'bankAuto.mark': 'Booked automatically',
+  'bankAuto.filter': 'Booked automatically',
+  'bankAuto.note': 'MARIE can also book such clear matches by itself.',
+  'bankAuto.note.link': 'Open the setting',
+  'bankAuto.result': '{count, plural, one {# booked automatically} other {# booked automatically}}',
+  'bankAuto.result.refused': '{count, plural, one {One clear match was not booked (for example because of a filed period); the transaction is open.} other {# clear matches were not booked (for example because of a filed period); the transactions are open.}}',
+  'bankAuto.detail': 'MARIE matched and booked this transaction by itself, as your setting says.',
+  'bankAuto.detail.reverse': 'Wrong? Reverse it on the entry.',
 };

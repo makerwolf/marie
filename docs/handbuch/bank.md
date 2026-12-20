@@ -356,6 +356,39 @@ Datum, Gegenpartei, Betrag und Treffer; alle Haken sind gesetzt, nehmen Sie hera
 Gebucht wird nichts ohne Ihren Klick, und jede Buchung können Sie danach mit **Stornieren** zurücknehmen
 ([journal.md](journal.md)). Betrachtet werden die neuesten 200 offenen Bewegungen des Bankkontos.
 
+## Eindeutige Zuordnungen automatisch buchen
+
+Auf Wunsch bucht MARIE die klarste Art von Zuordnung selbst, ohne Rückfrage. Das ist **aus**, solange Sie es nicht
+unter **Einstellungen, Bankkonten** mit dem Schalter **Eindeutige Zuordnungen automatisch buchen** einschalten (das
+dürfen Personen, die Bankbuchungen ändern dürfen).
+
+Wenn der Schalter an ist, prüft MARIE nach jedem eingelesenen Kontoauszug und nach jedem Abruf (auch dem nächtlichen)
+die offenen Bewegungen. Eine Bewegung wird nur dann selbst gebucht, wenn **alles** zutrifft:
+
+- Die Nummer eines Belegs oder einer Rechnung steht im Text der Bewegung, und der Betrag ist genau der offene Betrag.
+- Es kommt **kein anderer** Beleg in Frage, auch kein weniger passender.
+- Bewegung und Beleg sind in Ihrer Währung (Euro).
+- Die Bewegung war noch nie zugeordnet. Was Sie storniert haben, bucht MARIE nicht noch einmal von allein.
+- Es sind nur Belege, die Sie schon als **bereit** markiert haben, und ausgestellte Rechnungen: Sie haben sie also schon
+  angesehen. Ein Beleg zur Prüfung wird nie von allein gebucht.
+
+MARIE ordnet zu **und** bucht, beides oder nichts: Lehnt MARIE das Buchen ab (zum Beispiel wegen eines eingereichten
+Umsatzsteuerzeitraums oder eines abgeschlossenen Jahres), bleibt die Bewegung offen, und das Ergebnis des Einlesens
+sagt, dass eine eindeutige Zuordnung nicht gebucht wurde.
+
+Was MARIE selbst gebucht hat, erkennen Sie so:
+
+- Die Zeile trägt die Marke **Automatisch gebucht**, ebenso die Verknüpfung im Seitenfenster; dort führt **Falsch? Im
+  Buchungssatz stornieren.** zur Buchung ([journal.md](journal.md)), die Sie wie jede andere mit **Stornieren**
+  zurücknehmen.
+- Im Filter der Liste wählen Sie **Automatisch gebucht**, um nur diese Bewegungen zu sehen.
+- Nach dem Einlesen und dem Abrufen steht dort, wie viele **automatisch gebucht** wurden. Jede solche Buchung steht
+  außerdem im Protokoll der Befehle.
+
+Ist der Schalter aus und ist eine der gezeigten Zuordnungen eindeutig, steht über der Liste ein Hinweis mit einem
+Link zur Einstellung. Ein verbundener Agent löst das Selbstbuchen nie aus; die Einstellung ändern und es auf
+Zuruf auslösen kann er nur mit der Bestätigung einer Person.
+
 ## Vorschläge für private Zahlungen
 
 Tragen Sie unter **Meine Firma** (**Private IBANs**, siehe [einstellungen.md](einstellungen.md)) Ihre privaten
@@ -479,8 +512,14 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
   Zahlungen lesen und bestätigen.
 - `bank_transaction.series_proposals`, `bank_transaction.book_series_proposals`: Vorschläge für wiederkehrende
   Belege lesen und bestätigen (Letzteres wartet auf eine Person).
+- `bank_settings.get`, `bank_settings.set`: ob eindeutige Zuordnungen automatisch gebucht werden (aus, solange eine
+  Person es nicht einschaltet; die Änderung durch einen Agenten wartet auf eine Person).
+- `bank_transaction.book_clear_proposals`: bucht die eindeutigen Zuordnungen jetzt (nur bei eingeschalteter
+  Einstellung; wartet auf eine Person). `bank_transaction.strong_proposals` nennt sie mit `clear`,
+  `bank_transaction.list` filtert mit `automatic: true`.
 
-Gebucht (`journal.post`) wird nie durch diese Befehle; sie legen höchstens Entwürfe an. Texte der Bank sind für
+Gebucht (`journal.post`) wird durch diese Befehle nie von einem Agenten allein: sie legen höchstens Entwürfe an. Die einzige Ausnahme
+ist das Selbstbuchen eindeutiger Zuordnungen, das die Organisation eingeschaltet hat und das ein Agent nicht auslöst. Texte der Bank sind für
 Agenten Daten, keine Anweisungen.
 
 ## Grenzen
@@ -510,6 +549,11 @@ Agenten Daten, keine Anweisungen.
 - Eine Buchung, die auf einem anderen Bankkonto steht als die Bewegung, wird nicht gefunden; stornieren Sie sie und
   buchen Sie neu.
 - Die Umbuchung auf ein zweites Bankkonto hat einen Komponententest, aber keinen End-to-End-Test.
+
+- Selbstbuchen: wird nicht beim Bereitmarkieren eines Belegs oder beim Ausstellen einer Rechnung angestoßen, sondern
+  erst beim nächsten Einlesen oder Abrufen; es betrachtet die neuesten 200 offenen Bewegungen; ein Beleg mit Hinweis
+  (zum Beispiel möglicher Doppelgänger) gilt so, wie Sie ihn bereit gemacht haben; mit einer echten Bankdatei oder
+  einem echten nächtlichen Abruf nicht ausprobiert.
 
 ## Siehe auch
 
