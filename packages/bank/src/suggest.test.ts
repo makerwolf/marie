@@ -162,8 +162,9 @@ describe('ranking', () => {
       { code: 'date_distance', days: 2 },
     ]);
     expect(ranked[1]?.reasons).toContainEqual({ code: 'date_distance', days: 1 });
-    // The amount alone stays step 5: never a strong match.
-    expect(strongMatchIndex(ranked, { hasOtherProposal: false })).toBeNull();
+    // The step stays 5, but the date in the text makes it a strong match.
+    expect(ranked[0]?.step).toBe(5);
+    expect(strongMatchIndex(ranked, { hasOtherProposal: false })).toBe(0);
   });
 });
 
@@ -241,8 +242,23 @@ describe('strong match', () => {
     expect(rankCandidates(noNumber, [invoice('a', { ...base, name: 'Handels Muster Wien' })], none)[0]?.step).toBe(4);
   });
 
-  it('step 5 is never strong', () => {
+  it('step 5 is not strong by the amount alone, also on the booking date', () => {
     expect(strong([invoice('a', { numbers: [], name: 'Ganz Anders' })], noNumber)).toBeNull();
+    expect(strong([invoice('a', { numbers: [], name: 'Ganz Anders', date: '2026-05-20' })], noNumber)).toBeNull();
+  });
+
+  it('step 5, or an overlapping name: strong when its date stands in the text, not with a rival or another proposal', () => {
+    const card = tx({ remittances: ['POS 120,00 AT 18.05. 13:46'] });
+    const a = invoice('a', { numbers: [], name: 'Ganz Anders', date: '2026-05-18' });
+    expect(strong([a], card)).toBe(0);
+    expect(strong([invoice('a', { numbers: [], name: 'Handels Muster Wien', date: '2026-05-18' })], card)).toBe(0);
+    expect(strong([a, invoice('b', { numbers: [], name: 'Noch Anders', date: '2026-05-19' })], card)).toBe(0);
+    // two receipts of that day, or one dated on the booking date itself
+    expect(strong([a, invoice('b', { numbers: [], name: 'Noch Anders', date: '2026-05-18' })], card)).toBeNull();
+    expect(strong([a, invoice('b', { numbers: [], name: 'Noch Anders', date: '2026-05-20' })], card)).toBeNull();
+    expect(strong([a], card, none, true)).toBeNull();
+    // a candidate with a known name comes first and decides alone
+    expect(strong([a, invoice('b', { numbers: [], date: '2026-01-01' })], card)).toBeNull();
   });
 
   it('step 3 and 4: not strong when another candidate of step 3 or 4 has the same date distance', () => {

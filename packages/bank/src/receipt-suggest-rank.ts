@@ -47,7 +47,8 @@ export function rankMovementsForReceipt<M extends MovementForRanking>(receipt: S
  * Whether the first of the ranked movements is a very likely payment of the receipt. Two conditions, both needed:
  *  - the forward direction agrees (`forwardAgrees`: the ranking of that movement over all its own candidates marks this receipt strong), and
  *  - no rival movement: for step 1 no second movement at step 1; for step 3 or 4 no other movement of step 3 or 4 at the same date distance;
- *    another step is never strong.
+ *    for step 5 (the movement's text names the date of the receipt, else the forward direction does not agree) no other movement of step 5
+ *    at the same date distance; step 2 is never strong.
  */
 export function isStrongForReceipt<M extends MovementForRanking>(ranked: ReadonlyArray<RankedMovement<M>>, forwardAgrees: boolean): boolean {
   const first = ranked[0];
@@ -55,5 +56,6 @@ export function isStrongForReceipt<M extends MovementForRanking>(ranked: Readonl
   const others = ranked.slice(1);
   if (first.step === 1) return !others.some((other) => other.step === 1);
   if (first.step === 3 || first.step === 4) return !others.some((other) => (other.step === 3 || other.step === 4) && other.distance === first.distance);
+  if (first.step === 5) return !others.some((other) => other.distance === first.distance);
   return false;
 }
