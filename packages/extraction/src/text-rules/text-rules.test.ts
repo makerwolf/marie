@@ -755,7 +755,7 @@ describe('recognised text of a scan or photo (ADR-0060 slice 4)', () => {
   });
 
   it('has its own version', () => {
-    expect(TEXT_RULES_VERSION).toBe('text-rules-8');
+    expect(TEXT_RULES_VERSION).toBe('text-rules-9');
   });
 });
 

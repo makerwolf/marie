@@ -1527,6 +1527,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   ticket with a VAT id or "0 %" is read as before; no code before the knowledge of the country module (2024); other fees of authorities
   are not recognised; one real ticket tried by script (it says "Handyparken", not "Parkschein"), the benchmark not run again, no e2e, not seen by eye; the sentences were not read by the owner.
 
+- A supplier outside the EU without tax (built 2026-12-20, no migration, ADR-0057 "A supplier outside the EU without tax", `text-rules-9`,
+  `joint-3`): one line over the total and `AT:vat.reverse_charge.foreign_service`; a service is assumed (goods only by words such as "shipping"),
+  always 20 %; own lists of countries and words (English, German); no code for an EU supplier with a printed reverse-charge note; the service
+  period of an item line is not read; one real invoice tried through the job with a mocked model, the benchmark not run again, no e2e, not seen by eye; the sentences were
+  not read by the owner; not yet in `CHANGELOG.md`.
+
 - Restore during the first-run setup (ADR-0034 "Amendment (2026-12-20)", migration 0104, limits in its "As built"): used once on a real
   installation (the move to the Proxmox VM, 2026-12-20), else through `deploy/smoke-test.sh` (API); the page has component tests and was looked at with invented answers only; no e2e; archives
   from before the move open only on another empty installation or with the script; over plain HTTP the page warns and does not refuse; the sentences
@@ -1615,6 +1621,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Restore during the setup (ADR-0034): done on 2026-12-20 with the move to the Proxmox VM. Left: say which sentences of that page and
   of the recovery sheet should read differently.
+
+- Invoices of suppliers outside the EU (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open the invoice of the US software subscription and use "Noch einmal lesen lassen" (or upload it again):
+  one line at 0 % with "Reverse Charge – Auslandsleistung" and its mark. Read the sentence of the mark.
 
 - Parking tickets without tax (2026-12-19): `pnpm web:build`, restart the server (no migration); the installation on port 3950:
   `deploy/marie update`. Open a ticket of Stadt Salzburg and use "Noch einmal lesen lassen" (or upload it again): one line with

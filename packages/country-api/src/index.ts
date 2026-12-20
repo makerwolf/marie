@@ -983,6 +983,11 @@ export interface CountryModule {
     systemAccounts(schemeKey: string): Readonly<Partial<Record<SystemRole, string>>>;
     /** What a parking ticket that shows no tax is proposed as (ADR-0057 "A parking ticket without tax"); absent: the module makes no proposal. */
     readonly parkingWithoutTax?: PurchaseProposal;
+    /**
+     * The tax code proposed for an invoice of a supplier outside the European Union that shows no tax, taken as a service to a business
+     * (ADR-0057 "A supplier outside the EU without tax"); absent: the module makes no proposal.
+     */
+    readonly serviceFromThirdCountry?: { readonly taxCodeKey: string; readonly source: SourceRef };
   };
 
   /** The asset register rules on a given date; absent in a module that does not support capitalising (ADR-0028). */
