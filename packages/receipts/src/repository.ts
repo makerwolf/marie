@@ -183,6 +183,8 @@ export interface ReceiptRecord {
   readonly fx: ReceiptFxSnapshot | null;
   /** The series the receipt belongs to (migration 0068); null for a receipt that is none of a recurring bill. */
   readonly series: ReceiptSeriesRef | null;
+  /** The period of the series the receipt was made or assigned for; null or absent for a receipt of no series or one that joined it without a period. */
+  readonly seriesPeriod?: string | null;
 }
 
 /** How a series is documented (ADR-0044): one document per period, or one document for all periods (a contract, a prescription). */

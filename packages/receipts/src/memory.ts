@@ -353,6 +353,8 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       issueDate: record.issueDate,
       grossTotal: record.grossTotal,
       currency: record.currency,
+      series: record.series === null ? null : { id: record.series.id },
+      seriesPeriod: this.#receipts.find((stored) => stored.record.id === record.id)?.seriesPeriod ?? null,
     }));
   }
 
@@ -989,6 +991,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     if (taken) throw new ReceiptError('period_taken', 'The series has a receipt for that period already.');
     stored.record.series = { id: series.record.id, name: series.record.name };
     stored.seriesPeriod = input.period;
+    stored.record.seriesPeriod = input.period;
     stored.seriesVersionId = input.versionId;
   }
 
@@ -1045,6 +1048,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         journalEntryId: null,
         fx: null,
         series: { id: series.record.id, name: series.record.name },
+        seriesPeriod: input.period,
       },
       seriesPeriod: input.period,
       seriesVersionId: input.versionId,
