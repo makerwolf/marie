@@ -7,7 +7,7 @@ import { ExtractionNote } from './ExtractionNote';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const run = { method: 'structured' as const, syntax: 'cii' as const, specification: 'urn:cen.eu:en16931:2017', container: 'xml' as const, problems: [], createdAt: '2026-12-02T10:00:00Z' };
+const run = { method: 'structured' as const, syntax: 'cii' as const, specification: 'urn:cen.eu:en16931:2017', container: 'xml' as const, problems: [], fileIds: [] as string[], createdAt: '2026-12-02T10:00:00Z' };
 
 describe('ExtractionNote', () => {
   it('names the format and the source, and has no problem list when there is none', () => {

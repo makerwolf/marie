@@ -287,7 +287,7 @@ Eingetragen ist der Wert, den MARIE im Bild erkannt hat.**).
 
 Die Texterkennung läuft auf dem Server von MARIE, nicht bei Ollama, und schickt nichts ins Netz. Sie schlägt selbst
 keine Werte vor; das tun die Regeln über ihren Text, und nur sie. Sie wird für jedes Foto und jeden Scan gebraucht, auch ohne Modell, und jedes Hochladen eines Fotos kostet einen eigenen Prozess mit bis zu rund 1 GB Speicher für einige Sekunden. Schief oder quer fotografierte
-Belege stellt sie selbst gerade. Gelesen werden die ersten drei Seiten. Ob sie bereit ist, steht unter
+Belege stellt sie selbst gerade. Gelesen werden die ersten beiden Seiten und die letzte (bei einem Dokument mit mehreren Dateien zählen alle Seiten zusammen, siehe unten „Mehrere Dateien lesen“). Ob sie bereit ist, steht unter
 **Einstellungen, Belegerkennung** beim Stand; wie ihre Dateien auf den Server kommen, steht in
 [betrieb.md](betrieb.md#texterkennung-für-scans-und-fotos).
 
@@ -301,12 +301,16 @@ erster Lauf nur die Hälfte gefunden hat oder Sie ein besseres Modell gewählt h
 lassen** steht im Hinweiskasten, wenn
 
 - der Beleg in der **Prüfung** liegt (ein bereit gemeldeter Beleg geht zuerst, wie sonst, zurück in die Prüfung),
-- ein Modell eingeschaltet ist und die Datei ein PDF, JPEG oder PNG ist,
+- ein Modell eingeschaltet ist und die Datei ein PDF, JPEG oder PNG ist, **oder** kein Modell eingerichtet ist, die Regeln von MARIE die erste
+  Datei aber lesen können (ein PDF; ein Foto oder Scan, wenn der Server die Texterkennung hat),
 - der Beleg nicht aus einer strukturierten E-Rechnung gelesen wurde und zu keiner Belegserie gehört,
 - Sie Belege ändern dürfen.
 
 Der Knopf fragt nach: **Beleg noch einmal lesen lassen?** – „Das Modell liest das Dokument neu. Was es liest, ersetzt
-die Werte und die Zeilen dieses Belegs, auch die, die Sie geändert haben. Was es nicht liest, bleibt stehen.“ Mit
+die Werte und die Zeilen dieses Belegs, auch die, die Sie geändert haben. Was es nicht liest, bleibt stehen.“ Ohne Modell steht
+dort „MARIE liest das Dokument noch einmal, mit allen seinen Seiten …“; das Lesen geschieht dann durch die Regeln. Kann der Server das
+Dokument gar nicht lesen, sagt die Seite: „Dieser Server kann dieses Dokument nicht lesen: Es ist kein Modell eingerichtet, und MARIE
+kann den Text nicht selbst erkennen.“ Mit
 **Lesen lassen** beginnt der Lauf, mit **Abbrechen** bleibt alles, wie es ist. Hat das Formular ungespeicherte
 Eingaben, ist der Knopf gesperrt („Speichern oder verwerfen Sie zuerst Ihre Änderungen.“).
 
@@ -316,6 +320,16 @@ des Laufs ersetzt, aber nur, wenn der Lauf mindestens eine Zeile vorschlägt; oh
 Beleg bleibt in der **Prüfung**. Schlägt der Lauf fehl, ändert sich nichts am Beleg, der Fehlschlag steht im Kasten.
 Ändern Sie den Beleg oder ändert sich sein Zustand, während das Modell liest, werden die Werte nicht übernommen. Die
 Marken und die Zahl im Kasten gehören immer zum neuesten Lauf; frühere Läufe bleiben gespeichert.
+
+### Mehrere Dateien lesen
+
+Hat ein Beleg mehrere Dateien ([belege.md](belege.md#mehrere-dateien-eines-belegs)), lesen Modell und Regeln alle Dateien mit der Rolle **Seite**
+zusammen als ein Dokument; **Anlagen** werden nie gelesen. Wo nur drei Seiten gelesen werden können (das Modell, die Texterkennung),
+sind es die ersten beiden und die letzte, auch bei einem einzelnen PDF: Der Gesamtbetrag steht meist am Ende. Dokumente bis zu drei Seiten
+werden wie bisher ganz gelesen. Der Text kommt aus der Textschicht jedes PDFs und aus dem erkannten Text der Fotos und Scans; wurde ein Teil erkannt,
+gilt das Ganze als erkannter Text (es gelten die vorsichtigeren Regeln für Scans). Wenn Sie eine Seite hinzufügen, wird **nichts von selbst gelesen**:
+ein neuer Lauf überschreibt, was Sie eingetragen haben. Stattdessen sagt der Kasten **Seite noch nicht gelesen**, dass der letzte Lauf sie nicht kannte,
+und bietet **Noch einmal lesen lassen** an. Ob „erste zwei und letzte“ besser ist als „erste drei“, wurde nicht gemessen.
 
 ### Die Marken an den Feldern
 
@@ -462,7 +476,7 @@ Prüfhilfe, keine Wahrscheinlichkeit.
 Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 
 - `receipt.capture` legt die Datei ab und liest dabei eine strukturierte E-Rechnung; ein Modelllauf startet danach.
-- `receipt.extract` stößt das Lesen durch das Modell für einen Beleg im Eingang an (Wiederholung nach Fehlschlag
+- `receipt.extract` stößt das Lesen für einen Beleg im Eingang an (durch das Modell, ohne Modell durch die Regeln, mit allen Seiten) (Wiederholung nach Fehlschlag
   oder Beleg, der vor dem Einschalten kam). Er kehrt sofort zurück; `receipt.get` zeigt `extractionState`.
   Ein Beleg in der **Prüfung** wird nur mit `replace: true` gelesen (sonst `replace_required`): der neue Lauf
   überschreibt die Kopfwerte, die er liest, und ersetzt die Zeilen, wenn er welche vorschlägt (Näheres oben im Abschnitt
@@ -505,6 +519,8 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   fast immer richtig. Einen Bruttobetrag fanden sie bei rund sechs von zehn Belegen. Auch Beträge, die zusammen aufgehen
   und darum keine Marke „bitte prüfen“ tragen, waren bei etwa einem von zehn Belegen falsch: Vergleichen Sie den Betrag
   bei einem Foto oder Scan immer mit dem Bild.
+- Mehrere Dateien: Gelesen werden die Seiten (nicht die Anlagen), bei mehr als drei Seiten die ersten beiden und die letzte. Mehrere Fotos in einem
+  Hochladen als ein Beleg gibt es noch nicht.
 - Das Auslesen ist eine Einstellung der Installation; eine Wahl je Firma gibt es nicht. Läuft ein Lesevorgang,
   während Sie ungespeicherten Text haben, füllt er das Formular nicht neu.
 - Die Warteschlange liegt im Speicher: Nach einem Neustart bleibt ein wartender Beleg im Eingang; stoßen Sie das
