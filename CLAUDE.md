@@ -262,9 +262,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   none of the screens was used with a real export yet.
 - Fetch of the export (ADR-0024, step 4, docs/spikes/0035): never run
   against the real service; no resume and no disk-space check; the state
-  lives in the server's memory; the import volume is not part of
-  `deploy/marie backup` although a document that is left out exists in the
-  sealed export only; where a person finds the token in the old system is
+  lives in the server's memory; the import volume is an optional part of a
+  backup since 2026-12-20 (ADR-0034, the item "Exports of the old system in
+  a backup" below); where a person finds the token in the old system is
   not documented.
 - Tests under load (after the fix of 2026-12-01): the timeout of the test
   "is deleted only while its invoice is a draft" in
@@ -1540,7 +1540,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   component tests only: no e2e opens a link, `deploy/marie` was not run against Docker, nothing was seen in a browser or on a phone; the sentences
   were not read by the owner. A setup without any token for an installation on this computer only was considered and not built.
 
+- Exports of the old system in a backup (ADR-0034 "Amendment (2026-12-20, exports of the old system in a backup)", no migration, limits in its
+  "As built"): the import folder goes into an archive as `import.tar` when the checkbox of the page "Sicherung" is set (default on, remembered per
+  browser) and with `deploy/marie backup` unless `--no-import` (the backup before an update leaves it out; a nightly backup by the script takes it).
+  An archive with exports replaces the exports of the server at a restore, one without leaves them. The archive list and the restore dialog do not
+  say which archive holds exports; all organizations in one archive, no size limit, no progress of the step; the work directory holds a second copy
+  of the exports while a backup or restore runs (no disk-space check); an installation not yet updated shows the checkbox and fails such a backup
+  with `import_not_available`; the unit tests use fake tools (real tar only in `deploy/smoke-test.sh`, which passed); the page was not seen in a
+  browser, on a phone or in English; the sentences were not read by the owner. `packages/server/src/deploy-marie.test.ts` reads the swap script
+  out of `deploy/marie` by its variable name `swap_script`.
+
 ## Waiting for the owner
+
+- Exports in the backup (2026-12-20): the installation on port 3950: `deploy/marie update` (it gives the service `backup` the import folder; no
+  migration). On "Einstellungen, Sicherung" look at the checkbox "Exporte aus dem alten System mitsichern", start a backup with it and one without
+  and compare the sizes; restore from the one with exports and look at the import page. Read the sentences. Say whether the nightly backup should
+  leave the exports out (`--no-import`), and whether the archive list should name the archives that hold exports.
 
 - Setup link (2026-12-20): `pnpm web:build`, restart the server on a database without a person (or set up a second, empty installation as in the
   next item) and click the link the server prints (Docker: `deploy/marie setup-link`): the page should show no token field. Open `/setup` without
