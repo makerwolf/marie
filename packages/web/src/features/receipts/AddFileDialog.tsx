@@ -196,7 +196,7 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
         ) : (
           <div className="stack-sm">
             <label htmlFor={searchId}>{t('rfiles.take.search')}</label>
-            <input id={searchId} type="search" value={search} onChange={(event) => setSearch(event.target.value)} data-testid="take-search" autoComplete="off" />
+            <input id={searchId} className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} data-testid="take-search" autoComplete="off" />
             <p className="muted">
               {t('rfiles.take.search.hint')} {t('rfiles.take.sameDirection', { direction: t(`rfiles.take.direction.${receipt.direction}`) })}
             </p>
@@ -210,12 +210,13 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
                 {t('rfiles.take.empty')}
               </p>
             ) : (
-              <ul className={styles['candidates']} role="radiogroup" aria-label={t('rfiles.take.list')} data-testid="take-list">
+              <fieldset className={styles['candidates']} data-testid="take-list">
+                <legend className="visually-hidden">{t('rfiles.take.list')}</legend>
                 {candidates.map((item) => {
                   const parts = [item.issueDate === null ? null : date(item.issueDate), item.grossTotal === null ? null : money(item.grossTotal, item.currency ?? 'EUR')].filter((part) => part !== null);
                   const name = candidateName(item) || t('rfiles.take.noName');
                   return (
-                    <li key={item.id} className={styles['candidate']}>
+                    <div key={item.id} className={styles['candidate']}>
                       <label className={styles['choice']}>
                         <input type="radio" name="take-receipt" checked={chosen === item.id} onChange={() => setChosen(item.id)} data-testid={`take-${item.id}`} />
                         <span>
@@ -230,10 +231,10 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
                           )}
                         </span>
                       </label>
-                    </li>
+                    </div>
                   );
                 })}
-              </ul>
+              </fieldset>
             )}
             <p>{chosenItem === undefined ? t('rfiles.take.none') : t('rfiles.take.chosen', { name: candidateName(chosenItem) || t('rfiles.take.noName') })}</p>
             <Alert kind="info" live={false}>

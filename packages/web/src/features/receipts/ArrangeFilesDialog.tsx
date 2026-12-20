@@ -101,7 +101,7 @@ export function ArrangeFilesDialog({ receipt, open, onClose, unsaved }: { receip
                   ↓ {t('rfiles.arrange.down')}
                 </button>
                 <select
-                  className="input"
+                  className={`input ${styles['roleSelect']}`}
                   data-control="role"
                   value={roleOf(label.file)}
                   disabled={busy || roleWhy !== undefined}
