@@ -5,10 +5,10 @@
  * twice. The ranking is that of `suggest.ts` (`rankCandidates`, `strongMatchIndex`), so the entry and the document candidates are
  * judged by the same rules. Nothing is linked or booked.
  */
-import { defineCommand, searchAmountOf, type CommandRegistry, type CountryRegistry } from '@marie/core';
+import { defineCommand, searchAmountOf, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
 import { hasOtherProposal, reasonOutput, requireScopes } from './matching.js';
-import type { LinkableDocument, LinkableEntry } from './repository.js';
+import type { BankTransactionRecord, LinkableDocument, LinkableEntry } from './repository.js';
 import { deriveState } from './state.js';
 import { THIRD_PARTY, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf } from './transactions.js';
 import { rankCandidates, strongMatchIndex, type SuggestCandidate } from './suggest.js';
@@ -24,7 +24,7 @@ export const MAX_ENTRY_POOL = 500;
 
 const documentOutput = z.object({ kind: z.enum(['invoice', 'receipt']), id, number: z.string().nullable(), name: z.string().nullable() });
 
-const entryOutput = z.object({
+export const entryOutput = z.object({
   entryId: id,
   /** The gapless number of a posted entry; null for a draft. */
   sequenceNo: z.int().nullable(),
@@ -66,6 +66,72 @@ function candidateOf(entry: LinkableEntry): SuggestCandidate {
   return { kind: 'receipt', id: entry.entryId, number: numbers[0] ?? null, name: party ?? entry.description, openAmount: Math.abs(entry.free), date: entry.entryDate, numbers, ibans };
 }
 
+/**
+ * The ranked entries for a transaction that has something open (the body of `bank_transaction.suggest_entries`, shared with
+ * `bank_transaction.strong_proposals`). `documentKinds` are the kinds of document the caller may read; a `text` searches and
+ * marks no entry `strong`. Not cut to a limit: the caller does that.
+ */
+export async function entrySuggestionsOf(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  transaction: BankTransactionRecord,
+  openAmount: number,
+  documentKinds: readonly ('invoice' | 'receipt')[],
+  text: string,
+): Promise<{ entries: z.output<typeof entryOutput>[]; cut: boolean }> {
+  const bankAccount = await requireBankAccount(context, transaction.bankAccountId);
+  const sign = transaction.amount > 0 ? 1 : -1;
+  const searching = text !== '';
+  const pool = await repo(context).linkableEntries({
+    transactionId: transaction.id,
+    bankAccountId: bankAccount.id,
+    ledgerAccountId: bankAccount.ledgerAccountId,
+    sign,
+    nearDate: transaction.bookingDate,
+    ...(searching ? { terms: text.split(/\s+/u).map((word) => ({ text: word, amount: searchAmountOf(word) })) } : { withinDays: ENTRY_WINDOW_DAYS }),
+    documentKinds,
+    limit: MAX_ENTRY_POOL,
+  });
+  const cut = pool.length >= MAX_ENTRY_POOL;
+  if (pool.length === 0) return { entries: [], cut };
+
+  const byId = new Map(pool.map((entry) => [entry.entryId, entry]));
+  const ranked = rankCandidates(
+    {
+      bookingDate: transaction.bookingDate,
+      remaining: Math.abs(openAmount),
+      counterpartyName: transaction.counterpartyName,
+      counterpartyIban: transaction.counterpartyIban,
+      remittances: [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((remittance): remittance is string => remittance !== null),
+    },
+    pool.map(candidateOf),
+    { contactsPaidFromIban: new Set() },
+  );
+  // a text search ranks what the person typed for, not what the system finds likely: no entry is `strong` then (L-3)
+  const strongIndex = searching ? null : strongMatchIndex(ranked, { hasOtherProposal: await hasOtherProposal(context, countries, transaction, openAmount) });
+  const view = (entry: LinkableEntry, step: number | null, reasons: z.output<typeof entryOutput>['reasons'], strong: boolean): z.output<typeof entryOutput> => ({
+    entryId: entry.entryId,
+    sequenceNo: entry.sequenceNo,
+    entryDate: entry.entryDate,
+    status: entry.status,
+    description: entry.description,
+    sourceType: entry.sourceType,
+    documents: entry.documents.map((document) => ({ kind: document.kind, id: document.id, number: numberOf(document), name: partyOf(document) })),
+    moved: entry.moved,
+    free: entry.free,
+    linkAmount: sign * Math.min(Math.abs(openAmount), Math.abs(entry.free)),
+    step,
+    reasons,
+    strong,
+  });
+  const entries = ranked.map(({ candidate, step, reasons }, index) => view(byId.get(candidate.id) as LinkableEntry, step, reasons.map((reason) => ({ ...reason })), index === strongIndex));
+  if (searching) {
+    const shown = new Set(ranked.map(({ candidate }) => candidate.id));
+    for (const entry of pool) if (!shown.has(entry.entryId)) entries.push(view(entry, null, [], false));
+  }
+  return { entries, cut };
+}
+
 export function registerBankEntrySuggestCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
     defineCommand({
@@ -88,62 +154,11 @@ export function registerBankEntrySuggestCommands(registry: CommandRegistry, coun
         const { startDates } = await startDatesOf(context);
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
         if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, entries: [], cut: false };
-
         // What a document of the entry says (its number, the name of the party, a payment reference) needs the scope of its kind, like `journal.documents`: without it the
         // document is not read from the database at all, so no field, reason, step, rank, `strong` or search hit can show it.
         const documentKinds = [...(context.actor.scopes.has('invoices:read') ? (['invoice'] as const) : []), ...(context.actor.scopes.has('receipts:read') ? (['receipt'] as const) : [])];
-        const bankAccount = await requireBankAccount(context, transaction.bankAccountId);
-        const sign = transaction.amount > 0 ? 1 : -1;
-        const text = input.text?.trim() ?? '';
-        const searching = text !== '';
-        const pool = await repo(context).linkableEntries({
-          transactionId: transaction.id,
-          bankAccountId: bankAccount.id,
-          ledgerAccountId: bankAccount.ledgerAccountId,
-          sign,
-          nearDate: transaction.bookingDate,
-          ...(searching ? { terms: text.split(/\s+/u).map((word) => ({ text: word, amount: searchAmountOf(word) })) } : { withinDays: ENTRY_WINDOW_DAYS }),
-          documentKinds,
-          limit: MAX_ENTRY_POOL,
-        });
-        const cut = pool.length >= MAX_ENTRY_POOL;
-        if (pool.length === 0) return { remaining: derived.openAmount, entries: [], cut };
-
-        const byId = new Map(pool.map((entry) => [entry.entryId, entry]));
-        const ranked = rankCandidates(
-          {
-            bookingDate: transaction.bookingDate,
-            remaining: Math.abs(derived.openAmount),
-            counterpartyName: transaction.counterpartyName,
-            counterpartyIban: transaction.counterpartyIban,
-            remittances: [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((remittance): remittance is string => remittance !== null),
-          },
-          pool.map(candidateOf),
-          { contactsPaidFromIban: new Set() },
-        );
-        // a text search ranks what the person typed for, not what the system finds likely: no entry is `strong` then (L-3)
-        const strongIndex = searching ? null : strongMatchIndex(ranked, { hasOtherProposal: await hasOtherProposal(context, countries, transaction, derived.openAmount) });
-        const view = (entry: LinkableEntry, step: number | null, reasons: z.output<typeof entryOutput>['reasons'], strong: boolean): z.output<typeof entryOutput> => ({
-          entryId: entry.entryId,
-          sequenceNo: entry.sequenceNo,
-          entryDate: entry.entryDate,
-          status: entry.status,
-          description: entry.description,
-          sourceType: entry.sourceType,
-          documents: entry.documents.map((document) => ({ kind: document.kind, id: document.id, number: numberOf(document), name: partyOf(document) })),
-          moved: entry.moved,
-          free: entry.free,
-          linkAmount: sign * Math.min(Math.abs(derived.openAmount), Math.abs(entry.free)),
-          step,
-          reasons,
-          strong,
-        });
-        const entries = ranked.map(({ candidate, step, reasons }, index) => view(byId.get(candidate.id) as LinkableEntry, step, reasons.map((reason) => ({ ...reason })), index === strongIndex));
-        if (searching) {
-          const shown = new Set(ranked.map(({ candidate }) => candidate.id));
-          for (const entry of pool) if (!shown.has(entry.entryId)) entries.push(view(entry, null, [], false));
-        }
-        return { remaining: derived.openAmount, entries: entries.slice(0, input.limit), cut };
+        const found = await entrySuggestionsOf(context, countries, transaction, derived.openAmount, documentKinds, input.text?.trim() ?? '');
+        return { remaining: derived.openAmount, entries: found.entries.slice(0, input.limit), cut: found.cut };
       },
     }),
   );
