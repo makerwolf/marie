@@ -188,6 +188,29 @@
   border-top: 1px solid var(--line);
 }
 
+/* A row with a very likely match (ADR-0020, 2026-12-20): the link of the row and, beside it, the proposal with its button. */
+.txItemProposal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  align-items: center;
+}
+
+.txProposal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.txProposalTitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 .txRow {
   display: grid;
   grid-template-columns: 6.5rem minmax(0, 1fr) 9.5rem 9rem;
@@ -435,6 +458,18 @@
 }
 
 /* A row is two lines wherever the list is narrow: on a phone, and beside the panel. */
+/* The proposal is a column beside the row only where the row keeps its room; else it stands below the row. */
+@container (max-width: 64rem) {
+  .txItemProposal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .txProposal {
+    border-inline-start: 0;
+    padding-top: 0;
+  }
+}
+
 @container (max-width: 44rem) {
   .txRow {
     grid-template-columns: minmax(0, 1fr) auto;

@@ -14,6 +14,7 @@ import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from '
 import type { RowAnchor } from './rowAnchor';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalsBlock } from './SeriesProposals';
+import { StrongBulk, StrongProposalPart, useBookOne, useCanBookProposal, useStrongProposals } from './StrongProposals';
 import styles from './Bank.module.css';
 
 const PAGE_SIZE = 25;
@@ -112,7 +113,15 @@ export function TransactionList({
     },
   });
 
+  // Very likely matches (ADR-0020, 2026-12-20): in the row of an open transaction, and in the bulk block above the list.
+  const strong = useStrongProposals(bankAccountId, filter === 'open' || filter === 'all');
+  const strongOf = new Map(strong.map((row) => [row.transactionId, row]));
+  const canBookStrong = useCanBookProposal();
+  const bookOne = useBookOne();
+
   const move = useCallback((event: KeyboardEvent<HTMLUListElement>) => {
+    // The buttons of the proposals take Tab; the arrow keys move between the rows only.
+    if ((event.target as HTMLElement).closest('button') !== null) return;
     const rows = Array.from(list.current?.querySelectorAll<HTMLAnchorElement>('[data-bank-row]') ?? []);
     const index = rows.findIndex((row) => row === document.activeElement);
     let target = -1;
@@ -161,6 +170,7 @@ export function TransactionList({
           <p className="hint">{t('bankTx.private.bulk.hint')}</p>
         </div>
       )}
+      <StrongBulk rows={strong} canBook={canBookStrong} />
       <SeriesProposalsBlock bankAccountId={bankAccountId} />
       {query.isPending && (
         <p role="status" className="muted">
@@ -181,8 +191,11 @@ export function TransactionList({
           <ul ref={list} className={styles['txList']} aria-label={t('bankTx.list')} onKeyDown={move} data-testid="bank-tx-list">
             {transactions.map((transaction, index) => {
               const name = counterpartyOf(transaction);
+              const proposal = strongOf.get(transaction.id);
+              const failure = bookOne.failures.get(transaction.id);
+              const withProposal = proposal !== undefined || failure !== undefined;
               return (
-                <li key={transaction.id}>
+                <li key={transaction.id} className={withProposal ? styles['txItemProposal'] : undefined}>
                   <Link
                     to="/bank"
                     search={(previous) => ({ ...previous, tx: transaction.id })}
@@ -213,6 +226,16 @@ export function TransactionList({
                       <SignedAmount transaction={transaction} />
                     </span>
                   </Link>
+                  {withProposal && (
+                    <StrongProposalPart
+                      row={proposal}
+                      failure={failure}
+                      canBook={proposal !== undefined && canBookStrong(proposal)}
+                      busy={bookOne.mutation.isPending}
+                      pending={bookOne.pendingId === transaction.id}
+                      onBook={(row) => bookOne.mutation.mutate(row)}
+                    />
+                  )}
                 </li>
               );
             })}

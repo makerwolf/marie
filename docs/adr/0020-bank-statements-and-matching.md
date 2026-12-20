@@ -349,3 +349,30 @@ differently). This replaces "never step 5" of the section of 2026-12-16 and "nev
 
 Limits: a differing name of the counterparty does not count against the match; the ways a date may be written are those
 of 2026-12-18; tested with invented texts, not seen on screen.
+
+## As built (2026-12-20): very likely matches in the list
+
+The bank list shows what the panel showed only after opening a transaction (the owner, 2026-12-20: prepared bookings should
+be assignable fast).
+
+- Server: `bank_transaction.strong_proposals` (`packages/bank/src/strong-proposals.ts`, scope `bank:read`, risk `read`).
+  It reads the open transactions oldest first (`limit` up to 200, `capped` when there were more), the candidate pool
+  once, and per transaction the strong suggestion of `suggest`, the strong proposal of `suggest_settlement` and the
+  strong entry of `suggest_entries` by the existing functions (`forwardSuggestion`, `settlementProposals`,
+  `entrySuggestionsOf`, which was cut out of the handler of `suggest_entries`). Which of the three is shown is
+  `strongWinner` (`strong-winner.ts`), the rule of `strongView` / `entryWins` of the web app. A transaction with a
+  `taxOffice`, `privateProposal` or `seriesProposal` has none; a document or an entry that two transactions both
+  propose is proposed for neither. Kinds without the scope (`invoices:read`, `receipts:read`, `ledger:read`) are left
+  out silently.
+- Web: `TransactionList` asks for the command when the state filter is "open" or "all" and shows the proposal in the
+  row (a sibling of the row's link, a column beside it from a list width of 64 rem, else below it) with **Zuordnen und
+  buchen** (**Verknüpfen** for an entry that is posted). The click does what the card does (match, settle with the
+  documents as parts, link) and posts the resulting draft (`listProposals.ts`); a refused posting leaves the draft and
+  says so at the row. Above the list **Alle ansehen und buchen** opens a dialog with a checkbox per proposal and
+  runs the chosen ones one after the other in the browser (no write command of its own), with a result per item.
+  A button needs the rights of the card plus `ledger:post`.
+
+Limits: only the oldest 200 open transactions are looked at; the rule of the winner exists twice (web `strongView`,
+bank package `strongWinner`) and must be kept alike; the bulk run lives in the browser (a closed tab stops it, what was
+done stays); the entry proposal links a draft entry and posts it; no database test of the command, no e2e; not seen on
+a phone or in dark mode; the sentences were not read by the owner.

@@ -6,6 +6,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **Very likely matches in the bank list** (ADR-0020): a row of an open transaction shows the one very likely
+  match (invoice, receipt, collective payment or entry booked already) with **Zuordnen und buchen**; **Alle
+  ansehen und buchen** above the list books the chosen ones one after the other. For agents:
+  `bank_transaction.strong_proposals` (read only).
 - **Several files per receipt** (ADR-0065): a receipt holds up to 20 files,
   as pages (read together) or attachments (kept only). On the review page
   files are added, put in order, split off as a receipt of their own, or
