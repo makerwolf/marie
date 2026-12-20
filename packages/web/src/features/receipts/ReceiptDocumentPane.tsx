@@ -9,6 +9,7 @@ import { fileModeOf, pageRangeOf, rangeLabelOf } from './receiptFilesModel';
 import type { ReceiptDetail } from './receiptModel';
 import { SeriesFallback } from './SeriesParts';
 import { SplitDialog } from './SplitDialog';
+import { documentRangesOf } from './splitModel';
 import styles from './ReceiptFiles.module.css';
 import { DocumentViewer } from './viewer/DocumentViewer';
 
@@ -135,7 +136,7 @@ export function ReceiptDocumentPane({ receipt, canWrite, canFiles, unsaved }: { 
       )}
       <div className={styles['viewerBox']}>{body}</div>
       {canAdd && <AddFileDialog receipt={receipt} mode={mode === 'late' ? 'late' : 'open'} open={adding} onClose={() => setAdding(false)} />}
-      {canSplit && <SplitDialog receipt={receipt} open={splitting} onClose={() => setSplitting(false)} unsaved={unsaved} proposal={receipt.extraction?.documentRanges} />}
+      {canSplit && <SplitDialog receipt={receipt} open={splitting} onClose={() => setSplitting(false)} unsaved={unsaved} proposal={documentRangesOf(receipt.extraction)} />}
       {canWrite && mode === 'open' && <ArrangeFilesDialog receipt={receipt} open={arranging} onClose={() => setArranging(false)} unsaved={unsaved} />}
     </div>
   );
