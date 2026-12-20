@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 export type JobKind = 'backup' | 'restore';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
-export type BackupStep = 'dump' | 'files' | 'encrypt' | 'verify';
+export type BackupStep = 'dump' | 'files' | 'import' | 'encrypt' | 'verify';
 /** In this order; `waiting_for_server` and `swap` are the steps in which the web server is (or goes) out of service. */
 export type RestoreStep = 'open' | 'safety_backup' | 'database' | 'migrate' | 'files' | 'waiting_for_server' | 'swap';
 export type JobStep = BackupStep | RestoreStep;
@@ -20,6 +20,8 @@ export interface JobRequest {
   readonly requestedAt: string;
   /** The person who asked; null for a restore into a fresh installation (nobody has signed in yet). */
   readonly requestedBy: string | null;
+  /** A backup: also put the import folder (`MARIE_IMPORT_DIR`, the exports of the old system) into the archive as `import.tar`. Absent: no. */
+  readonly includeImport?: boolean;
   /** A restore names the archive it restores from. */
   readonly archiveName?: string;
   /**
@@ -117,7 +119,11 @@ export function asJobRequest(value: unknown): JobRequest | undefined {
   if (typeof v['id'] !== 'string' || typeof v['kind'] !== 'string' || typeof v['requestedAt'] !== 'string') return undefined;
   const by = v['requestedBy'];
   if (v['kind'] === 'backup') {
-    return typeof by === 'string' ? { id: v['id'], kind: 'backup', requestedAt: v['requestedAt'], requestedBy: by } : undefined;
+    if (typeof by !== 'string') return undefined;
+    const include = v['includeImport'];
+    // Strict: a value that is not a boolean makes the whole request unreadable (the worker drops it and says so).
+    if (include !== undefined && typeof include !== 'boolean') return undefined;
+    return { id: v['id'], kind: 'backup', requestedAt: v['requestedAt'], requestedBy: by, ...(include === true && { includeImport: true }) };
   }
   if (v['kind'] === 'restore' && typeof v['archiveName'] === 'string' && ARCHIVE_NAME.test(v['archiveName'])) {
     const base = { id: v['id'], kind: 'restore' as const, requestedAt: v['requestedAt'], archiveName: v['archiveName'] };

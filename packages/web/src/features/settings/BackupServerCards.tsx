@@ -7,7 +7,7 @@ import type { MessageKey } from '../../i18n/translator';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { useReauthFields } from './reauth';
-import { POLL_MS, RESTORE_JOB_STORAGE, RESTORE_STEPS, SETUP_RESTORE_STEPS, jobActive, restoreStepStates, sizeLabel } from './backupModel';
+import { POLL_MS, RESTORE_JOB_STORAGE, RESTORE_STEPS, SETUP_RESTORE_STEPS, jobActive, readIncludeImport, restoreStepStates, sizeLabel, writeIncludeImport } from './backupModel';
 import styles from './Backup.module.css';
 
 /** The sentence of a refusal or a failed job: the page's own text for a known code, else the generic notice. */
@@ -117,6 +117,7 @@ function RestoreDialog({ archive, onClose, onStarted }: { archive: Archive; onCl
             <li>{t('backup.srv.restore.warn.lost')}</li>
             <li>{t('backup.srv.restore.warn.safety')}</li>
             <li>{t('backup.srv.restore.warn.signout')}</li>
+            <li>{t('backup.srv.restore.warn.exports')}</li>
             <li>{t('backup.srv.restore.warn.restart')}</li>
           </ul>
         </Alert>
@@ -241,13 +242,15 @@ export function ServerBackupCard({ status, server, onRestoreStarted }: { status:
   const [startError, setStartError] = useState<unknown>(null);
   const [deleting, setDeleting] = useState<Archive | null>(null);
   const [restoring, setRestoring] = useState<Archive | null>(null);
+  const [includeImport, setIncludeImport] = useState(readIncludeImport);
+  const importFolder = server.importFolder === true;
   const running = jobActive(server.job);
   const noKey = !status.keySet;
   const start = (): void => {
     setStarting(true);
     setStartError(null);
     backupApi
-      .startBackup()
+      .startBackup(importFolder ? { includeImport } : undefined)
       .then(() => client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }))
       .catch((caught: unknown) => setStartError(caught))
       .finally(() => setStarting(false));
@@ -260,6 +263,26 @@ export function ServerBackupCard({ status, server, onRestoreStarted }: { status:
       </h2>
       <p>{t('backup.srv.same')}</p>
       <div className="stack-sm">
+        {importFolder && (
+          <div className="stack-sm">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={includeImport}
+                aria-describedby="backup-import-hint"
+                onChange={(event) => {
+                  setIncludeImport(event.target.checked);
+                  writeIncludeImport(event.target.checked);
+                }}
+                data-testid="backup-include-import"
+              />
+              <span>{t('backup.srv.import.label')}</span>
+            </label>
+            <small id="backup-import-hint" className="muted">
+              {t('backup.srv.import.hint')}
+            </small>
+          </div>
+        )}
         <div>
           <button type="button" className="btn btn-primary" disabled={noKey || running || starting} aria-busy={running || starting} aria-describedby="backup-start-reason" onClick={start} data-testid="backup-start">
             {t('backup.srv.start')}

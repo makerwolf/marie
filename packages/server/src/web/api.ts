@@ -459,8 +459,10 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   };
   route('POST', '/api/installation/backups', async (req, res) => {
     const signed = await authenticate(req);
-    await readJson(req, SMALL_BODY_LIMIT);
-    sendJson(res, 202, { job: await backupArchives().start(signed) }, { 'Cache-Control': 'no-store' });
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    // `includeImport`: also the exports of the old system (the import folder). Absent: no, so a client that does not know it behaves as before.
+    const includeImport = optionalBoolean(body, 'includeImport') ?? false;
+    sendJson(res, 202, { job: await backupArchives().start(signed, { includeImport }) }, { 'Cache-Control': 'no-store' });
   });
   // The archive of a person's own computer, as the raw body (the name of their file is informational, in a percent-encoded header).
   route('POST', '/api/installation/backups/upload', async (req, res) => {
