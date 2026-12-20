@@ -13,7 +13,7 @@ const own = { vatIds: [], ibans: [], names: [] };
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 const GROSS_LINES = (total: string): PdfTextEvidence => ({ lines: ['Rechnung', 'Datum: 21.07.2026', `Gesamtbetrag  ${total}`], layout: layoutFromStrings(['Rechnung', 'Datum: 21.07.2026', `Gesamtbetrag  ${total}`]) });
 
-function harness(options: { blobs: Record<string, string>; ocr?: (bytes: Uint8Array, mimeType: string, pages?: readonly number[]) => Promise<PdfTextEvidence>; pdfText?: (bytes: Uint8Array) => Promise<PdfTextEvidence>; extractor?: JobExtractor }) {
+function harness(options: { blobs: Record<string, string>; ocr?: (bytes: Uint8Array, mimeType: string, pages?: readonly number[]) => Promise<PdfTextEvidence>; pdfText?: (bytes: Uint8Array, pages?: { from: number; to: number }) => Promise<PdfTextEvidence>; extractor?: JobExtractor }) {
   const stored: Record<string, any>[] = [];
   const lines: string[] = [];
   const job = new ExtractionJob({
@@ -197,5 +197,54 @@ describe('the reading by a model of a document of several files', () => {
     h.job.start({ ...model, furtherPages: further('image/jpeg') } as ExtractionRequest);
     await h.job.idle();
     expect(h.stored[0]).toMatchObject({ result: { status: 'failed', failure: 'file_unreadable' }, furtherFileIds: ['f2'] });
+  });
+});
+
+describe('one file with several documents (ADR-0066)', () => {
+  const pdf = { ...base, mimeType: 'application/pdf' } as const;
+  /** Page texts of invented invoices: `pages` is one array of lines per page. */
+  const layerOf = (pages: string[][]): PdfTextEvidence => {
+    const lines = pages.flat();
+    return { lines, layout: pages.flatMap((page, index) => layoutFromStrings(page, index + 1)), pageCount: pages.length };
+  };
+  const twoInvoices = layerOf([
+    ['Rechnung 1', 'Datum: 21.07.2026', 'Seite 1 von 2', 'Gesamtbetrag  10,00'],
+    ['Rechnung 1', 'Seite 2 von 2', 'Gesamtbetrag  10,00'],
+    ['Rechnung 2', 'Datum: 22.07.2026', 'Seite 1 von 1', 'Gesamtbetrag  20,00'],
+  ]);
+
+  it('stores a proposal and no values when the text layer holds several documents', async () => {
+    const h = harness({ blobs: { k1: 'pdf' }, pdfText: async () => twoInvoices });
+    await runRules(h, { ...pdf });
+    expect(h.stored).toHaveLength(1);
+    expect(h.stored[0]).toMatchObject({ method: 'rules', documentRanges: [{ pageFrom: 1, pageTo: 2 }, { pageFrom: 3, pageTo: 3 }], result: { status: 'read', prediction: { fields: {} } } });
+  });
+
+  it('reads the file as one document when asked to', async () => {
+    const h = harness({ blobs: { k1: 'pdf' }, pdfText: async () => twoInvoices });
+    await runRules(h, { ...pdf, asOneDocument: true });
+    expect(h.stored.some((input) => 'documentRanges' in input)).toBe(false);
+    expect(h.lines.join('\n')).not.toMatch(/documents found/);
+  });
+
+  it('looks for no documents in a file that has a range, and reads only its pages', async () => {
+    const asked: ({ from: number; to: number } | undefined)[] = [];
+    const h = harness({
+      blobs: { k1: 'pdf' },
+      pdfText: async (_bytes, pages) => {
+        asked.push(pages);
+        return layerOf([['Rechnung 2', 'Datum: 21.07.2026', 'Gesamtbetrag  20,00']]);
+      },
+    });
+    await runRules(h, { ...pdf, pageFrom: 3, pageTo: 3 });
+    expect(asked).toEqual([{ from: 3, to: 3 }]);
+    expect(h.stored[0]).not.toHaveProperty('documentRanges');
+  });
+
+  it('looks for no documents in a second reading (replaces)', async () => {
+    const h = harness({ blobs: { k1: 'pdf' }, pdfText: async () => twoInvoices });
+    await runRules(h, { ...pdf, replaces: 'state' });
+    expect(h.stored.some((input) => 'documentRanges' in input)).toBe(false);
+    expect(h.lines.join('\n')).not.toMatch(/documents found/);
   });
 });

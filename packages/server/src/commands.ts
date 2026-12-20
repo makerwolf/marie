@@ -4,7 +4,7 @@ import { austria, vehicleCostBand } from '@marie/country-at';
 import { drawInvoice, readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
 import { ORGANIZATION_PROFILE_STORE, registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerAnnualReportCommands, registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands, registerVehicleCommands } from '@marie/ledger';
-import { readPdfAttachmentsIsolated } from './pdf-isolation.js';
+import { isolatedPdf, readPdfAttachmentsIsolated } from './pdf-isolation.js';
 import { knownContactsOf, ownIdentityOf } from './receipt-identity.js';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
@@ -21,6 +21,16 @@ import { registerRecapitulativeStatementCommands } from './recapitulative-statem
 import { registerOverviewCommands } from './overview.js';
 import { registerSetupCommands } from './setup.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
+
+/** The number of pages of a PDF, counted in the isolated PDF process (ADR-0066); undefined for another type or a file that cannot be opened. */
+const pdfPageCount: NonNullable<ReceiptCommandOptions['pageCount']> = async (bytes, mimeType) => {
+  if (mimeType !== 'application/pdf') return undefined;
+  try {
+    return (await isolatedPdf.render(bytes, { maxPages: 1, maxLongSide: 100, pages: [] })).totalPages;
+  } catch {
+    return undefined;
+  }
+};
 
 /** The real renderer: the printed layout of @marie/einvoice with the EN 16931 data embedded when the document has it. */
 export const einvoiceRenderer: InvoiceRenderer = { render: (input) => renderIssuedInvoice(input), draw: (input) => Promise.resolve(drawInvoice(input)) };
@@ -89,7 +99,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);
-  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownVatId: ownVatId, ownIdentity: ownIdentityOf, knownContacts: knownContactsOf, ...options });
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownVatId: ownVatId, ownIdentity: ownIdentityOf, knownContacts: knownContactsOf, pageCount: pdfPageCount, ...options });
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry, countries, { closeExtras });
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);

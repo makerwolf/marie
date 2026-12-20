@@ -16,7 +16,7 @@
 import type { CommandExecutor } from '@marie/core';
 import type { FileStore } from '@marie/files';
 import { lineSubjectsOf, networkOfHost, PAUSING_FAILURE_CODES, type ExtractionPort, type ExtractionRequest, type ModelExtractionRequest, type ModelFailureCode, type PausingFailureCode, type ProbeFailure, type ProbeResult, type ProviderCheckRequest, type ProviderCheckResult, type RulesExtractionRequest, type UsageCounts } from '@marie/receipts';
-import type { ExtractOptions, PdfTextEvidence, Prediction, TextSource } from '@marie/extraction';
+import type { DocumentRange, ExtractOptions, PdfTextEvidence, Prediction, TextSource } from '@marie/extraction';
 import { ExternalCallError, ExternalCallGate, externalCalls } from './external-calls.js';
 import { isolatedOcr, isolatedPdf } from './pdf-isolation.js';
 
@@ -24,7 +24,15 @@ import { isolatedOcr, isolatedPdf } from './pdf-isolation.js';
 export interface JobFile {
   readonly bytes: Uint8Array;
   readonly mimeType: string;
-  readonly further?: readonly { readonly bytes: Uint8Array; readonly mimeType: string }[];
+  /** A PDF only: the pages of the file that belong to the document (ADR-0066); absent: all. */
+  readonly pages?: PageWindow;
+  readonly further?: readonly { readonly bytes: Uint8Array; readonly mimeType: string; readonly pages?: PageWindow }[];
+}
+
+/** The pages of a PDF that a document takes (1-based, inclusive). */
+export interface PageWindow {
+  readonly from: number;
+  readonly to: number;
 }
 
 /** What the job needs of an extractor (`@marie/extraction` `OllamaVisionExtractor` fits it). */
@@ -78,8 +86,8 @@ export interface ExtractionJobOptions {
   readonly probeTimeoutMs?: number;
   /** Extractors kept at most (one per address and model); the oldest goes first. Default 8. */
   readonly maxExtractors?: number;
-  /** Reads the text and its layout of a PDF for the rules. Default: the isolated PDF process (docs/spikes/0039). Tests hand in their own. */
-  readonly pdfText?: (bytes: Uint8Array) => Promise<PdfTextEvidence>;
+  /** Reads the text and its layout of a PDF for the rules (`pages`: only these pages of the file, numbered from 1 in the answer, ADR-0066). Default: the isolated PDF process (docs/spikes/0039). Tests hand in their own. */
+  readonly pdfText?: (bytes: Uint8Array, pages?: PageWindow) => Promise<PdfTextEvidence>;
   /**
    * Reads the text of a scan or photo, or of a PDF without a text layer, by text recognition (ADR-0059, ADR-0060 slice 4). Default: the isolated child process
    * with the model files of `ocrDirectory`. Tests hand in their own; with it the text recognition counts as there.
@@ -104,7 +112,13 @@ const OCR_PAGES = 3;
 interface DocumentPart {
   readonly bytes: Uint8Array;
   readonly mimeType: string;
+  /** A PDF only: the pages of the file that belong to the document (ADR-0066). */
+  readonly pages?: PageWindow;
 }
+
+/** The pages a file of a request takes, for a PDF; absent: all. */
+const windowOf = (range: { readonly pageFrom?: number | null | undefined; readonly pageTo?: number | null | undefined }, mimeType: string): { pages?: PageWindow } =>
+  mimeType === 'application/pdf' && range.pageFrom != null && range.pageTo != null ? { pages: { from: range.pageFrom, to: range.pageTo } } : {};
 
 const SCOPES: ReadonlySet<string> = new Set(['receipts:read', 'receipts:write']);
 
@@ -457,27 +471,49 @@ export class ExtractionJob implements ExtractionPort {
    * recognition in its own child process, when its model files are there (ADR-0060 slice 4). A PDF with text that gave nothing useful is never recognised. Never
    * throws: a failure is a code, so that the caller says what happened (in a log line, never a value of the document).
    */
-  async #textOf(bytes: Uint8Array, mimeType: string): Promise<TextRead | TextFailure> {
+  async #textOf(bytes: Uint8Array, mimeType: string, window?: PageWindow, preLayer?: PdfTextEvidence): Promise<TextRead | TextFailure> {
     const { hasUsableText } = await import('@marie/extraction');
-    let layer: PdfTextEvidence | undefined;
+    let layer: PdfTextEvidence | undefined = preLayer;
     if (mimeType === 'application/pdf') {
-      try {
-        layer = await (this.#options.pdfText ?? ((data: Uint8Array) => isolatedPdf.text(data)))(bytes);
-      } catch {
-        return 'pdf';
+      if (layer === undefined) {
+        try {
+          layer = await this.#pdfLayer(bytes, window);
+        } catch {
+          return 'pdf';
+        }
       }
       if (hasUsableText(layer.layout)) return { source: 'text_layer', evidence: layer };
     }
     if (!(await this.textRecognition())) return layer === undefined ? 'unavailable' : { source: 'text_layer', evidence: layer };
     try {
-      return { source: 'ocr', evidence: await this.#recognise(bytes, mimeType) };
+      return { source: 'ocr', evidence: await this.#recognise(bytes, mimeType, undefined, window) };
     } catch {
       return 'recognition';
     }
   }
 
-  /** The text recognition of one file; `pages`: exactly these pages of a PDF (1-based), else the selection of three. */
-  async #recognise(bytes: Uint8Array, mimeType: string, pages?: readonly number[]): Promise<PdfTextEvidence> {
+  /** The text layer of a PDF through the isolated PDF process; `window`: only these pages of the file, numbered from 1 (ADR-0066). */
+  #pdfLayer(bytes: Uint8Array, window?: PageWindow): Promise<PdfTextEvidence> {
+    const read = this.#options.pdfText ?? ((data: Uint8Array, pages?: PageWindow) => isolatedPdf.text(data, pages === undefined ? undefined : { pages }));
+    return window === undefined ? read(bytes) : read(bytes, window);
+  }
+
+  /**
+   * The text recognition of one file. `pages`: exactly these pages of a PDF (1-based, counted from the first page of `window` when there is one), else the selection of three
+   * (the first two and the last, of the window). A window names pages of the file; the text that comes back counts from the first page of the window.
+   */
+  async #recognise(bytes: Uint8Array, mimeType: string, pages?: readonly number[], window?: PageWindow): Promise<PdfTextEvidence> {
+    if (window !== undefined && mimeType === 'application/pdf') {
+      const count = window.to - window.from + 1;
+      const { selectPages } = await import('@marie/extraction');
+      const absolute = (pages ?? selectPages(count, OCR_PAGES)).map((n) => n + window.from - 1);
+      const read = await this.#recogniseRaw(bytes, mimeType, absolute);
+      return { ...read, layout: read.layout.map((line) => ({ ...line, page: line.page - window.from + 1 })), pageCount: count };
+    }
+    return this.#recogniseRaw(bytes, mimeType, pages);
+  }
+
+  async #recogniseRaw(bytes: Uint8Array, mimeType: string, pages?: readonly number[]): Promise<PdfTextEvidence> {
     if (this.#options.ocrText !== undefined) return pages === undefined ? this.#options.ocrText(bytes, mimeType) : this.#options.ocrText(bytes, mimeType, pages);
     return (await this.#ocr()).read({ bytes, mimeType, maxPages: OCR_PAGES, ...(pages !== undefined && { pages }) });
   }
@@ -487,8 +523,8 @@ export class ExtractionJob implements ExtractionPort {
    * pages the selection of three names (the first two and the last of the whole document). If any part was recognised the whole counts as recognised text.
    * A part that cannot be read is left out (a log line with a code); when none can be read the result is the code of the first failure.
    */
-  async #textOfDocument(parts: readonly DocumentPart[]): Promise<TextRead | TextFailure> {
-    if (parts.length === 1) return this.#textOf((parts[0] as DocumentPart).bytes, (parts[0] as DocumentPart).mimeType);
+  async #textOfDocument(parts: readonly DocumentPart[], preLayer?: PdfTextEvidence): Promise<TextRead | TextFailure> {
+    if (parts.length === 1) return this.#textOf((parts[0] as DocumentPart).bytes, (parts[0] as DocumentPart).mimeType, (parts[0] as DocumentPart).pages, preLayer);
     const { hasUsableText, selectPages } = await import('@marie/extraction');
     const recognition = await this.textRecognition();
     type Slot = { part: DocumentPart; layer?: PdfTextEvidence; pageCount: number; needsRecognition: boolean; failed?: TextFailure };
@@ -497,7 +533,7 @@ export class ExtractionJob implements ExtractionPort {
       if (part.mimeType === 'application/pdf') {
         let layer: PdfTextEvidence;
         try {
-          layer = await (this.#options.pdfText ?? ((data: Uint8Array) => isolatedPdf.text(data)))(part.bytes);
+          layer = await this.#pdfLayer(part.bytes, part.pages);
         } catch {
           slots.push({ part, pageCount: 0, needsRecognition: false, failed: 'pdf' });
           continue;
@@ -523,7 +559,7 @@ export class ExtractionJob implements ExtractionPort {
         // a page the selection does not name is not read; a part without one is no failure
         if (range.length > 0) {
           try {
-            evidence = await this.#recognise(slot.part.bytes, slot.part.mimeType, slot.part.mimeType === 'application/pdf' ? range : undefined);
+            evidence = await this.#recognise(slot.part.bytes, slot.part.mimeType, slot.part.mimeType === 'application/pdf' ? range : undefined, slot.part.pages);
             recognised = true;
           } catch {
             first ??= 'recognition';
@@ -541,8 +577,8 @@ export class ExtractionJob implements ExtractionPort {
     return { source: recognised ? 'ocr' : 'text_layer', evidence: { lines, layout, pageCount: total } };
   }
 
-  /** The bytes of the first file and of the further pages; undefined when one of them is missing. */
-  async #bytesOf(request: ExtractionRequest): Promise<{ first: Uint8Array; further: DocumentPart[] } | undefined> {
+  /** The bytes of the first file and of the further pages, each with the pages of it that belong to the receipt; undefined when one of them is missing. */
+  async #bytesOf(request: ExtractionRequest): Promise<{ first: Uint8Array; firstPages?: PageWindow; further: DocumentPart[] } | undefined> {
     const files = this.#files;
     if (files === undefined) return undefined;
     const first = await files.read(request.organizationId, request.storageKey).catch(() => undefined);
@@ -551,9 +587,48 @@ export class ExtractionJob implements ExtractionPort {
     for (const page of request.furtherPages ?? []) {
       const bytes = await files.read(request.organizationId, page.storageKey).catch(() => undefined);
       if (bytes === undefined) return undefined;
-      further.push({ bytes, mimeType: page.mimeType });
+      further.push({ bytes, mimeType: page.mimeType, ...windowOf(page, page.mimeType) });
     }
-    return { first, further };
+    return { first, ...(windowOf(request, request.mimeType).pages !== undefined && { firstPages: windowOf(request, request.mimeType).pages as PageWindow }), further };
+  }
+
+  /**
+   * Whether the file holds several documents (ADR-0066 section 4): the rules look at the text layer of every page of a PDF that stands alone (one file, no range, no second reading, not asked
+   * to read it as one document). Returns the ranges when there are two or more, and the text layer it read so that the reading does not read it again. Never throws.
+   */
+  async #documentsOf(request: ExtractionRequest, read: { first: Uint8Array; firstPages?: PageWindow; further: DocumentPart[] }): Promise<{ ranges?: DocumentRange[]; layer?: PdfTextEvidence }> {
+    if (request.mimeType !== 'application/pdf' || read.further.length > 0 || read.firstPages !== undefined || request.asOneDocument === true || request.replaces !== undefined) return {};
+    try {
+      const layer = await this.#pdfLayer(read.first);
+      const { detectDocuments, hasUsableText } = await import('@marie/extraction');
+      if (!hasUsableText(layer.layout)) return { layer };
+      const ranges = detectDocuments(layer.layout, layer.pageCount ?? Math.max(1, ...layer.layout.map((line) => line.page)));
+      return { layer, ...(ranges !== undefined && { ranges }) };
+    } catch {
+      return {};
+    }
+  }
+
+  /** Stores the proposal of a file with several documents: a run of the rules without values, the receipt stays in the inbox (ADR-0066 section 4). */
+  async #storeProposal(request: ExtractionRequest, ranges: readonly DocumentRange[], started: number): Promise<void> {
+    const executor = this.#executor;
+    if (executor === undefined) throw new Error('The extraction job has no executor.');
+    const { TEXT_RULES_VERSION } = await import('@marie/extraction');
+    const clock = this.#options.clock ?? (() => new Date());
+    const stored = await executor.execute(
+      'receipt.store_extraction',
+      {
+        receiptId: request.receiptId,
+        fileId: request.fileId,
+        method: 'rules',
+        pipelineVersion: TEXT_RULES_VERSION,
+        durationMs: Math.round(performance.now() - started),
+        result: { status: 'read', prediction: { fields: {} } },
+        documentRanges: ranges.map((range) => ({ pageFrom: range.pageFrom, pageTo: range.pageTo })),
+      },
+      { actor: { type: 'user', id: request.userId, scopes: SCOPES }, channel: 'job', organizationId: request.organizationId, now: clock() },
+    );
+    this.#log(stored.status === 'executed' ? `[extraction] ${ranges.length} documents found in one file; proposal stored` : '[extraction] a proposal of several documents was refused by the command layer');
   }
 
   /** The text recognition in its child process (built at first use). */
@@ -595,7 +670,12 @@ export class ExtractionJob implements ExtractionPort {
     let prediction: Prediction;
     let version: string;
     try {
-      const text = await this.#textOfDocument([{ bytes: read.first, mimeType: request.mimeType }, ...read.further]);
+      const found = await this.#documentsOf(request, read);
+      if (found.ranges !== undefined) {
+        if (!this.#stopped) await this.#storeProposal(request, found.ranges, started);
+        return;
+      }
+      const text = await this.#textOfDocument([{ bytes: read.first, mimeType: request.mimeType, ...(read.firstPages !== undefined && { pages: read.firstPages }) }, ...read.further], found.layer);
       if (typeof text === 'string') {
         this.#log(text === 'pdf' ? '[extraction] rules: the PDF could not be read' : text === 'recognition' ? '[extraction] rules: the text recognition could not read the document' : '[extraction] rules: no text recognition for this document');
         return;
@@ -726,15 +806,21 @@ export class ExtractionJob implements ExtractionPort {
       else {
         const bytes = read.first;
         const further = read.further;
+        // Several documents in one file (ADR-0066): the proposal goes to the person and the model is not asked, so nothing of the file leaves the server for it.
+        const found = await this.#documentsOf(request, read);
+        if (found.ranges !== undefined) {
+          if (!this.#stopped) await this.#storeProposal(request, found.ranges, started);
+          return;
+        }
         // One reading of the text per document: the same promise goes to the rules and to the extractor's check of the model's values.
-        text = this.#textOfDocument([{ bytes, mimeType: request.mimeType }, ...further]);
+        text = this.#textOfDocument([{ bytes, mimeType: request.mimeType, ...(read.firstPages !== undefined && { pages: read.firstPages }) }, ...further], found.layer);
         if (pausedAtStart !== undefined) {
           result = { status: 'failed', failure: pausedAtStart.code };
           rules = await this.#readByRules(text, request);
         } else {
         const handed = text.then((read) => (typeof read === 'string' ? null : { source: read.source, lines: read.evidence.lines, layout: read.evidence.layout }));
         extractor = await this.#extractorFor(request);
-        const file: JobFile = further.length === 0 ? { bytes, mimeType: request.mimeType } : { bytes, mimeType: request.mimeType, further };
+        const file: JobFile = { bytes, mimeType: request.mimeType, ...(read.firstPages !== undefined && { pages: read.firstPages }), ...(further.length > 0 && { further }) };
         let prediction: Prediction;
         if (extractor.extractWithUsage !== undefined) {
           const reading = await extractor.extractWithUsage(file, { text: handed });
