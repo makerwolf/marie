@@ -1570,7 +1570,24 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   an unpacked release of a name is never fetched again; the image build needs apt.postgresql.org; the installer's default finds a
   published GitHub release only, not a bare tag; a garage ticket that says "Parkgebühr" and prints no tax gets the code without input tax.
 
+- Updates from the web app (ADR-0064 slice 1, built 2026-12-20, migration 0106, limits in its "As built"): the server asks GitHub for
+  the newest release once a day (a setting, on by default), the owner of the installation starts the update on "Einstellungen,
+  Aktualisierung" with password and code, and `deploy/proxmox/update-agent.sh` (a systemd timer on the host, every minute) checks the
+  request and runs `update.sh`; they talk through `host.json`, `request.json` and `state.json` in the volume `update`. Only for the
+  layout `/opt/marie/releases`; no signature of a release; no update without a person; nothing ran on a real installation (timer,
+  `flock`, the mount point, a whole update), the checker never asked the real GitHub; the comparison follows the release name the
+  host reports (`MARIE_VERSION` is the `package.json` version, without `v`); the overview row names no available update; no e2e;
+  not seen in a browser; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Updates from the web app (ADR-0064, 2026-12-20): `pnpm db:migrate` (migration 0106), `pnpm web:build`, restart the local server and
+  look at "Einstellungen, Aktualisierung" (it shows the newest release and the command for the host, no button: the first real
+  request to GitHub). The VM: `deploy/proxmox/ship.sh root@<vm>` (it installs the timer); then `systemctl list-timers marie-update.timer`
+  on the VM, and the page there should offer the button once a release newer than the installed source exists (the VM came from
+  `ship.sh`, so the page asks for the confirmation that the version cannot be compared). Press it once, watch the steps, and look at
+  `/var/log/marie-update.log`. Read the sentences. Say whether updates at night without a click should follow (ADR-0064 wants signed
+  releases first).
 
 - Proxmox installer (2026-12-20): on the Proxmox host download `deploy/proxmox/create-vm.sh` (or copy it), run it with
   `--dry-run`, then for real with `--source-archive` of `git archive --format=tar.gz -o /tmp/marie.tar.gz HEAD` (no release has the

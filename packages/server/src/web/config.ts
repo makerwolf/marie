@@ -39,6 +39,12 @@ export interface ServeConfig {
   readonly importDirectory: string | undefined;
   /** The volume shared with the backup worker (MARIE_BACKUP_DIR); without it the web app starts no backups. */
   readonly backupDirectory: string | undefined;
+  /** The volume shared with the update service of the host (MARIE_UPDATE_DIR, ADR-0064); without it the page offers the command for the host only. */
+  readonly updateDirectory: string | undefined;
+  /** The version of this image (MARIE_VERSION); undefined in development. */
+  readonly installedVersion: string | undefined;
+  /** Where the releases are listed (MARIE_RELEASES_URL), for tests; undefined: GitHub. */
+  readonly releasesUrl: string | undefined;
   /** The largest archive that may be uploaded for a restore (MARIE_BACKUP_UPLOAD_MAX_MB, default 20480). */
   readonly backupUploadMaxBytes: number;
   /** Whether the server may fetch the reference exchange rates of the ECB (ADR-0026); off with MARIE_FX_FETCH=off. */
@@ -123,6 +129,9 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     mailAllowPrivateAddresses: flag(env, 'MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES', false),
     importDirectory: env['MARIE_IMPORT_DIR'] === undefined || env['MARIE_IMPORT_DIR'] === '' ? undefined : resolve(env['MARIE_IMPORT_DIR']),
     backupDirectory: env['MARIE_BACKUP_DIR'] === undefined || env['MARIE_BACKUP_DIR'] === '' ? undefined : resolve(env['MARIE_BACKUP_DIR']),
+    updateDirectory: env['MARIE_UPDATE_DIR'] === undefined || env['MARIE_UPDATE_DIR'] === '' ? undefined : resolve(env['MARIE_UPDATE_DIR']),
+    installedVersion: env['MARIE_VERSION'] === undefined || env['MARIE_VERSION'] === '' ? undefined : env['MARIE_VERSION'],
+    releasesUrl: env['MARIE_RELEASES_URL'] === undefined || env['MARIE_RELEASES_URL'] === '' ? undefined : env['MARIE_RELEASES_URL'],
     backupUploadMaxBytes: Math.floor(number(env, 'MARIE_BACKUP_UPLOAD_MAX_MB', 20_480, 1, 1_048_576) * 1024 * 1024),
     fxFetch: env['MARIE_FX_FETCH']?.toLowerCase() !== 'off',
     bankFetch: readBankFetchSetting(env),

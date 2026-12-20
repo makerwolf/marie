@@ -47,6 +47,12 @@ Built on 2026-12-05, before the owner's first real import:
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
   amendment of 2026-12-19 with its limits). Not tried on a real
   installation
+- Updates from the web app: the server looks for the newest release on
+  GitHub, the owner of the installation starts the update on the page
+  "Aktualisierung", and a service on the host installs it with `update.sh`;
+  no container gets Docker
+  ([ADR-0064](adr/0064-updates-from-the-web-app.md), "As built" has the
+  limits). Never run on a real installation
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

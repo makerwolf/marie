@@ -9,7 +9,7 @@
  */
 import { createAuthorizationServer, scopeCatalog, type AuthorizationServer, type StaticClient } from '@marie/auth-server';
 import { CommandExecutor, HUMAN_ONLY_SCOPES } from '@marie/core';
-import { PgBackupKeyStore, PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, sweepOAuthRecords, type createDatabase } from '@marie/db';
+import { PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
@@ -27,6 +27,8 @@ import { ReceiptSeriesJob } from '../receipt-series-job.js';
 import { createAgentLogin } from './agent-login.js';
 import type { RestoreMaintenance } from './maintenance.js';
 import { BackupArchiveService } from './backup-archive-service.js';
+import { ReleaseChecker } from '../update/release-checker.js';
+import { UpdateService } from '../update/update-service.js';
 import { BackupKeyService } from './backup-key-service.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
@@ -76,6 +78,16 @@ export interface WebServerOptions {
   readonly importDirectory?: string;
   /** The volume shared with the backup worker (MARIE_BACKUP_DIR); absent: no backups from the web app. */
   readonly backupDirectory?: string;
+  /** The volume shared with the update service of the host (MARIE_UPDATE_DIR, ADR-0064); absent: no update button, only the command for the host. */
+  readonly updateDirectory?: string;
+  /** The version of this image (MARIE_VERSION). */
+  readonly installedVersion?: string;
+  /** Where the releases are listed (MARIE_RELEASES_URL); default: GitHub. Tests only. */
+  readonly releasesUrl?: string;
+  /** For tests only: the network of the release checker. */
+  readonly releaseFetch?: typeof fetch;
+  /** Look for releases at the start and every 24 hours (default false, so no test reaches the network; `serve.ts` switches it on). */
+  readonly releaseCheckAutostart?: boolean;
   /** The largest archive an upload may be, in bytes (MARIE_BACKUP_UPLOAD_MAX_MB). Default 20 GB. */
   readonly backupUploadMaxBytes?: number;
   /** The maintenance of a restore (needs `backupDirectory`); the caller makes it, because it also decides at start whether the server starts in maintenance. */
@@ -163,6 +175,27 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const stage = await auth.setupStage();
   const setupToken = stage === 'complete' ? undefined : await auth.issueSetupToken();
 
+  // Updates from the web app (ADR-0064): the server looks for a release; the host service installs it.
+  const updateSettings = new PgUpdateSettingStore(options.db);
+  const ownerStore = new PgBackupKeyStore(options.db);
+  const updateStore = { owner: () => ownerStore.owner(), checkEnabled: () => updateSettings.checkEnabled(), setCheckEnabled: (u: string, v: boolean, n: Date) => updateSettings.setCheckEnabled(u, v, n) };
+  const releaseChecker = new ReleaseChecker({
+    ...(options.releasesUrl !== undefined && { url: options.releasesUrl }),
+    ...(options.releaseFetch !== undefined && { fetch: options.releaseFetch }),
+    clock,
+    enabled: () => updateStore.checkEnabled(),
+    log,
+  });
+  const updates = new UpdateService({
+    directory: options.updateDirectory,
+    installedVersion: options.installedVersion,
+    checker: releaseChecker,
+    store: updateStore,
+    unitOfWork,
+    auth,
+    clock,
+  });
+
   let connection: AgentConnectionInfo | undefined;
   const transport = { trustedProxies: options.trustedProxies ?? 0, publicOrigin: options.publicOrigin };
   const api = createApiHandler({
@@ -173,6 +206,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     unitOfWork,
     auth,
     backupKeys: new BackupKeyService({ store: new PgBackupKeyStore(options.db), secrets: options.secrets, auth, unitOfWork }),
+    updates,
     backupArchives:
       options.backupDirectory === undefined
         ? undefined
@@ -318,6 +352,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   // The receipts of recurring bills: at the start and then every hour, on the server's own clock (ADR-0044). It runs after the server listens, in the background.
   const receiptSeries = new ReceiptSeriesJob({ executor, list: () => listReceiptSeriesSchedule(options.db), log, clock });
   receiptSeries.start();
+  if (options.releaseCheckAutostart === true) releaseChecker.start();
 
   return {
     server,
@@ -331,11 +366,13 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     setupToken,
     quiesce: async () => {
       for (const timer of timers) clearInterval(timer);
+      releaseChecker.stop();
       await receiptSeries.stop();
       await Promise.allSettled([extraction.stop(), importFetch?.stop(), importRun?.stop()]);
     },
     stop: async () => {
       for (const timer of timers) clearInterval(timer);
+      releaseChecker.stop();
       await receiptSeries.stop();
       await mcp.close();
       server.closeAllConnections();

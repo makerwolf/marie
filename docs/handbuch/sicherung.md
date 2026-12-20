@@ -206,6 +206,7 @@ davor macht. Der wiederhergestellte Stand nennt die Wiederherstellung in der Kar
 
 ## Siehe auch
 
+- [betrieb.md](betrieb.md), Abschnitt „Aktualisierung aus dem Programm“: Vor jeder Aktualisierung aus dem Programm wird von selbst ein Backup gemacht.
 - [einstellungen.md](einstellungen.md), [betrieb.md](betrieb.md), [erste-schritte.md](erste-schritte.md),
   [../DEPLOYMENT.md](../DEPLOYMENT.md)
 - [ADR-0034](../adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md)
