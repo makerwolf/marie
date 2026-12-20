@@ -8,6 +8,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   window.sessionStorage.clear();
+  window.localStorage.clear();
 });
 
 const BASE = { isInstallationOwner: true, keySet: true, keySetAt: '2026-12-05T08:00:00.000Z', keyFingerprint: 'ab12cd34', keyCount: 1, lastBackup: { finishedAt: '2026-12-05T02:00:00.000Z', encrypted: true } };
@@ -17,7 +18,7 @@ const ARCHIVES = [
   { name: 'from-elsewhere.tar.enc', sizeBytes: 2_097_152, createdAt: '2026-12-01T09:00:00.000Z', kind: 'upload' },
 ];
 const job = (overrides: Record<string, unknown> = {}) => ({ id: 'job-1', kind: 'backup', status: 'running', step: 'dump', archiveName: null, startedAt: '2026-12-19T10:00:00.000Z', finishedAt: null, error: null, ...overrides });
-const withServer = (server: { archives?: unknown[]; job?: unknown } | null, overrides: Record<string, unknown> = {}) => ({ ...BASE, ...overrides, server: server === null ? null : { archives: ARCHIVES, job: null, ...server } });
+const withServer = (server: { archives?: unknown[]; job?: unknown; importFolder?: boolean } | null, overrides: Record<string, unknown> = {}) => ({ ...BASE, ...overrides, server: server === null ? null : { archives: ARCHIVES, job: null, ...server } });
 const routes = (status: unknown | (() => unknown), extra: Record<string, Handler> = {}) => signedInRoutes({ 'GET /api/installation/backup': () => ok(typeof status === 'function' ? (status as () => unknown)() : status), ...extra });
 
 describe('backups on the server', () => {
@@ -110,6 +111,49 @@ describe('backups on the server', () => {
     expect(await screen.findByTestId('backup-job-result')).toHaveTextContent('fertig');
     expect(screen.getByTestId('backup-start')).toBeEnabled();
     expect(api.callsTo('POST /api/installation/backups')).toHaveLength(1);
+  });
+
+  it('has no choice for the exports of the old system when the server has no import folder, and sends no body as before', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes(withServer({}), { 'POST /api/installation/backups': () => ({ status: 202, body: { job: job() } }) }));
+    renderApp('/settings/backup');
+    await user.click(await screen.findByTestId('backup-start'));
+    await waitFor(() => expect(api.callsTo('POST /api/installation/backups')).toHaveLength(1));
+    expect(screen.queryByTestId('backup-include-import')).not.toBeInTheDocument();
+    expect(api.callsTo('POST /api/installation/backups')[0]!.body).toBeUndefined();
+  });
+
+  it('offers the exports of the old system, on by default, sends the choice and remembers it', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes(withServer({ importFolder: true }), { 'POST /api/installation/backups': () => ({ status: 202, body: { job: job() } }) }));
+    const first = renderApp('/settings/backup');
+    const box = await screen.findByTestId('backup-include-import');
+    expect(box).toBeChecked();
+    expect(screen.getByText(/die Sie für den Import abgerufen oder hochgeladen haben/u)).toBeInTheDocument();
+    await user.click(screen.getByTestId('backup-start'));
+    await waitFor(() => expect(api.callsTo('POST /api/installation/backups')).toHaveLength(1));
+    expect(api.callsTo('POST /api/installation/backups')[0]!.body).toEqual({ includeImport: true });
+
+    await user.click(box);
+    expect(box).not.toBeChecked();
+    expect(window.localStorage.getItem('marie.backupIncludeImport')).toBe('false');
+    await user.click(screen.getByTestId('backup-start'));
+    await waitFor(() => expect(api.callsTo('POST /api/installation/backups')).toHaveLength(2));
+    expect(api.callsTo('POST /api/installation/backups')[1]!.body).toEqual({ includeImport: false });
+
+    // another visit in this browser starts with the remembered choice
+    first.unmount();
+    renderApp('/settings/backup');
+    expect(await screen.findByTestId('backup-include-import')).not.toBeChecked();
+  });
+
+  it('says in the restore dialog what happens to the exports', async () => {
+    const user = userEvent.setup();
+    mockApi(routes(withServer({ importFolder: true })));
+    renderApp('/settings/backup');
+    const rows = await screen.findAllByTestId('backup-archive');
+    await user.click(within(rows[0]!).getByTestId('backup-restore-open'));
+    expect(await screen.findByTestId('backup-restore-dialog')).toHaveTextContent('ersetzen sie die Exporte auf diesem Server');
   });
 
   it('shows the reason when a start is refused', async () => {

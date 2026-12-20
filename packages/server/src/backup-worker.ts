@@ -1,6 +1,6 @@
 /**
  * The backup worker (ADR-0034 and the backup page of the web app): takes requests the web server wrote as files, makes the same archive as
- * `deploy/marie backup` (`database.dump`, `files.tar`, `SHA256SUMS` in one tar, encrypted with the current backup key) and writes its state as files.
+ * `deploy/marie backup` (`database.dump`, `files.tar`, optionally `import.tar`, `SHA256SUMS` in one tar, encrypted with the current backup key) and writes its state as files.
  * It holds the database admin and owner credentials and MARIE_SECRET_KEY, the web server holds none of them. The tools are called through a
  * `ToolRunner` (argument arrays, no shell), so tests use fakes. Nothing that goes into a state file is a key, a password or output of a tool.
  */
@@ -53,6 +53,11 @@ export interface BackupWorkerOptions {
   readonly directory: string;
   /** The stored files (`/data/files`). */
   readonly filesDirectory: string;
+  /**
+   * The import folder (`MARIE_IMPORT_DIR`, exports of the old system), optional: a backup request with `includeImport` or an archive that holds
+   * `import.tar` needs it, else the job fails with `import_not_available`.
+   */
+  readonly importDirectory?: string;
   /** The admin URL of the database `marie`; its password goes to the tools through the environment only. */
   readonly databaseAdminUrl: string;
   readonly runner: ToolRunner;
@@ -193,7 +198,7 @@ export class BackupWorker {
         await runRestore(this.#host(request.id, save), request);
         return;
       }
-      const archiveName = await this.#backup('backup', request, work, async (step) => save({ step }));
+      const archiveName = await this.#backup('backup', request, work, async (step) => save({ step }), request.includeImport === true);
       await save({ status: 'done', step: null, archiveName, finishedAt: this.#now().toISOString() });
     } catch (error) {
       const code = error instanceof JobError ? error.code : 'failed';
@@ -231,6 +236,7 @@ export class BackupWorker {
       options: this.#o,
       directory: this.#o.directory,
       filesDirectory: this.#o.filesDirectory,
+      ...(this.#o.importDirectory !== undefined && { importDirectory: this.#o.importDirectory }),
       now: () => this.#now(),
       log: (line) => this.#log(line),
       save,
@@ -238,7 +244,7 @@ export class BackupWorker {
       lines: (command, args, onLine) => this.#lines(command, args, onLine),
       spawn: (command, args, env) => this.#spawn(command, args, env),
       stopping: () => this.#stopping,
-      safetyBackup: (request, work) => this.#backup('before-restore', request, work, async () => undefined),
+      safetyBackup: (request, work, includeImport) => this.#backup('before-restore', request, work, async () => undefined, includeImport),
     };
   }
 
@@ -254,7 +260,8 @@ export class BackupWorker {
     return status;
   }
 
-  async #backup(kind: 'backup' | 'before-restore', request: JobRequest, work: string, step: (s: BackupStep) => Promise<void>): Promise<string> {
+  async #backup(kind: 'backup' | 'before-restore', request: JobRequest, work: string, step: (s: BackupStep) => Promise<void>, includeImport: boolean): Promise<string> {
+    if (includeImport && this.#o.importDirectory === undefined) throw new JobError('import_not_available', 'This worker has no import folder (MARIE_IMPORT_DIR).');
     if (!(await this.#o.keys.exists())) throw new JobError('backup_key_missing', 'No backup key is stored.');
     await mkdir(work, { mode: 0o700 });
     await chmod(work, 0o700);
@@ -274,17 +281,41 @@ export class BackupWorker {
     );
     if (tarStatus !== 0 && tarStatus !== 1) throw new JobError('failed', `tar of the files exited with ${tarStatus}`);
 
+    // The exports of the old system (optional). Nothing here is written by a running fetch into a finished export: a fetch works in `.partial-*`,
+    // which is left out, and a finished export is not changed.
+    const importTar = join(work, 'import.tar');
+    if (includeImport && this.#o.importDirectory !== undefined) {
+      await step('import');
+      const importRoot = this.#o.importDirectory;
+      // A folder that does not exist yet is an empty one.
+      await mkdir(importRoot, { recursive: true }).catch(() => undefined);
+      const importStatus = await this.#tool(
+        'tar',
+        ['-C', importRoot, '--warning=no-file-changed', '--warning=no-file-removed', '--exclude=.partial-*', '--exclude=.restore-new-*', '--exclude=.restore-old-*', '-cf', '-', '.'],
+        { stdout: importTar },
+      );
+      if (importStatus !== 0 && importStatus !== 1) throw new JobError('failed', `tar of the import folder exited with ${importStatus}`);
+    }
+
     if ((await this.#tool('pg_restore', ['--list'], { env, stdin: dump })) !== 0) throw new JobError('failed', 'the dump cannot be read back');
     if ((await stat(files)).size === 0) throw new JobError('failed', 'the file archive is empty');
     if ((await this.#tool('tar', ['-tf', files], {})) !== 0) throw new JobError('failed', 'the file archive cannot be read back');
-    await writeFile(join(work, 'SHA256SUMS'), `${await sha256(dump)}  database.dump\n${await sha256(files)}  files.tar\n`, { mode: 0o600 });
+    if (includeImport) {
+      if ((await stat(importTar)).size === 0) throw new JobError('failed', 'the import archive is empty');
+      if ((await this.#tool('tar', ['-tf', importTar], {})) !== 0) throw new JobError('failed', 'the import archive cannot be read back');
+    }
+    await writeFile(
+      join(work, 'SHA256SUMS'),
+      `${await sha256(dump)}  database.dump\n${await sha256(files)}  files.tar\n${includeImport ? `${await sha256(importTar)}  import.tar\n` : ''}`,
+      { mode: 0o600 },
+    );
 
     const name = `marie-${kind}-${compactUtc(this.#now())}-${randomBytes(4).toString('hex')}.tar.enc`;
     const archive = join(this.#dirs.archives, name);
     const partial = `${archive}.partial`;
     try {
       await step('encrypt');
-      const packer = this.#spawn('tar', ['-C', work, '-cf', '-', 'database.dump', 'files.tar', 'SHA256SUMS']);
+      const packer = this.#spawn('tar', ['-C', work, '-cf', '-', 'database.dump', 'files.tar', ...(includeImport ? ['import.tar'] : []), 'SHA256SUMS']);
       packer.stdin.end();
       const out = createWriteStream(partial, { mode: 0o600 });
       let fingerprint: string | undefined;

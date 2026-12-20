@@ -1,7 +1,7 @@
 /**
  * The restore job of the backup worker (the page "Sicherung"): the same work as `restore()` of `deploy/marie`, in the same order and with the same care.
  * Everything up to `files` happens beside the live installation (a staging database `marie_restore_staging`, a directory `.restore-new-<id>` in the
- * files directory); only `swap` touches it, and only after the web server has said that it is quiet (the file `quiet/<id>`). A failure before `swap`
+ * files directory, and the same in the import folder when the archive holds `import.tar`); only `swap` touches it, and only after the web server has said that it is quiet (the file `quiet/<id>`). A failure before `swap`
  * cleans up and says `changed: false`; a swap that cannot be rolled back completely says `interrupted` and `changed: true`.
  * Nothing that goes into a state file is a key, a password or tool output.
  */
@@ -58,6 +58,8 @@ export interface RestoreHost {
   readonly options: BackupWorkerOptions;
   readonly directory: string;
   readonly filesDirectory: string;
+  /** The import folder, if the worker has one (`options.importDirectory`). */
+  readonly importDirectory?: string;
   now(): Date;
   log(line: string): void;
   save(patch: Partial<JobState>): Promise<void>;
@@ -65,7 +67,7 @@ export interface RestoreHost {
   lines(command: string, args: readonly string[], onLine: (line: string) => void): Promise<number>;
   spawn(command: string, args: readonly string[], env?: Record<string, string>): ToolProcess;
   stopping(): boolean;
-  safetyBackup(request: JobRequest, work: string): Promise<string>;
+  safetyBackup(request: JobRequest, work: string, includeImport: boolean): Promise<string>;
 }
 
 export const STAGING = 'marie_restore_staging';
@@ -92,7 +94,7 @@ async function sha256(path: string): Promise<string> {
   return hash.digest('hex');
 }
 
-/** Whether an entry of the files directory is one of the two restore directories of this job. */
+/** Whether an entry of a restored directory (files, import folder) is one of the two restore directories of this job. */
 const isOwnDirectory = (name: string, id: string): boolean => name === newDirectory(id) || name === oldDirectory(id);
 
 export async function runRestore(host: RestoreHost, request: JobRequest): Promise<void> {
@@ -104,6 +106,8 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
   const work = join(host.directory, `.work-${id}`);
   const filesRoot = host.filesDirectory;
   const fresh = join(filesRoot, newDirectory(id));
+  const importRoot = host.importDirectory;
+  const freshImport = importRoot === undefined ? undefined : join(importRoot, newDirectory(id));
   let stagingMade = false;
   let swapStarted = false;
   let keys: RestoreKeys | undefined;
@@ -128,12 +132,14 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
 
     // 1. open --------------------------------------------------------------------------------------------------
     await host.save({ step: 'open' });
-    await openArchive(host, archive, work, keys?.backupKey);
+    const { hasImport } = await openArchive(host, archive, work, keys?.backupKey);
+    // An archive with exports replaces the exports here; without an import folder nothing can take them, and nothing has changed yet.
+    if (hasImport && importRoot === undefined) throw new JobError('import_not_available', 'The archive holds exports of the old system, but this worker has no import folder.');
 
     // 2. a backup of the current state, like any other (not for an installation that has nothing yet) ------------------
     if (!duringSetup) {
       await host.save({ step: 'safety_backup' });
-      await host.safetyBackup(request, join(host.directory, `.work-${id}-safety`)).finally(() => rm(join(host.directory, `.work-${id}-safety`), { recursive: true, force: true }));
+      await host.safetyBackup(request, join(host.directory, `.work-${id}-safety`), hasImport).finally(() => rm(join(host.directory, `.work-${id}-safety`), { recursive: true, force: true }));
     }
 
     // 3. the staging database ----------------------------------------------------------------------------------------
@@ -168,6 +174,13 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
     if ((await host.tool('tar', ['-C', fresh, '--no-same-owner', '--no-overwrite-dir', '-xf', '-'], { stdin: join(work, 'files.tar') })) !== 0) {
       throw new JobError('failed', 'the files could not be extracted');
     }
+    if (hasImport && freshImport !== undefined) {
+      await rm(freshImport, { recursive: true, force: true });
+      await mkdir(freshImport, { recursive: true, mode: 0o700 });
+      if ((await host.tool('tar', ['-C', freshImport, '--no-same-owner', '--no-overwrite-dir', '-xf', '-'], { stdin: join(work, 'import.tar') })) !== 0) {
+        throw new JobError('failed', 'the exports could not be extracted');
+      }
+    }
 
     // 6. wait until the web server is quiet ----------------------------------------------------------------------
     await host.save({ step: 'waiting_for_server' });
@@ -178,7 +191,10 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
     // 7. swap ----------------------------------------------------------------------------------------------------------
     swapStarted = true;
     await host.save({ step: 'swap' });
-    const outcome = await swap(host, opts, fresh);
+    const outcome = await swap(host, opts, [
+      { root: filesRoot, fresh },
+      ...(hasImport && importRoot !== undefined && freshImport !== undefined ? [{ root: importRoot, fresh: freshImport }] : []),
+    ]);
     if (outcome === 'incomplete') {
       await fail('interrupted', true);
       return;
@@ -201,6 +217,7 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
   } finally {
     if (!swapStarted) {
       await rm(fresh, { recursive: true, force: true }).catch(() => undefined);
+      if (freshImport !== undefined) await rm(freshImport, { recursive: true, force: true }).catch(() => undefined);
       if (stagingMade) await dropStaging(host).catch(() => undefined);
     }
     await rm(work, { recursive: true, force: true }).catch(() => undefined);
@@ -212,7 +229,8 @@ export async function runRestore(host: RestoreHost, request: JobRequest): Promis
 
 // --- step 1 ------------------------------------------------------------------------------------------------------------
 
-async function openArchive(host: RestoreHost, archive: string, work: string, typedKey?: Buffer): Promise<void> {
+/** Opens, extracts and checks the archive in `work`; says whether it holds `import.tar` (the exports of the old system). */
+async function openArchive(host: RestoreHost, archive: string, work: string, typedKey?: Buffer): Promise<{ hasImport: boolean }> {
   const keys = host.options.keys;
   // A restore during setup opens the archive with the key the person typed (no key is stored yet); every other check stays as it is.
   if (typedKey === undefined && !(await keys.exists())) throw new JobError('archive_not_opened', 'No backup key is stored.');
@@ -229,7 +247,7 @@ async function openArchive(host: RestoreHost, archive: string, work: string, typ
   }
   if (!head.equals(BACKUP_MAGIC)) throw new JobError('archive_not_opened', 'The file is not an encrypted MARIE archive.');
 
-  const unpacker = host.spawn('tar', ['-C', work, '-xf', '-', 'database.dump', 'files.tar', 'SHA256SUMS']);
+  const unpacker = host.spawn('tar', ['-C', work, '-xf', '-', 'database.dump', 'files.tar', 'SHA256SUMS', 'import.tar']);
   unpacker.stdout.resume();
   let written = 0;
   const counted = new PassThrough();
@@ -255,34 +273,43 @@ async function openArchive(host: RestoreHost, archive: string, work: string, typ
     throw new JobError(written === 0 ? 'archive_not_opened' : 'archive_damaged', written === 0 ? 'No stored key opens the archive.' : 'The archive breaks off or was changed.');
   }
   if (decrypted === 'no_key') throw new JobError('archive_not_opened', 'No backup key is stored.');
-  if (status !== 0) throw new JobError('archive_damaged', 'The decrypted archive cannot be read.');
+  const isFile = (name: string): Promise<boolean> => stat(join(work, name)).then((info) => info.isFile(), () => false);
+  const hasImport = await isFile('import.tar');
+  // `import.tar` is optional and tar fails when a named member is missing (GNU tar: "Not found in archive", status 2, the other members are extracted all the same).
+  // So that status counts only for an archive without it; if anything else broke, a member is missing or its checksum below does not match.
+  if (status !== 0 && !(status === 2 && !hasImport)) throw new JobError('archive_damaged', 'The decrypted archive cannot be read.');
 
   for (const name of ['database.dump', 'files.tar', 'SHA256SUMS']) {
-    if (!(await stat(join(work, name)).then((info) => info.isFile(), () => false))) throw new JobError('archive_damaged', `The archive holds no ${name}.`);
+    if (!(await isFile(name))) throw new JobError('archive_damaged', `The archive holds no ${name}.`);
   }
   const sums = new Map<string, string>();
   for (const line of (await readFile(join(work, 'SHA256SUMS'), 'utf8')).split('\n')) {
-    const match = /^([0-9a-f]{64}) [ *](database\.dump|files\.tar)$/u.exec(line.trim());
+    const match = /^([0-9a-f]{64}) [ *](database\.dump|files\.tar|import\.tar)$/u.exec(line.trim());
     if (match !== null) sums.set(match[2] as string, match[1] as string);
   }
-  for (const name of ['database.dump', 'files.tar']) {
+  for (const name of hasImport ? ['database.dump', 'files.tar', 'import.tar'] : ['database.dump', 'files.tar']) {
     if (sums.get(name) !== (await sha256(join(work, name)))) throw new JobError('archive_damaged', `The checksum of ${name} does not match.`);
   }
+  // A checksum line for a member the archive lacks: cut off or tampered with.
+  if (!hasImport && sums.has('import.tar')) throw new JobError('archive_damaged', 'The archive lists import.tar but does not hold it.');
 
   // Only regular files and directories, only relative paths without `..`: nothing a link or an absolute name could use to reach outside.
-  let unsafe = false;
-  const names = await host.lines('tar', ['-tf', join(work, 'files.tar')], (line) => {
-    if (line.startsWith('/') || line.split('/').includes('..')) unsafe = true;
-  });
-  if (names !== 0 || unsafe) throw new JobError('archive_damaged', 'The file archive cannot be read or holds unsafe paths.');
-  const kinds = await host.lines('tar', ['-tvf', join(work, 'files.tar')], (line) => {
-    if (line !== '' && line[0] !== '-' && line[0] !== 'd') unsafe = true;
-  });
-  if (kinds !== 0 || unsafe) throw new JobError('archive_damaged', 'The file archive holds an entry that is neither a file nor a directory.');
+  for (const name of hasImport ? ['files.tar', 'import.tar'] : ['files.tar']) {
+    let unsafe = false;
+    const names = await host.lines('tar', ['-tf', join(work, name)], (line) => {
+      if (line.startsWith('/') || line.split('/').includes('..')) unsafe = true;
+    });
+    if (names !== 0 || unsafe) throw new JobError('archive_damaged', `The ${name === 'files.tar' ? 'file' : 'import'} archive cannot be read or holds unsafe paths.`);
+    const kinds = await host.lines('tar', ['-tvf', join(work, name)], (line) => {
+      if (line !== '' && line[0] !== '-' && line[0] !== 'd') unsafe = true;
+    });
+    if (kinds !== 0 || unsafe) throw new JobError('archive_damaged', `The ${name === 'files.tar' ? 'file' : 'import'} archive holds an entry that is neither a file nor a directory.`);
+  }
 
   if ((await host.tool('pg_restore', ['--list'], { env: adminEnvironment(host, 'postgres'), stdin: join(work, 'database.dump') })) !== 0) {
     throw new JobError('archive_damaged', 'The dump cannot be read back.');
   }
+  return { hasImport };
 }
 
 // --- step 6 ------------------------------------------------------------------------------------------------------------
@@ -324,48 +351,59 @@ async function moveAll(from: string, to: string, names: readonly string[]): Prom
   return { moved, failed: [] };
 }
 
-async function swap(host: RestoreHost, opts: RestoreOptions, fresh: string): Promise<SwapOutcome> {
-  const { id } = host;
-  const root = host.filesDirectory;
-  const old = join(root, oldDirectory(id));
-  const own = (name: string): boolean => isOwnDirectory(name, id);
-  let stage: 'files_moving' | 'files_in' | 'database' = 'files_moving';
-  let movedOut: string[] = [];
-  let movedIn: string[] = [];
+/** A directory the restore replaces: the stored files, and the import folder when the archive holds exports. */
+interface Tree {
+  readonly root: string;
+  /** The new content, extracted beside the live one (`<root>/.restore-new-<id>`). */
+  readonly fresh: string;
+}
 
-  // Puts the old files back; true if every entry is back. Removes what the new ones put there first.
+async function swap(host: RestoreHost, opts: RestoreOptions, trees: readonly Tree[]): Promise<SwapOutcome> {
+  const { id } = host;
+  const own = (name: string): boolean => isOwnDirectory(name, id);
+  const state = trees.map((tree) => ({ ...tree, old: join(tree.root, oldDirectory(id)), movedOut: [] as string[], movedIn: [] as string[] }));
+  let stage: 'files_moving' | 'files_in' | 'database' = 'files_moving';
+
+  // Puts the old entries back; true if every entry of every directory is back. Removes what the new ones put there first.
   const rollbackFiles = async (): Promise<boolean> => {
-    for (const name of movedIn) await rm(join(root, name), { recursive: true, force: true }).catch(() => undefined);
-    const back = await moveAll(old, root, movedOut).catch(() => ({ moved: [] as string[], failed: movedOut }));
-    await rm(fresh, { recursive: true, force: true }).catch(() => undefined);
-    if (back.failed.length === 0) {
-      await rm(old, { recursive: true, force: true }).catch(() => undefined);
-      return true;
+    let complete = true;
+    for (const tree of state) {
+      for (const name of tree.movedIn) await rm(join(tree.root, name), { recursive: true, force: true }).catch(() => undefined);
+      const back = await moveAll(tree.old, tree.root, tree.movedOut).catch(() => ({ moved: [] as string[], failed: tree.movedOut }));
+      await rm(tree.fresh, { recursive: true, force: true }).catch(() => undefined);
+      if (back.failed.length === 0) {
+        await rm(tree.old, { recursive: true, force: true }).catch(() => undefined);
+      } else {
+        complete = false;
+        host.log(`[restore] rollback of ${tree.root} is incomplete: ${back.failed.length} entr${back.failed.length === 1 ? 'y' : 'ies'} of the old content stay in ${tree.old}`);
+      }
     }
-    host.log(`[restore] rollback of the files is incomplete: ${back.failed.length} entr${back.failed.length === 1 ? 'y' : 'ies'} of the old files stay in ${old}`);
-    return false;
+    return complete;
   };
 
   try {
     // The worker's own connection must not keep the live database busy.
     await opts.liveDatabase.release();
 
-    await rm(old, { recursive: true, force: true });
-    await mkdir(old, { mode: 0o700 });
-    const current = await entriesOf(root, own);
-    // One by one, so that a failure knows what is where.
-    for (const name of current) {
-      const result = await moveAll(root, old, [name]);
-      if (result.failed.length > 0) throw new Error(`could not move ${name} aside`);
-      movedOut.push(name);
+    // All directories move their old content aside first, then take the new one in; one entry at a time, so that a failure knows what is where.
+    for (const tree of state) {
+      await rm(tree.old, { recursive: true, force: true });
+      await mkdir(tree.old, { mode: 0o700 });
+      for (const name of await entriesOf(tree.root, own)) {
+        const result = await moveAll(tree.root, tree.old, [name]);
+        if (result.failed.length > 0) throw new Error(`could not move ${name} aside`);
+        tree.movedOut.push(name);
+      }
     }
     stage = 'files_in';
-    for (const name of await entriesOf(fresh, () => false)) {
-      const result = await moveAll(fresh, root, [name]);
-      if (result.failed.length > 0) throw new Error(`could not move ${name} in`);
-      movedIn.push(name);
+    for (const tree of state) {
+      for (const name of await entriesOf(tree.fresh, () => false)) {
+        const result = await moveAll(tree.fresh, tree.root, [name]);
+        if (result.failed.length > 0) throw new Error(`could not move ${name} in`);
+        tree.movedIn.push(name);
+      }
+      await rm(tree.fresh, { recursive: true, force: true });
     }
-    await rm(fresh, { recursive: true, force: true });
 
     stage = 'database';
     const renamed = await psql(host, [
@@ -386,15 +424,13 @@ async function swap(host: RestoreHost, opts: RestoreOptions, fresh: string): Pro
       await dropStaging(host).catch(() => undefined);
     }
     const filesBack = await rollbackFiles();
-    movedOut = [];
-    movedIn = [];
     opts.liveDatabase.reopen();
     return databaseBack && filesBack ? 'rolled_back' : 'incomplete';
   }
 
   // Done: what is left of the old installation goes.
   if ((await psql(host, [`DROP DATABASE IF EXISTS ${OLD} WITH (FORCE)`]).catch(() => 1)) !== 0) host.log(`[restore] the previous database ${OLD} could not be dropped; drop it by hand`);
-  await rm(old, { recursive: true, force: true }).catch(() => host.log(`[restore] the previous files in ${old} could not be removed`));
+  for (const tree of state) await rm(tree.old, { recursive: true, force: true }).catch(() => host.log(`[restore] the previous content in ${tree.old} could not be removed`));
   opts.liveDatabase.reopen();
   return 'done';
 }
@@ -406,11 +442,12 @@ export async function recoverRestore(host: RestoreHost, state: JobState): Promis
   const statePath = join(dirs(host.directory).state, `${state.id}.json`);
   const step: JobStep | null = state.step;
   if (step === 'swap') {
-    host.log(`[restore] job ${state.id} was at the swap when the worker stopped: the installation may be half replaced (previous files in ${join(host.filesDirectory, oldDirectory(state.id))}, previous database ${OLD}); nothing was cleaned up`);
+    host.log(`[restore] job ${state.id} was at the swap when the worker stopped: the installation may be half replaced (previous files in ${join(host.filesDirectory, oldDirectory(state.id))}${host.importDirectory === undefined ? '' : `, previous exports in ${join(host.importDirectory, oldDirectory(state.id))}`}, previous database ${OLD}); nothing was cleaned up`);
     await writeJsonAtomic(statePath, { ...state, status: 'failed', finishedAt: host.now().toISOString(), error: { code: 'interrupted', changed: true } });
     return;
   }
   await rm(join(host.filesDirectory, newDirectory(state.id)), { recursive: true, force: true }).catch(() => undefined);
+  if (host.importDirectory !== undefined) await rm(join(host.importDirectory, newDirectory(state.id)), { recursive: true, force: true }).catch(() => undefined);
   await dropStaging(host).catch(() => undefined);
   await rm(quietFile(host.directory, state.id), { force: true }).catch(() => undefined);
   await writeJsonAtomic(statePath, { ...state, status: 'failed', finishedAt: host.now().toISOString(), error: { code: 'failed', changed: false } });

@@ -1,6 +1,6 @@
 /**
  * The backup worker as a long-lived container (`backup` of deploy/compose.yaml): the owner and admin database credentials and MARIE_SECRET_KEY live
- * here and in `reseal`, never in the web server. Needs MARIE_DATABASE_OWNER_URL, MARIE_DATABASE_ADMIN_URL, MARIE_SECRET_KEY, MARIE_BACKUP_DIR and MARIE_FILE_DIR.
+ * here and in `reseal`, never in the web server. Needs MARIE_DATABASE_OWNER_URL, MARIE_DATABASE_ADMIN_URL, MARIE_SECRET_KEY, MARIE_BACKUP_DIR and MARIE_FILE_DIR (and, optionally, MARIE_IMPORT_DIR).
  */
 import { spawn } from 'node:child_process';
 import { createPool } from '@marie/db';
@@ -52,6 +52,8 @@ const box = SecretBox.fromEnvironment(process.env);
 const worker = new BackupWorker({
   directory: need('MARIE_BACKUP_DIR'),
   filesDirectory: need('MARIE_FILE_DIR'),
+  // Optional: the exports of the old system. Without it a backup that asks for them fails with `import_not_available`.
+  ...(process.env['MARIE_IMPORT_DIR'] !== undefined && process.env['MARIE_IMPORT_DIR'] !== '' && { importDirectory: process.env['MARIE_IMPORT_DIR'] }),
   databaseAdminUrl: need('MARIE_DATABASE_ADMIN_URL'),
   runner,
   keys: {

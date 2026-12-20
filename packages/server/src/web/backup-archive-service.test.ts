@@ -62,7 +62,8 @@ describe('BackupArchiveService', () => {
     await heartbeat(new Date(NOW.getTime() - 31_000));
     expect(await service().serverView(true)).toBeNull();
     await heartbeat(new Date(NOW.getTime() - 20_000));
-    expect(await service().serverView(true)).toEqual({ archives: [], job: null });
+    expect(await service().serverView(true)).toEqual({ archives: [], job: null, importFolder: false });
+    expect((await service({ importFolder: true }).serverView(true))?.importFolder).toBe(true);
   });
 
   it('lists archives newest first with their kind, for the owner only; ignores other files', async () => {
@@ -93,6 +94,24 @@ describe('BackupArchiveService', () => {
     expect(audits.map((a) => a.command)).toEqual(['installation.backup_start']);
     expect(await code(service().start(context(OWNER)))).toBe('409 backup_busy');
     expect((await service().serverView(true))?.job?.id).toBe(job.id);
+  });
+
+  it('asks for the exports of the old system only when the server has an import folder', async () => {
+    await heartbeat();
+    expect(await code(service().start(context(OWNER), { includeImport: true }))).toBe('409 import_not_available');
+    expect(await readdir(dirs(root).jobs)).toEqual([]);
+    const job = await service({ importFolder: true }).start(context(OWNER), { includeImport: true });
+    expect(JSON.parse(await readFile(join(dirs(root).jobs, `${job.id}.json`), 'utf8'))).toMatchObject({ kind: 'backup', includeImport: true });
+    expect(audits.at(-1)).toMatchObject({ command: 'installation.backup_start', input: { includeImport: true } });
+  });
+
+  it('writes no includeImport into a request that does not ask for it', async () => {
+    await heartbeat();
+    const job = await service({ importFolder: true }).start(context(OWNER), { includeImport: false });
+    expect(JSON.parse(await readFile(join(dirs(root).jobs, `${job.id}.json`), 'utf8'))).not.toHaveProperty('includeImport');
+    await rm(join(dirs(root).jobs, `${job.id}.json`));
+    const plain = await service({ importFolder: true }).start(context(OWNER));
+    expect(JSON.parse(await readFile(join(dirs(root).jobs, `${plain.id}.json`), 'utf8'))).not.toHaveProperty('includeImport');
   });
 
   it('refuses everything without the backup service', async () => {
