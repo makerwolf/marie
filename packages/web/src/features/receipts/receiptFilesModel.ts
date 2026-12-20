@@ -100,6 +100,38 @@ export function detachReason(receipt: Pick<ReceiptDetail, 'files' | 'extraction'
 /** What follows a change of the files: the receipt itself, the lists and the overview ask again; another receipt that was involved too. */
 export async function refreshAfterFiles(client: QueryClient, receiptId: string, updated?: CommandOutput<'receipt.get'>, alsoReceiptIds: readonly string[] = []): Promise<void> {
   if (updated !== undefined) client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
-  const keys = [['command', 'receipt.list'], ['command', 'overview.get'], ...(updated === undefined ? [['command', 'receipt.get', { id: receiptId }]] : []), ...alsoReceiptIds.map((id) => ['command', 'receipt.get', { id }])];
+  const keys = [
+    ['command', 'receipt.list'],
+    ['command', 'overview.get'],
+    ...(updated === undefined ? [['command', 'receipt.get', { id: receiptId }]] : []),
+    ...alsoReceiptIds.map((id) => ['command', 'receipt.get', { id }]),
+  ];
   await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
+}
+
+/** The pages of a file that a receipt holds (ADR-0066), or undefined for the whole file. Older answers and test doubles may lack the fields. */
+export function pageRangeOf(file: { readonly pageFrom?: number | null; readonly pageTo?: number | null }): { from: number; to: number } | undefined {
+  const from = file.pageFrom ?? null;
+  const to = file.pageTo ?? null;
+  return from === null || to === null ? undefined : { from, to };
+}
+
+/** Translation key and values for "Seiten 3–4 von 7" / "Seite 3 von 7"; the total is left out while the viewer has not counted it. */
+export function rangeLabelOf(
+  range: { from: number; to: number },
+  count: number | undefined,
+): {
+  key: 'rfiles.range.pages' | 'rfiles.range.page' | 'rfiles.range.pagesOnly' | 'rfiles.range.pageOnly';
+  values: Record<string, number>;
+} {
+  const single = range.from === range.to;
+  const key = single ? (count === undefined ? 'rfiles.range.pageOnly' : 'rfiles.range.page') : count === undefined ? 'rfiles.range.pagesOnly' : 'rfiles.range.pages';
+  return {
+    key,
+    values: {
+      from: range.from,
+      to: range.to,
+      ...(count !== undefined && { count }),
+    },
+  };
 }

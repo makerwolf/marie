@@ -54,7 +54,14 @@ function ReadQuestion({ item, onAnswer, onRead }: { item: UploadItem; onAnswer: 
         onRead();
       }}
     >
-      <ExtractionHintField value={item.answer ?? ''} onChange={onAnswer} label={t('upload.ask.label')} help={t('upload.ask.help')} readOnly={item.question === 'asking'} testId="upload-question-hint" />
+      <ExtractionHintField
+        value={item.answer ?? ''}
+        onChange={onAnswer}
+        label={t('upload.ask.label')}
+        help={t('upload.ask.help')}
+        readOnly={item.question === 'asking'}
+        testId="upload-question-hint"
+      />
       {item.questionError !== undefined && <ErrorNotice error={item.questionError} />}
       <div>
         <button type="submit" className="btn btn-primary btn-sm" disabled={item.question === 'asking'}>
@@ -128,7 +135,9 @@ export function UploadPanel({
                 )}
                 {item.pagesFailed !== undefined && item.pagesFailed.length > 0 && (
                   <small className={`${styles['uploadHint']}`} role="status" data-testid="upload-item-pages-failed">
-                    {t('upload.pages.failed', { count: item.pagesFailed.length })}
+                    {t('upload.pages.failed', {
+                      count: item.pagesFailed.length,
+                    })}
                     <ul>
                       {item.pagesFailed.map((failed, index) => (
                         <li key={index}>
@@ -178,9 +187,27 @@ export function UploadPanel({
                 {item.state === 'duplicate' && item.receiptId !== undefined && (
                   <span className="status status-reversal">
                     {t('upload.state.duplicate')} ·{' '}
-                    <Link to="/receipts/$receiptId" params={{ receiptId: item.receiptId }}>
-                      {t('upload.openExisting')}
-                    </Link>
+                    {item.receiptIds !== undefined ? (
+                      <span data-testid="upload-item-holders">
+                        {t('upload.duplicate.several', {
+                          count: item.receiptIds.length,
+                        })}{' '}
+                        {item.receiptIds.map((id, index) => (
+                          <span key={id}>
+                            {index > 0 && ', '}
+                            <Link to="/receipts/$receiptId" params={{ receiptId: id }}>
+                              {t('upload.duplicate.link', {
+                                number: index + 1,
+                              })}
+                            </Link>
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <Link to="/receipts/$receiptId" params={{ receiptId: item.receiptId }}>
+                        {t('upload.openExisting')}
+                      </Link>
+                    )}
                   </span>
                 )}
                 {item.state === 'refused' && (
