@@ -13,6 +13,7 @@ import {
   EXTRACTION_OUTCOMES,
   FILE_SOURCES,
   RECEIPT_DIRECTIONS,
+  RECEIPT_FILE_ROLES,
   RECEIPT_KINDS,
   RECEIPT_ORIGINS,
   RECEIPT_STATUSES,
@@ -23,6 +24,7 @@ import {
   type ExtractionSummary,
   type ReceiptDetail,
   type ReceiptDirection,
+  type ReceiptFileRole,
   type ReceiptKind,
   type ReceiptRecord,
   type ReceiptRepository,
@@ -65,6 +67,16 @@ export const fileOutput = z.object({
   source: z.enum(FILE_SOURCES),
   retainUntil: isoDate,
   createdAt: z.string(),
+});
+
+/** A file as one receipt holds it (ADR-0065). */
+export const receiptFileOutput = fileOutput.extend({
+  /** `page`: a part of the document, read with the other pages. `attachment`: kept with the receipt, never read. The first file is always a page. */
+  role: z.enum(RECEIPT_FILE_ROLES),
+  /** The file was added after the receipt was booked, imported or had a booking draft (`receipt.add_late_file`); it cannot be moved or changed. */
+  addedLate: z.boolean(),
+  /** When the file was added to this receipt; null for a file stored before this was recorded. */
+  addedAt: z.string().nullable(),
 });
 
 export const assetChoice = z.object({
@@ -207,6 +219,8 @@ export const structuredExtractionOutput = z.object({
   container: z.enum(['xml', 'pdf']),
   /** What the reader doubted; the parsed document itself is not part of any output (it is document content). */
   problems: problemsOutput,
+  /** The files the run read: the first file (a structured e-invoice is one file). */
+  fileIds: z.array(id),
   createdAt: z.string(),
 });
 
@@ -242,6 +256,8 @@ export const modelExtractionOutput = z.object({
   problems: problemsOutput,
   /** One entry per value the model proposed. The proposed values are document content and are not output. */
   fields: z.array(extractionFieldOutput),
+  /** The files the run read, the first file first; the pages of a longer document after it (ADR-0065). */
+  fileIds: z.array(id),
   createdAt: z.string(),
 });
 
@@ -256,6 +272,8 @@ export const rulesExtractionOutput = z.object({
   problems: problemsOutput,
   /** One entry per value the rules proposed. The proposed values are document content and are not output. */
   fields: z.array(extractionFieldOutput),
+  /** The files the run read, the first file first (ADR-0065). */
+  fileIds: z.array(id),
   createdAt: z.string(),
 });
 
@@ -265,10 +283,11 @@ export const extractionOutput = z.discriminatedUnion('method', [structuredExtrac
 export function toExtractionOutput(detail: ReceiptDetail): z.output<typeof extractionOutput> | null {
   const run: ExtractionSummary | null = detail.extraction;
   if (run === null) return null;
-  if (run.method === 'structured') return { ...run, problems: [...run.problems] };
+  if (run.method === 'structured') return { ...run, problems: [...run.problems], fileIds: [...run.fileIds] };
   return {
     ...run,
     problems: [...run.problems],
+    fileIds: [...run.fileIds],
     fields: run.fields.map((field) => ({
       name: field.name,
       confidence: field.confidence,
@@ -281,7 +300,15 @@ export function toExtractionOutput(detail: ReceiptDetail): z.output<typeof extra
 }
 
 export const receiptDetailOutput = receiptOutput.extend({
-  files: z.array(fileOutput),
+  /** In order; the first is the document itself (a page). Up to 20. */
+  files: z.array(receiptFileOutput),
+  /** The receipt that took the files of this one (`receipt.merge`); only a rejected receipt has one. Null otherwise. */
+  mergedInto: id.nullable(),
+  /**
+   * How many page files (a PDF, JPEG or PNG) the latest run did not read, because they came after it. 0 without a run and for a structured e-invoice.
+   * Above 0: `receipt.extract` with replace reads the document again with all its pages.
+   */
+  unreadPages: z.int().min(0),
   lines: z.array(lineOutput),
   /** The booking and, if it was reversed, the reversal: every entry whose lines carry this receipt. */
   entries: z.array(entryRefOutput),
@@ -578,13 +605,16 @@ export async function noProviderMessage(context: HandlerContext, extraction: Rec
 export async function askForRulesReading(
   context: HandlerContext,
   options: ReceiptCommandOptions,
-  receipt: { readonly id: string; readonly status: string; readonly series: unknown; readonly extraction: unknown; readonly files: readonly { readonly id: string; readonly storageKey: string; readonly mimeType: string }[] },
+  receipt: { readonly id: string; readonly status: string; readonly series: unknown; readonly extraction: unknown; readonly files: readonly { readonly id: string; readonly storageKey: string; readonly mimeType: string; readonly role?: string }[] },
+  /** Set when the person asked for the reading (`receipt.extract`): a receipt that was read before is read again, and `replaces` (the state of a receipt in needs_review) is handed to the request. */
+  asked?: { readonly replaces?: string },
 ): Promise<boolean> {
   const extraction = options.extraction;
   const file = receipt.files[0];
   const userId = personOf(context);
   if (extraction === undefined || file === undefined || userId === undefined) return false;
-  if (receipt.status !== 'inbox' || receipt.series !== null || receipt.extraction !== null || !MODEL_READABLE.test(file.mimeType)) return false;
+  if (asked === undefined && (receipt.status !== 'inbox' || receipt.extraction !== null)) return false;
+  if (receipt.series !== null || !MODEL_READABLE.test(file.mimeType)) return false;
   // A scan or photo is read by the rules only through the server's own text recognition (ADR-0060 slice 4): without its model files nothing would read it.
   if (file.mimeType !== 'application/pdf' && (await extraction.textRecognition?.()) !== true) return false;
   if ((await readingSetting(context, options)) !== undefined) return false;
@@ -592,7 +622,20 @@ export async function askForRulesReading(
   const paused = setting?.state === 'openai_compatible' ? extraction.paused?.(context.organizationId) : null;
   if (!extraction.reserve(context.organizationId, receipt.id)) return false;
   const own = await ownIdentityOf(context, options);
-  const request: RulesExtractionRequest = { kind: 'rules', organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId, own, ...(paused != null && { modelFailure: paused.code }) };
+  const further = furtherPagesOf(receipt.files);
+  const request: RulesExtractionRequest = {
+    kind: 'rules',
+    organizationId: context.organizationId,
+    receiptId: receipt.id,
+    fileId: file.id,
+    storageKey: file.storageKey,
+    mimeType: file.mimeType,
+    userId,
+    own,
+    ...(further.length > 0 && { furtherPages: further }),
+    ...(paused != null && { modelFailure: paused.code }),
+    ...(asked?.replaces !== undefined && { replaces: asked.replaces }),
+  };
   const organizationId = context.organizationId;
   context.tx.get(COMMIT_HOOKS).add(
     () => extraction.start(request),
@@ -667,12 +710,34 @@ export async function duplicatesOf(context: HandlerContext, detail: ReceiptDetai
   return findDuplicates(detail, await repository(context).duplicateCandidates(detail));
 }
 
+/** The page files (of a type a reading takes) after the first that the newest run did not read; 0 without a run and with a structured one. */
+export function unreadPagesOf(detail: ReceiptDetail): number {
+  const run = detail.extraction;
+  if (run === null || run.method === 'structured') return 0;
+  return detail.files.filter((file) => file.role === 'page' && MODEL_READABLE.test(file.mimeType) && !run.fileIds.includes(file.id)).length;
+}
+
+/**
+ * The role a file gets that is added to a receipt (ADR-0065 section 1): the first file is a page; an XML file is a page only in the first place, so on a receipt that has a file it is an attachment;
+ * and a receipt whose values come from a structured e-invoice keeps that file first and holds every other file as an attachment.
+ */
+export function roleOfAddedFile(receipt: { readonly files: readonly unknown[]; readonly extraction: ReceiptDetail['extraction'] }, mimeType: string, requested: ReceiptFileRole): ReceiptFileRole {
+  if (receipt.files.length === 0) return 'page';
+  if (mimeType === 'application/xml' || receipt.extraction?.method === 'structured') return 'attachment';
+  return requested;
+}
+
+/** The pages of a document after the first file, as a reading takes them: files with the role page and a type a reading takes, in order. */
+export function furtherPagesOf(files: readonly { readonly id: string; readonly storageKey: string; readonly mimeType: string; readonly role?: string }[]): ReadingFile[] {
+  return files.slice(1).filter((file) => (file.role ?? 'page') === 'page' && MODEL_READABLE.test(file.mimeType)).map((file) => ({ fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType }));
+}
+
 export async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<DetailOutput> {
   // The checks are about booking a receipt; an imported one is kept as booked elsewhere and is never booked here.
   const duplicates = await duplicatesOf(context, detail);
   const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : await receiptChecks(context, detail, countries, duplicates);
   const reference = detail.origin === 'import' ? await context.tx.tryGet?.(IMPORT_STORE)?.findReferenceByTarget({ targetType: 'receipt', targetId: detail.id }) : undefined;
-  return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks, duplicates, importedFrom: reference === undefined ? null : { sourceSystem: reference.sourceSystem, sourceKind: reference.sourceKind } });
+  return receiptDetailOutput.parse({ ...detail, mergedInto: detail.mergedIntoId, unreadPages: unreadPagesOf(detail), extraction: toExtractionOutput(detail), checks, duplicates, importedFrom: reference === undefined ? null : { sourceSystem: reference.sourceSystem, sourceKind: reference.sourceKind } });
 }
 
 /** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). Every command that answers with the receipt uses it. */

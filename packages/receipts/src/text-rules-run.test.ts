@@ -406,11 +406,17 @@ describe('an income receipt that is a "Gutschrift" of a customer or platform (se
 });
 
 describe('receipt.extract on a receipt read by rules', () => {
-  it('works once a model is set up (replace needed); without a model it is refused as before', async () => {
+  it('without a model the rules read again (replace needed); with a model the model does', async () => {
     const env = setup();
     const receipt = (await capture(env, samplePdf('x')))['receipt'];
     await storeRules(env, receipt, reading());
-    expect((await refused(env, 'receipt.extract', { id: receipt['id'], replace: true })).code).toBe('no_provider');
+    env.port.busy.clear();
+    env.port.started.length = 0;
+    expect((await refused(env, 'receipt.extract', { id: receipt['id'] })).code).toBe('replace_required');
+    const out = await run(env, 'receipt.extract', { id: receipt['id'], replace: true });
+    expect(out['extractionState']).toMatchObject({ providerOn: false, jobRunning: true });
+    expect(env.port.started).toHaveLength(1);
+    expect(env.port.started[0]).toMatchObject({ kind: 'rules', receiptId: receipt['id'], replaces: expect.any(String) });
     await env.settings.save({ state: 'ollama', url: 'http://127.0.0.1:11434', model: 'm:1', trustedNetwork: false });
     env.port.busy.clear();
     env.port.started.length = 0;
