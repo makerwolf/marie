@@ -13,7 +13,7 @@
 import type { Prediction } from '../schema.js';
 
 /** Changes with every change of how the two readings are put together; stored with the run (together with the version of the rules). */
-export const JOINT_VERSION = 'joint-2';
+export const JOINT_VERSION = 'joint-3';
 
 /**
  * The fields of a reading by rules that make it worth keeping (ADR-0060): the same test for a reading without a model and for one next to a model that failed.
@@ -183,7 +183,11 @@ export function mergeReadings(rules: Prediction, model: Prediction): Prediction 
     for (const name of [...AMOUNTS, 'taxBreakdown']) if (m[name] !== undefined) out[name] = m[name];
     amountsFromModel = true;
   };
-  if (rulesBreakdown) rulesBlock(r, m, out);
+  // The rules found no tax on the document (`no_tax_shown`), the model read one: the rules may have missed it, so neither their amounts nor their note stand.
+  const modelTax = ((m['tax']?.value as number | null | undefined) ?? 0) !== 0 || rowsOf(m['taxBreakdown']).some((row) => row.tax !== 0);
+  const taxMissed = modelTax && r['taxBreakdown']?.reasons?.includes('no_tax_shown') === true;
+  if (taxMissed) takeModelBlock();
+  else if (rulesBreakdown) rulesBlock(r, m, out);
   else if (hasValue(r['gross'])) {
     const ours = r['gross'];
     const theirs = m['gross'];
@@ -225,7 +229,7 @@ export function mergeReadings(rules: Prediction, model: Prediction): Prediction 
   }
 
   // The tax note: from either (the rules' first); never compared.
-  const note = hasValue(r['taxNote']) ? r['taxNote'] : m['taxNote'];
+  const note = taxMissed ? m['taxNote'] : hasValue(r['taxNote']) ? r['taxNote'] : m['taxNote'];
   if (note !== undefined) out['taxNote'] = note;
 
   // What only the model knows, and the name: the model's, never the rules' guess.

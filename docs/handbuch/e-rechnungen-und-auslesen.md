@@ -377,7 +377,7 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
 - **Steuercode.** Er folgt den Regeln des Abschnitts über frühere Belege ([belege.md](belege.md)): zuerst, was frühere
   Zeilen dieses Lieferanten mit dieser Kategorie und diesem Satz hatten, sonst der übliche Code der Kategorie, wenn
   sein Satz zur Zeile passt, sonst keiner. Bei 0 % schlägt MARIE aus dem Satz allein nie einen Code vor; Ausnahmen
-  sind der Hinweis auf dem Dokument und der Parkschein ohne Umsatzsteuer (siehe unten).
+  sind der Hinweis auf dem Dokument, der Parkschein ohne Umsatzsteuer und der Anbieter außerhalb der EU (siehe unten).
 - **Marken.** Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen**, der Steuercode
   **Aus der Kategorie vorgeschlagen, bitte prüfen** (wenn er der übliche Code der Kategorie ist). Sind frühere Belege
   desselben Lieferanten zur selben Kategorie gekommen, gilt diese Kategorie (sie geht dem Inhalt vor) und es steht die
@@ -400,6 +400,21 @@ Fotos und Scans.
 Grenzen: Sehen Sie auf dem Beleg doch eine Umsatzsteuer, hat die Texterkennung sie übersehen; ändern Sie dann Steuercode und
 Beträge. Liest das Modell eine Steuer, legt MARIE diese Zeile nicht an. Stehen mehrere mögliche Beträge auf dem Schein, bleibt
 der Betrag leer. Liegt das Belegdatum vor dem Zeitraum, dessen Steuercodes MARIE kennt, bleibt der Steuercode leer.
+
+### Anbieter außerhalb der EU ohne Umsatzsteuer
+
+Die Rechnung eines Anbieters aus den USA, der Schweiz, Großbritannien oder einem anderen Land außerhalb der EU zeigt meist
+keine Umsatzsteuer. Bei einer Dienstleistung, zum Beispiel einem Software-Abo, schulden Sie die Steuer dann selbst (Reverse
+Charge). Steht auf einem Ausgabenbeleg die Adresse eines solchen Anbieters und **nirgends eine Steuer**, legt MARIE **eine
+Zeile über den ganzen Betrag ohne Steuer** an und schlägt den Steuercode **Reverse Charge – Auslandsleistung** vor, mit der Marke
+**Anbieter außerhalb der EU ohne Umsatzsteuer: als Dienstleistung angenommen (Reverse Charge), bitte prüfen**. Hatten frühere
+Belege dieses Lieferanten für Zeilen ohne Steuer übereinstimmend einen anderen Code, nimmt MARIE diesen. Das geht auch ohne
+Modell; die Kategorie kommt wie sonst aus früheren Belegen oder vom Modell.
+
+Grenzen: MARIE nimmt eine Dienstleistung an. Haben Sie **Waren** gekauft (eine Einfuhr), ist der Code falsch. Spricht der Text
+von Versand, Zoll, einem Hotel, einer Taxifahrt, einem Flug oder einer Eintrittskarte, schlägt MARIE nichts vor. Ebenso, wenn das
+Land fehlt oder der Anbieter eine UID-Nummer eines EU-Landes zeigt. Bei Leistungen zu einem ermäßigten Satz wählen Sie den Code
+mit 10 % oder 13 %. Liest das Modell doch eine Steuer, gelten seine Beträge.
 
 ### Ein Hinweis auf dem Dokument
 
