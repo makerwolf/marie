@@ -151,7 +151,7 @@ export class BankFetchSchedule {
         'bank_connection.fetch',
         { bankAccountId: entry.bankAccountId },
         {
-          actor: { type: 'system', id: SCHEDULE_ACTOR_ID, scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write']) },
+          actor: { type: 'system', id: SCHEDULE_ACTOR_ID, scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write', 'ledger:write', 'ledger:post', 'receipts:write']) },
           channel: 'job',
           organizationId: entry.organizationId,
           now: this.#now(),

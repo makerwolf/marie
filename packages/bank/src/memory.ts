@@ -260,6 +260,10 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
     await this.#pruneGone();
     const states = new Map<string, TransactionState>();
     for (const t of this.#transactions) states.set(t.id, (await this.#derive(t, filter.startDates)).state);
+    const automatic = new Set<string>();
+    if (filter.automatic === true) {
+      for (const t of this.#transactions) if ((await this.#views(t.id)).some((view) => view.automatic && view.entryStatus !== 'reversed')) automatic.add(t.id);
+    }
     const matching = this.#transactions
       .map((transaction, index) => ({ transaction, index }))
       .filter(({ transaction: t }) => {
@@ -268,6 +272,7 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
         if (filter.from !== undefined && t.bookingDate < filter.from) return false;
         if (filter.to !== undefined && t.bookingDate > filter.to) return false;
         if (filter.ids !== undefined && !filter.ids.includes(t.id)) return false;
+        if (filter.automatic === true && !automatic.has(t.id)) return false;
         if (filter.direction === 'in' && t.amount <= 0) return false;
         if (filter.direction === 'out' && t.amount >= 0) return false;
         if (filter.amountFrom !== undefined && Math.abs(t.amount) < filter.amountFrom) return false;
@@ -361,7 +366,7 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
     if (Math.abs(linked + input.amount) > Math.abs(moved)) {
       throw new BankError('amount_exceeds_entry', `The links would cover ${linked + input.amount} of the ${moved} the entry moves on this bank account.`);
     }
-    const record: Mutable<BankMatchRecord> = { id: randomUUID(), ...input, createdAt: new Date().toISOString(), createdBy: this.actor };
+    const record: Mutable<BankMatchRecord> = { id: randomUUID(), transactionId: input.transactionId, entryId: input.entryId, amount: input.amount, automatic: input.automatic === true, createdAt: new Date().toISOString(), createdBy: this.actor };
     this.#matches.push(record);
     return { ...record };
   }
