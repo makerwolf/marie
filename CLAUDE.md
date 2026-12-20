@@ -1541,10 +1541,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   were not read by the owner. A setup without any token for an installation on this computer only was considered and not built.
 
 - Proxmox installer (built 2026-12-20, `deploy/proxmox/create-vm.sh`, `bootstrap.sh`, `update.sh`, `release-lib.sh`,
-  `test-installer.sh`; limits in docs/spikes/0033 "Installer script"): never run on a real Proxmox (only stand-ins, the
-  cloud-init files by `cloud-init schema`); no release contains the scripts yet, so `--version` fails until one does
-  (`--source-archive` meanwhile); IPv4 only; the download of a release has no checksum beyond HTTPS; the installation of Docker
-  and Tailscale inside the VM by the script was not run; the German handbook sentences were not read by the owner.
+  `test-installer.sh`; limits in docs/spikes/0033 "Installer script"): never run on a real Proxmox (stand-ins for `qm`, and
+  one complete installation in an emulated arm64 VM without Proxmox, access `lan`); no release contains the scripts yet, so `--version` fails until one does
+  (`--source-archive` meanwhile); IPv4 only; the download of a release has no checksum beyond HTTPS; the Tailscale part
+  inside the VM was not run; `update.sh` was not run against GitHub and wants `--force` once on a VM that came from `ship.sh`; the German handbook sentences were not read by the owner.
 
 ## Waiting for the owner
 

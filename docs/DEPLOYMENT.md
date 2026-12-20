@@ -160,7 +160,8 @@ read 2026-11-30). An LXC container with Docker is not covered here.
 Proxmox VE host (8 or 9, amd64, as root). **It was not tried on a real
 Proxmox yet.** Its pieces were tested with stand-ins for `qm` and the network
 (`deploy/proxmox/test-installer.sh`), and its cloud-init files were validated
-with `cloud-init schema`; see
+with `cloud-init schema` and by one complete installation in an emulated VM
+without Proxmox; see
 [spikes/0033](spikes/0033-deployment-notes.md), "Installer script". A
 release that contains the scripts must exist before `--version` works (the
 newest release is the default); until then give a source archive made by
@@ -214,7 +215,10 @@ It downloads the release over HTTPS, unpacks it next to the others, switches
 `current` and runs `deploy/marie update` (which makes a backup first). A failed
 download leaves everything as it was. An older release than the installed one
 is refused unless you add `--force`: a newer version may have changed the
-database schema, and older code may not work with it.
+database schema, and older code may not work with it. The same holds once for
+an installation that came from `ship.sh` or `--source-archive`, because its
+version cannot be compared with a release: make sure the release is newer,
+then use `--force`.
 
 The manual way follows; it is also the way for `ship.sh`, which sends the
 source of your own checkout.
