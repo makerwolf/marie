@@ -60,6 +60,8 @@ export interface PaymentChoice {
   /** The search is open: its field and results show, also while one of its results is chosen (that result's radio is the checked one of the group). */
   readonly searching: boolean;
   readonly picked: Movement | undefined;
+  /** The person has chosen (or searched) themself: the choice is not the default of the rules. */
+  readonly byPerson: boolean;
   readonly choose: (value: string, picked?: Movement) => void;
   readonly reset: () => void;
 }
@@ -75,6 +77,7 @@ export function usePaymentChoice(data: BookPaymentData, tillReceipt: boolean): P
     selected,
     searching: selected.kind === 'search' || (picked !== undefined && selected.kind === 'movement' && selected.movement.id === picked.id),
     picked,
+    byPerson: userChoice !== undefined,
     choose: (next, pick) => {
       setUserChoice(next);
       setPicked(pick);

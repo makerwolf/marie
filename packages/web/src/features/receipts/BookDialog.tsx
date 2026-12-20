@@ -18,6 +18,8 @@ import { useRefreshBank } from '../bank/bankQueries';
 import { settleRequestParts } from '../bank/settleModel';
 import { VatRateLine, PaidSuggestion } from './BookFxRates';
 import { BookPayment, useBookPaymentData, usePaymentChoice } from './BookPayment';
+import { useRememberJustBooked } from './JustBookedNotice';
+import { movementFits } from './bookPaymentModel';
 import { counterpartyLabel } from './MovementOption';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
@@ -44,6 +46,11 @@ type Warning = CommandOutput<'receipt.book'>['warnings'][number];
  *  3. the posted entry, with its number, and the way on to the next receipt.
  * A draft is not a booking: until it is posted the receipt only has a draft, which can be discarded. If posting fails the
  * draft stays and the dialog says exactly that.
+ *
+ * Fewer clicks (ADR-0020 "As built (2026-12-20, fewer clicks)"): when the payment is clear as the dialog opens (one movement chosen
+ * beforehand by the rules, the form valid without input) the dialog makes the draft by itself and opens at the preview, with the
+ * payment named and a button "Zahlung ändern". A draft made that way is discarded when the dialog closes without posting; a draft
+ * from before, or one the person made with "Vorschau", is kept as always. "Buchen und weiter" posts and goes on to the next receipt.
  */
 export function BookDialog({
   open,
@@ -73,6 +80,13 @@ export function BookDialog({
   const [loadError, setLoadError] = useState<unknown>(undefined);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [warnings, setWarnings] = useState<readonly Warning[]>([]);
+  // The draft on show was made by the dialog itself (the payment was clear), not by the person's click on "Vorschau".
+  const [selfMade, setSelfMade] = useState(false);
+  const selfMadeId = useRef<string | undefined>(undefined);
+  const autoTried = useRef(false);
+  const autoRunning = useRef(false);
+  const autoCancelled = useRef(false);
+  const rememberJustBooked = useRememberJustBooked();
   const today = todayIso();
   const baseCurrency = useSession().organization.baseCurrency;
   // An income receipt is money received (ADR-0045): the words of the form and of the steps speak of receiving, not of paying.
@@ -142,6 +156,11 @@ export function BookDialog({
     setBookText(undefined);
     setLoadError(undefined);
     setBookedVia(undefined);
+    setSelfMade(false);
+    selfMadeId.current = undefined;
+    autoTried.current = false;
+    autoRunning.current = false;
+    autoCancelled.current = false;
     resetChoice.current();
     if (draft !== undefined) {
       setEntry(undefined);
@@ -176,6 +195,11 @@ export function BookDialog({
     setTriedForm(false);
     setBookText(undefined);
     setBookedVia(undefined);
+    setSelfMade(false);
+    selfMadeId.current = undefined;
+    autoTried.current = false;
+    autoRunning.current = false;
+    autoCancelled.current = false;
     resetChoice.current();
     setPaymentText(isoToInput(paidOnDocument && receipt.issueDate !== null ? receipt.issueDate : today));
     setSupplyText(isoToInput(receipt.serviceDateTo ?? receipt.issueDate ?? today));
@@ -222,12 +246,27 @@ export function BookDialog({
       return { entry: result.entry, warnings: result.warnings, via: undefined };
     },
     onError: (error) => {
+      // A draft the dialog tried to make by itself failed: the form is the way on (it shows the refusal).
+      if (autoRunning.current) {
+        autoRunning.current = false;
+        setStep('form');
+      }
       // No stored or fetched rate for the supply day: the field for the rate is the way on.
       if (error instanceof ApiError && error.code === 'fx_rate_missing') setRateOpen(true);
       const shareField = error instanceof ApiError ? privateShareFieldOf(error) : undefined;
       if (shareField !== undefined && error instanceof ApiError) onRefused?.(shareField, error.code ?? '');
     },
     onSuccess: async (result) => {
+      const own = autoRunning.current;
+      autoRunning.current = false;
+      if (own && autoCancelled.current) {
+        // The dialog was closed while the draft was made: nobody has seen it, so it is not left behind.
+        await callCommand('journal.draft.discard', { id: result.entry.id }).catch(() => undefined);
+        await refresh();
+        return;
+      }
+      if (own) selfMadeId.current = result.entry.id;
+      setSelfMade(own);
       setEntry(result.entry);
       setWarnings(result.warnings);
       setBookedVia(result.via);
@@ -237,10 +276,16 @@ export function BookDialog({
   });
 
   const post = useMutation({
-    mutationFn: (entryId: string) => callCommand('journal.post', { id: entryId }),
-    onSuccess: async (posted) => {
+    mutationFn: ({ id }: { id: string; andNext: boolean }) => callCommand('journal.post', { id }),
+    onSuccess: async (posted, { andNext }) => {
+      selfMadeId.current = undefined;
+      setSelfMade(false);
       setEntry(posted);
       setStep('done');
+      if (andNext) {
+        rememberJustBooked({ id: posted.id, sequenceNo: posted.sequenceNo ?? null });
+        onNext();
+      }
       await refresh();
     },
   });
@@ -248,12 +293,67 @@ export function BookDialog({
   const discard = useMutation({
     mutationFn: (entryId: string) => callCommand('journal.draft.discard', { id: entryId }),
     onSuccess: async () => {
+      selfMadeId.current = undefined;
+      setSelfMade(false);
       setEntry(undefined);
       setBookedVia(undefined);
       setStep('form');
       await refresh();
     },
   });
+
+  // The payment is clear when the dialog opens: one movement chosen beforehand by the rules (not by the person), the receipt fits it and the
+  // form needs no input. The draft is made at once and the dialog opens at the preview. Once per opening: after "Zahlung ändern" it stays a form.
+  const knowledgeLoading = knowledge.isLoading || profiles.isLoading;
+  const autoReady = open && step === 'form' && existingDraft === undefined && !paymentData.loading && !knowledgeLoading && !choice.byPerson && selected.kind === 'movement' && movementFits(selected.movement, receipt, foreign) && formValid;
+  useEffect(() => {
+    if (!autoReady || autoTried.current || book.isPending) return;
+    autoTried.current = true;
+    autoRunning.current = true;
+    autoCancelled.current = false;
+    setStep('preview');
+    book.mutate();
+  }, [autoReady, book]);
+
+  // Closing: a draft the dialog made by itself is discarded (the person has not decided anything); every other draft stays.
+  const close = (): void => {
+    if (autoRunning.current) autoCancelled.current = true;
+    const own = selfMadeId.current;
+    if (own !== undefined && step === 'preview' && !post.isPending) {
+      selfMadeId.current = undefined;
+      setSelfMade(false);
+      void callCommand('journal.draft.discard', { id: own }).then(refresh, () => undefined);
+    }
+    onClose();
+  };
+
+  // Leaving for the draft in the journal keeps it, whoever made it.
+  const keepAndClose = (): void => {
+    selfMadeId.current = undefined;
+    setSelfMade(false);
+    onClose();
+  };
+
+  // Ctrl/Cmd+Enter does the main thing of the step: make the draft, post it, go on to the next receipt.
+  const postEntry = (entryId: string, andNext: boolean): void => post.mutate({ id: entryId, andNext });
+  const primaryKey = useRef<() => void>(() => undefined);
+  primaryKey.current = () => {
+    if (step === 'form') {
+      (document.getElementById('book-form') as HTMLFormElement | null)?.requestSubmit();
+    } else if (step === 'preview' && entry !== undefined && !post.isPending && !discard.isPending) postEntry(entry.id, nextAvailable);
+    else if (step === 'done' && nextAvailable) onNext();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
+        event.preventDefault();
+        primaryKey.current();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
   // `n`: on to the next receipt, once this one is booked.
   useEffect(() => {
@@ -290,20 +390,27 @@ export function BookDialog({
         <button type="submit" form="book-form" className="btn btn-primary" disabled={book.isPending || !payment.ok || paymentData.loading || selected.kind === 'search' || paymentUnknown}>
           {t('book.toPreview')}
         </button>
-        <button type="button" className="btn" onClick={onClose}>
+        <button type="button" className="btn" onClick={close}>
           {t('common.cancel')}
         </button>
       </div>
     ) : step === 'preview' && entry !== undefined ? (
       <div className="cluster">
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post.mutate(entry.id)} data-testid="post-entry">
-          {t('book.post')}
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => postEntry(entry.id, nextAvailable)} data-testid="post-entry">
+          {nextAvailable ? t('book.postAndNext') : t('book.post')}
         </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => discard.mutate(entry.id)}>
-          {t('book.discard')}
-        </button>
-        <button type="button" className="btn btn-quiet" onClick={onClose}>
-          {t('book.later')}
+        {nextAvailable && (
+          <button type="button" className="btn" disabled={busy} onClick={() => postEntry(entry.id, false)} data-testid="post-only">
+            {t('book.postOnly')}
+          </button>
+        )}
+        {!selfMade && (
+          <button type="button" className="btn" disabled={busy} onClick={() => discard.mutate(entry.id)}>
+            {t('book.discard')}
+          </button>
+        )}
+        <button type="button" className="btn btn-quiet" onClick={close}>
+          {selfMade ? t('common.cancel') : t('book.later')}
         </button>
       </div>
     ) : step === 'preview' && entry === undefined && loadError !== undefined ? (
@@ -332,7 +439,7 @@ export function BookDialog({
     ) : undefined;
 
   return (
-    <Dialog open={open} onClose={onClose} labelledBy={titleId} wide={step === 'form' ? true : 'entry'} footer={footer}>
+    <Dialog open={open} onClose={close} labelledBy={titleId} wide={step === 'form' ? true : 'entry'} footer={footer}>
       <div className="stack">
         <h2 id={titleId}>{step === 'form' ? w('book.title') : step === 'preview' ? t('book.preview.title') : w('book.done.title')}</h2>
 
@@ -444,7 +551,7 @@ export function BookDialog({
         {step === 'preview' && entry !== undefined && (
           <div className="stack">
             <Alert kind="info" live={false}>
-              <span>{w('book.preview.lead')}</span>
+              <span>{selfMade ? w('book.autoLead') : w('book.preview.lead')}</span>
             </Alert>
             {warnings.length > 0 && (
               <Alert kind="warn" title={t('book.warnings.title')}>
@@ -458,7 +565,14 @@ export function BookDialog({
             <p>
               <strong>{entry.description}</strong> · {i18n.date(entry.entryDate)} · {t(`journal.source.${entry.sourceType}`)}
             </p>
-            <BookedViaLine via={bookedVia} />
+            <div className="cluster">
+              <BookedViaLine via={bookedVia} />
+              {selfMade && (
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => discard.mutate(entry.id)} data-testid="change-payment">
+                  {t('book.changePayment')}
+                </button>
+              )}
+            </div>
             {foreign && <FxBlock receipt={receipt} baseCurrency={baseCurrency} />}
             <PrivateShareSummary entry={entry} />
             <EntryLines entry={entry} />
@@ -469,7 +583,7 @@ export function BookDialog({
                 </Alert>
                 <ErrorNotice error={post.error} />
                 <p>
-                  <Link to="/journal/$entryId" params={{ entryId: entry.id }} onClick={onClose}>
+                  <Link to="/journal/$entryId" params={{ entryId: entry.id }} onClick={keepAndClose}>
                     {t('book.draftLink')}
                   </Link>
                 </p>

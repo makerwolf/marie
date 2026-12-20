@@ -71,8 +71,7 @@ test('keyboard only: the share is set on the line, its effect shows, it is saved
 
   await page.keyboard.press('Control+s');
   await expect(page.getByText('Gespeichert.')).toBeVisible();
-  await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.status-r-ready')).toBeVisible();
+  // One key marks the receipt ready and opens the booking.
   await page.keyboard.press('Control+Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();

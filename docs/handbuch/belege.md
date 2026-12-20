@@ -282,15 +282,20 @@ Unter den Feldern stehen die Aktionen:
 
 - **Speichern** (Strg/⌘ S). Daneben zeigt die Seite **Nicht gespeicherte Änderungen**, **Wird gespeichert …**
   oder **Gespeichert.**
-- **Als bereit markieren**: speichert, wenn nötig, und prüft den Beleg. Fehlt etwas (zum Beispiel das Belegdatum, die
+- **Buchen** (Strg/⌘ Enter): der Hauptknopf, solange der Beleg noch nicht bereit ist. Er speichert, wenn nötig, markiert
+  den Beleg als bereit und öffnet gleich den Dialog **Beleg buchen** (unten). Fehlt etwas, bleibt die Seite stehen und
+  nennt die Stelle, wie bei **Als bereit markieren**. Hat MARIE den Beleg dabei von selbst gebucht (siehe dort),
+  öffnet sich kein Dialog; der Hinweis sagt es.
+- **Als bereit markieren**: der zweite Knopf daneben, wenn Sie den Beleg nur vormerken und noch nicht buchen wollen.
+  Er speichert, wenn nötig, und prüft den Beleg. Fehlt etwas (zum Beispiel das Belegdatum, die
   Währung oder zu einer Zeile Kategorie und Steuercode), nennt die Seite die Stelle am Feld. Ein bereiter
   Beleg, den Sie ändern, muss danach erneut als bereit markiert werden (Hinweis **Dieser Beleg ist bereit …**).
   Steht die Zahlung schon auf dem Konto und ist **Eindeutige Zuordnungen automatisch buchen** eingeschaltet
   ([bank.md](bank.md)), ordnet MARIE sie dem Beleg zu und bucht ihn gleich; ein Hinweis mit Link zur Kontobewegung sagt es.
-- **Buchen …** erscheint, wenn der Beleg bereit und gespeichert ist.
+- Ist der Beleg bereit und gespeichert, heißt der Hauptknopf weiter **Buchen** und öffnet den Dialog.
 - **Ablehnen …** öffnet **Beleg ablehnen** mit dem Pflichtfeld **Begründung**. Ein abgelehnter Beleg wird nicht
   gebucht.
-- Strg/⌘ Enter macht den jeweils nächsten Schritt: erst als bereit markieren, dann das Buchen öffnen.
+- Strg/⌘ Enter macht den jeweils nächsten Schritt: als bereit markieren und das Buchen öffnen.
 
 Ungespeicherte Änderungen gehen nie still verloren: Beim Verlassen der Seite fragt MARIE (**Speichern und gehen**,
 **Änderungen verwerfen**, **Hierbleiben**).
@@ -376,7 +381,12 @@ Kategorie; die Bedingungen dafür prüft MARIE nicht.
 
 ## Beleg buchen
 
-**Buchen …** öffnet den Dialog **Beleg buchen**. Er hat drei Schritte, die nichts verbergen. Ist zum Beleg eine
+**Buchen** öffnet den Dialog **Beleg buchen**. Er hat drei Schritte, die nichts verbergen. Ist die Zahlung eindeutig
+(MARIE hat genau eine Kontobewegung vorgewählt, und das Formular braucht keine Eingabe mehr), legt der Dialog den
+Entwurf selbst an und öffnet gleich bei Schritt 2; dort nennt eine Zeile die Kontobewegung, und **Zahlung ändern**
+verwirft diesen Entwurf und führt zum Formular zurück. Schließen Sie den Dialog dort mit **Abbrechen** oder Esc, wird
+der selbst angelegte Entwurf wieder verworfen; ein Entwurf, den Sie selbst mit **Entwurf erstellen und ansehen**
+angelegt haben, bleibt bei **Später entscheiden** stehen. Ist zum Beleg eine
 Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bleibt möglich
 ([rueckfragen.md](rueckfragen.md)).
 
@@ -399,7 +409,10 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
 2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen, dazu **Bitte beachten** mit Warnungen, etwa wenn die
    Steuer auf dem Beleg vom Satz des Codes abweicht, der Zeitpunkt der Steuer angenommen wurde oder der Satz sich
    nach dem Zahltag richtet. Dann:
-   - **Jetzt buchen** bucht den Entwurf.
+   - **Buchen und weiter** (Strg/⌘ Enter) bucht den Entwurf und öffnet gleich den nächsten Beleg; dort steht oben
+     **Gebucht als Nr. <Nummer>** mit einem Link zur Buchung (nach einer Minute oder nach dem Neuladen ist der Hinweis
+     weg). Gibt es keinen weiteren Beleg, heißt der Knopf **Buchen** und führt zu Schritt 3.
+   - **Nur buchen** bucht den Entwurf und zeigt Schritt 3 (nur wenn es einen nächsten Beleg gibt).
    - **Entwurf verwerfen** löscht ihn; der Beleg bleibt bereit.
    - **Später entscheiden** schließt den Dialog und lässt den Entwurf stehen.
 3. **Gebucht**: **Gebucht als Buchung <Nummer>**, mit **Nächster Beleg** (`n`) und **Buchung im Journal ansehen**.
