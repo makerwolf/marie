@@ -129,6 +129,40 @@ done(True)
 
 write_host
 
+# A state that still names a running step although nothing runs (this run holds the lock): the update was cut off, by a reboot for example.
+# It ends as failed, so that the web app stops waiting. The file lies in a folder the server writes to: read as carefully as a request.
+OPEN_STATE='
+import json, os, re, stat, sys
+path, limit = sys.argv[1], int(sys.argv[2])
+FORMS = {
+    "id": re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"),
+    "tag": re.compile(r"v[0-9]{4}\.[0-9]{1,2}\.[0-9]+(-(alpha|beta)\.[0-9]+)?"),
+    "from": re.compile(r"v[0-9]{4}\.[0-9]{1,2}\.[0-9]+(-(alpha|beta)\.[0-9]+)?|local-[0-9a-f]{12}"),
+    "startedAt": re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"),
+}
+try:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            sys.exit(1)
+        data = os.read(fd, limit + 1)
+    finally:
+        os.close(fd)
+    state = json.loads(data.decode("utf-8")) if len(data) <= limit else None
+except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+    sys.exit(1)
+if not isinstance(state, dict) or state.get("step") not in ("downloading", "backup", "building", "starting"):
+    sys.exit(1)
+for key, form in FORMS.items():
+    value = state.get(key)
+    print(value if isinstance(value, str) and form.fullmatch(value) else "")
+'
+if open_state="$(python3 -I -c "$OPEN_STATE" "$dir/state.json" "$max_request" 2>/dev/null)"; then
+  write_state "$(printf '%s\n' "$open_state" | sed -n 1p)" "$(printf '%s\n' "$open_state" | sed -n 2p)" "$(printf '%s\n' "$open_state" | sed -n 3p)" \
+    failed update_failed "$(printf '%s\n' "$open_state" | sed -n 4p)" "$(now)"
+  echo "=== $(now) an update that was cut off is marked as failed ===" >> "$log" 2>/dev/null || true
+fi
+
 req="$dir/request.json"
 { [ -e "$req" ] || [ -L "$req" ]; } || exit 0
 
