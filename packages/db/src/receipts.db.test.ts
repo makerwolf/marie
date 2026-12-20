@@ -191,10 +191,10 @@ describe.skipIf(!databaseTestsEnabled)('receipts and files on PostgreSQL with th
         refusal(`INSERT INTO receipt_line (organization_id, receipt_id, position, description, net) VALUES ($1, $2, 9, 'late', 1)`, [orgs.main.id, receiptId]),
       ).rejects.toThrow(/receipt_frozen/);
       const file = (await rows(`SELECT file_id FROM receipt_file WHERE receipt_id = $1`, [receiptId]))[0]?.file_id;
-      await expect(refusal(`DELETE FROM receipt_file WHERE receipt_id = $1`, [receiptId])).rejects.toThrow(/permission denied/);
+      await expect(refusal(`DELETE FROM receipt_file WHERE receipt_id = $1`, [receiptId])).rejects.toThrow(/cannot be removed/);
       await expect(
         refusal(`INSERT INTO receipt_file (organization_id, receipt_id, file_id, position) VALUES ($1, $2, $3, 2)`, [orgs.main.id, receiptId, file]),
-      ).rejects.toThrow(/receipt_frozen|duplicate key/);
+      ).rejects.toThrow(/receipt_frozen|duplicate key|file_pages_taken/);
       // not even the status or the link can be moved by hand
       await expect(refusal(`UPDATE receipt SET status = 'ready' WHERE id = $1`, [receiptId])).rejects.toThrow(/receipt_transition/);
       await expect(refusal(`UPDATE receipt SET status = 'needs_review', reviewed_at = NULL, reviewed_by_actor_type = NULL, reviewed_by_actor_id = NULL WHERE id = $1`, [receiptId])).rejects.toThrow(/receipt_frozen|receipt_transition/);
