@@ -1596,14 +1596,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Several files per receipt (ADR-0065 slice 1, built 2026-12-20, migration 0107, limits in its "As built"): never tried with real receipts, a real
   phone or a real model; "first two pages and the last" is not measured; a page that could not be read still counts as read; the receipt list shows
   no sign of several files; the take-over list filters in the browser (200 receipts per state); the approval page of an agent's late file has no
-  test of its own; the sentences were not read by the owner. Slice 2 is open: several photos uploaded as one receipt, "weitere Seite" on a phone.
+  test of its own; the sentences were not read by the owner.
+- Several photos as one receipt at the upload (ADR-0065 slice 2, built 2026-12-20, no migration, limits in its second "As built"): never tried on a real
+  phone with its camera; photos in the dialog are lost when the page is reloaded; a receipt whose upload broke off lies in the inbox unmarked;
+  `ui/Dialog.tsx` ignores a late `close` event of a dialog that is open again (all dialogs); the sentences were not read by the owner.
 
 ## Waiting for the owner
 
 - Several files per receipt (ADR-0065, 2026-12-20): `pnpm db:migrate` (migration 0107), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Upload two photos of one receipt, open the first, "Datei hinzufügen, Anderen Beleg übernehmen", then "Noch
-  einmal lesen lassen"; try "Dateien ordnen"; on a booked and on an imported receipt use "Datei nachreichen". Read the sentences. Say whether
-  slice 2 (several photos as one receipt at the upload) should follow.
+  einmal lesen lassen"; try "Dateien ordnen"; on a booked and on an imported receipt use "Datei nachreichen". Read the sentences.
+- Several photos as one receipt (ADR-0065 slice 2, 2026-12-20): no migration of its own. On the phone open "Belege", photograph a receipt of two pages
+  ("Weitere Seite", then "Ein Beleg mit 2 Seiten") and one of a single page ("Fertig"); on the computer choose three files at once. Say whether the
+  question after a single photo is worth its extra tap.
 
 - Updates from the web app (ADR-0064, 2026-12-20): `pnpm db:migrate` (migration 0106), `pnpm web:build`, restart the local server and
   look at "Einstellungen, Aktualisierung" (it shows the newest release and the command for the host, no button: the first real

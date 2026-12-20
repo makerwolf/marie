@@ -116,7 +116,6 @@ export function ExtractionNote({
         </Alert>
       );
     }
-    // Nothing was decided about receipt recognition: a receipt in the inbox that no model will read says where to set it up (ADR-0056, section 4).
     // No model, but MARIE's rules can read it (a PDF, or a photo or scan with the server's text recognition): the first reading is offered here too (ADR-0065 section 6: pages that were
     // uploaded one by one are not read before the last one is there, and a closed page leaves them unread).
     if (canAskByRules) {
@@ -127,6 +126,7 @@ export function ExtractionNote({
         </Alert>
       );
     }
+    // Nothing was decided about receipt recognition: a receipt in the inbox that no model will read says where to set it up (ADR-0056, section 4).
     if (canSetUp && state?.setting === 'undecided' && status === 'inbox') return <ExtractionHintBox title={t('extraction.idle.title')} />;
     if (!canAsk) return null;
     return (

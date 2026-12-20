@@ -1,6 +1,6 @@
 # ADR-0065: A receipt holds several files: pages and attachments, also added after the booking
 
-- Status: Accepted (the owner, 2026-12-20: the proposal "several original
+- Status: Accepted, slices 1 and 2 built (the owner, 2026-12-20: the proposal "several original
   files per receipt", with files added to a booked receipt from the start)
 - Date: 2026-12-20
 - Builds on: [ADR-0010](0010-immutability-and-audit-log.md) (nothing stored
@@ -169,6 +169,28 @@ Limits:
 - A file that was added late and then the booking reversed can be moved
   like any other; its mark `added_late` stays until it goes to another
   receipt.
+
+## As built (2026-12-20, slice 2)
+
+`morePages` of `receipt.capture` (no migration; `?read=pages` of the upload
+route), the dialog `PagesDialog.tsx`, `addAsOne` of the upload queue, and
+the first reading without a model on the review page of a receipt in the
+inbox. A tap beside the dialog does not close it: photos taken in the
+browser may exist nowhere else. Tried in a browser test, also with a touch
+screen of 360 px.
+
+Limits:
+
+- Never tried on a real phone, with its camera, or with a real model;
+  a tablet or a touch laptop whose first pointer is the finger is asked
+  after one photo as well.
+- One more tap for every single receipt photographed with a phone.
+- Photos in the dialog live in the page only: reloading it or leaving it
+  loses them, without a question.
+- The pages are sent in order, and one that fails is missing in the middle:
+  added later it goes to the end and has to be moved.
+- A break in the middle of the upload leaves a receipt with a part of its
+  pages in the inbox; nothing in the list marks it.
 
 ## Alternatives considered
 
