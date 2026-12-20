@@ -143,6 +143,8 @@ const rateText = (rateBp: number): string => `${Number((rateBp / 100).toFixed(2)
  * was read must equal it within one cent. Net without gross, gross without net, and a tax total that disagrees give no line: a stored line
  * holds net and tax, and with gross alone the tax would have to be invented (a rate is not read from a total). The description is the rate
  * only when the tax is a whole percent of the net within one cent; otherwise it stays empty.
+ * A tax total that was read and differs from gross minus net by one cent (a till that rounded net and tax each up) is kept: the gross is what
+ * was paid, so the net gives way (net = gross minus tax) and the reason `net_adjusted_to_gross` is added.
  */
 function lineFromTotals(
   net: PredictedField<number> | undefined,
@@ -154,14 +156,24 @@ function lineFromTotals(
   const n = turn(net.value) + 0;
   const g = turn(gross.value) + 0;
   if (n === 0 || g === 0 || Math.sign(n) !== Math.sign(g) || Math.abs(g) < Math.abs(n)) return undefined;
-  const difference = g - n;
-  if (tax?.value != null && Math.abs(turn(tax.value) - difference) > 1) return undefined;
-  const percent = Math.round((difference * 100) / n);
-  const rateBp = percent >= 0 && Math.abs(difference - Math.round((n * percent) / 100)) <= 1 ? percent * 100 : null;
+  let difference = g - n;
+  let net0 = n;
+  const extra: string[] = [];
+  if (tax?.value != null) {
+    const t = turn(tax.value) + 0;
+    if (Math.abs(t - difference) > 1) return undefined;
+    if (t !== difference) {
+      difference = t;
+      net0 = g - t;
+      extra.push('net_adjusted_to_gross');
+    }
+  }
+  const percent = Math.round((difference * 100) / net0);
+  const rateBp = percent >= 0 && Math.abs(difference - Math.round((net0 * percent) / 100)) <= 1 ? percent * 100 : null;
   const used = [net, gross, ...(tax?.value != null ? [tax] : [])];
   const confidences = used.map((field) => field.confidence ?? null);
   const reasons = [...new Set(used.flatMap((field) => field.reasons ?? []))];
-  return { net: n, tax: difference + 0, rateBp, confidence: confidences.some((c) => c === null) ? null : Math.min(...(confidences as number[])), reasons };
+  return { net: net0 + 0, tax: difference + 0, rateBp, confidence: confidences.some((c) => c === null) ? null : Math.min(...(confidences as number[])), reasons: [...extra, ...reasons] };
 }
 
 /**
@@ -180,6 +192,9 @@ function grossWithoutTax(f: ModelPrediction['fields'], turn: (value: number) => 
  * value with a low confidence is still proposed. One line per row of the tax breakdown (basis and tax, no category, no tax code), only when
  * the extractor's own arithmetic check of the breakdown passed (`arithmetic_ok` among its reasons, no `arithmetic_failed`).
  * A credit note carries positive amounts, as `receipt.update` wants them: the extractor's negative amounts are turned.
+ * A rounding cent between the printed amounts: when the lines of the breakdown miss the gross total that was read by at most one cent per
+ * line, the gross (what was paid) and the printed tax stay and the net of the largest line gives way (`net_adjusted_to_gross`). The header
+ * totals stay as printed. A larger gap changes nothing.
  */
 export function proposeFromPrediction(
   prediction: ModelPrediction,
@@ -272,7 +287,22 @@ export function proposeFromPrediction(
     }
   }
   if (lines.length > 0) {
-    add('lines', breakdown, rows.filter((row) => row.base !== 0).map((row) => ({ rateBp: row.rateBp, net: turn(row.base) + 0, tax: turn(row.tax) + 0 })));
+    const lineRows = rows.filter((row) => row.base !== 0).map((row) => ({ rateBp: row.rateBp, net: turn(row.base) + 0, tax: turn(row.tax) + 0 }));
+    const lineReasons = [...reasons];
+    if (f.gross?.value != null) {
+      const g = turn(f.gross.value) + 0;
+      const gap = g - lines.reduce((sum, line) => sum + line.net + line.tax, 0);
+      if (gap !== 0 && Math.abs(gap) <= lines.length && Math.sign(g) === Math.sign(lines.reduce((sum, line) => sum + line.net + line.tax, 0))) {
+        let at = 0;
+        lines.forEach((line, i) => {
+          if (Math.abs(line.net) > Math.abs(lines[at]!.net)) at = i;
+        });
+        lines[at] = { ...lines[at]!, net: lines[at]!.net + gap };
+        lineRows[at] = { ...lineRows[at]!, net: lineRows[at]!.net + gap };
+        lineReasons.push('net_adjusted_to_gross');
+      }
+    }
+    fields.push({ name: 'lines', value: lineRows, confidence: breakdown?.confidence ?? null, reasons: lineReasons });
   } else {
     const derived = lineFromTotals(f.net, f.tax, f.gross, turn);
     const untaxedGross = direction === 'expense' ? grossWithoutTax(f, turn) : undefined;
