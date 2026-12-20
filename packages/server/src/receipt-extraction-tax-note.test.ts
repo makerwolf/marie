@@ -131,6 +131,21 @@ describe('the extraction job reads a tax note of the document', () => {
     expect(receipt['lines']).toMatchObject([{ taxCodeKey: null }]);
   });
 
+  it('proposes reverse charge for an invoice from outside the EU without tax, though the model took the subtotal for the net amount', async () => {
+    const text = [
+      'Invoice', 'Invoice number: ABCD1234-0001', 'Date of issue: 20.10.2026', 'Example AI, Inc.', '1 Sample Street', 'San Francisco, California 94107', 'United States',
+      'Pro plan (per seat)', 'Subtotal: 144.00 EUR', 'Partner code: -15.00 EUR', 'Total: 129.00 EUR', 'Amount due: 129.00 EUR',
+    ];
+    const answer = JSON.stringify({
+      ...JSON.parse(reading('', 'Pro plan')), supplierName: 'Example AI, Inc.', documentNumber: 'ABCD1234-0001', issueDate: '20.10.2026', netTotal: '144,00', taxTotal: '', grossTotal: '129,00', taxLines: [],
+    });
+    const { job, env } = await withModel({ chat: answer });
+    const captured = await run(env, 'receipt.capture', { fileName: 'us.pdf', contentBase64: encodeBase64(pdfWithText(text)), direction: 'expense' });
+    await job.idle();
+    const receipt = await run(env, 'receipt.get', { id: captured['receipt'].id });
+    expect(receipt).toMatchObject({ netTotal: 12_900, taxTotal: 0, grossTotal: 12_900, lines: [{ description: 'Pro plan', taxCodeKey: 'AT:vat.reverse_charge.foreign_service', net: 12_900, tax: 0 }] });
+  });
+
   it('leaves the line with tax to the usual rules', async () => {
     const taxed = JSON.stringify({ ...JSON.parse(reading('NL123456789B01')), taxTotal: '20,00', grossTotal: '120,00', taxLines: [{ rate: '20 %', base: '100,00', tax: '20,00', subject: 'Kabelset' }] });
     const { job, env } = await withModel({ chat: taxed });

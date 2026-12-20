@@ -626,6 +626,17 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           const accounts = new Map((await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false })).map((account) => [account.id, account]));
           const rates = await taxCodeRatesOf(context, countries, receipt.direction, on);
           if (parking !== null && rates.has(parking.taxCodeKey)) noteCode = { note: 'parking_without_tax', taxCodeKey: parking.taxCodeKey };
+          // A supplier outside the EU whose invoice shows no tax: the code of the country module for a service from there (ADR-0057 "A supplier outside the EU without
+          // tax"). One code that the earlier receipts of the supplier agree on for their lines without tax goes first: a person chose it.
+          const ownCountry = (await organizationOf(context)).country.toUpperCase();
+          const ownVatId = (proposal.patch.supplierVatId ?? receipt.supplierVatId ?? '').trim().toUpperCase().startsWith(ownCountry);
+          if (receipt.direction === 'expense' && prediction.fields.taxNote?.value === 'third_country_without_tax' && !ownVatId) {
+            const earlier = new Set(history.flatMap((entry) => entry.lines.filter((line) => line.tax === 0 && line.net !== 0 && line.taxCodeKey !== null).map((line) => line.taxCodeKey as string)));
+            const chosen = earlier.size === 1 ? ([...earlier][0] as string) : undefined;
+            const usual = (await countryModuleOf(context, countries)).chart.serviceFromThirdCountry?.taxCodeKey;
+            if (chosen !== undefined && rates.has(chosen)) noteCode = { note: 'third_country_without_tax', taxCodeKey: chosen, fromHistory: true };
+            else if (usual !== undefined && rates.has(usual)) noteCode = { note: 'third_country_without_tax', taxCodeKey: usual };
+          }
           // The words of the ticket decide before the model's choice, the supplier history still goes first (`assignCategories`).
           const parkingAccount = parking === null ? undefined : [...accounts.values()].find((account) => account.templateKey === parking.categoryKey && account.active)?.id;
           const categories = parkingAccount === undefined ? (assigned ?? []) : proposal.lines.map((line, index) => (line.tax === 0 ? parkingAccount : (assigned?.[index] ?? null)));

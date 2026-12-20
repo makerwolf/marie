@@ -29,8 +29,8 @@ export const RateBpSchema = z.number().int().min(0).max(10_000);
 export const SUBJECT_MAX = 80;
 export const SubjectSchema = z.string().min(1).max(SUBJECT_MAX);
 
-/** What the text of a document says about its tax: a note of an intra-Community supply, or a parking ticket that shows no tax at all. */
-export const TAX_NOTES = ['intra_community_supply', 'parking_without_tax'] as const;
+/** What the text of a document says about its tax: a note of an intra-Community supply, a parking ticket that shows no tax at all, or an invoice of a supplier outside the EU that shows none. */
+export const TAX_NOTES = ['intra_community_supply', 'parking_without_tax', 'third_country_without_tax'] as const;
 
 export const TaxLineSchema = z.strictObject({
   rateBp: RateBpSchema,
