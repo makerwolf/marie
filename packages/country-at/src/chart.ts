@@ -196,6 +196,17 @@ export const PARKING_WITHOUT_TAX: PurchaseProposal = {
   source: source('§ 12 Abs 1 Z 1 lit a UStG', USTG_URL('12')),
 };
 
+/**
+ * An invoice of a supplier outside the EU that shows no tax, taken as a service: it is supplied where the recipient runs the business
+ * (§ 3a Abs 6 UStG), and the recipient, also a small business, owes the tax (§ 19 Abs 1 zweiter Satz UStG; UStR Rz 2601), at 20 % unless a
+ * reduced rate applies. Not for goods (an import) and the exceptions of § 3a Abs 8 to 16. Read at RIS and in the UStR idF 10.12.2025 on
+ * 2026-12-20; not reviewed by a tax advisor.
+ */
+export const SERVICE_FROM_THIRD_COUNTRY = {
+  taxCodeKey: 'AT:vat.reverse_charge.foreign_service',
+  source: source('§ 3a Abs 6 UStG; § 19 Abs 1 zweiter Satz UStG', `${USTG_URL('3a')} ; ${USTG_URL('19')}`),
+} as const;
+
 export function systemAccounts(schemeKey: string): Readonly<Partial<Record<SystemRole, string>>> {
   assertScheme(schemeKey);
   return Object.fromEntries(rolesFor(schemeKey).map((spec) => [spec.role, systemKey(spec.role)]));

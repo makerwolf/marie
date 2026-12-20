@@ -374,7 +374,7 @@ export const predictionInput = z.object({
     /** What was bought, for the whole document (ADR-0057 section 3). Document content. */
     subject: predicted(z.string().min(1).max(300)).optional(),
     /** A note of the text layer: what kind of supply the document says it is (ADR-0057 "A tax note on the document"). */
-    taxNote: predicted(z.enum(['intra_community_supply', 'parking_without_tax'])).optional(),
+    taxNote: predicted(z.enum(['intra_community_supply', 'parking_without_tax', 'third_country_without_tax'])).optional(),
   }),
 }) satisfies z.ZodType<ModelPrediction>;
 

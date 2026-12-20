@@ -85,7 +85,7 @@ describe.skipIf(!present)('a photo, read in the child process', () => {
     await job.idle();
     const receipt = await run(env, 'receipt.get', { id: captured['receipt'].id });
     expect(receipt).toMatchObject({ status: 'needs_review', grossTotal: 4304, issueDate: '2026-07-21', documentNumber: null, extraction: { method: 'rules', outcome: 'applied' } });
-    expect(receipt['extraction'].pipelineVersion).toBe(`text-rules-8-ocr:${OCR_VERSION}`);
+    expect(receipt['extraction'].pipelineVersion).toBe(`text-rules-9-ocr:${OCR_VERSION}`);
     const fields = Object.fromEntries((receipt['extraction'].fields as { name: string; reasons: string[] }[]).map((field) => [field.name, field]));
     expect(fields).not.toHaveProperty('documentNumber');
     expect(fields['issueDate']?.reasons).toEqual(expect.arrayContaining(['ocr_grounded', 'recognised_once']));
