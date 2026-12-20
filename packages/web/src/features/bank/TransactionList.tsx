@@ -174,8 +174,8 @@ export function TransactionList({
           <p className="hint">{t('bankTx.private.bulk.hint')}</p>
         </div>
       )}
-      <AutoBookNote rows={strong} />
       <StrongBulk rows={strong} canBook={canBookStrong} />
+      <AutoBookNote rows={strong} />
       <SeriesProposalsBlock bankAccountId={bankAccountId} />
       {query.isPending && (
         <p role="status" className="muted">
