@@ -367,6 +367,57 @@ function ExtractionChangePreview({ would }: { would: Json }) {
   );
 }
 
+/** An agent's late file (ADR-0065 section 3): the receipt that gets the files and the one they come from, each a link, the files by name, and that it cannot be undone. */
+function LateFilePreview({ preview }: { preview: Json }) {
+  const { t, date, money } = useI18n();
+  const link = (value: unknown): ReactNode => {
+    if (!isRecord(value)) return '–';
+    const receiptId = str(value['id']);
+    const text = [
+      str(value['supplierName']) ?? t('approvals.lateFile.noName'),
+      str(value['documentNumber']),
+      str(value['issueDate']) === undefined ? undefined : date(str(value['issueDate']) ?? ''),
+      num(value['grossTotal']) === undefined ? undefined : money(num(value['grossTotal']) ?? 0, str(value['currency']) ?? 'EUR'),
+    ]
+      .filter((part) => part !== undefined && part !== null && part !== '')
+      .join(' · ');
+    return receiptId === undefined ? (
+      text
+    ) : (
+      <Link to="/receipts/$receiptId" params={{ receiptId }} aria-label={`${text}: ${t('approvals.lateFile.open')}`}>
+        {text}
+      </Link>
+    );
+  };
+  const files = Array.isArray(preview['files']) ? preview['files'].filter(isRecord).map((file) => str(file['originalName']) ?? '').filter((name) => name !== '') : [];
+  return (
+    <div className="stack-sm" data-testid="late-file-preview">
+      <p>{t('approvals.lateFile.lead')}</p>
+      <dl className={styles['facts']}>
+        <div>
+          <dt>{t('approvals.lateFile.receipt')}</dt>
+          <dd>{link(preview['receipt'])}</dd>
+        </div>
+        <div>
+          <dt>{t('approvals.lateFile.from')}</dt>
+          <dd>{link(preview['from'])}</dd>
+        </div>
+        <div>
+          <dt>{t('approvals.lateFile.role')}</dt>
+          <dd>{t(str(preview['role']) === 'attachment' ? 'approvals.lateFile.role.attachment' : 'approvals.lateFile.role.page')}</dd>
+        </div>
+        {files.length > 0 && (
+          <div>
+            <dt>{t('approvals.lateFile.files')}</dt>
+            <dd>{files.join(', ')}</dd>
+          </div>
+        )}
+      </dl>
+      <p>{t('approvals.lateFile.rejected')}</p>
+    </div>
+  );
+}
+
 function ProfileChangePreview({ would }: { would: Json }) {
   const { t } = useI18n();
   const changes = Array.isArray(would['changes']) ? would['changes'].filter(isRecord) : [];
@@ -487,6 +538,7 @@ export function PreviewView({ command, input, preview }: { command: string; inpu
       if (command === 'invoice.reopen.cancel' && isRecord(preview['wouldRestore'])) return <InvoiceRestorePreview would={preview['wouldRestore']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'invoice_policy.set' && isRecord(preview['wouldChangePolicy'])) return <PolicyPreview would={preview['wouldChangePolicy']} />;
       if (command === 'organization_profile.set' && isRecord(preview['wouldChange'])) return <ProfileChangePreview would={preview['wouldChange']} />;
+      if (command === 'receipt.add_late_file' && isRecord(preview['receipt']) && isRecord(preview['from'])) return <LateFilePreview preview={preview} />;
       if (command === 'extraction_settings.set' && isRecord(preview['wouldChange'])) return <ExtractionChangePreview would={preview['wouldChange']} />;
       if (command === 'vat_return.mark_submitted' || command === 'vat_return.start_correction' || command === 'vat_return.record_external' || command === 'vat_return.withdraw_external') {
         const filing = asFilingPreview(command, preview);

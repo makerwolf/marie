@@ -67,6 +67,7 @@ export function ExtractionNote({
   inSeries = false,
   unsaved = false,
   extractionHint = null,
+  rulesCanRead = false,
 }: {
   extraction: Extraction | null;
   /** Whether a model is on and a job is reading this receipt now (a model, or the rules over the text of a PDF); absent: nothing is said about a model that is not there. */
@@ -86,6 +87,8 @@ export function ExtractionNote({
   unsaved?: boolean;
   /** The hint stored on the receipt: the dialog of a second reading starts with it. */
   extractionHint?: string | null | undefined;
+  /** No model is on, but MARIE's own rules can read this document (a PDF, or a photo or scan when the server recognises text): a second reading is offered all the same (ADR-0065). */
+  rulesCanRead?: boolean;
 }) {
   const { t } = useI18n();
   if (state?.jobRunning === true) {
@@ -98,13 +101,13 @@ export function ExtractionNote({
   const canAsk = canWrite && state?.providerOn === true && status === 'inbox' && receiptId !== undefined && modelReadable(mimeType);
   // A second reading (`receipt.extract` with `replace`): a receipt in review, read before or filled by hand, never a series receipt or a structured e-invoice.
   const canAskAgain =
-    canWrite && state?.providerOn === true && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method !== 'structured');
-  const again = canAskAgain && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} /> : null;
+    canWrite && (state?.providerOn === true || rulesCanRead) && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method !== 'structured');
+  const again = canAskAgain && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} modelOn={state?.providerOn === true} /> : null;
   if (extraction === null) {
     if (again !== null) {
       return (
         <Alert kind="info" title={t('extraction.idle.title')} live={false}>
-          <span>{t('extraction.idle.body', { model: state?.model ?? '' })}</span>
+          <span>{state?.providerOn === true ? t('extraction.idle.body', { model: state.model ?? '' }) : t('rfiles.idle.rules.body')}</span>
           {again}
         </Alert>
       );
@@ -241,7 +244,7 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
  * Otherwise reading a receipt in review once more: a confirmation first, because the new run overwrites what the model reads, also what a person changed, and
  * replaces the lines. While the form holds unsaved input the button is disabled and says why (the new values would meet input that is not saved).
  */
-function ReadAgain({ receiptId, unsaved, storedHint, first = false }: { receiptId: string; unsaved: boolean; storedHint: string; first?: boolean }) {
+export function ReadAgain({ receiptId, unsaved, storedHint, first = false, modelOn = true }: { receiptId: string; unsaved: boolean; storedHint: string; first?: boolean; /** False: no model is set up, the rules of MARIE read (the dialog says so). */ modelOn?: boolean }) {
   const { t } = useI18n();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -255,6 +258,7 @@ function ReadAgain({ receiptId, unsaved, storedHint, first = false }: { receiptI
       setOpen(false);
       client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+      await client.invalidateQueries({ queryKey: ['command', 'overview.get'] });
       await client.invalidateQueries({ queryKey: ['command', 'receipt.extraction_hints'] });
     },
   });
@@ -284,7 +288,7 @@ function ReadAgain({ receiptId, unsaved, storedHint, first = false }: { receiptI
       <Dialog open={open} onClose={() => setOpen(false)} labelledBy={titleId}>
         <div className="stack">
           <h2 id={titleId}>{t(first ? 'extraction.first.title' : 'extraction.again.title')}</h2>
-          {!first && <p>{t('extraction.again.body')}</p>}
+          {!first && <p>{t(modelOn ? 'extraction.again.body' : 'rfiles.again.rules.body')}</p>}
           <ExtractionHintField value={hint} onChange={setHint} label={t(first ? 'upload.ask.label' : 'extraction.again.hint.label')} help={t(first ? 'extraction.first.help' : 'extraction.again.hint.help')} autoFocus={first} testId="extract-again-hint" onEnter={() => !ask.isPending && ask.mutate()} />
           {ask.error !== null && <ErrorNotice error={ask.error} />}
           <div className="cluster">
