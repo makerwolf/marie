@@ -11,6 +11,7 @@ import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, empt
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import styles from '../invoices/Invoices.module.css';
+import { MoreButton } from '../../ui/MoreButton';
 
 export const ESTIMATE_TABS = ['draft', 'issued', 'accepted', 'declined', 'expired'] as const;
 export type EstimateTab = (typeof ESTIMATE_TABS)[number];
@@ -177,9 +178,7 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
           )}
           {list.hasNextPage && (
             <div>
-              <button type="button" className="btn" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-                {list.isFetchingNextPage ? t('common.loading') : t('estimates.more')}
-              </button>
+              <MoreButton query={list} label={t('estimates.more')} />
             </div>
           )}
         </div>

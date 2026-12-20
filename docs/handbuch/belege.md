@@ -34,7 +34,7 @@ Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, st
 **Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
 **Wiederkehrend**, ein Einnahmebeleg die Marke **Einnahme** (Ausgaben tragen keine Marke; bei einem Einnahmebeleg
 steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist zunächst nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit (andere Ordnungen: siehe „Die Liste sortieren“). Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
-**Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege. Die Liste lädt je 25 Belege; wenn Sie ans Ende blättern, kommen die nächsten von selbst dazu (**Weitere laden** holt sie auch).
+**Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege. Die Liste lädt je 25 Belege; wenn Sie ans Ende blättern, kommen die nächsten von selbst dazu (**Weitere laden** holt sie auch; so ist es in allen langen Listen).
 Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
 
 ### Die Liste sortieren

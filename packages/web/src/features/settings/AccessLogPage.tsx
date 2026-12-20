@@ -12,6 +12,7 @@ import { FilteredEmpty, ListToolbar, emptyListFilters, instantRangeOf, periodIsS
 import { todayIso } from '../../i18n/format';
 import { useActorLabel } from '../invoices/reopen';
 import { ACCESS_LOG_FILTER_OPTIONS } from './accessLogModel';
+import { MoreButton } from '../../ui/MoreButton';
 
 type Entry = CommandOutput<'file_access.list'>['entries'][number];
 type Kind = NonNullable<CommandInput<'file_access.list'>['kind']>;
@@ -217,9 +218,7 @@ export function AccessLogPage({ period = emptyListFilters(), onPeriod = () => un
           </p>
           {list.hasNextPage && (
             <div>
-              <button type="button" className="btn" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()} data-testid="access-more">
-                {list.isFetchingNextPage ? t('common.loading') : t('accessLog.more')}
-              </button>
+              <MoreButton query={list} label={t('accessLog.more')} data-testid="access-more" />
             </div>
           )}
         </div>

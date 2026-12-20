@@ -23,7 +23,7 @@ den Aktionen.
 | **Suchen** (Feld mit Lupe) | Sucht in Nummer, Bezeichnung und Text der Beschreibung. |
 | **Anzeigen**: **Aktive**, **Archivierte** | Zeigt entweder die aktiven oder die archivierten Artikel, nie beide zugleich. |
 | **Archivieren** / **Wiederherstellen** | Pro Zeile: nimmt den Artikel aus dem Angebot oder holt ihn zurück. |
-| **Mehr anzeigen** | Lädt die nächsten 50. |
+| **Mehr anzeigen** | Lädt die nächsten 50; am Ende der Liste kommen sie auch von selbst. |
 | **Neuer Artikel** | Öffnet das Formular (nur mit Schreibrecht). |
 
 Die Bezeichnung ist ein Link auf die Seite des Artikels. Ist die Liste leer, sagt die Seite **Keine Artikel

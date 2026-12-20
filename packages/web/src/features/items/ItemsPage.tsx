@@ -9,6 +9,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { ListToolbar } from '../filters';
 import { useDebounced } from '../receipts/useDebounced';
 import { ItemForm } from './ItemForm';
+import { MoreButton } from '../../ui/MoreButton';
 
 export type StateFilter = 'active' | 'archived';
 
@@ -134,9 +135,7 @@ export function ItemsPage() {
         )}
         {query.hasNextPage && (
           <div>
-            <button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-              {query.isFetchingNextPage ? t('common.loading') : t('items.more')}
-            </button>
+            <MoreButton query={query} label={t('items.more')} />
           </div>
         )}
       </div>

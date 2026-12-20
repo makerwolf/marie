@@ -11,6 +11,7 @@ import { todayIso } from '../../i18n/format';
 import { JOURNAL_FILTER_OPTIONS } from './journalFilters';
 import styles from './Journal.module.css';
 import { StatusBadge, type EntrySummary } from './shared';
+import { MoreButton } from '../../ui/MoreButton';
 
 const PAGE_SIZE = 25;
 type StatusFilter = 'all' | 'posted' | 'draft';
@@ -178,9 +179,7 @@ export function JournalList({
               {t('journal.shown', { count: entries.length })}
             </p>
             {query.hasNextPage && (
-              <button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                {query.isFetchingNextPage ? t('common.loading') : t('journal.more')}
-              </button>
+              <MoreButton query={query} label={t('journal.more')} />
             )}
           </div>
         </div>
