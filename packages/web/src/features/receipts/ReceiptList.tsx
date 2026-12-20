@@ -11,6 +11,7 @@ import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from 
 import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilters, type SecondDate } from '../filters';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
+import { useLoadAtEnd } from '../../lib/useLoadAtEnd';
 import { ExtractionListHint } from '../extraction/ExtractionHint';
 import { DirectionChoice } from './DirectionChoice';
 import { ExtractionHintField } from './ExtractionHintField';
@@ -136,6 +137,9 @@ function Items({ status, filters, sort, onSort, offered, withInquiry, onChange }
   const [current, setCurrent] = useState(0);
   const receipts = query.data?.pages.flatMap((page) => page.receipts) ?? [];
   const marks = useInquiryMarks('receipt', receipts.map((receipt) => receipt.id));
+  // The next receipts load by themselves when the end of the list comes near; the button stays for the keyboard.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  const more = useLoadAtEnd<HTMLButtonElement>(hasNextPage && !isFetchingNextPage && !query.isError, () => void fetchNextPage(), query.data?.pages.length ?? 0);
 
   const move = useCallback((event: KeyboardEvent<HTMLUListElement>) => {
     const rows = Array.from(list.current?.querySelectorAll<HTMLAnchorElement>('[data-receipt-row]') ?? []);
@@ -216,7 +220,7 @@ function Items({ status, filters, sort, onSort, offered, withInquiry, onChange }
           {t('receipts.shown', { count: receipts.length })}
         </p>
         {query.hasNextPage && (
-          <button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+          <button ref={more} type="button" className="btn" data-testid="receipts-more" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
             {query.isFetchingNextPage ? t('common.loading') : t('journal.more')}
           </button>
         )}
