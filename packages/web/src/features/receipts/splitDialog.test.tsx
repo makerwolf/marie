@@ -110,7 +110,7 @@ describe('the dialog "Beleg teilen"', () => {
     // Afterwards the new receipt is named and linked.
     const link = await within(dialog).findByRole('link', { name: 'Beleg mit Seite 3 öffnen' });
     expect(link).toHaveAttribute('href', '/receipts/r-8');
-    expect(screen.getByTestId('split-continue')).toBeInTheDocument();
+    expect(await screen.findByTestId('split-continue')).toBeInTheDocument();
   });
 
   it('leaves a page out: the rest is one smaller range', async () => {

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
@@ -18,6 +18,9 @@ export function SeveralDocumentsNotice({ receipt, canWrite }: { receipt: Receipt
   const textOf = useRangesText();
   const [looking, setLooking] = useState(false);
   const proposal = receipt.extraction?.documentRanges ?? [];
+  // The dialog outlives the proposal: once the split went through the run is gone, and the dialog still names the new receipts.
+  const kept = useRef(proposal);
+  if (proposal.length >= 2) kept.current = proposal;
   const file = proposalFileOf(receipt);
   const editable = receipt.status === 'inbox' || receipt.status === 'needs_review' || receipt.status === 'ready';
 
@@ -41,31 +44,33 @@ export function SeveralDocumentsNotice({ receipt, canWrite }: { receipt: Receipt
     onSuccess: (updated) => refreshAfterFiles(client, receipt.id, updated),
   });
 
-  if (proposal.length < 2 || !editable || file === undefined) return null;
+  const shown = proposal.length >= 2 && editable && file !== undefined;
   const busy = accept.isPending || asOne.isPending;
   const error = accept.error ?? asOne.error;
   return (
     <>
-      <Alert kind="warn" live={false} title={t('split.notice.title', { count: proposal.length })}>
-        <div className="stack-sm" data-testid="several-documents">
-          <p>{t('split.notice.body', { ranges: textOf(proposal) })}</p>
-          {canWrite && (
-            <div className="cluster">
-              <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => accept.mutate()} data-testid="split-accept">
-                {accept.isPending ? t('split.notice.busy') : t('split.notice.accept')}
-              </button>
-              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setLooking(true)} data-testid="split-look">
-                {t('split.notice.look')}
-              </button>
-              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => asOne.mutate()} data-testid="split-as-one">
-                {asOne.isPending ? t('split.notice.busy') : t('split.notice.asOne')}
-              </button>
-            </div>
-          )}
-          {error !== null && <ErrorNotice error={error} />}
-        </div>
-      </Alert>
-      {canWrite && <SplitDialog receipt={receipt} open={looking} onClose={() => setLooking(false)} proposal={proposal} />}
+      {shown && (
+        <Alert kind="warn" live={false} title={t('split.notice.title', { count: proposal.length })}>
+          <div className="stack-sm" data-testid="several-documents">
+            <p>{t('split.notice.body', { ranges: textOf(proposal) })}</p>
+            {canWrite && (
+              <div className="cluster">
+                <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => accept.mutate()} data-testid="split-accept">
+                  {accept.isPending ? t('split.notice.busy') : t('split.notice.accept')}
+                </button>
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setLooking(true)} data-testid="split-look">
+                  {t('split.notice.look')}
+                </button>
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => asOne.mutate()} data-testid="split-as-one">
+                  {asOne.isPending ? t('split.notice.busy') : t('split.notice.asOne')}
+                </button>
+              </div>
+            )}
+            {error !== null && <ErrorNotice error={error} />}
+          </div>
+        </Alert>
+      )}
+      {canWrite && <SplitDialog receipt={receipt} open={looking} onClose={() => setLooking(false)} proposal={kept.current} />}
     </>
   );
 }
