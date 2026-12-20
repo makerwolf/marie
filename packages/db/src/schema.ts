@@ -458,6 +458,8 @@ export interface ExtractionRunTable {
   tokens_reasoning: number | null;
   /** The page files after the first that the run read (0107). */
   further_file_ids: Generated<string[]>;
+  /** The documents the run found in the file, as a proposal (0108, ADR-0066): [{pageFrom, pageTo}, ...], at least two. */
+  document_ranges: ColumnType<unknown, string | null, string | null>;
   created_at: Created;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
@@ -528,6 +530,9 @@ export interface ReceiptFileTable {
   added_at: Generated<Date | null>;
   /** Set by the database when the file was added to a frozen receipt. */
   added_late: Generated<boolean>;
+  /** 0108: the pages of the file that belong to the receipt (1-based, inclusive); both null: the whole file (ADR-0066). */
+  page_from: number | null;
+  page_to: number | null;
 }
 
 export interface ReceiptLineTable {

@@ -71,6 +71,15 @@ export interface ReceiptFileRecord extends FileRecord {
   readonly role: ReceiptFileRole;
   readonly addedLate: boolean;
   readonly addedAt: string | null;
+  /** The pages of the file that belong to this receipt (1-based, inclusive, a PDF only; ADR-0066); both null: the whole file. */
+  readonly pageFrom: number | null;
+  readonly pageTo: number | null;
+}
+
+/** A range of pages of a file, 1-based and inclusive (ADR-0066). */
+export interface PageRange {
+  readonly pageFrom: number;
+  readonly pageTo: number;
 }
 
 export interface PaymentHints {
@@ -425,6 +434,8 @@ export interface RulesExtractionSummary {
   readonly fields: readonly StoredExtractionField[];
   /** The files the run read, the first file first (ADR-0065). */
   readonly fileIds: readonly string[];
+  /** The documents the rules found in the file (at least two, in order), as a proposal that was not applied (ADR-0066 section 4); absent when none. */
+  readonly documentRanges?: readonly PageRange[];
   readonly createdAt: string;
 }
 
@@ -463,6 +474,8 @@ export interface NewRulesRun {
   readonly durationMs: number;
   readonly problems: readonly { readonly code: string; readonly message: string }[];
   readonly fields: readonly StoredExtractionField[];
+  /** At least two documents found in the file (ADR-0066 section 4): stored with the run; the run then has no fields and the outcome `not_applied`. */
+  readonly documentRanges?: readonly PageRange[] | undefined;
 }
 
 /** A run to store with a new receipt: the summary fields plus the whole parsed result (JSON-serialisable). */
@@ -653,6 +666,10 @@ export type ReceiptErrorCode =
   | 'too_many_files'
   | 'last_file'
   | 'merged_receipt'
+  | 'file_pages_taken'
+  | 'page_range_invalid'
+  | 'page_count_unavailable'
+  | 'file_ranges_apart'
   | 'period_taken'
   | 'kind_not_for_direction'
   | 'asset_on_income_receipt'
@@ -694,8 +711,11 @@ export interface WaitingReceipt {
   readonly fileId: string;
   readonly storageKey: string;
   readonly mimeType: string;
+  /** The pages of the first file that belong to the receipt; null: all (ADR-0066). */
+  readonly pageFrom: number | null;
+  readonly pageTo: number | null;
   /** The page files after the first with a readable type, in order (ADR-0065). */
-  readonly furtherPages: readonly { readonly fileId: string; readonly storageKey: string; readonly mimeType: string }[];
+  readonly furtherPages: readonly { readonly fileId: string; readonly storageKey: string; readonly mimeType: string; readonly pageFrom: number | null; readonly pageTo: number | null }[];
 }
 
 export interface ReceiptRepository {
@@ -705,8 +725,10 @@ export interface ReceiptRepository {
    * `DUPLICATE_CANDIDATE_LIMIT`. The pure `findDuplicates` decides the reason and drops what is no match.
    */
   duplicateCandidates(receipt: DuplicateSubject): Promise<readonly DuplicateCandidate[]>;
-  /** The receipt a file with these bytes belongs to, with that file; undefined if the bytes are new to the organization. */
+  /** The receipt a file with these bytes belongs to (the oldest one when several hold pages of it, ADR-0066), with that file; undefined if the bytes are new to the organization. */
   findByContent(sha256: string): Promise<ReceiptDetail | undefined>;
+  /** Every receipt that holds the file with these bytes (a file with several documents is held by several), oldest first; empty if the bytes are new to the organization. */
+  findAllByContent(sha256: string): Promise<readonly ReceiptDetail[]>;
   /**
    * Stores the file record, a receipt in `inbox` and the link between them, or,
    * when the bytes exist already (also when another transaction stored them an
@@ -774,7 +796,7 @@ export interface ReceiptRepository {
   linkEntry(id: string, entryId: string, fx?: ReceiptFxSnapshot): Promise<void>;
   /** The file of a receipt (default: the original) with the key the store needs. */
   getFile(receiptId: string, fileId?: string): Promise<FileRecord | undefined>;
-  /** A file by its own id, with the receipt it belongs to (a file belongs to one receipt). */
+  /** A file by its own id, with a receipt it belongs to (the oldest one when several hold pages of it, ADR-0066). */
   getFileById(fileId: string): Promise<{ readonly file: FileRecord; readonly receiptId: string } | undefined>;
   /** Takes the row lock of the receipt until the end of the transaction, so that a change by a person and a write of a job do not interleave. */
   lockForUpdate(id: string): Promise<void>;
@@ -843,7 +865,19 @@ export interface ReceiptRepository {
    * Moves files from one receipt to the end of another, in the order given, with the role given; the files left in the source are numbered from 1 again.
    * The source must not be frozen. A target that is frozen takes them at its end and marks them `addedLate`. `invalid_input` for a file the source does not hold.
    */
-  moveFiles(input: { readonly fromReceiptId: string; readonly toReceiptId: string; readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[] }): Promise<void>;
+  moveFiles(input: {
+    readonly fromReceiptId: string;
+    readonly toReceiptId: string;
+    /**
+     * `joinInto`: the target holds a link of the same file already (touching ranges, ADR-0066): the link of the source is dropped and the link of the target takes this range
+     * (`null`: the whole file again). `invalid_input` when the target holds no link of the file.
+     */
+    readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole; readonly joinInto?: PageRange | null | undefined }[];
+  }): Promise<void>;
+  /** Sets the pages of the link of a file on an open receipt (`null`: the whole file). `file_pages_taken` when another receipt holds some of these pages. */
+  setFileRange(receiptId: string, fileId: string, range: PageRange | null): Promise<void>;
+  /** Links a file that is stored already to a receipt, with the pages that belong to it, at the end of its files (the parts of a split, ADR-0066). `file_pages_taken` when the pages are held. */
+  linkFile(receiptId: string, fileId: string, range: PageRange, role?: ReceiptFileRole): Promise<void>;
   /** Makes a receipt in the inbox without a file (the target of a split); its id. */
   createEmptyReceipt(input: { readonly kind: ReceiptKind; readonly direction: ReceiptDirection }): Promise<string>;
   /**
