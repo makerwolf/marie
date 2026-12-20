@@ -5,7 +5,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
-import { makePdf } from './files.ts';
+import { makePdf, makePng } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -207,4 +207,105 @@ test('phone: the strip and the buttons above the document, the dialogs', async (
   await page.keyboard.press('Escape');
   await expectAccessible(page, 'review with several files on a phone');
   await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test('several files at the upload: one receipt with its pages, read together; a receipt each; cancel sends nothing', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/receipts');
+  const files = [
+    { name: 'tankstelle-seite1.pdf', mimeType: 'application/pdf', buffer: makePdf(['Tankstelle Mayr GmbH', 'Rechnung T-4711 vom 12.03.2026', 'Diesel 60,00 EUR netto']) },
+    { name: 'tankstelle-seite2.pdf', mimeType: 'application/pdf', buffer: makePdf(['Tankstelle Mayr GmbH', 'Rechnung T-4711, Seite 2', 'Summe 72,00 EUR inkl. 20 % USt']) },
+  ];
+
+  // Cancel: nothing is sent, the list of uploads does not even appear.
+  await page.getByTestId('file-input').setInputFiles(files);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: '2 Dateien: ein Beleg oder mehrere?' })).toBeVisible();
+  await expect(dialog.getByTestId('pages-row')).toHaveCount(2);
+  await expect(page.getByTestId('pages-title')).toBeFocused();
+  await captureScreen(page, 'files-40-pages-dialog', { fullPage: false });
+  await dialog.getByTestId('pages-cancel').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('uploads')).toHaveCount(0);
+
+  // One receipt: the order is changed with the keyboard, then both are sent as pages and read once.
+  await page.getByTestId('file-input').setInputFiles(files);
+  await expect(page.getByTestId('pages-title')).toBeFocused();
+  await dialog.getByTestId('pages-down').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByTestId('pages-row').first()).toContainText('tankstelle-seite2.pdf');
+  // The focus stays with the row that moved (its "down" is off now, so it takes "up").
+  await expect(dialog.getByTestId('pages-row').nth(1).getByTestId('pages-up')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByTestId('pages-row').first()).toContainText('tankstelle-seite1.pdf');
+  await dialog.getByTestId('pages-one').click();
+  const uploads = page.getByTestId('uploads');
+  await expect(uploads.getByTestId('upload-item-pages')).toHaveText('Beleg mit 2 Seiten');
+  await expect(uploads.getByText('Gelesen, jetzt unter „Zu prüfen“')).toBeVisible();
+  await captureScreen(page, 'files-41-pages-uploaded');
+  await uploads.getByRole('link', { name: 'Beleg öffnen' }).click();
+  await expect(page.getByTestId('file-strip').getByRole('button')).toHaveText(['Seite 1', 'Seite 2']);
+  // The reading knew both pages: no notice about pages that were not read.
+  await expect(page.getByTestId('unread-pages')).toHaveCount(0);
+  await expect(page.getByText(/noch nicht gelesen/u)).toHaveCount(0);
+
+  // A receipt each.
+  await page.goto('/receipts');
+  await page.getByTestId('file-input').setInputFiles([
+    { name: 'taxi-1.pdf', mimeType: 'application/pdf', buffer: makePdf(['Taxi Wien', 'Rechnung X-1', 'Summe 20,00 EUR inkl. 10 % USt']) },
+    { name: 'taxi-2.pdf', mimeType: 'application/pdf', buffer: makePdf(['Taxi Wien', 'Rechnung X-2', 'Summe 30,00 EUR inkl. 10 % USt']) },
+  ]);
+  await page.getByTestId('pages-each').click();
+  await expect(page.getByTestId('uploads').getByTestId('upload-item-pages')).toHaveCount(0);
+  await expect(page.getByTestId('uploads').getByRole('listitem')).toHaveCount(2);
+});
+
+test('phone: one photo asks whether another page follows; "Weitere Seite", then one receipt; "Fertig" alone', async ({ browser }) => {
+  const phone = await browser.newContext({ baseURL: harness.origin, locale: 'de-AT', timezoneId: 'Europe/Vienna', colorScheme: 'light', reducedMotion: 'reduce', viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  await phone.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
+  const mobile = await phone.newPage();
+  await mobile.goto('/receipts');
+  const photo = (name: string, seed: number) => ({ name, mimeType: 'image/png', buffer: makePng(320, 240, seed) });
+  await mobile.getByTestId('file-input').setInputFiles([photo('image.png', 31)]);
+  const dialog = mobile.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Gehört noch eine Seite dazu?' })).toBeVisible();
+  await expect(dialog.getByTestId('pages-done')).toBeVisible();
+  await captureScreen(mobile, 'phone-files-40-another-page', { fullPage: false, locales: ['de-AT'] });
+  // The camera names every photo alike.
+  await dialog.getByTestId('pages-input').setInputFiles([photo('image.png', 32)]);
+  await expect(dialog.getByTestId('pages-row')).toHaveCount(2);
+  await expect(dialog.getByRole('heading', { name: '2 Dateien: ein Beleg oder mehrere?' })).toBeVisible();
+  await captureScreen(mobile, 'phone-files-41-two-pages', { fullPage: false, locales: ['de-AT'] });
+  await dialog.getByTestId('pages-one').click();
+  const uploads = mobile.getByTestId('uploads');
+  await expect(uploads.getByTestId('upload-item-pages')).toHaveText('Beleg mit 2 Seiten');
+  await expect(uploads.getByRole('link', { name: 'Beleg öffnen' })).toBeVisible();
+  await uploads.getByRole('link', { name: 'Beleg öffnen' }).click();
+  await mobile.getByRole('tab', { name: 'Dokument' }).click();
+  await expect(mobile.getByTestId('file-strip').getByRole('button')).toHaveText(['Seite 1', 'Seite 2']);
+
+  // One photo and nothing more: "Fertig" uploads it as a receipt of its own, as before.
+  await mobile.goto('/receipts');
+  await mobile.getByTestId('file-input').setInputFiles([photo('image.png', 33)]);
+  await mobile.getByTestId('pages-done').click();
+  await expect(mobile.getByTestId('uploads').getByTestId('upload-item-pages')).toHaveCount(0);
+  await expect(mobile.getByTestId('uploads').getByText('Neu im Eingang')).toBeVisible();
+  await phone.close();
+});
+
+test('a receipt that was stored for more pages and never read offers the first reading without a model', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const stored = await owner.command<{ receipt: { id: string; status: string } }>('receipt.capture', {
+    fileName: 'halb.pdf',
+    contentBase64: makePdf(['Druckerei Neu GmbH', 'Rechnung D-9 vom 02.03.2026', 'Summe 60,00 EUR inkl. 20 % USt']).toString('base64'),
+    morePages: true,
+  });
+  // Nothing read it after the capture: not the rules either.
+  expect((await settled(stored.receipt.id)).status).toBe('inbox');
+  await page.goto(`/receipts/${stored.receipt.id}`);
+  await expect(page.getByText('MARIE kann den Text dieses Dokuments selbst lesen')).toBeVisible();
+  await captureScreen(page, 'files-42-first-reading-by-rules');
+  await page.getByTestId('extract').click();
+  await page.getByTestId('extract-again-confirm').click();
+  await expect.poll(async () => (await settled(stored.receipt.id)).status, { timeout: 20_000 }).toBe('needs_review');
 });

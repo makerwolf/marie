@@ -207,6 +207,16 @@ describe('receipt.capture asks for a reading by rules (ADR-0060)', () => {
     expect(env.port.started.map((request) => request.kind)).toEqual(['rules']);
   });
 
+  it('morePages: nothing is read after the capture, with or without a model', async () => {
+    await capture(env, samplePdf('mp1'), { morePages: true });
+    expect(env.port.started).toHaveLength(0);
+    await env.settings.save({ state: 'ollama', url: 'http://127.0.0.1:11434', model: 'm:1', trustedNetwork: false });
+    await capture(env, samplePdf('mp2'), { morePages: true });
+    expect(env.port.started).toHaveLength(0);
+    await capture(env, samplePdf('mp3'));
+    expect(env.port.started.map((request) => request.kind)).toEqual(['model']);
+  });
+
   it('asks the model, not the rules, when a model is set up', async () => {
     await env.settings.save({ state: 'ollama', url: 'http://127.0.0.1:11434', model: 'm:1', trustedNetwork: false });
     await capture(env, samplePdf('a'));

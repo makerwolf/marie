@@ -83,7 +83,9 @@ ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorth
    (**Dateien hier ablegen, um sie hochzuladen**).
 2. Erlaubt sind PDF, PNG, JPEG und XML. MARIE erkennt den Typ am Inhalt, nicht am Namen. Die größte Datei ist
    standardmäßig 20 MB (Einstellung des Betreibers, `MARIE_MAX_FILE_MB`, siehe [betrieb.md](betrieb.md)).
-3. Mehrere Dateien gehen nacheinander hoch. Der Kasten **Hochladen** zeigt je Datei den Fortschritt und das
+3. Wählen oder legen Sie **zwei bis zwanzig** Dateien ab (alle PDF, JPEG oder PNG), fragt MARIE zuerst, ob sie **ein Beleg**
+   mit mehreren Seiten sind oder jede Datei einen eigenen Beleg bekommt ([unten](#mehrere-seiten-beim-hochladen)).
+   Sonst, und bei einer Datei, geht es sofort los: Mehrere Dateien gehen nacheinander hoch. Der Kasten **Hochladen** zeigt je Datei den Fortschritt und das
    Ergebnis:
    - **Neu im Eingang**, mit dem Link **Beleg öffnen** (eine Einnahme trägt die Marke **Einnahme**);
    - **Schon vorhanden**, mit dem Link **Vorhandenen Beleg öffnen**: dieselben Bytes wurden schon einmal gespeichert,
@@ -104,6 +106,39 @@ Ist die Datei eine strukturierte E-Rechnung oder liest ein lokales Modell sie, t
 und setzt den Beleg auf **Zu prüfen**. Das steht in
 [e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md). Ohne beides bleibt der Beleg im **Eingang**, und Sie
 tippen die Angaben selbst ein. Weitere Wege in den Eingang sind angebundene Agenten ([agenten.md](agenten.md)).
+
+### Mehrere Seiten beim Hochladen
+
+Wählen oder legen Sie 2 bis 20 Dateien auf einmal ab (PDF, JPEG, PNG), öffnet sich vor dem Hochladen ein Fenster
+**3 Dateien: ein Beleg oder mehrere?** (die Zahl folgt der Auswahl). Es zeigt die Dateien in ihrer Reihenfolge als **Seite 1**,
+**Seite 2** …, bei Fotos mit einer kleinen Vorschau. Gesendet wird noch nichts, und keine der beiden Antworten ist
+vorgewählt: Der Fokus steht zu Beginn auf der Überschrift.
+
+- Mit **Nach oben** und **Nach unten** ordnen Sie die Seiten (der Fokus bleibt bei der verschobenen Datei),
+  **Entfernen** nimmt eine Datei heraus, **Weitere Seite** fügt Dateien hinzu (PDF, JPEG, PNG; höchstens 20 insgesamt, bei 20
+  sagt das Fenster es). Gleiche Dateinamen, wie ein Telefon sie vergibt („image.jpg“), sind kein Problem.
+- **Ein Beleg mit 3 Seiten** lädt die erste Seite hoch und fügt die anderen als Seiten hinzu. Gelesen wird erst, wenn alle da sind,
+  und dann einmal mit allen Seiten, wie unter [Mehrere Dateien eines Belegs](#mehrere-dateien-eines-belegs) beschrieben. **3 einzelne Belege** lädt jede
+  Datei als eigenen Beleg hoch, wie ohne das Fenster. **Abbrechen** sendet nichts; ein Hinweis, den Sie oben eingetragen haben, bleibt dann stehen. Ein Klick
+  neben das Fenster schließt es nicht, damit eben gemachte Fotos nicht verloren gehen.
+- Der Hinweis (**Was ist das für ein Beleg?**) und die Wahl Ausgabe/Einnahme gelten für die ganze Auswahl, so wie sie beim Wählen
+  der Dateien eingestellt waren. Ein Ablegen, solange das Fenster offen ist, bewirkt nichts.
+- Auf einem Gerät, das mit dem Finger bedient wird (Telefon, Tablet), fragt das Fenster schon bei **einem** Foto: **Gehört noch
+  eine Seite dazu?** Die Kamera liefert ein Foto nach dem anderen; **Weitere Seite** öffnet sie noch einmal. Mit **Fertig**
+  geht ein einzelnes Foto hoch wie sonst.
+
+Der Kasten **Hochladen** zeigt einen solchen Beleg als eine Zeile mit der Marke **Beleg mit 3 Seiten** und dem Namen der
+ersten Datei. Was dabei schiefgehen kann, steht in der Zeile:
+
+- Wird die **erste Seite** abgelehnt, geht nichts weiter hoch. Gehört sie schon zu einem Beleg, den es gibt (**Schon vorhanden**), werden die anderen Seiten
+  nicht hochgeladen, und die Zeile sagt es mit dem Link zu diesem Beleg: Es kann ein gebuchter oder ein anderer Beleg sein.
+- Misslingt eine **andere Seite**, geht der Rest weiter und wird gelesen. Die Zeile nennt die Seite mit dem Grund (zum Beispiel: gehört
+  schon zu einem anderen Beleg) und sagt, dass Sie sie auf der Seite des Belegs mit **Datei hinzufügen** nachreichen können.
+- Ist die erste Datei eine E-Rechnung, übernimmt MARIE ihre Werte; die anderen Dateien liegen als Anlagen beim Beleg und werden
+  nicht gelesen. Die Zeile sagt es.
+- Kann auf diesem Server nichts ein Foto lesen (kein Modell, keine Texterkennung), bleibt der Beleg im **Eingang**; das ist kein Fehler.
+- Schließen Sie die Seite mitten im Hochladen, kann ein Beleg mit einem Teil der Seiten und ungelesen im **Eingang** liegen. Seine Seite
+  bietet dann **Dokument lesen lassen** an, auch ohne Modell, wenn MARIE den Text selbst lesen kann.
 
 ## Doppelte Belege
 
@@ -578,7 +613,7 @@ Mehr zum Import in [import-sevdesk.md](import-sevdesk.md).
 Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 
 - `receipt.capture` legt eine Datei als Beleg im Eingang ab (erkennt gleiche Dateien, liest E-Rechnungen); `direction`
-  sagt, ob es eine Ausgabe oder eine Einnahme ist.
+  sagt, ob es eine Ausgabe oder eine Einnahme ist. `morePages: true` sagt, dass weitere Seiten folgen: Dann liest nach dem Ablegen nichts (weder Modell noch Regeln); danach `receipt.attach_file` je Seite und `receipt.extract` einmal.
 - `receipt.list` (nach Stand, Richtung, Zeitraum `from` und `to` mit `dateField` `issue`, `payment` oder `supply`, Betrag `amountFrom` und `amountTo`, und `missing` für die ausgeschlossenen Belege; `order: newest` ordnet nach dem gewählten Datum; die Antwort zählt `withoutDate` und `withoutAmount`) und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).
 - `receipt.get_file` liefert die Originaldatei; braucht den eigenen Bereich `files:read`.
 - `receipt.update` ändert Kopfangaben und ersetzt alle Zeilen.
@@ -599,8 +634,9 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 ## Grenzen
 
 - Mehrere Dateien gehen nacheinander hoch, nicht gleichzeitig.
-- Mehrere Fotos als ein Beleg in einem Hochladen gibt es noch nicht: Jede Datei, die Sie hochladen, wird ein eigener Beleg. Die
-  zweite Seite fügen Sie auf der Prüfseite hinzu oder übernehmen den Beleg, den sie schon hat ([Mehrere Dateien eines Belegs](#mehrere-dateien-eines-belegs)).
+- Mehrere Seiten beim Hochladen ([Mehrere Seiten beim Hochladen](#mehrere-seiten-beim-hochladen)): nur PDF, JPEG und PNG, 2 bis 20 Dateien auf einmal (mit einer
+  XML-Datei oder mehr als 20 Dateien wird nicht gefragt, jede Datei wird ein eigener Beleg); MARIE rät nicht aus Bild oder Dateiname, ob Dateien zusammengehören; die Seiten
+  gehen nacheinander hoch, ein Beleg kann bei einem Abbruch also nur einen Teil seiner Seiten haben; das Fenster wurde nicht auf einem echten Telefon angesehen.
 - Dateien: höchstens 20 je Beleg; eine nachgereichte Datei bleibt, solange der Beleg gebucht ist; ein Beleg aus einer Serie oder aus einer
   E-Rechnung lässt sich nicht mit einem anderen zusammenlegen; die Seiten wurden nicht auf einem echten Telefon angesehen. Dass beim Lesen die ersten zwei und die letzte Seite
   zählen (nicht die ersten drei), ist nicht gemessen.

@@ -13,6 +13,7 @@ export function Dialog({
   children,
   footer,
   wide = false,
+  backdropCloses = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -22,6 +23,8 @@ export function Dialog({
   footer?: ReactNode;
   /** `true`: a wide dialog; `'entry'`: wider, for the lines of a booking; `'table'`: wider still, for a table of several columns. */
   wide?: boolean | 'entry' | 'table';
+  /** `false`: a click or tap beside the dialog does nothing, for a dialog that holds something that would be lost (photos just taken). Escape still closes. */
+  backdropCloses?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -54,9 +57,12 @@ export function Dialog({
       ref={ref}
       className={`${styles['dialog']} ${wide === 'table' ? styles['table'] : wide === 'entry' ? styles['entry'] : wide ? styles['wide'] : ''}`}
       aria-labelledby={labelledBy}
-      onClose={onClose}
+      // The `close` event arrives a task after `close()`: a dialog opened again in between is open, and the late event is not its own.
+      onClose={() => {
+        if (ref.current?.open !== true) onClose();
+      }}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (backdropCloses && event.target === ref.current) onClose();
       }}
     >
       {open && (

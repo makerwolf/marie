@@ -227,6 +227,7 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 | Lage | Hinweiskasten |
 |---|---|
 | Ein Modell ist an, der Beleg liegt im **Eingang** und wurde noch nicht gelesen | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen** |
+| Kein Modell, der Beleg liegt im **Eingang** und wurde nicht gelesen (zum Beispiel, weil die Seiten eines Belegs beim Hochladen nicht alle ankamen), und MARIE kann den Text selbst lesen (PDF; Foto oder Scan mit Texterkennung) | **Das Dokument wurde noch nicht gelesen**, „MARIE kann den Text dieses Dokuments selbst lesen“, Knopf **Dokument lesen lassen** |
 | Nichts entschieden, der Beleg liegt im **Eingang** (nur für die Inhaberin oder den Inhaber) | **Das Dokument wurde noch nicht gelesen** mit dem Hinweis auf die Belegerkennung, **Einrichten** und **Ohne Erkennung arbeiten** |
 | Die Regeln lesen den Text gerade (kein Modell) | **Das Dokument wird gelesen**, dazu **MARIE liest den Text des Dokuments auf Ihrem Server.** mit der Zeit (ein Moment bei einem PDF mit Text, einige Sekunden bei einem Foto oder Scan, bei viel Betrieb länger); die Liste der hochgeladenen Dateien fragt dabei bis zu zehn Minuten nach, erst oft, dann seltener, und hört auf, wenn Sie die Seite verlassen |
 | Das Modell liest gerade | **Das Dokument wird gelesen**; es kann einige Minuten dauern, die Seite aktualisiert sich von selbst |
@@ -534,8 +535,8 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   fast immer richtig. Einen Bruttobetrag fanden sie bei rund sechs von zehn Belegen. Auch Beträge, die zusammen aufgehen
   und darum keine Marke „bitte prüfen“ tragen, waren bei etwa einem von zehn Belegen falsch: Vergleichen Sie den Betrag
   bei einem Foto oder Scan immer mit dem Bild.
-- Mehrere Dateien: Gelesen werden die Seiten (nicht die Anlagen), bei mehr als drei Seiten die ersten beiden und die letzte. Mehrere Fotos in einem
-  Hochladen als ein Beleg gibt es noch nicht.
+- Mehrere Dateien: Gelesen werden die Seiten (nicht die Anlagen), bei mehr als drei Seiten die ersten beiden und die letzte. Mehrere Fotos eines Belegs laden Sie in einem Hochladen als einen Beleg hoch
+  ([Mehrere Seiten beim Hochladen](belege.md#mehrere-seiten-beim-hochladen)); gelesen wird dann einmal, nachdem alle Seiten da sind.
 - Das Auslesen ist eine Einstellung der Installation; eine Wahl je Firma gibt es nicht. Läuft ein Lesevorgang,
   während Sie ungespeicherten Text haben, füllt er das Formular nicht neu.
 - Die Warteschlange liegt im Speicher: Nach einem Neustart bleibt ein wartender Beleg im Eingang; stoßen Sie das
