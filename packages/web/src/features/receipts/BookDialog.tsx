@@ -18,7 +18,7 @@ import { useRefreshBank } from '../bank/bankQueries';
 import { settleRequestParts } from '../bank/settleModel';
 import { VatRateLine, PaidSuggestion } from './BookFxRates';
 import { BookPayment, useBookPaymentData, usePaymentChoice } from './BookPayment';
-import { movementFits } from './bookPaymentModel';
+import { preselectedMovement } from './bookPaymentModel';
 import { counterpartyLabel } from './MovementOption';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
@@ -59,9 +59,12 @@ export function BookDialog({
   onNext,
   nextAvailable,
   onRefused,
+  autoDraft = true,
 }: {
   /** The booking refused a field of the receipt (the private share of a line, by the code of the refusal): the review shows the sentence at the field. */
   onRefused?: (field: string, code: string) => void;
+  /** The draft is made by itself when the rules choose one movement beforehand (default). False: the dialog opens at the form ("Andere Zahlung"). */
+  autoDraft?: boolean;
   open: boolean;
   onClose: () => void;
   receipt: ReceiptDetail;
@@ -303,7 +306,7 @@ export function BookDialog({
   // The payment is clear when the dialog opens: one movement chosen beforehand by the rules (not by the person), the receipt fits it and the
   // form needs no input. The draft is made at once and the dialog opens at the preview. Once per opening: after "Zahlung ändern" it stays a form.
   const knowledgeLoading = knowledge.isLoading || profiles.isLoading;
-  const autoReady = open && step === 'form' && existingDraft === undefined && !paymentData.loading && !knowledgeLoading && !choice.byPerson && selected.kind === 'movement' && movementFits(selected.movement, receipt, foreign) && formValid;
+  const autoReady = open && step === 'form' && existingDraft === undefined && !paymentData.loading && !knowledgeLoading && !choice.byPerson && autoDraft && preselectedMovement(paymentData, receipt, foreign, receipt.kind === 'till_receipt') !== undefined && formValid;
   useEffect(() => {
     if (!autoReady || autoTried.current || book.isPending) return;
     autoTried.current = true;
