@@ -2,6 +2,76 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
+## 2026.12.0-alpha.5 (2026-12-20)
+
+The fifth alpha: backups are made and restored in the web app, an
+installer sets MARIE up on Proxmox, and receipts can be read by an
+external service.
+
+**Still an alpha.** Nothing has been reviewed by a tax advisor, and many
+screens were not yet tried with real books; what is open is listed in
+[docs/ROADMAP.md](docs/ROADMAP.md) and
+[docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md).
+
+### New
+
+- **Backups in the web app** (ADR-0034): on the page "Backup" of the
+  settings the owner of the installation starts a backup, downloads it,
+  uploads one, deletes one and restores the installation from one. A
+  restore asks for the password and a code, makes a backup of the present
+  state first, and MARIE restarts with the restored books.
+- **Restore during the first setup:** an empty installation takes a backup
+  and the keys of the recovery sheet instead of a first person. This is
+  the way to move MARIE to another machine.
+- **The exports of the old system in a backup:** the folder with the
+  exports of the import can go into a backup (a checkbox, on by default;
+  `deploy/marie backup --no-import` leaves it out). Whether the nightly
+  backup holds them is a setting of its own, off by default.
+- **A setup link:** the server prints a link that carries the one-time
+  setup token, so nobody copies a token out of a log;
+  `deploy/marie setup-link` shows it.
+- **An installer for Proxmox:** `deploy/proxmox/create-vm.sh` creates a VM
+  from a Debian cloud image and installs MARIE in it, reachable in the
+  local network or through Tailscale; `update.sh` in the VM fetches a
+  newer release. This is the first release the installer can install by
+  its version.
+- **An external service for reading receipts** (ADR-0063): beside a model
+  on your own machine, the Belegerkennung can use a service with an
+  OpenAI-compatible API. MARIE says what leaves your server and asks for
+  your consent before the first document is sent; the page checks the
+  service and shows the tokens used in the month, and a receipt names the
+  service that read it.
+- **Parking tickets:** a ticket that shows no tax is read with one line,
+  vehicle costs and the tax code without input tax.
+
+### Changed
+
+- **The settings are an overview:** four groups of rows with a search;
+  profile, appearance, sign-in and security, and sessions are pages of
+  their own, and every page below the settings has the same way back.
+- **The German page "Sicherung" is called "Backup".**
+
+### Fixed
+
+- **Receipts:** a new tax code sets the rate of a line that was loaded
+  from the stored receipt, and the tax is calculated again.
+
+### When updating
+
+- Update with `deploy/marie update`; it builds the image with the
+  PostgreSQL client, applies four database migrations (0102 to 0105) and
+  starts the new service `backup`, which makes and restores the backups of
+  the web app. The build fetches the client from apt.postgresql.org.
+- The nightly backup of a VM leaves the exports of the old system out
+  from now on, unless the setting on the page "Backup" says otherwise.
+  Keep one backup with the exports outside the machine.
+- A VM that was installed with `deploy/proxmox/ship.sh` needs
+  `update.sh --force` once.
+- Who holds the setup token of an empty installation can restore any
+  backup into it; treat the token and the link like a password of the
+  server.
+- For development: `pnpm db:migrate`, `pnpm web:build`.
+
 ## 2026.12.0-alpha.4 (2026-12-19)
 
 The fourth alpha: MARIE has a website, receipts find their category and
