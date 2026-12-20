@@ -358,6 +358,8 @@ export interface ReceiptTable {
   tax_total: number | null;
   gross_total: number | null;
   stated_tax_base: number | null;
+  /** The receipt that took the files of this rejected one (0107, ADR-0065). */
+  merged_into_id: string | null;
   /** The person's hint for the assigning step of the model reading (0093); at most 200 characters. */
   extraction_hint: string | null;
   payment_hints: ColumnType<unknown, string, string>;
@@ -454,6 +456,8 @@ export interface ExtractionRunTable {
   tokens_cached: number | null;
   tokens_completion: number | null;
   tokens_reasoning: number | null;
+  /** The page files after the first that the run read (0107). */
+  further_file_ids: Generated<string[]>;
   created_at: Created;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
@@ -518,6 +522,12 @@ export interface ReceiptFileTable {
   receipt_id: string;
   file_id: string;
   position: number;
+  /** 0107: a page is read with the others, an attachment is only kept (ADR-0065). */
+  role: Generated<'page' | 'attachment'>;
+  /** Null for a file stored before 0107. */
+  added_at: Generated<Date | null>;
+  /** Set by the database when the file was added to a frozen receipt. */
+  added_late: Generated<boolean>;
 }
 
 export interface ReceiptLineTable {
