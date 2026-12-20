@@ -207,7 +207,7 @@ describe('ollama-vision in the runner', () => {
       ollamaVersion: '0.40.18',
       promptVersion: '3',
       schemaVersion: '2',
-      postprocessVersion: '5',
+      postprocessVersion: '6',
       options: { temperature: 0, seed: 42 },
       render: { maxPages: 3, maxLongSide: 1600 },
     });
