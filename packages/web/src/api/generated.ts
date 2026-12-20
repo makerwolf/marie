@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f1b9654f9c88c411";
+export const GENERATED_COMMANDS_VERSION = "1ed2a5e871c288f9";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -13099,6 +13099,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -13192,6 +13194,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -13291,6 +13297,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -13384,6 +13392,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -13484,6 +13496,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -13577,6 +13591,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -13687,6 +13705,8 @@ export interface CommandTypes {
           role: "page" | "attachment";
           addedLate: boolean;
           addedAt: string | null;
+          pageFrom: number | null;
+          pageTo: number | null;
         }[];
         mergedInto: string | null;
         unreadPages: number;
@@ -13780,6 +13800,10 @@ export interface CommandTypes {
             }[];
           }[];
           fileIds: string[];
+          documentRanges?: {
+            pageFrom: number;
+            pageTo: number;
+          }[];
           createdAt: string;
         }) | null;
         checks: {
@@ -13865,6 +13889,7 @@ export interface CommandTypes {
     output: {
       created: boolean;
       duplicateOf: string | null;
+      duplicateOfAll: string[];
       receipt: {
         id: string;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
@@ -13924,6 +13949,8 @@ export interface CommandTypes {
           role: "page" | "attachment";
           addedLate: boolean;
           addedAt: string | null;
+          pageFrom: number | null;
+          pageTo: number | null;
         }[];
         mergedInto: string | null;
         unreadPages: number;
@@ -14017,6 +14044,10 @@ export interface CommandTypes {
             }[];
           }[];
           fileIds: string[];
+          documentRanges?: {
+            pageFrom: number;
+            pageTo: number;
+          }[];
           createdAt: string;
         }) | null;
         checks: {
@@ -14183,6 +14214,8 @@ export interface CommandTypes {
           role: "page" | "attachment";
           addedLate: boolean;
           addedAt: string | null;
+          pageFrom: number | null;
+          pageTo: number | null;
         }[];
         mergedInto: string | null;
         unreadPages: number;
@@ -14276,6 +14309,10 @@ export interface CommandTypes {
             }[];
           }[];
           fileIds: string[];
+          documentRanges?: {
+            pageFrom: number;
+            pageTo: number;
+          }[];
           createdAt: string;
         }) | null;
         checks: {
@@ -14314,6 +14351,7 @@ export interface CommandTypes {
       id: string;
       replace?: boolean;
       extractionHint?: string | null;
+      asOneDocument?: boolean;
     };
     output: {
       id: string;
@@ -14374,6 +14412,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -14467,6 +14507,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -14582,6 +14626,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -14675,6 +14721,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -14980,6 +15030,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -15073,6 +15125,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -15170,6 +15226,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -15263,6 +15321,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -15359,6 +15421,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -15452,6 +15516,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -15547,6 +15615,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -15640,6 +15710,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -15669,6 +15743,212 @@ export interface CommandTypes {
         setting: "undecided" | "off" | "ollama" | "openai_compatible";
         jobRunning: boolean;
       };
+    };
+  };
+  /** Cut the receipt along the pages of one PDF file that holds several documents (ADR-0066): a marketplace hands over one PDF for an order several sellers fulfilled. MARIE cuts no PDF: the file stays whole and every receipt names its pages (pageFrom, pageTo of each file in receipt.get; the same file is then held by several receipts, receipt.capture names them in duplicateOfAll). ranges are the pages of the documents in order, 1-based and inclusive, not overlapping, inside the pages the receipt holds of this file now (the whole file, or its range): at least two ranges, or one that is smaller than what the receipt holds (it then keeps only these pages; the rest are named by no receipt). The receipt keeps the first range; every further range becomes a receipt of its own (same direction, in the inbox, no values). The other files of the receipt stay with it. Nothing is read at the command, but the values of the receipt were read from the mixed pages: after the split every part is read as a newly captured receipt is (by the model when one is set up, else by the rules), the first part replacing what the receipt had, also what a person entered; a receipt that is ready goes back to needs_review. The way back is receipt.merge (it joins ranges that touch). Only for a PDF file with the role page of a receipt that is in the inbox, needs_review or ready (not booked, imported, rejected, frozen), has no receipt series and whose values were not read from this file as a structured e-invoice (structured_run); a file that was booked whole is split only after the booking was reversed. Refused: page_range_invalid (ranges not in order, overlapping, or outside the pages the receipt holds), page_count_unavailable (the PDF cannot be opened), job_running, invalid_input (not a PDF, or a split that changes nothing), file_pages_taken (another receipt holds some of the pages). Output: this receipt as it is now, and the new receipts with their pages. */
+  "receipt.split": {
+    input: {
+      receiptId: string;
+      fileId: string;
+      ranges: {
+        pageFrom: number;
+        pageTo: number;
+      }[];
+    };
+    output: {
+      receipt: {
+        id: string;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        origin: "capture" | "import" | "series";
+        kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+        direction: "expense" | "income";
+        supplierName: string | null;
+        supplierVatId: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        serviceDateFrom: string | null;
+        serviceDateTo: string | null;
+        dueDate: string | null;
+        currency: string | null;
+        netTotal: number | null;
+        taxTotal: number | null;
+        grossTotal: number | null;
+        statedTaxBase: number | null;
+        extractionHint: string | null;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        rejectedReason: string | null;
+        reviewedAt: string | null;
+        reviewedBy: {
+          type: string;
+          id: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        journalEntryId: string | null;
+        fx: {
+          vatRate: string;
+          vatRateDate: string;
+          vatRateSource: "ecb" | "manual" | "import";
+          paidBase: number;
+        } | null;
+        series: {
+          id: string;
+          name: string;
+        } | null;
+        files: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+          role: "page" | "attachment";
+          addedLate: boolean;
+          addedAt: string | null;
+          pageFrom: number | null;
+          pageTo: number | null;
+        }[];
+        mergedInto: string | null;
+        unreadPages: number;
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+          rateBpSnapshot: number | null;
+          asset: {
+            designation: string;
+            assetClass: string;
+            inServiceDate: string;
+            usefulLifeYears: number;
+            supplierAddress?: string | null;
+          } | null;
+          importedAsset: boolean;
+          privateShareBp: number;
+          privateShareNote: string | null;
+        }[];
+        entries: {
+          id: string;
+          entryDate: string;
+          status: "draft" | "posted";
+          sequenceNo: number | null;
+          reversesEntryId: string | null;
+        }[];
+        extraction: ({
+          method: "structured";
+          syntax: "cii" | "ubl" | "ebinterface";
+          specification: string | null;
+          container: "xml" | "pdf";
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fileIds: string[];
+          createdAt: string;
+        } | {
+          method: "model";
+          outcome: "applied" | "not_applied" | "failed";
+          provider: string;
+          model: string;
+          modelDigest: string | null;
+          providerHost: string | null;
+          tokens: {
+            prompt: number | null;
+            cached: number | null;
+            completion: number | null;
+            reasoning: number | null;
+          } | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
+          }[];
+          fileIds: string[];
+          createdAt: string;
+        } | {
+          method: "rules";
+          outcome: "applied" | "not_applied" | "failed";
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
+          }[];
+          fileIds: string[];
+          documentRanges?: {
+            pageFrom: number;
+            pageTo: number;
+          }[];
+          createdAt: string;
+        }) | null;
+        checks: {
+          code: string;
+          severity: "error" | "warning";
+          message: string;
+          line?: number;
+        }[];
+        duplicates: {
+          receiptId: string;
+          reason: "same_number" | "same_values";
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          supplierName: string | null;
+          documentNumber: string | null;
+          issueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
+        }[];
+        importedFrom: {
+          sourceSystem: string;
+          sourceKind: string;
+        } | null;
+        extractionState: {
+          providerOn: boolean;
+          provider: string | null;
+          model: string | null;
+          setting: "undecided" | "off" | "ollama" | "openai_compatible";
+          jobRunning: boolean;
+        };
+      };
+      newReceipts: {
+        id: string;
+        pageFrom: number;
+        pageTo: number;
+      }[];
     };
   };
   /** Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. Booking an income receipt warns (stated_tax_differs) when the tax of MARIE's own conversion differs from it and books its own amount; an expense receipt ignores it. extractionHint: what the document is, in the person's words (at most 200 characters, null or empty clears it); the assigning step of a model reading uses it. It is not booked and changing only it does not move the receipt out of its status or start a reading; it is refused (series_receipt, structured_run) for a receipt of a series or one read from a structured e-invoice, which no model reads. */
@@ -15772,6 +16052,8 @@ export interface CommandTypes {
         role: "page" | "attachment";
         addedLate: boolean;
         addedAt: string | null;
+        pageFrom: number | null;
+        pageTo: number | null;
       }[];
       mergedInto: string | null;
       unreadPages: number;
@@ -15865,6 +16147,10 @@ export interface CommandTypes {
           }[];
         }[];
         fileIds: string[];
+        documentRanges?: {
+          pageFrom: number;
+          pageTo: number;
+        }[];
         createdAt: string;
       }) | null;
       checks: {
@@ -15963,6 +16249,8 @@ export interface CommandTypes {
           role: "page" | "attachment";
           addedLate: boolean;
           addedAt: string | null;
+          pageFrom: number | null;
+          pageTo: number | null;
         }[];
         mergedInto: string | null;
         unreadPages: number;
@@ -16056,6 +16344,10 @@ export interface CommandTypes {
             }[];
           }[];
           fileIds: string[];
+          documentRanges?: {
+            pageFrom: number;
+            pageTo: number;
+          }[];
           createdAt: string;
         }) | null;
         checks: {
@@ -16279,6 +16571,8 @@ export interface CommandTypes {
           role: "page" | "attachment";
           addedLate: boolean;
           addedAt: string | null;
+          pageFrom: number | null;
+          pageTo: number | null;
         }[];
         mergedInto: string | null;
         unreadPages: number;
@@ -16372,6 +16666,10 @@ export interface CommandTypes {
             }[];
           }[];
           fileIds: string[];
+          documentRanges?: {
+            pageFrom: number;
+            pageTo: number;
+          }[];
           createdAt: string;
         }) | null;
         checks: {
@@ -18119,6 +18417,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.merge": { scope: "receipts:write", risk: "draft", inverse: "receipt.detach_file" },
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
+  "receipt.split": { scope: "receipts:write", risk: "draft", inverse: "receipt.merge" },
   "receipt.update": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "receipt_series.assign_receipt": { scope: "receipts:write", risk: "irreversible", inverse: null },
   "receipt_series.create": { scope: "receipts:write", risk: "irreversible", inverse: null },

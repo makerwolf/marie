@@ -208,15 +208,15 @@ export class PgHandoverReader implements HandoverReader {
     const files = new Map<string, HandoverFile[]>();
     if (rows.length > 0) {
       const fileRows = (
-        await sql<FileRow & { receipt_id: string }>`
-          SELECT rf.receipt_id, f.id AS file_id, f.original_name AS file_name, f.size_bytes AS file_size, f.sha256 AS file_sha256, f.mime_type AS file_mime
+        await sql<FileRow & { receipt_id: string; page_from: number | null; page_to: number | null }>`
+          SELECT rf.receipt_id, rf.page_from, rf.page_to, f.id AS file_id, f.original_name AS file_name, f.size_bytes AS file_size, f.sha256 AS file_sha256, f.mime_type AS file_mime
           FROM receipt_file rf JOIN file f ON f.organization_id = rf.organization_id AND f.id = rf.file_id
           WHERE rf.organization_id = ${org} AND rf.receipt_id IN (${this.#receiptIds(range)})
           ORDER BY rf.receipt_id, rf.position`.execute(this.#db)
       ).rows;
       for (const row of fileRows) {
         const list = files.get(row.receipt_id) ?? [];
-        list.push({ fileId: row.file_id, name: row.file_name, size: row.file_size, sha256: row.file_sha256.trim(), mimeType: row.file_mime, role: 'file', revision: null });
+        list.push({ fileId: row.file_id, name: row.file_name, size: row.file_size, sha256: row.file_sha256.trim(), mimeType: row.file_mime, role: 'file', revision: null, pages: row.page_from !== null && row.page_to !== null ? { from: row.page_from, to: row.page_to } : null });
         files.set(row.receipt_id, list);
       }
     }
