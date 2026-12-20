@@ -167,11 +167,12 @@ deploy/marie up
 ```
 
 ```bash
-deploy/marie setup-token
+deploy/marie setup-link
 ```
 
-Dann <http://localhost:3950> öffnen und mit dem Token den ersten Zugang
-anlegen. Weiter geht es mit den
+Den Link öffnen (er führt zu <http://localhost:3950> und enthält das
+einmalige Token) und den ersten Zugang anlegen. Ohne Link zeigt
+`deploy/marie setup-token` das Token zum Eintippen. Weiter geht es mit den
 [ersten Schritten](docs/handbuch/erste-schritte.md). Bitte nur Testdaten
 verwenden.
 

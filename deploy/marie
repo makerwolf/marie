@@ -15,7 +15,8 @@ deploy/marie <command>
   down                stop (the data stays)
   status              state of the services
   logs [service]      follow the logs
-  setup-token         the one-time token of the first-run setup
+  setup-link          the link that opens the first-run setup (it carries the token)
+  setup-token         the one-time token of the first-run setup, to type if the link cannot be used
   backup [dir] [--unencrypted]  database and files into an encrypted archive (needs the backup key of the web app)
   restore <archive> [--yes]     replace database and files with a backup (may ask for the backup key of the recovery sheet)
   reset-user <email>  new password, authenticator key and recovery codes
@@ -59,6 +60,13 @@ up() {
   # Starts whatever else the profile in the env file switches on (the HTTPS proxy).
   compose up -d --remove-orphans
 }
+
+# The setup token of the latest start of the server, empty if that start printed none (the first user exists).
+setup_token() {
+  compose logs --no-log-prefix marie 2>/dev/null | awk '/MARIE is listening on/ { token="" } /Setup token/ { getline; token=$1 } END { print token }'
+}
+# The token sits in the fragment: it never reaches a server or a proxy log.
+setup_link() { echo "$(setting MARIE_PUBLIC_ORIGIN)/setup#token=$1"; }
 
 work=
 restore_new=
@@ -395,7 +403,12 @@ restore() {
 }
 
 case "$command" in
-  up) up; echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;
+  up)
+    up
+    echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)"
+    # Best effort: while there is no first user, the log holds a token; no token, no line.
+    token="$(setup_token || true)"
+    [ -z "$token" ] || { echo "First setup: open $(setup_link "$token")"; } ;;
   update)
     # The data volume decides, not the containers: after `down` there are none, but the data is still there.
     if docker volume inspect "${project}_db" >/dev/null 2>&1; then saved="$(backup --plain-if-no-key)"; echo "Backup before the update: $saved"; fi
@@ -406,8 +419,13 @@ case "$command" in
   status) compose ps ;;
   logs) compose logs -f --tail 200 "$@" ;;
   setup-token)
-    compose logs --no-log-prefix marie | awk '/Setup token/ { getline; token=$1 } END { if (token == "") exit 1; print token }' \
-      || die "No setup token in the log: the first user probably exists already." ;;
+    token="$(setup_token || true)"
+    [ -n "$token" ] || die "No setup token in the log: the first user probably exists already."
+    echo "$token" ;;
+  setup-link)
+    token="$(setup_token || true)"
+    [ -n "$token" ] || die "No setup token in the log: the first user probably exists already."
+    setup_link "$token" ;;
   backup) backup "$@" ;;
   restore) restore "$@" ;;
   reset-user)

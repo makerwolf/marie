@@ -36,9 +36,11 @@ Voraussetzung: Docker (auf dem Mac Docker Desktop mit Apple-Silicon, auf Proxmox
 1. `deploy/setup.sh` ausführen. Es erzeugt zufällige Passwörter und `MARIE_SECRET_KEY` und
    überschreibt nie eine vorhandene `.env`.
 2. `deploy/marie up` starten (baut das Image, wenn es fehlt, wendet Migrationen an, startet).
-3. `deploy/marie setup-token` zeigt das einmalige Token für den ersten Start.
-4. Die Adresse öffnen (Standard `http://localhost:3950`; verwenden Sie `localhost`, nicht
-   `127.0.0.1`) und die erste Person mit dem Token anlegen.
+3. `deploy/marie up` zeigt am Ende den Link zur Ersteinrichtung; `deploy/marie setup-link` zeigt ihn
+   später noch einmal. Er enthält das einmalige Token für den ersten Start.
+4. Den Link öffnen (die Adresse ist standardmäßig `http://localhost:3950`; verwenden Sie `localhost`,
+   nicht `127.0.0.1`) und die erste Person anlegen. Ohne Link geht es mit dem Token:
+   `deploy/marie setup-token` zeigt es, die Seite fragt danach.
 5. Unter **Einstellungen > Backup** den Backup-Schlüssel anlegen und das Wiederherstellungsblatt
    aufbewahren (Passwortmanager oder Ausdruck). Es wird nur einmal angezeigt.
 
@@ -68,7 +70,8 @@ Kamera am Telefon). Mehr dazu im Abschnitt "HTTPS" von [../DEPLOYMENT.md](../DEP
 | `down` | stoppt alles; die Daten bleiben |
 | `status` | Zustand der Dienste |
 | `logs [Dienst]` | Protokoll mitlesen (zum Beispiel `logs marie` oder `logs reseal`) |
-| `setup-token` | das einmalige Token der Ersteinrichtung; gibt es nur, solange keine erste Person existiert |
+| `setup-link` | der Link, der die Ersteinrichtung öffnet (er enthält das Token); gibt es nur, solange keine erste Person existiert |
+| `setup-token` | das einmalige Token der Ersteinrichtung zum Eintippen, falls der Link nicht geht |
 | `backup [Ordner] [--unencrypted]` | Datenbank und Dateien in ein verschlüsseltes Archiv (`.tar.enc`) |
 | `restore <Archiv> [--yes]` | ersetzt Datenbank und Dateien durch ein Backup |
 | `reset-user <E-Mail>` | neues Passwort, neuer Authenticator-Schlüssel und neue Wiederherstellungscodes |

@@ -22,6 +22,7 @@ import { ExtractionJob } from './extraction-job.js';
 import { readActiveRestore } from './backup-files.js';
 import { stopPdfIsolation } from './pdf-isolation.js';
 import { RestoreMaintenance } from './web/maintenance.js';
+import { setupLink } from './setup-link.js';
 import { ConfigError, ignoredExtractionVariables, readServeConfig } from './web/config.js';
 import { SecretBox, SecretBoxError } from './web/secret-box.js';
 import { startWebServer } from './web/server.js';
@@ -139,6 +140,9 @@ if (app.setupToken !== undefined) {
   console.log('');
   console.log('FIRST-RUN SETUP. No user exists yet. Setup token (shown once, valid until the first user is confirmed):');
   console.log(`  ${app.setupToken}`);
+  console.log('');
+  console.log('Or open this link (it carries the token):');
+  console.log(`  ${setupLink(settings.publicOrigin ?? app.origin, app.setupToken)}`);
   console.log('');
 }
 
