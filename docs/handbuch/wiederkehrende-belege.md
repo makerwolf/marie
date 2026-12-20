@@ -18,7 +18,7 @@ Periode einen Beleg an, sobald die Periode fällig ist. Sie prüfen und buchen d
 
 Die Seite zeigt zuerst die Hinweise (siehe unten, nur wenn welche vorliegen), dann eine Tabelle mit **Name**
 (und Lieferant), **Rhythmus**, **Beginn**, **Ende**, **Zustand** und der Zahl der **Belege**. **Neue Serie** legt eine
-an, **Zurück zu den Belegen** geht zurück. **Weitere laden** holt die nächsten.
+an, **Zurück zu den Belegen** geht zurück. **Weitere laden** holt die nächsten; am Ende der Liste kommen sie auch von selbst.
 
 | Zustand | Bedeutung |
 |---|---|

@@ -42,7 +42,7 @@ Beträge. Weitere Bedienung:
 - Die Zeile über der Tabelle (ADR-0055) grenzt nach **Rechnungsdatum** und **Betrag** (brutto) ein. Neben dem Zeitraum bietet sie das zweite Datum an, das die Umsatzsteuer entscheidet:
   das **Zahlungsdatum** (Rechnungen mit einer Zahlung im Zeitraum) oder das **Leistungsdatum**. Die Liste ist nach dem gewählten Datum geordnet, die neueste oben.
   Aufbau und Bedienung der Leiste: [Belege, Nach Zeitraum und Betrag filtern](belege.md). Die Filter stehen in der Adresse und gelten zusammen mit dem Reiter, der Suche und dem Filter **Art**.
-- **Weitere laden** holt die nächsten Zeilen.
+- **Weitere laden** holt die nächsten Zeilen; am Ende der Liste kommen sie auch von selbst.
 - Zeilen tragen Marker: „Wieder geöffnet“, „Fassung 2“ (bei mehreren Fassungen) und „übernommen“ (aus dem alten
   System).
 - Stornobelege stehen nicht in der Liste; Sie erreichen sie von der stornierten Rechnung aus.

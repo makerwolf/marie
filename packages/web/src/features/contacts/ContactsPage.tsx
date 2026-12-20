@@ -10,6 +10,7 @@ import { ListToolbar } from '../filters';
 import { useDebounced } from '../receipts/useDebounced';
 import { ContactForm } from './ContactForm';
 import { countryName, type Contact } from './model';
+import { MoreButton } from '../../ui/MoreButton';
 
 export type RoleFilter = 'all' | 'customer' | 'supplier';
 
@@ -143,9 +144,7 @@ export function ContactsPage() {
         )}
         {query.hasNextPage && (
           <div>
-            <button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-              {query.isFetchingNextPage ? t('common.loading') : t('contacts.more')}
-            </button>
+            <MoreButton query={query} label={t('contacts.more')} />
           </div>
         )}
       </div>

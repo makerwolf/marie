@@ -90,6 +90,12 @@ Jede Seite hat dieselben Teile:
 Namen von Seiten, Schaltflächen und Feldern stehen **fett** und so, wie die deutsche Oberfläche sie schreibt.
 Befehle stehen in `Schreibmaschinenschrift`.
 
+Lange Listen laden ein Stück nach dem anderen. Wenn Sie ans Ende einer Liste blättern, kommen die nächsten Zeilen
+von selbst dazu; die Schaltfläche unter der Liste (**Weitere laden**, **Mehr laden**, **Ältere Einträge laden**) holt
+sie ebenfalls. Das gilt für Belege, Serien, Rechnungen, Angebote, Bank, Journal, Kontakte, Artikel, Rückfragen, das
+Zugriffsprotokoll und die Tätigkeiten der Personen. In Listen, die mitten in einer Seite stehen, laden Sie mit der
+Schaltfläche.
+
 ## Weitere Dokumente (englisch)
 
 | Dokument | Inhalt |

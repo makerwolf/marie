@@ -17,6 +17,7 @@ import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalsBlock } from './SeriesProposals';
 import { StrongBulk, StrongProposalPart, useBookOne, useCanBookProposal, useStrongProposals } from './StrongProposals';
 import styles from './Bank.module.css';
+import { MoreButton } from '../../ui/MoreButton';
 
 const PAGE_SIZE = 25;
 
@@ -251,9 +252,7 @@ export function TransactionList({
               {t('bankTx.shown', { count: transactions.length })}
             </p>
             {query.hasNextPage && (
-              <button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                {query.isFetchingNextPage ? t('common.loading') : t('journal.more')}
-              </button>
+              <MoreButton query={query} label={t('journal.more')} />
             )}
           </div>
         </>
