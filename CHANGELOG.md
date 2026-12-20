@@ -21,6 +21,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Changed
 
+- A bank movement with the same amount whose text names the date of the receipt
+  (a card payment) is now highlighted as "Passt sehr wahrscheinlich".
 - Of a document with more than three pages the model and the text
   recognition read the first two and the last page (before: the first
   three), because the total stands at the end.

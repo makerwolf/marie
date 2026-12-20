@@ -103,8 +103,16 @@ describe('isStrongForReceipt', () => {
     expect(isStrongForReceipt(apart, true)).toBe(true);
   });
 
-  it('is never strong for step 2 or 5', () => {
+  it('is strong for step 5 when the forward direction agrees and no other movement is as near', () => {
+    const c = receipt({ numbers: [], name: null });
+    const card = movement('card', { bookingDate: '2026-05-22', remittances: ['POS 120,00 AT 20.05. 13:46'] });
+    expect(isStrongForReceipt(ranked([card, movement('next-day', { bookingDate: '2026-05-21' })], c), true)).toBe(true);
+    expect(isStrongForReceipt(ranked([card], c), false)).toBe(false);
+    expect(isStrongForReceipt(ranked([card, movement('twin', { bookingDate: '2026-05-23', remittances: ['POS 120,00 AT 20.05. 18:00'] })], c), true)).toBe(false);
+  });
+
+  it('is never strong for step 2, nor for step 5 when the forward direction does not agree', () => {
     expect(isStrongForReceipt(ranked([movement('a', { remaining: 90_00, remittances: ['ER-2026-77'] })]), true)).toBe(false);
-    expect(isStrongForReceipt(ranked([movement('a')]), true)).toBe(false);
+    expect(isStrongForReceipt(ranked([movement('a')]), false)).toBe(false);
   });
 });

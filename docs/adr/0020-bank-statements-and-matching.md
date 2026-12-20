@@ -315,7 +315,7 @@ A card payment is booked a day or more after the purchase, and its text names th
 - A hit counts as a date distance of 0 in both directions (`rankCandidates`, `rankMovementsForReceipt`,
   `strongMatchIndex`) and gives the reason `date_in_remittance`; `date_distance` follows it with the days to the booking
   date, as a third reason for the person (the owner, 2026-12-19), not for the order.
-- The step does not change: an equal amount with the date in the text stays step 5 and is never "very likely".
+- The step does not change: an equal amount with the date in the text stays step 5 and is never "very likely" (changed on 2026-12-20, see the last section).
 
 Limits: other ways of writing a date (`21/01`, `21JAN`, `210125`) are not read; for an invoice the date is its due
 date, else its issue date; the proposals of entries that exist (`suggest_entries`) do not use it; tested with invented
@@ -334,3 +334,18 @@ cash; the date in the movement's text counts as the day itself.
 
 Limits: the rule lives in the web app, an agent gets no such hint from `bank_transaction.suggest_for_receipt`; the 60
 and the 7 days are constants; no e2e; not seen on screen.
+
+## As built (2026-12-20): the date in the text makes a match very likely
+
+An equal amount together with the date of the document in the text of the movement is `strong` now, so the bank page shows
+it in the highlighted card (the owner, 2026-12-20: a motorway toll paid by card, whose supplier name the bank writes
+differently). This replaces "never step 5" of the section of 2026-12-16 and "never very likely" of 2026-12-18.
+
+- `strongMatchIndex`: a first candidate of step 5, or of step 4 with a name that only overlaps, is strong when it has the
+  reason `date_in_remittance`, no other candidate of step 3 to 5 has the date distance 0 (two receipts of one day, or one
+  dated on the booking date), and there is no `taxOffice` and no `privateProposal`. The step itself does not change.
+- The rule is shared: `bank_transaction.suggest`, `suggest_entries` (the card "Schon gebucht") and, with no other
+  movement at the same distance, `suggest_for_receipt` (the dialog "Beleg buchen").
+
+Limits: a differing name of the counterparty does not count against the match; the ways a date may be written are those
+of 2026-12-18; tested with invented texts, not seen on screen.
