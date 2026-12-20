@@ -45,7 +45,8 @@ COPY --from=build /out/ ./
 COPY --from=ocr /ocr-models /app/ocr-models
 # The models are Apache-2.0: the licence text and the notice travel with them.
 COPY packages/extraction/ocr-models.LICENSE.txt packages/extraction/ocr-models.NOTICE.txt /app/ocr-models/
-RUN mkdir -p /data/files /data/import /data/backups && chown -R node:node /data && chmod 700 /data/files /data/import /data/backups
+RUN mkdir -p /data/files /data/import /data/backups /data/update && chown -R node:node /data && chmod 700 /data/files /data/import /data/backups \
+  && chmod 755 /data/update
 ENV MARIE_BIND=0.0.0.0 MARIE_PORT=3940 MARIE_FILE_DIR=/data/files MARIE_OCR_DIR=/app/ocr-models MARIE_WEB_DIR=/app/packages/web/dist
 USER node
 EXPOSE 3940

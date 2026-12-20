@@ -146,3 +146,71 @@ Not tested, assumed:
   and root; PVE 8 or 9 is assumed, not checked.
 - `--version` needs a release that contains the scripts (none does yet); until
   then `--source-archive` of `git archive`.
+
+## Updates from the web app, host side (2026-12-20, ADR-0064 slice 1)
+
+Built, tested with stand-ins only (`test-installer.sh`, 245 checks; the new ones
+cover the heartbeat, a good request, 20 refusals, a request with the flag for an
+installed version that cannot be compared, the three failure codes, the units).
+
+Parts:
+
+- Volume `update` (`deploy/compose.yaml`), mounted into `marie` only at
+  `/data/update` (`MARIE_UPDATE_DIR`); the Dockerfile creates the directory
+  owned by `node`, mode 755 (the host reads, the server writes). `deploy/marie
+  update-dir` prints its mount point on the host (`docker volume inspect`),
+  status 1 without output when the volume is missing.
+- `update-agent.sh` (root, every minute, `flock` on `/run/marie-update.lock`):
+  finds the folder through `update-dir` of `current` (none: exit 0), writes
+  `host.json` (also every 30 s while an update runs, so that a long update does
+  not look like a missing service), reads `request.json` and decides. The file
+  is opened with `O_NOFOLLOW`, must be a regular file of at most 4 KB, strict
+  JSON (no duplicate keys, no `NaN`) with exactly `id`, `tag`, `requestedAt`,
+  `allowUncomparable`; the id is a uuid, the tag a release tag, the time not
+  older than 15 minutes and not more than 5 in the future. The version rule
+  runs in bash with `marie_version_cmp`: newer than installed; or the installed
+  name is no tag and the request says `allowUncomparable` (then `--force`). The
+  request file is removed before anything runs, in every case. A refusal writes
+  `failed` / `refused`; the state holds an id or tag only if it has the right
+  form. All files are written through `python3 -I` and `json.dumps` to a random
+  temporary name in the same folder and renamed (mode 644), so a link planted
+  by the server is replaced, not followed.
+- `update.sh` with `MARIE_UPDATE_STEP_FILE`: writes `downloading`; `deploy/marie
+  update` writes `backup`, `building`, `starting` to the same file; the agent
+  polls it (`MARIE_UPDATE_POLL`, 1 s) and mirrors it into `state.json`. Exit
+  status 10 (download), 11 (unpacking), 12 (`deploy/marie update`), else 1; the
+  agent maps them to `download_failed`, `unpack_failed`, `update_failed`. Without
+  the variable nothing changes (status 1 for all). After switching `current`,
+  `update.sh` runs `install-units.sh` of the new source (a failure only warns).
+- Units: `marie-update.service` (oneshot, no start timeout) and
+  `marie-update.timer` (`OnBootSec=2min`, `OnUnitInactiveSec=1min`).
+  `install-units.sh` installs all four units idempotently; the units point to
+  `<target>/current/deploy`, so they follow `current` (as the backup unit did
+  when installed through the link). `install.sh` calls it; `ship.sh` runs it on
+  the VM before `deploy/marie update` (a failure only warns).
+
+Limits, not tested:
+
+- Nothing ran on a real VM: not `flock` (the test machine is macOS; the lock
+  test is skipped there and ran nowhere), not systemd, not Docker's mount point,
+  not a real update from the web app. A first real run must show: `systemctl
+  list-timers` lists `marie-update.timer`; `host.json` appears in the folder of
+  `deploy/marie update-dir` and its time moves every minute; a request written
+  by the server leads to a `state.json` that walks through `downloading`,
+  `backup`, `building`, `starting`, `done`; `/var/log/marie-update.log` holds
+  the output; after the update the new release has the units pointing to
+  `current` and the next heartbeat names it.
+- `deploy/marie update` replaces the `marie` container in the middle of the
+  job; the agent runs outside it and keeps writing, but the step `starting`
+  covers migrations and the restart as a whole.
+- The heartbeat stops only if the agent itself is stopped; the server's
+  three-minute rule is its own. An update that needs longer than the unit
+  allows does not exist (`TimeoutStartSec=infinity`); a hung build blocks the
+  timer until someone stops the unit.
+- A VM set up before needs `install-units.sh` once (or an update through
+  `update.sh`/`ship.sh` from a source that has it); the volume `update` appears
+  with the next `deploy/marie update`. A plain Docker installation has neither
+  units nor agent: the page shows the command instead.
+- A server that was taken over can write the volume: the worst it reaches is a
+  real, newer release of `makerwolf/marie` from GitHub, as the ADR says; the
+  download itself has no checksum beyond HTTPS.

@@ -1257,6 +1257,13 @@ export interface BackupRunTable {
   archive_name: string;
 }
 
+export interface UpdateSettingTable {
+  singleton: Generated<boolean>;
+  check_enabled: Generated<boolean>;
+  updated_at: Generated<Date>;
+  updated_by_user: string | null;
+}
+
 export interface BackupSettingTable {
   singleton: Generated<boolean>;
   nightly_include_import: Generated<boolean>;
@@ -1381,6 +1388,7 @@ export interface Database {
   backup_run: BackupRunTable;
   restore_run: RestoreRunTable;
   backup_setting: BackupSettingTable;
+  update_setting: UpdateSettingTable;
   oauth_record: OAuthRecordTable;
   oauth_signing_key: OAuthSigningKeyTable;
   schema_migration: SchemaMigrationTable;

@@ -15,6 +15,12 @@ screens were not yet tried with real books; what is open is listed in
 
 ### New
 
+- **Updates from the web app** (ADR-0064): MARIE asks GitHub once a day
+  for the newest release (it can be switched off) and shows it on the page
+  "Aktualisierung" of the settings. On a VM set up with the Proxmox
+  installer the owner of the installation starts the update there, with
+  password and code; a service on the host makes the backup, builds and
+  restarts. Never run on a real installation.
 - **Backups in the web app** (ADR-0034): on the page "Backup" of the
   settings the owner of the installation starts a backup, downloads it,
   uploads one, deletes one and restores the installation from one. A

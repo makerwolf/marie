@@ -5,13 +5,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PgBackupKeyStore, NotInstallationOwnerError, backupSettingNightlyIncludeImport, listBackupKeysSealed, recordBackupRun, resealBackupKey } from './backup-key-store.js';
+import { PgUpdateSettingStore } from './update-setting-store.js';
 import { createOrganization } from './bootstrap.js';
 import { createDatabase } from './connection.js';
 import { SetupClosedError, runSetup } from './setup.js';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from './testing.js';
 
-const TABLES = ['installation', 'backup_key', 'backup_run', 'backup_setting'];
-const APP_FUNCTIONS = ['installation_owner_set_initial', 'installation_owner', 'backup_status', 'backup_key_add', 'backup_key_list_for_owner', 'backup_setting_get', 'backup_setting_set'];
+const TABLES = ['installation', 'backup_key', 'backup_run', 'backup_setting', 'update_setting'];
+const APP_FUNCTIONS = ['installation_owner_set_initial', 'installation_owner', 'backup_status', 'backup_key_add', 'backup_key_list_for_owner', 'backup_setting_get', 'backup_setting_set', 'update_setting_get', 'update_setting_set'];
 const OWNER_FUNCTIONS = ['backup_key_sealed_list', 'backup_key_reseal', 'backup_run_record'];
 const T0 = new Date('2026-12-05T10:00:00Z');
 
@@ -158,6 +159,18 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation on Po
       await store.setNightlyIncludeImport(alice.ownerUserId, false, new Date(T0.getTime() + 1000));
       expect(await store.nightlyIncludeImport()).toBe(false);
       expect((await t.admin.query(`SELECT count(*)::int AS n FROM backup_setting`)).rows[0]).toEqual({ n: 1 });
+    });
+
+    it('lets only the owner of the installation set the update check, which is on by default', async () => {
+      const updates = new PgUpdateSettingStore(t.db);
+      expect(await updates.checkEnabled()).toBe(true);
+      await expect(updates.setCheckEnabled(bob.ownerUserId, false, T0)).rejects.toBeInstanceOf(NotInstallationOwnerError);
+      expect(await updates.checkEnabled()).toBe(true);
+      await updates.setCheckEnabled(alice.ownerUserId, false, T0);
+      expect(await updates.checkEnabled()).toBe(false);
+      await updates.setCheckEnabled(alice.ownerUserId, true, new Date(T0.getTime() + 1000));
+      expect(await updates.checkEnabled()).toBe(true);
+      expect((await t.admin.query(`SELECT count(*)::int AS n FROM update_setting`)).rows[0]).toEqual({ n: 1 });
     });
 
     it('records finished backups and shows the last one in the status', async () => {

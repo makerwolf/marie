@@ -25,6 +25,7 @@ import { ZipStreamWriter } from '../handover/zip.js';
 import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupArchiveService } from './backup-archive-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
+import type { UpdateService } from '../update/update-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
 import { ClientGoneError, writeChunk } from './stream-write.js';
@@ -73,6 +74,8 @@ export interface ApiOptions {
   readonly backupKeys?: BackupKeyService | undefined;
   /** Backups started and downloaded in the web app; absent (no MARIE_BACKUP_DIR): `server` of the status is null and the routes answer 409 `backup_service_unavailable`. */
   readonly backupArchives?: BackupArchiveService | undefined;
+  /** Updates from the web app (ADR-0064); absent: its routes answer 404. */
+  readonly updates?: UpdateService | undefined;
   readonly onCommandError?: ((report: CommandErrorReport) => void) | undefined;
   readonly log?: ((line: string) => void) | undefined;
 }
@@ -529,6 +532,39 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (value === undefined) throw new HttpError(400, 'invalid_input', '"nightlyIncludeImport" must be true or false.');
     await backupKeys().setNightlyIncludeImport(signed, value);
     sendJson(res, 200, { nightlyIncludeImport: value }, { 'Cache-Control': 'no-store' });
+  });
+  // Updates from the web app (ADR-0064): the installation owner only, by their session; an agent's token reaches none of these routes.
+  const updates = (): UpdateService => {
+    if (options.updates === undefined) throw new HttpError(404, 'not_found', 'No such endpoint.');
+    return options.updates;
+  };
+  route('GET', '/api/installation/update', async (req, res) => {
+    const signed = await authenticate(req);
+    sendJson(res, 200, await updates().view(signed), { 'Cache-Control': 'no-store' });
+  });
+  route('PUT', '/api/installation/update-settings', async (req, res) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const value = optionalBoolean(body, 'checkEnabled');
+    if (value === undefined) throw new HttpError(400, 'invalid_input', '"checkEnabled" must be true or false.');
+    await updates().setCheckEnabled(signed, value);
+    sendJson(res, 200, { checkEnabled: value }, { 'Cache-Control': 'no-store' });
+  });
+  route('POST', '/api/installation/update/check', async (req, res) => {
+    const signed = await authenticate(req);
+    sendJson(res, 200, await updates().check(signed), { 'Cache-Control': 'no-store' });
+  });
+  route('POST', '/api/installation/update', async (req, res, info) => {
+    const signed = await authenticate(req);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const request = await updates().start(signed, {
+      tag: stringField(body, 'tag', 40),
+      allowUncomparable: optionalBoolean(body, 'allowUncomparable') ?? false,
+      currentPassword: stringField(body, 'password', 1024),
+      code: stringField(body, 'code', 64),
+      address: info.address,
+    });
+    sendJson(res, 202, { request }, { 'Cache-Control': 'no-store' });
   });
   route('POST', '/api/installation/backup-key', async (req, res, info) => {
     const signed = await authenticate(req);

@@ -220,6 +220,22 @@ an installation that came from `ship.sh` or `--source-archive`, because its
 version cannot be compared with a release: make sure the release is newer,
 then use `--force`.
 
+**Updates from the web app (ADR-0064).** The VM runs a small service of its own,
+`marie-update.timer` (every minute, as root), that talks to the web app through
+the volume `update` only: it writes a heartbeat, and when the owner of the
+installation asks for an update in the web app it checks the request (a real,
+newer release tag; not older than 15 minutes) and runs `update.sh`. Its output
+is in `/var/log/marie-update.log`. `deploy/marie update-dir` prints where the
+volume lives on the host (it fails quietly while the volume does not exist).
+The units are installed by `install.sh`, installed again by every `update.sh`
+and by `ship.sh`; on a VM set up before this existed, once:
+
+```bash
+/opt/marie/current/deploy/proxmox/install-units.sh   # an update through update.sh or ship.sh does the same
+systemctl status marie-update.timer
+journalctl -u marie-update.service -n 20
+```
+
 The manual way follows; it is also the way for `ship.sh`, which sends the
 source of your own checkout.
 

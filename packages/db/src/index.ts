@@ -6,6 +6,7 @@ export * from './member-repository.js';
 export * from './handover-repository.js';
 export * from './inquiry-repository.js';
 export * from './backup-key-store.js';
+export * from './update-setting-store.js';
 export * from './bank-account-repository.js';
 export * from './bank-connection-repository.js';
 export * from './bank-fetch-key-repository.js';

@@ -1,10 +1,11 @@
 # ADR-0064: Updates from the web app: the server looks for a release, a service on the host installs it
 
-- Status: Accepted (the owner, 2026-12-20: "ADR und bauen"); slice 1 is
-  being built.
+- Status: Accepted (the owner, 2026-12-20: "ADR und bauen"); slice 1 built
+  the same day, see "As built (2026-12-20)". Never run on a real
+  installation.
 - Decided by: the owner, on a proposal of the main session
 - Date: 2026-12-20
-- Builds on: [ADR-0034](0034-backup-key.md) (the backup before an update;
+- Builds on: [ADR-0034](0034-backup-key-and-recovery-sheet-in-the-web-app.md) (the backup before an update;
   the service `backup` and its files as the pattern for work the server
   must not do itself), docs/spikes/0033 (the layout `/opt/marie/releases`,
   `update.sh`)
@@ -144,3 +145,58 @@ without a tool; that must stay so.
   the command.
 - The first installation of the host service needs one run on the host
   (an update or `ship.sh` from a source that has it).
+
+## As built (2026-12-20)
+
+Slice 1, migration 0106 (`update_setting`). Server: `packages/server/src/update/`
+(release checker, version order, the files, the service), routes
+`GET /api/installation/update`, `PUT /api/installation/update-settings`,
+`POST /api/installation/update/check`, `POST /api/installation/update`.
+Web: `/settings/update`. Host: `deploy/proxmox/update-agent.sh`,
+`install-units.sh`, `marie-update.service` and `.timer`, the volume
+`update`, `deploy/marie update-dir`; `update.sh` and `deploy/marie update`
+report their steps through `MARIE_UPDATE_STEP_FILE`. The host side is
+described in docs/spikes/0033-deployment-notes.md.
+
+Different from the decision, or settled while building:
+
+- **The name the host reports decides the comparison** while the host
+  service answers. `MARIE_VERSION` is the version of `package.json`: it has
+  no `v`, and a source copied by `ship.sh` carries it too, although the host
+  knows that installation as `local-…` and updates it only with the
+  person's confirmation. Without a host service the server compares with
+  `v` + `MARIE_VERSION` (point 3 said `MARIE_VERSION` alone).
+- The host service writes its heartbeat every 30 seconds while an update
+  runs, and at its next run marks an update that was cut off (a reboot) as
+  `failed` with `update_failed`.
+- The host service removes `request.json` before it acts, whatever the
+  answer; the server treats a state with the id of the request as its
+  answer.
+- `GET /api/installation/update` answers a person who is not the owner of
+  the installation with `{ isInstallationOwner: false }`, as the backup
+  status does; the other routes refuse.
+- A change of the switch is in the audit log
+  (`installation.update_settings_set`).
+- The row of the settings overview does not say that an update is
+  available (point 7).
+
+Limits:
+
+- Nothing ran on a real installation: not the timer, the lock (`flock`),
+  the mount point of the volume as the host sees it, or a whole update
+  from the click to the new version. The scripts were tested with
+  stand-ins for Docker, curl and systemd; `deploy/smoke-test.sh` shows that
+  the image and the Compose file with the new volume start.
+- The checker never asked the real GitHub; a redirect is refused, so a
+  renamed repository shows as a failed look.
+- A VM set up before needs `deploy/proxmox/install-units.sh` once (`ship.sh`
+  and `update.sh` from a source that has it run it).
+- A build that hangs blocks the service until a person stops the unit (no
+  time limit). The log `/var/log/marie-update.log` is not rotated.
+- The page shows "MARIE startet neu …" from failed requests, it does not
+  know the cause; the button to reload appears only on the page that saw
+  the update run; a failed state stays on the page until the next update.
+- The step `starting` covers the migrations and the restart.
+- The page was seen in component tests only: not in a browser, on a phone,
+  in dark mode or in English. The sentences were not read by the owner.
+- No e2e; `shellcheck` was not run (not installed).
