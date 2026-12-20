@@ -208,7 +208,10 @@ export const STRONG_MATCH_MAX_DAYS = 60;
  *   step 3, or step 4 with a name that is equal or contained (not an overlap): strong when the date lies at most
  *           `STRONG_MATCH_MAX_DAYS` days from the booking date (no date: not strong) and no other candidate of step 3 or 4 has the same
  *           date distance; not strong when the transaction has a tax-office or private proposal
- *   step 2 and 5  never
+ *   step 4 with an overlapping name, or step 5: strong only when the candidate's date stands in the text of the transaction (a card
+ *           payment names the day of the purchase) and no other candidate of step 3 to 5 has the date distance 0; not strong when the
+ *           transaction has a tax-office or private proposal
+ *   step 2  never
  *
  * Returns the index in `ranked` (0 or none).
  */
@@ -223,11 +226,13 @@ export function strongMatchIndex(ranked: readonly RankedCandidate[], options: { 
     const reason = entry.reasons.find((item): item is Extract<SuggestReason, { code: 'date_distance' }> => item.code === 'date_distance');
     return reason === undefined ? null : reason.days;
   };
-  if (step === 4) {
-    const name = first.reasons.find((item): item is Extract<SuggestReason, { code: 'name_close' }> => item.code === 'name_close');
-    if (name === undefined || name.how === 'overlap') return null;
-  } else if (step !== 3) return null;
-  if (options.hasOtherProposal) return null;
+  if (step === 2 || options.hasOtherProposal) return null;
+  const name = first.reasons.find((item): item is Extract<SuggestReason, { code: 'name_close' }> => item.code === 'name_close');
+  const known = step === 3 || (step === 4 && name !== undefined && name.how !== 'overlap');
+  if (!known) {
+    if (!first.reasons.some((item) => item.code === 'date_in_remittance')) return null;
+    return ranked.slice(1).some((other) => other.step >= 3 && distanceOf(other) === 0) ? null : 0;
+  }
   const distance = distanceOf(first);
   if (distance === null || distance > STRONG_MATCH_MAX_DAYS) return null;
   const clash = ranked.slice(1).some((other) => (other.step === 3 || other.step === 4) && distanceOf(other) === distance);

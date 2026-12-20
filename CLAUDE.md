@@ -1601,6 +1601,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   phone with its camera; photos in the dialog are lost when the page is reloaded; a receipt whose upload broke off lies in the inbox unmarked;
   `ui/Dialog.tsx` ignores a late `close` event of a dialog that is open again (all dialogs); the sentences were not read by the owner.
 
+- The date in the text makes a match very likely (built 2026-12-20, no migration, ADR-0020 last "As built"): equal amount and the date of the
+  document in the text of the movement are `strong` without a rival of the same day, on the bank page, for entries that exist and in "Beleg buchen";
+  a differing counterparty name does not count against it; not seen on screen; the handbook sentence was not read by the owner.
+
 ## Waiting for the owner
 
 - Several files per receipt (ADR-0065, 2026-12-20): `pnpm db:migrate` (migration 0107), `pnpm web:build`, restart the server; the VM:

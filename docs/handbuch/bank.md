@@ -196,6 +196,9 @@ fremder Währung, keine Teilzahlung):
 - Bekannte IBAN, oder gleicher oder enthaltener Name (nicht nur ähnlich): sehr wahrscheinlich, wenn das Datum
   höchstens 60 Tage entfernt ist, kein anderer Treffer dieser Art gleich weit entfernt ist und die Bewegung nicht
   als Zahlung an oder vom Finanzamt oder als private Zahlung erkannt wurde.
+- Gleicher Betrag, und das Datum des Belegs oder der Rechnung steht im Buchungstext (etwa bei einer Kartenzahlung):
+  sehr wahrscheinlich, auch wenn der Name nicht passt. Nicht, wenn ein zweiter Treffer mit demselben Betrag von diesem Tag
+  oder vom Buchungstag ist, und nicht bei einer Zahlung, die als Finanzamt oder privat erkannt wurde.
 - Nur der gleiche Betrag: nie.
 
 ### Sammelzahlung: passt sehr wahrscheinlich
