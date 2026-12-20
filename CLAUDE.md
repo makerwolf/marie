@@ -1643,7 +1643,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   test (receipts) with a stand-in observer, never seen in a browser or on a phone, no e2e loads a second page; the
   handbook sentences were not read by the owner.
 
+- Payment reference labels and a misread identifier (built 2026-12-20, no migration, ADR-0060 "As built (2026-12-20, payment
+  reference labels and a misread identifier)", `text-rules-10`, post-processing 6): a label of the document number or the payment
+  reference may be followed by "nummer", "nr", "number" or "no", glued or apart ("Zahlungsreferenznummer", "Referenz-Nr."); a
+  document number or payment reference of the model that is not in the text layer but equals exactly one token of it after folding
+  I/l/1, O/0, S/5, B/8, Z/2 becomes that token (`matched_text_layer`). Text-layer PDFs only; a token split by spaces is not found;
+  the pairs are MARIE's own choice; no joint-level test; the benchmark and a real model were not run; receipts read before keep
+  their values until read again; the sentence was not read by the owner.
+
 ## Waiting for the owner
+
+- Payment reference of an Amazon invoice (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open invoice 214 (reference `3BTSBQ74P2SV03I8`) and use "Noch einmal lesen lassen": the
+  reference should read with a capital I, without "Bitte prüfen".
 
 - Lists that load by themselves (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Scroll down "Belege", "Rechnungen", "Bank" and "Journal" where they hold more
