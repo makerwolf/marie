@@ -4,7 +4,7 @@
   being built.
 - Decided by: the owner, on a proposal of the main session
 - Date: 2026-12-20
-- Builds on: [ADR-0034](0034-backup-key.md) (the backup before an update;
+- Builds on: [ADR-0034](0034-backup-key-and-recovery-sheet-in-the-web-app.md) (the backup before an update;
   the service `backup` and its files as the pattern for work the server
   must not do itself), docs/spikes/0033 (the layout `/opt/marie/releases`,
   `update.sh`)
