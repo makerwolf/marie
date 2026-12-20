@@ -11,7 +11,8 @@ Dort steht auch, was getestet wurde und was nicht ([../spikes/0033-deployment-no
   `/opt/marie/marie.env`).
 - Im Programm: **Einstellungen**, Seite **Backup** (Backup-Schlüssel, Wiederherstellungsblatt,
   letztes Backup; auf einer Installation mit Backup-Dienst auch Backup starten, herunterladen
-  und wiederherstellen), siehe [sicherung.md](sicherung.md).
+  und wiederherstellen), siehe [sicherung.md](sicherung.md). Seite **Aktualisierung**: neue Version
+  suchen und einspielen, siehe den Abschnitt „Aktualisierung aus dem Programm“ unten.
 - Entwicklungsbefehle (`pnpm check`, `pnpm test:e2e` und so weiter) stehen nur im
   [README des Projekts](../../README.md) und in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
@@ -118,6 +119,33 @@ stehen in [../DEPLOYMENT.md](../DEPLOYMENT.md), Abschnitt "Proxmox". Woran man d
 
 `up` baut ein vorhandenes Image nicht neu; nach jeder Änderung am Quellcode verwenden Sie `update`.
 Führen Sie auf einer Installation nie `docker compose down --volumes` aus: Das löscht die Daten.
+
+## Aktualisierung aus dem Programm
+
+Unter **Einstellungen > Aktualisierung** (`/settings/update`) sieht die Person, die die Installation
+eingerichtet hat, ob es eine neuere Version von MARIE gibt, was in ihr neu ist, und kann sie einspielen
+(ADR-0064). Andere Personen sehen dort nur einen Satz.
+
+- **Nachsehen.** Der Server fragt beim Start, dann einmal am Tag und auf „Jetzt prüfen“ bei GitHub
+  (`api.github.com`, die Veröffentlichungen von `makerwolf/marie`) nach der neuesten Version. Dabei verlässt
+  den Server nur diese Anfrage: GitHub sieht die Adresse des Servers, aber keine Daten der Installation und
+  nicht einmal die Versionsnummer. Mit dem Schalter „Nach neuen Versionen suchen“ schalten Sie das Nachsehen
+  aus; dann fragt der Server gar nicht. Die Beschreibung der Version wird als Text angezeigt, nie als HTML.
+- **Aktualisieren.** Der Knopf erscheint nur, wenn die installierte Version älter als die neueste ist (oder
+  keine veröffentlichte Version ist; dann müssen Sie das bestätigen) und der Aktualisierungsdienst auf dem
+  Rechner sich in den letzten Minuten gemeldet hat. Sie bestätigen mit Passwort und Code aus der App, wie bei
+  einer Wiederherstellung. MARIE selbst darf den Rechner nicht verändern: Es legt nur einen Auftrag in einen
+  gemeinsamen Ordner, und der Dienst auf dem Rechner (`deploy/proxmox/update-agent.sh`, jede Minute) führt
+  `deploy/proxmox/update.sh` aus. **Das Backup vor der Aktualisierung macht dieses Skript von selbst**
+  (dasselbe wie bei `deploy/marie update`, ohne die Exporte aus dem alten System).
+- **Während es läuft** zeigt die Seite die Schritte (Herunterladen, Backup, Bauen, Neustart). MARIE ist
+  einige Minuten nicht erreichbar; die Seite sagt „MARIE startet neu …“ und fragt weiter. Am Ende steht die
+  neue Version und ein Knopf zum Neuladen, oder der Schritt, der gescheitert ist, mit dem Befehl, den Sie auf
+  dem Rechner ausführen.
+- **Ohne Dienst auf dem Rechner** (Entwicklung, einfache Docker-Installation, eine VM, die den Dienst noch
+  nicht hat) zeigt die Seite statt des Knopfes den Befehl `sudo /opt/marie/current/deploy/proxmox/update.sh`.
+- **Zurück** gibt es nicht mit einem Knopf: Die Datenbank wird nur vorwärts migriert. Der Weg zurück ist das
+  Backup, das vorher gemacht wurde, eingespielt mit der älteren Version (siehe [sicherung.md](sicherung.md)).
 
 ## Backup
 
@@ -342,5 +370,6 @@ erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `au
 ## Siehe auch
 
 - [../DEPLOYMENT.md](../DEPLOYMENT.md), [../spikes/0033-deployment-notes.md](../spikes/0033-deployment-notes.md)
-- [sicherung.md](sicherung.md), [einstellungen.md](einstellungen.md), [agenten.md](agenten.md)
+- [sicherung.md](sicherung.md) (das Backup vor einer Aktualisierung), [einstellungen.md](einstellungen.md), [agenten.md](agenten.md)
 - [../adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md](../adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md)
+- [../adr/0064-updates-from-the-web-app.md](../adr/0064-updates-from-the-web-app.md)
