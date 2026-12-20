@@ -132,6 +132,15 @@ export function movementFits(movement: Pick<Movement, 'openAmount'>, receipt: { 
   return foreign || receipt.grossTotal === null || Math.abs(movement.openAmount) >= receipt.grossTotal;
 }
 
+/**
+ * The one movement the rules choose beforehand for the receipt (a very likely one or the clearly best one) when the receipt fits it, else
+ * undefined. The dialog (which then makes the draft by itself) and the line in the action bar of the review use this one decision.
+ */
+export function preselectedMovement(offer: Pick<Offer, 'answer' | 'accounts'>, receipt: { readonly grossTotal: number | null }, foreign: boolean, tillReceipt: boolean): Movement | undefined {
+  const { selected } = effectiveChoice(undefined, { ...offer, picked: undefined }, tillReceipt);
+  return selected.kind === 'movement' && movementFits(selected.movement, receipt, foreign) ? selected.movement : undefined;
+}
+
 /** What to tell the person about a bank account chosen without a movement, from what the statements hold. */
 export function accountHint(lastBookingDate: string | null | undefined, paymentIso: string | undefined): 'imported_through' | 'not_imported' | undefined {
   if (paymentIso === undefined || lastBookingDate === undefined) return undefined;

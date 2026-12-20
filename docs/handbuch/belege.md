@@ -293,6 +293,11 @@ Unter den Feldern stehen die Aktionen:
   Steht die Zahlung schon auf dem Konto und ist **Eindeutige Zuordnungen automatisch buchen** eingeschaltet
   ([bank.md](bank.md)), ordnet MARIE sie dem Beleg zu und bucht ihn gleich; ein Hinweis mit Link zur Kontobewegung sagt es.
 - Ist der Beleg bereit und gespeichert, heißt der Hauptknopf weiter **Buchen** und öffnet den Dialog.
+- Unter den Knöpfen steht eine Zeile zur Zahlung, bevor Sie buchen. Wählt MARIE die Kontobewegung schon vorab, steht dort
+  **Zahlung:** mit Datum, Betrag, Gegenseite und Konto; **Buchen** nimmt genau diese. Daneben gibt es **Andere Zahlung**:
+  der Dialog öffnet dann beim Formular und macht keinen Entwurf von selbst. Gibt es Kontobewegungen, aber keine klare,
+  steht dort, dass Sie die Zahlung beim Buchen wählen; gibt es keine, steht das auch dort. Die Zeile sucht nach dem
+  gespeicherten Beleg: Mit ungespeicherten Änderungen sagt sie, dass die Zahlung nach dem Speichern gesucht wird.
 - **Ablehnen …** öffnet **Beleg ablehnen** mit dem Pflichtfeld **Begründung**. Ein abgelehnter Beleg wird nicht
   gebucht.
 - Strg/⌘ Enter macht den jeweils nächsten Schritt: als bereit markieren und das Buchen öffnen.

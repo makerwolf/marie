@@ -365,7 +365,7 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
           ) : undefined
         }
       />
-      <JustBookedNotice />
+      <JustBookedNotice on="list" />
       <PagesDialog
         files={asking?.files}
         onCancel={() => setAsking(undefined)}

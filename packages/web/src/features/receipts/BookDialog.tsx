@@ -18,8 +18,7 @@ import { useRefreshBank } from '../bank/bankQueries';
 import { settleRequestParts } from '../bank/settleModel';
 import { VatRateLine, PaidSuggestion } from './BookFxRates';
 import { BookPayment, useBookPaymentData, usePaymentChoice } from './BookPayment';
-import { useRememberJustBooked } from './JustBookedNotice';
-import { movementFits } from './bookPaymentModel';
+import { preselectedMovement } from './bookPaymentModel';
 import { counterpartyLabel } from './MovementOption';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
@@ -60,15 +59,19 @@ export function BookDialog({
   onNext,
   nextAvailable,
   onRefused,
+  autoDraft = true,
 }: {
   /** The booking refused a field of the receipt (the private share of a line, by the code of the refusal): the review shows the sentence at the field. */
   onRefused?: (field: string, code: string) => void;
+  /** The draft is made by itself when the rules choose one movement beforehand (default). False: the dialog opens at the form ("Andere Zahlung"). */
+  autoDraft?: boolean;
   open: boolean;
   onClose: () => void;
   receipt: ReceiptDetail;
   /** The receipt has a draft entry from an earlier attempt: start at the preview. */
   existingDraft: string | undefined;
-  onNext: () => void;
+  /** On to the next receipt; `booked` is the entry "Buchen und weiter" just posted (the next page names it). */
+  onNext: (booked?: { id: string; sequenceNo: number | null }) => void;
   nextAvailable: boolean;
 }) {
   const i18n = useI18n();
@@ -86,7 +89,6 @@ export function BookDialog({
   const autoTried = useRef(false);
   const autoRunning = useRef(false);
   const autoCancelled = useRef(false);
-  const rememberJustBooked = useRememberJustBooked();
   const today = todayIso();
   const baseCurrency = useSession().organization.baseCurrency;
   // An income receipt is money received (ADR-0045): the words of the form and of the steps speak of receiving, not of paying.
@@ -283,8 +285,7 @@ export function BookDialog({
       setEntry(posted);
       setStep('done');
       if (andNext) {
-        rememberJustBooked({ id: posted.id, sequenceNo: posted.sequenceNo ?? null });
-        onNext();
+        onNext({ id: posted.id, sequenceNo: posted.sequenceNo ?? null });
       }
       await refresh();
     },
@@ -305,7 +306,7 @@ export function BookDialog({
   // The payment is clear when the dialog opens: one movement chosen beforehand by the rules (not by the person), the receipt fits it and the
   // form needs no input. The draft is made at once and the dialog opens at the preview. Once per opening: after "Zahlung ändern" it stays a form.
   const knowledgeLoading = knowledge.isLoading || profiles.isLoading;
-  const autoReady = open && step === 'form' && existingDraft === undefined && !paymentData.loading && !knowledgeLoading && !choice.byPerson && selected.kind === 'movement' && movementFits(selected.movement, receipt, foreign) && formValid;
+  const autoReady = open && step === 'form' && existingDraft === undefined && !paymentData.loading && !knowledgeLoading && !choice.byPerson && autoDraft && preselectedMovement(paymentData, receipt, foreign, receipt.kind === 'till_receipt') !== undefined && formValid;
   useEffect(() => {
     if (!autoReady || autoTried.current || book.isPending) return;
     autoTried.current = true;
@@ -425,7 +426,7 @@ export function BookDialog({
     ) : step === 'done' && draftId !== undefined ? (
       <div className="cluster">
         {nextAvailable && (
-          <button type="button" className="btn btn-primary" onClick={onNext} data-testid="next-receipt">
+          <button type="button" className="btn btn-primary" onClick={() => onNext()} data-testid="next-receipt">
             {t('book.next')} <kbd>n</kbd>
           </button>
         )}
