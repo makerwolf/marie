@@ -1605,7 +1605,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   document in the text of the movement are `strong` without a rival of the same day, on the bank page, for entries that exist and in "Beleg buchen";
   a differing counterparty name does not count against it; not seen on screen; the handbook sentence was not read by the owner.
 
+- Very likely matches in the bank list (ADR-0020 "As built (2026-12-20): very likely matches in the list", no migration,
+  `bank_transaction.strong_proposals`): the row of an open movement shows its one very likely proposal with "Zuordnen und buchen" (match or
+  settlement, then `journal.post`), and "Alle ansehen und buchen" books the chosen ones one after the other in the browser. The newest 200 open
+  movements only; the rule which proposal wins lives twice (`strong-winner.ts` and the web's `strongView.ts`); the row names the first reason, not
+  the deciding one; no line on the overview; nothing is booked without a click (booking the clearest case by itself is asked, not decided); the
+  column beside the row (from 64rem list width) was not seen, only the form below the row in one e2e screenshot; not on a phone, in dark mode or in
+  English; the dialog for all has component tests only; the sentences were not read by the owner. Posting on the transaction panel now moves the
+  keyboard before the lists refresh (`DraftEntry` in `TransactionDetail.tsx`).
+
 ## Waiting for the owner
+
+- Very likely matches in the bank list (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. On "Bank" with the state "Offen" look at the rows with "Passt sehr wahrscheinlich", press "Zuordnen und buchen"
+  on one, open "Alle ansehen und buchen", take one out and book the rest. Read the sentences. Say whether the clearest case (number in the text,
+  equal amount, no second candidate) should be booked without a click, as a setting that is off by default, and whether the overview should name
+  the count.
 
 - Several files per receipt (ADR-0065, 2026-12-20): `pnpm db:migrate` (migration 0107), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Upload two photos of one receipt, open the first, "Datei hinzufügen, Anderen Beleg übernehmen", then "Noch
