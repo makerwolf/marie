@@ -1,13 +1,14 @@
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, type Readable, type Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ARCHIVE_NAME, asJobState, dirs, ensureDirs, writeJsonAtomic, type JobRequest } from './backup-files.js';
+import { ARCHIVE_NAME, asJobRequest, asJobState, dirs, ensureDirs, writeJsonAtomic, type JobRequest } from './backup-files.js';
 import { BackupWorker, pgEnvironment, type ToolProcess, type ToolRunner, type WorkerKeys } from './backup-worker.js';
 
 const ID = '11111111-1111-4111-8111-111111111111';
-const request = (id = ID): JobRequest => ({ id, kind: 'backup', requestedAt: '2026-12-19T10:00:00.000Z', requestedBy: 'user-1' });
+const request = (id = ID, extra: Partial<JobRequest> = {}): JobRequest => ({ id, kind: 'backup', requestedAt: '2026-12-19T10:00:00.000Z', requestedBy: 'user-1', ...extra });
 
 interface Call {
   command: string;
@@ -24,8 +25,8 @@ class FakeRunner implements ToolRunner {
     const stdin = new PassThrough();
     const stdout = new PassThrough();
     stdin.resume();
-    const label = spec.command === 'tar' ? (spec.args.includes('-C') ? (spec.args.includes('--exclude=.tmp-*') ? 'tar-files' : 'tar-pack') : spec.args[1] === '-' ? 'tar-list-stdin' : 'tar-list') : spec.command;
-    const text = { pg_dump: 'DUMP', 'tar-files': 'FILES', 'tar-pack': 'INNER' }[label as string];
+    const label = spec.command === 'tar' ? (spec.args.includes('-C') ? (spec.args.includes('--exclude=.tmp-*') ? 'tar-files' : spec.args.includes('--exclude=.partial-*') ? 'tar-import' : 'tar-pack') : spec.args[1] === '-' ? 'tar-list-stdin' : 'tar-list') : spec.command;
+    const text = { pg_dump: 'DUMP', 'tar-files': 'FILES', 'tar-pack': 'INNER', 'tar-import': 'IMPORT' }[label as string];
     const exit = new Promise<number>((resolve) => {
       setImmediate(() => {
         if (text !== undefined) stdout.write(text);
@@ -66,10 +67,12 @@ describe('BackupWorker', () => {
   });
   afterEach(async () => rm(root, { recursive: true, force: true }));
 
-  const make = (runner: FakeRunner, keys: WorkerKeys, recorded: Array<{ archiveName: string; fingerprint: string }> = []) =>
+  const importDir = (): string => join(root, 'imp');
+  const make = (runner: FakeRunner, keys: WorkerKeys, recorded: Array<{ archiveName: string; fingerprint: string }> = [], withImportFolder = true) =>
     new BackupWorker({
       directory: join(root, 'vol'),
       filesDirectory: filesDir,
+      ...(withImportFolder && { importDirectory: importDir() }),
       databaseAdminUrl: 'postgres://marie_admin:s3cret%2Fpw@postgres:5432/marie',
       runner,
       keys,
@@ -78,7 +81,7 @@ describe('BackupWorker', () => {
       log: () => undefined,
     });
   const stateOf = async (id = ID) => asJobState(JSON.parse(await readFile(join(dirs(join(root, 'vol')).state, `${id}.json`), 'utf8')));
-  const enqueue = (id = ID) => writeJsonAtomic(join(dirs(join(root, 'vol')).jobs, `${id}.json`), request(id));
+  const enqueue = (id = ID, extra: Partial<JobRequest> = {}) => writeJsonAtomic(join(dirs(join(root, 'vol')).jobs, `${id}.json`), request(id, extra));
 
   it('makes an encrypted archive, records it, and leaves no scratch and no request', async () => {
     const runner = new FakeRunner();
@@ -158,6 +161,71 @@ describe('BackupWorker', () => {
     expect(await readdir(volume)).not.toContain('.work-old');
     expect(await readdir(d.archives)).toEqual([]);
     expect(await stateOf()).toMatchObject({ status: 'failed', error: { code: 'failed', changed: false } });
+  });
+
+  describe('with the exports of the old system', () => {
+    it('adds import.tar between the files and the encryption when asked, leaving out partial exports and restore directories', async () => {
+      const runner = new FakeRunner();
+      await enqueue(ID, { includeImport: true });
+      await make(runner, fakeKeys(true)).tick();
+      expect(await stateOf()).toMatchObject({ status: 'done', error: null });
+      const tar = runner.calls.find((c) => c.args.includes('--exclude=.partial-*'));
+      expect(tar?.args).toEqual(expect.arrayContaining(['-C', importDir(), '--exclude=.partial-*', '--exclude=.restore-new-*', '--exclude=.restore-old-*']));
+      expect(runner.calls.find((c) => c.command === 'tar' && c.args.includes('SHA256SUMS') && c.args.includes('-cf'))?.args).toEqual(['-C', expect.stringContaining('.work-'), '-cf', '-', 'database.dump', 'files.tar', 'import.tar', 'SHA256SUMS']);
+      // a folder that did not exist is made (and archived empty)
+      expect(existsSync(importDir())).toBe(true);
+    });
+
+    it('reports the step "import" while it runs', async () => {
+      const steps: string[] = [];
+      const runner = new FakeRunner();
+      const worker = make(runner, fakeKeys(true));
+      await enqueue(ID, { includeImport: true });
+      const watch = setInterval(() => void stateOf().then((state) => state?.step != null && steps.at(-1) !== state.step && steps.push(state.step), () => undefined), 0);
+      await worker.tick();
+      clearInterval(watch);
+      expect(steps).toContain('import');
+    });
+
+    it('leaves the import folder out by default', async () => {
+      const runner = new FakeRunner();
+      await enqueue();
+      await make(runner, fakeKeys(true)).tick();
+      expect(runner.calls.some((c) => c.args.includes('--exclude=.partial-*'))).toBe(false);
+      expect(runner.calls.find((c) => c.command === 'tar' && c.args.includes('SHA256SUMS') && c.args.includes('-cf'))?.args).not.toContain('import.tar');
+      expect(existsSync(importDir())).toBe(false);
+    });
+
+    it('fails with import_not_available when asked on a worker without an import folder, before any tool runs', async () => {
+      const runner = new FakeRunner();
+      await enqueue(ID, { includeImport: true });
+      await make(runner, fakeKeys(true), [], false).tick();
+      expect(await stateOf()).toMatchObject({ status: 'failed', error: { code: 'import_not_available', changed: false } });
+      expect(runner.calls).toEqual([]);
+    });
+
+    it('fails when the tar of the import folder fails (status 2) and accepts a changed file (status 1)', async () => {
+      const runner = new FakeRunner();
+      runner.statuses.set('tar-import', 2);
+      await enqueue(ID, { includeImport: true });
+      await make(runner, fakeKeys(true)).tick();
+      expect(await stateOf()).toMatchObject({ status: 'failed', step: 'import', error: { code: 'failed', changed: false } });
+      expect(await readdir(dirs(join(root, 'vol')).archives)).toEqual([]);
+
+      const second = new FakeRunner();
+      second.statuses.set('tar-import', 1);
+      const other = '22222222-2222-4222-8222-222222222222';
+      await enqueue(other, { includeImport: true });
+      await make(second, fakeKeys(true)).tick();
+      expect((await stateOf(other))?.status).toBe('done');
+    });
+
+    it('reads includeImport strictly: only a boolean', async () => {
+      expect(asJobRequest({ ...request(), includeImport: true })).toMatchObject({ includeImport: true });
+      expect(asJobRequest({ ...request(), includeImport: false })?.includeImport).toBeUndefined();
+      expect(asJobRequest(request())?.includeImport).toBeUndefined();
+      for (const bad of ['true', 1, null, {}]) expect(asJobRequest({ ...request(), includeImport: bad })).toBeUndefined();
+    });
   });
 
   it('touches its heartbeat', async () => {

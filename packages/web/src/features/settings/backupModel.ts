@@ -33,7 +33,24 @@ export function sheetAsText(sheet: RecoverySheet, i18n: Pick<I18n, 't' | 'date'>
 }
 
 /** Steps of a backup and of a restore, in the order the server runs them. */
-export const BACKUP_STEPS = ['dump', 'files', 'encrypt', 'verify'] as const;
+export const BACKUP_STEPS = ['dump', 'files', 'import', 'encrypt', 'verify'] as const;
+
+/** Whether a backup takes the exports of the old system along: remembered in this browser, on by default. */
+export const INCLUDE_IMPORT_STORAGE = 'marie.backupIncludeImport';
+export function readIncludeImport(): boolean {
+  try {
+    return window.localStorage.getItem(INCLUDE_IMPORT_STORAGE) !== 'false';
+  } catch {
+    return true;
+  }
+}
+export function writeIncludeImport(value: boolean): void {
+  try {
+    window.localStorage.setItem(INCLUDE_IMPORT_STORAGE, value ? 'true' : 'false');
+  } catch {
+    // storage is off: the choice is for this visit only
+  }
+}
 export const RESTORE_STEPS = ['open', 'safety_backup', 'database', 'migrate', 'files', 'waiting_for_server', 'swap'] as const;
 
 /** The restore of the first-run setup makes no backup of the empty installation. */

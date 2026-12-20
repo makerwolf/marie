@@ -11,14 +11,15 @@ usage() {
   cat <<'USAGE'
 deploy/marie <command>
   up                  build if needed, apply migrations, start
-  update              backup, rebuild from the current source, restart
+  update              backup (without the import folder: an update does not touch it), rebuild from the current source, restart
   down                stop (the data stays)
   status              state of the services
   logs [service]      follow the logs
   setup-link          the link that opens the first-run setup (it carries the token)
   setup-token         the one-time token of the first-run setup, to type if the link cannot be used
-  backup [dir] [--unencrypted]  database and files into an encrypted archive (needs the backup key of the web app)
-  restore <archive> [--yes]     replace database and files with a backup (may ask for the backup key of the recovery sheet)
+  backup [dir] [--unencrypted] [--no-import]  database, files and the exports of the old system (the import folder) into an encrypted archive
+                      (needs the backup key of the web app); --no-import leaves the exports out
+  restore <archive> [--yes]     replace database and files with a backup, and the exports if it holds some (may ask for the backup key of the recovery sheet)
   reset-user <email>  new password, authenticator key and recovery codes
 USAGE
 }
@@ -80,12 +81,12 @@ cleanup() {
   trap '' EXIT INT TERM
   [ -z "$work" ] || rm -rf "$work"
   if [ -n "$restore_swapping" ]; then
-    echo "Restore interrupted during swap; leaving service stopped and staging directories intact (/data/files/$restore_swapping${restore_new:+, /data/files/$restore_new}). Inspect /data/files before starting MARIE." >&2
+    echo "Restore interrupted during swap; leaving service stopped and staging directories intact ($restore_swapping and, if the archive held exports, $restore_new, in /data/files and /data/import). Inspect both folders before starting MARIE." >&2
     restore_new=
     restore_stopped=
   fi
   if [ -n "$restore_new" ]; then
-    compose run --rm --no-deps -T -e RESTORE_NEW="$restore_new" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_NEW"' >/dev/null 2>&1 || true
+    compose run --rm --no-deps -T -e RESTORE_NEW="$restore_new" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_NEW" "/data/import/$RESTORE_NEW"' >/dev/null 2>&1 || true
   fi
   if [ -n "$restore_staging" ]; then
     as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
@@ -99,12 +100,13 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 backup() {
-  target= unencrypted= plain_if_no_key=
+  target= unencrypted= plain_if_no_key= with_import=1
   for argument in "$@"; do
     case "$argument" in
       --unencrypted) unencrypted=1 ;;
+      --no-import) with_import= ;; # the exports of the old system (the import folder) stay out; `update` does so: it does not touch that folder
       --plain-if-no-key) plain_if_no_key=1 ;; # for `update`: no key yet, write a plain archive and say so
-      -*) die "Usage: deploy/marie backup [directory] [--unencrypted]" ;;
+      -*) die "Usage: deploy/marie backup [directory] [--unencrypted] [--no-import]" ;;
       *) target="$argument" ;;
     esac
   done
@@ -149,21 +151,35 @@ backup() {
   if [ "$tar_status" -ne 0 ] && [ "$tar_status" -ne 1 ]; then
     die "Failed to archive /data/files (tar exited with status $tar_status)."
   fi
+  members=(database.dump files.tar)
+  if [ -n "$with_import" ]; then
+    # The exports of the old system. A fetch works in `.partial-*` and a finished export is not changed; a folder that is empty makes a small archive.
+    import_status=0
+    compose run --rm --no-deps -T --entrypoint tar marie \
+      -C /data/import --warning=no-file-changed --warning=no-file-removed --exclude='.partial-*' --exclude='.restore-new-*' --exclude='.restore-old-*' -cf - . > "$work/import.tar" \
+      || import_status=$?
+    if [ "$import_status" -ne 0 ] && [ "$import_status" -ne 1 ]; then
+      die "Failed to archive /data/import (tar exited with status $import_status)."
+    fi
+    [ -s "$work/import.tar" ] || die "The import archive is empty."
+    tar -tf "$work/import.tar" >/dev/null || die "The import archive cannot be read back."
+    members+=(import.tar)
+  fi
   as_admin pg_restore --list < "$work/database.dump" >/dev/null || die "The database dump cannot be read back."
   [ -s "$work/files.tar" ] || die "The file archive is empty."
   tar -tf "$work/files.tar" >/dev/null || die "The file archive cannot be read back."
   file_count="$(tar -tf "$work/files.tar" | wc -l)"
   [ "${file_count:-0}" -gt 0 ] || die "The file archive is empty."
-  (cd "$work" && sha database.dump files.tar > SHA256SUMS)
+  (cd "$work" && sha "${members[@]}" > SHA256SUMS)
   if [ -n "$unencrypted" ]; then
     archive="$target/marie-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar"
-    tar -C "$work" -cf "$archive.partial" database.dump files.tar SHA256SUMS
+    tar -C "$work" -cf "$archive.partial" "${members[@]}" SHA256SUMS
     mv "$archive.partial" "$archive"
     recorded=(unencrypted)
   else
     archive="$target/marie-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar.enc"
     # The server image encrypts with the current stored key and names it on stderr as `key <fingerprint>`.
-    tar -C "$work" -cf - database.dump files.tar SHA256SUMS | admin backup-encrypt > "$archive.partial" 2> "$work/encrypt.err" \
+    tar -C "$work" -cf - "${members[@]}" SHA256SUMS | admin backup-encrypt > "$archive.partial" 2> "$work/encrypt.err" \
       || { cat "$work/encrypt.err" >&2; die "The backup could not be encrypted."; }
     fingerprint="$(sed -n 's/^key //p' "$work/encrypt.err" | tail -n 1)"
     admin backup-decrypt < "$archive.partial" 2>/dev/null | tar -tf - >/dev/null \
@@ -223,14 +239,28 @@ restore() {
         typed=
       fi
     fi
-    tar -C "$work" -xf "$plain" database.dump files.tar SHA256SUMS || die "The decrypted archive cannot be read. Nothing was changed."
-    rm -f "$plain"
+    source_tar="$plain"
   else
-    tar -C "$work" -xf "$archive" database.dump files.tar SHA256SUMS
+    source_tar="$archive"
+  fi
+  # `import.tar` (the exports of the old system) is optional; tar fails when a named member is missing, so look first.
+  tar -tf "$source_tar" > "$work/members.txt" || die "The archive cannot be read. Nothing was changed."
+  members=(database.dump files.tar SHA256SUMS)
+  has_import=
+  if grep -qx 'import.tar' "$work/members.txt"; then has_import=1; members+=(import.tar); fi
+  tar -C "$work" -xf "$source_tar" "${members[@]}" || die "The decrypted archive cannot be read. Nothing was changed."
+  rm -f "$work/archive.tar" "$work/members.txt"
+  if [ -n "$has_import" ]; then
+    grep -q '  import.tar$' "$work/SHA256SUMS" || die "The archive holds import.tar without a checksum for it. Nothing was changed."
   fi
   (cd "$work" && sha -c SHA256SUMS >/dev/null) || die "The archive is damaged (checksum mismatch). Nothing was changed."
-  tar -tf "$work/files.tar" | awk '/^\// || /(^|\/)\.\.(\/|$)/ { bad=1 } END { exit bad }' \
-    || die "The file archive cannot be read or contains unsafe paths. Nothing was changed."
+  # Only regular files and directories, only relative paths without `..`.
+  for tree_tar in files.tar ${has_import:+import.tar}; do
+    tar -tf "$work/$tree_tar" | awk '/^\// || /(^|\/)\.\.(\/|$)/ { bad=1 } END { exit bad }' \
+      || die "The archive $tree_tar cannot be read or contains unsafe paths. Nothing was changed."
+    tar -tvf "$work/$tree_tar" | awk '$0 != "" && !/^[-d]/ { bad=1 } END { exit bad }' \
+      || die "The archive $tree_tar holds an entry that is neither a file nor a directory. Nothing was changed."
+  done
   if [ -z "$yes" ]; then
     echo "This replaces the database and all files of the installation '$project' with $archive."
     printf 'Type "restore" to continue: '
@@ -259,23 +289,31 @@ restore() {
   new_dir=".restore-new-$$"
   old_dir=".restore-old-$$"
   restore_new="$new_dir"
-  if ! compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c '
-    set -eu
-    rm -rf "/data/files/$RESTORE_NEW"
-    mkdir -p "/data/files/$RESTORE_NEW"
-    chmod 700 "/data/files/$RESTORE_NEW"
-    tar -C "/data/files/$RESTORE_NEW" --no-overwrite-dir -xf -
-  ' < "$work/files.tar"; then
-    compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_NEW"' >/dev/null 2>&1 || true
-    restore_new=
-    as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
-    restore_staging=
-    die "File archive restore failed. The existing database and files were not changed."
-  fi
+  # The trees this restore replaces: the stored files, and the import folder when the archive holds exports. Each is staged beside the live content
+  # (`<root>/.restore-new-<pid>`), then swapped one entry at a time (the live entries into `.restore-old-<pid>`, the new ones in). The scripts take the
+  # root through FILES_ROOT; a failure of a later stage puts every tree back.
+  trees=(/data/files)
+  [ -z "$has_import" ] || trees+=(/data/import)
+  for tree in "${trees[@]}"; do
+    tree_tar=files.tar
+    [ "$tree" = /data/files ] || tree_tar=import.tar
+    if ! compose run --rm --no-deps -T -e FILES_ROOT="$tree" -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c '
+      set -eu
+      rm -rf "$FILES_ROOT/$RESTORE_NEW"
+      mkdir -p "$FILES_ROOT/$RESTORE_NEW"
+      chmod 700 "$FILES_ROOT/$RESTORE_NEW"
+      tar -C "$FILES_ROOT/$RESTORE_NEW" --no-overwrite-dir -xf -
+    ' < "$work/$tree_tar"; then
+      compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_NEW" "/data/import/$RESTORE_NEW"' >/dev/null 2>&1 || true
+      restore_new=
+      as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
+      restore_staging=
+      die "Restore of $tree_tar failed. The existing database and files were not changed."
+    fi
+  done
 
-  restore_swapping="$old_dir"
-  swap_status=0
-  compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c '
+  # Swaps one tree: 0 done, 1 failed and rolled back (this tree), 2 failed and the rollback is incomplete.
+  swap_script='
     set -eu
     root="${FILES_ROOT:-/data/files}"
     rm -rf "$root/$RESTORE_OLD"
@@ -295,7 +333,7 @@ restore() {
         rm -rf "$root/$RESTORE_OLD"
         return 0
       fi
-      echo "Rollback incomplete ($rb_failed entry/entries could not be moved back). Previous files remain in $root/$RESTORE_OLD." >&2
+      echo "Rollback incomplete ($rb_failed entry/entries could not be moved back). Previous content remains in $root/$RESTORE_OLD." >&2
       return 2
     }
     failed=0
@@ -331,18 +369,73 @@ restore() {
       if rollback_old; then exit 1; else exit 2; fi
     fi
     rmdir "$root/$RESTORE_NEW"
-  ' || swap_status=$?
-  if [ "$swap_status" -ne 0 ]; then
-    restore_new=
-    as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
-    restore_staging=
-    restore_swapping=
-    if [ "$swap_status" -eq 2 ]; then
-      restore_stopped=
-      die "Failed to swap restored files into /data/files; rollback was incomplete. Remaining previous files are in /data/files/$old_dir. Service left stopped."
+  '
+  # Puts a swapped tree back (its new content out, the old one in): for a failure after the tree was swapped. 0 done, 2 incomplete.
+  rollback_script='
+    set -eu
+    root="${FILES_ROOT:-/data/files}"
+    if [ -d "$root/$RESTORE_OLD" ]; then
+      for p in "$root"/* "$root"/.*; do
+        base="${p##*/}"
+        case "$base" in .|..|"$RESTORE_OLD"|"$RESTORE_NEW") continue ;; esac
+        [ -e "$p" ] || [ -L "$p" ] || continue
+        rm -rf "$p"
+      done
+      rb_failed=0
+      for p in "$root/$RESTORE_OLD"/* "$root/$RESTORE_OLD"/.*; do
+        base="${p##*/}"
+        case "$base" in .|..) continue ;; esac
+        [ -e "$p" ] || [ -L "$p" ] || continue
+        if ! mv "$p" "$root/$base"; then
+          rb_failed=$((rb_failed + 1))
+        fi
+      done
+      rm -rf "$root/$RESTORE_NEW"
+      if [ "$rb_failed" -eq 0 ]; then
+        rm -rf "$root/$RESTORE_OLD"
+        exit 0
+      fi
+      echo "Rollback incomplete ($rb_failed entry/entries could not be moved back). Previous content remains in $root/$RESTORE_OLD." >&2
+      exit 2
     fi
-    die "Failed to swap restored files into /data/files. Rolled back."
-  fi
+  '
+  tree_run() { # <script> <root>
+    compose run --rm --no-deps -T -e FILES_ROOT="$2" -e RESTORE_NEW="$new_dir" -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c "$1"
+  }
+  # Puts back every tree in $swapped_trees; 0 if all are back.
+  rollback_trees() {
+    rb_all=0
+    for rb_tree in ${swapped_trees[@]+"${swapped_trees[@]}"}; do
+      rb_one=0
+      tree_run "$rollback_script" "$rb_tree" || rb_one=$?
+      [ "$rb_one" -eq 0 ] || rb_all=2
+    done
+    return "$rb_all"
+  }
+
+  restore_swapping="$old_dir"
+  swapped_trees=()
+  for tree in "${trees[@]}"; do
+    swap_status=0
+    tree_run "$swap_script" "$tree" || swap_status=$?
+    if [ "$swap_status" -ne 0 ]; then
+      # This tree rolled itself back (1) or not (2); the trees swapped before it are put back too.
+      earlier_status=0
+      rollback_trees || earlier_status=$?
+      restore_new=
+      as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
+      restore_staging=
+      # Whatever was staged and not swapped yet goes (a tree that was not reached).
+      compose run --rm --no-deps -T -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_NEW" "/data/import/$RESTORE_NEW"' >/dev/null 2>&1 || true
+      restore_swapping=
+      if [ "$swap_status" -eq 2 ] || [ "$earlier_status" -ne 0 ]; then
+        restore_stopped=
+        die "Failed to swap the restored content into $tree; rollback was incomplete. Remaining previous content is in $old_dir inside /data/files and /data/import. Service left stopped."
+      fi
+      die "Failed to swap the restored content into $tree. Rolled back."
+    fi
+    swapped_trees+=("$tree")
+  done
   restore_new=
 
   if ! as_admin psql -q -v ON_ERROR_STOP=1 -U marie_admin -d postgres \
@@ -355,38 +448,11 @@ restore() {
       -c 'DROP DATABASE IF EXISTS marie_restore_staging WITH (FORCE)' >/dev/null 2>&1 || true
     restore_staging=
     db_rb_status=0
-    compose run --rm --no-deps -T -e RESTORE_OLD="$old_dir" -e RESTORE_NEW="$new_dir" --entrypoint sh marie -c '
-      set -eu
-      root="${FILES_ROOT:-/data/files}"
-      if [ -d "$root/$RESTORE_OLD" ]; then
-        for p in "$root"/* "$root"/.*; do
-          base="${p##*/}"
-          case "$base" in .|..|"$RESTORE_OLD"|"$RESTORE_NEW") continue ;; esac
-          [ -e "$p" ] || [ -L "$p" ] || continue
-          rm -rf "$p"
-        done
-        rb_failed=0
-        for p in "$root/$RESTORE_OLD"/* "$root/$RESTORE_OLD"/.*; do
-          base="${p##*/}"
-          case "$base" in .|..) continue ;; esac
-          [ -e "$p" ] || [ -L "$p" ] || continue
-          if ! mv "$p" "$root/$base"; then
-            rb_failed=$((rb_failed + 1))
-          fi
-        done
-        rm -rf "$root/$RESTORE_NEW"
-        if [ "$rb_failed" -eq 0 ]; then
-          rm -rf "$root/$RESTORE_OLD"
-          exit 0
-        fi
-        echo "File rollback incomplete ($rb_failed entry/entries could not be moved back). Previous files remain in $root/$RESTORE_OLD." >&2
-        exit 2
-      fi
-    ' || db_rb_status=$?
+    rollback_trees || db_rb_status=$?
     if [ "$db_rb_status" -ne 0 ]; then
       restore_stopped=
       restore_swapping=
-      die "Database swap failed; file rollback was incomplete. Remaining previous files are in /data/files/$old_dir. Service left stopped."
+      die "Database swap failed; file rollback was incomplete. Remaining previous content is in $old_dir inside /data/files and /data/import. Service left stopped."
     fi
     restore_swapping=
     die "Database swap failed. Rolled back to previous installation."
@@ -395,7 +461,7 @@ restore() {
   restore_swapping=
 
   as_admin psql -q -U marie_admin -d postgres -c 'DROP DATABASE IF EXISTS marie_restore_old WITH (FORCE)' >/dev/null 2>&1 || true
-  compose run --rm --no-deps -T -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_OLD"' >/dev/null 2>&1 || true
+  compose run --rm --no-deps -T -e RESTORE_OLD="$old_dir" --entrypoint sh marie -c 'rm -rf "/data/files/$RESTORE_OLD" "/data/import/$RESTORE_OLD"' >/dev/null 2>&1 || true
   rm -rf "$work"; work=
   restore_stopped=
   up
@@ -411,7 +477,8 @@ case "$command" in
     [ -z "$token" ] || { echo "First setup: open $(setup_link "$token")"; } ;;
   update)
     # The data volume decides, not the containers: after `down` there are none, but the data is still there.
-    if docker volume inspect "${project}_db" >/dev/null 2>&1; then saved="$(backup --plain-if-no-key)"; echo "Backup before the update: $saved"; fi
+    # The backup before an update leaves the import folder out (--no-import): an update does not touch it, and it can be large.
+    if docker volume inspect "${project}_db" >/dev/null 2>&1; then saved="$(backup --plain-if-no-key --no-import)"; echo "Backup before the update: $saved"; fi
     build
     up
     echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;

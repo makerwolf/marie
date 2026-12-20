@@ -42,6 +42,8 @@ export interface Job {
 export interface BackupServer {
   readonly archives: readonly Archive[];
   readonly job: Job | null;
+  /** The server has an import folder: a backup can take the exports of the old system along. Missing on a server from before it. */
+  readonly importFolder?: boolean;
 }
 
 export interface BackupKeyEntry {
@@ -124,7 +126,8 @@ const uploadArchive = (file: File): Promise<Archive> => postArchive('/api/instal
 
 export const backupApi = {
   status: (signal?: AbortSignal) => apiRequest<BackupStatus>('GET', '/api/installation/backup', undefined, signal !== undefined ? { signal } : {}),
-  startBackup: () => acceptedJob('/api/installation/backups'),
+  /** `includeImport`: also the exports of the old system; left out, the request has no body (as before the option existed). */
+  startBackup: (options?: { includeImport: boolean }) => acceptedJob('/api/installation/backups', options),
   deleteArchive: (name: string) => apiRequest<void>('DELETE', `/api/installation/backups/${encodeURIComponent(name)}`),
   uploadArchive,
   startRestore: (body: { archiveName: string; currentPassword: string; code: string }) => acceptedJob('/api/installation/restore', body),

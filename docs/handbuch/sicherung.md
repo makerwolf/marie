@@ -49,9 +49,14 @@ Karte **Backups auf dem Server** sagt zuerst: Diese Backups liegen auf demselben
 MARIE. Fällt der Rechner aus, sind sie mit weg. Laden Sie darum Backups herunter und bewahren Sie
 eine Kopie an einem anderen Ort auf.
 
+- **Exporte aus dem alten System mitsichern**: Dieses Häkchen steht über der Schaltfläche, wenn der
+  Server einen Importordner hat. Das sind die Dateien, die Sie für den Import abgerufen oder
+  hochgeladen haben, zum Beispiel aus sevdesk. Ein Beleg, der beim Import ausgelassen wurde, liegt nur
+  dort; das Backup wird dadurch größer. Das Häkchen ist standardmäßig gesetzt, und die Seite merkt sich
+  Ihre Wahl in diesem Browser. Ohne Häkchen enthält das Backup nur die Datenbank und die Dateien.
 - **Backup jetzt starten**: Die Schaltfläche ist gesperrt, solange kein Backup-Schlüssel besteht
   (die Seite nennt den Grund) oder ein Auftrag läuft. Während der Arbeit steht der Schritt in Worten
-  da (Datenbank, Dateien, Verschlüsseln, Prüfen); die Seite fragt alle 2 Sekunden nach. Danach steht
+  da (Datenbank, Dateien, Exporte aus dem alten System, Verschlüsseln, Prüfen); die Seite fragt alle 2 Sekunden nach. Danach steht
   das Ergebnis des letzten Auftrags dort, bei einem Fehler mit dem Grund.
 - **Die Liste**: Jedes Backup zeigt Zeitpunkt, Größe und Art: **Hier gemacht**, **Vor einer
   Wiederherstellung gemacht** oder **Hochgeladen**; die neueste steht oben. **Herunterladen** lädt
@@ -68,7 +73,10 @@ Nur für den Inhaber der Installation. Zu jedem Backup in der Liste gehört **Wi
    Organisation darin, werden durch den Stand des Backups ersetzt; alles, was Sie seitdem eingegeben
    haben, geht verloren; vorher macht MARIE ein Backup des jetzigen Stands (es erscheint in der
    Liste als **Vor einer Wiederherstellung gemacht**); alle Personen werden abgemeldet; MARIE startet
-   neu und ist einige Sekunden nicht erreichbar.
+   neu und ist einige Sekunden nicht erreichbar. Enthält das Backup Exporte aus dem alten System,
+   ersetzen sie die Exporte auf diesem Server; enthält es keine, bleiben die Exporte hier, wie sie sind.
+   Das Backup des jetzigen Stands enthält die Exporte genau dann, wenn das Backup, das Sie
+   wiederherstellen, welche enthält.
 2. Geben Sie **Aktuelles Passwort** und **Code aus der App** ein und haken Sie **Ich habe verstanden**
    an. Erst dann ist **Jetzt wiederherstellen** wählbar.
 3. Die Seite zeigt die Schritte als Liste (erledigt, läuft, offen): Backup öffnen, Backup des
@@ -90,6 +98,7 @@ nichts verändert." oder „Der Stand der Installation kann verändert sein."):
 | Anderer `MARIE_SECRET_KEY` | Das Backup stammt von einer Installation mit einem anderen Schlüssel für die Geheimnisse |
 | Server nicht ruhig | Es lief noch etwas; später noch einmal versuchen |
 | Datenbank nicht einzuspielen | Die Datenbank des Backups ließ sich nicht einspielen |
+| Importordner nicht erreichbar | Der Backup-Dienst hat den Importordner nicht (er fehlt im Dienst `backup`; `deploy/marie update` richtet ihn ein). Ein Backup ohne Exporte geht trotzdem; ein Backup mit Exporten lässt sich erst danach wiederherstellen |
 | Abgebrochen | Der Vorgang wurde mittendrin gestoppt; auf dem Server nennt `deploy/marie logs backup`, wo der vorige Stand liegt, und `deploy/marie restore` stellt wieder her |
 
 Auf einem neuen, leeren Rechner stellen Sie statt der Einrichtung aus dem Backup wieder her, siehe
@@ -178,6 +187,9 @@ davor macht. Der wiederhergestellte Stand nennt die Wiederherstellung in der Kar
   getippt (der Smoke-Test nimmt die Umgebung); das Druckbild des Blatts wurde nicht angesehen.
 - `deploy/marie update` sichert mit dem alten Abbild; kann es keinen Schlüssel erfragen, ist die
   Backup vor dem Update nicht verschlüsselt, und das Skript sagt es.
+- Die Liste sagt nicht, welches Backup Exporte aus dem alten System enthält. Die Wahl gilt je Backup und je
+  Browser. `deploy/marie backup` und das nächtliche Backup nehmen die Exporte standardmäßig mit
+  (`--no-import` lässt sie weg); das Backup vor einem `deploy/marie update` lässt sie weg.
 - Die Backups der Seite liegen in einem eigenen Volume auf demselben Rechner; nichts kopiert sie an einen
   anderen Ort und nichts räumt alte weg. Die nächtlichen Backups des Skripts zeigt die Seite nicht.
 - Bleibt der Backup-Dienst mitten in einer Wiederherstellung für immer stehen, bleibt MARIE in der Wartung,
