@@ -641,7 +641,7 @@ describe('fewer clicks: "Buchen" marks ready and opens the booking, "Buchen und 
     await user.click(primary);
     await waitFor(() => expect(history.location.pathname).toBe('/receipts/r-2'));
     expect(api.callsTo('POST /api/commands/journal.post')).toHaveLength(1);
-    expect(await screen.findByTestId('just-booked')).toHaveTextContent('Gebucht als Nr. 77');
+    expect(await screen.findByTestId('just-booked')).toHaveTextContent('Der vorige Beleg (Alpha GmbH) wurde gebucht, Buchung Nr. 77.');
     expect(screen.getByTestId('just-booked-link')).toBeInTheDocument();
   });
 

@@ -419,9 +419,9 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
 2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen, dazu **Bitte beachten** mit Warnungen, etwa wenn die
    Steuer auf dem Beleg vom Satz des Codes abweicht, der Zeitpunkt der Steuer angenommen wurde oder der Satz sich
    nach dem Zahltag richtet. Dann:
-   - **Buchen und weiter** (Strg/⌘ Enter) bucht den Entwurf und öffnet gleich den nächsten Beleg; dort steht oben
-     **Gebucht als Nr. <Nummer>** mit einem Link zur Buchung (nach einer Minute oder nach dem Neuladen ist der Hinweis
-     weg). Gibt es keinen weiteren Beleg, heißt der Knopf **Buchen** und führt zu Schritt 3.
+   - **Buchen und weiter** (Strg/⌘ Enter) bucht den Entwurf und öffnet gleich den nächsten Beleg; dort steht ganz oben
+     **Der vorige Beleg (<Lieferant>) wurde gebucht, Buchung Nr. <Nummer>.** mit einem Link zur Buchung und dem Knopf
+     **Schließen** (beim nächsten Beleg oder nach dem Neuladen ist der Hinweis weg). Gibt es keinen weiteren Beleg, heißt der Knopf **Buchen** und führt zu Schritt 3.
    - **Nur buchen** bucht den Entwurf und zeigt Schritt 3 (nur wenn es einen nächsten Beleg gibt).
    - **Entwurf verwerfen** löscht ihn; der Beleg bleibt bereit.
    - **Später entscheiden** schließt den Dialog und lässt den Entwurf stehen.
