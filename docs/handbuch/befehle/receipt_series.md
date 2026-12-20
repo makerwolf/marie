@@ -97,7 +97,12 @@ Eingabe:
       source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
       retainUntil: string;
       createdAt: string;
+      role: "page" | "attachment";
+      addedLate: boolean;
+      addedAt: string | null;
     }[];
+    mergedInto: string | null;
+    unreadPages: number;
     lines: {
       position: number;
       description: string;
@@ -133,6 +138,7 @@ Eingabe:
         code: string;
         message: string;
       }[];
+      fileIds: string[];
       createdAt: string;
     } | {
       method: "model";
@@ -164,6 +170,7 @@ Eingabe:
           reason: string;
         }[];
       }[];
+      fileIds: string[];
       createdAt: string;
     } | {
       method: "rules";
@@ -185,6 +192,7 @@ Eingabe:
           reason: string;
         }[];
       }[];
+      fileIds: string[];
       createdAt: string;
     }) | null;
     checks: {
@@ -439,7 +447,12 @@ Eingabe:
       source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
       retainUntil: string;
       createdAt: string;
+      role: "page" | "attachment";
+      addedLate: boolean;
+      addedAt: string | null;
     }[];
+    mergedInto: string | null;
+    unreadPages: number;
     lines: {
       position: number;
       description: string;
@@ -475,6 +488,7 @@ Eingabe:
         code: string;
         message: string;
       }[];
+      fileIds: string[];
       createdAt: string;
     } | {
       method: "model";
@@ -506,6 +520,7 @@ Eingabe:
           reason: string;
         }[];
       }[];
+      fileIds: string[];
       createdAt: string;
     } | {
       method: "rules";
@@ -527,6 +542,7 @@ Eingabe:
           reason: string;
         }[];
       }[];
+      fileIds: string[];
       createdAt: string;
     }) | null;
     checks: {

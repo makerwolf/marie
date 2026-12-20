@@ -236,9 +236,8 @@ describe('a receipt read through an OpenAI-compatible provider', () => {
     const secondRun = read['extraction'] as { method: string; problems: { code: string }[] };
     expect(secondRun.problems.map((problem) => problem.code)).toContain('model_unavailable');
     expect(secondRun.method).toBe('rules');
-    const blocked = await refused(env, 'receipt.extract', { id: second['receipt'].id });
-    expect(blocked).toMatchObject({ code: 'no_provider' });
-    expect(JSON.stringify(blocked)).toContain('paused');
+    // a paused lane is no refusal any more: the rules read again, so a receipt that was read needs replace (ADR-0065 section 4)
+    expect(await refused(env, 'receipt.extract', { id: second['receipt'].id })).toMatchObject({ code: 'replace_required' });
 
     // a save lifts it
     await run(env, 'extraction_settings.set', { state: 'openai_compatible', url: m.url, model: 'vision-test' });

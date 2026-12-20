@@ -77,7 +77,8 @@ describe('the extraction setting of an organization', () => {
     expect(out).toEqual({ previous: { state: 'undecided', url: null, model: null, trustedNetwork: false, reasoningEffort: null }, current: { state: 'off', url: null, model: null, trustedNetwork: false, reasoningEffort: null } });
     // off is the question about the model only: the rules still read the text layer (ADR-0060)
     expect((await capture(env, 'off'))['receipt'].extractionState).toEqual({ providerOn: false, provider: null, model: null, setting: 'off', jobRunning: true });
-    expect(await refused(env, 'receipt.extract', { id: (await capture(env, 'off2'))['receipt'].id })).toMatchObject({ code: 'no_provider' });
+    // without a model `receipt.extract` asks the rules (ADR-0065 section 4): the receipt just captured is being read by them already
+    expect(await refused(env, 'receipt.extract', { id: (await capture(env, 'off2'))['receipt'].id })).toMatchObject({ code: 'job_running' });
     expect(await refused(env, 'extraction_settings.set', { state: 'off', url: 'http://127.0.0.1:11434' })).toMatchObject({ code: 'invalid_input' });
   });
 
