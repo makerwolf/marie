@@ -590,6 +590,37 @@ describe('fewer clicks: "Buchen" marks ready and opens the booking, "Buchen und 
     expect(screen.getByTestId('just-booked-link')).toBeInTheDocument();
   });
 
+  it('the note stays on the page it was left for, and "Nächster Beleg" moves on instead of back to the oldest', async () => {
+    const r1 = { ...receipt('r-1', '2026-04-01', 'Alpha GmbH'), journalEntryId: 'e-draft', entries: [{ id: 'e-draft', status: 'draft', entryDate: '2026-04-01', sequenceNo: null }] };
+    const r2 = { ...receipt('r-2', '2026-05-15', 'Beta GmbH'), status: 'needs_review' };
+    const r3 = { ...receipt('r-3', '2026-06-15', 'Gamma GmbH'), status: 'needs_review' };
+    const posted = { ...ENTRY, id: 'e-draft', status: 'posted', sequenceNo: 77 };
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': (call) => ok(call.body.id === 'r-2' ? r2 : call.body.id === 'r-3' ? r3 : r1),
+        'POST /api/commands/receipt.list': (call) => ok({ receipts: call.body.status === 'needs_review' ? [r1, r2, r3] : [] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok(derived),
+        'POST /api/commands/asset.classes': () => noAssets,
+        'POST /api/commands/journal.get': () => ok({ ...ENTRY, id: 'e-draft', status: 'draft' }),
+        'POST /api/commands/journal.post': () => ok(posted),
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/receipts/r-1');
+    await user.click(await screen.findByTestId('open-draft'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByTestId('post-entry'));
+    await waitFor(() => expect(history.location.pathname).toBe('/receipts/r-2'));
+    expect(await screen.findByTestId('just-booked')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const next = await screen.findByTestId('next');
+    await waitFor(() => expect(next).toBeEnabled());
+    await user.click(next);
+    await waitFor(() => expect(history.location.pathname).toBe('/receipts/r-3'));
+    expect(await screen.findByText('Gamma GmbH', { exact: false })).toBeInTheDocument();
+    expect(screen.queryByTestId('just-booked')).not.toBeInTheDocument();
+  });
+
   it('"Nur buchen" posts and shows the done step', async () => {
     const r1 = { ...receipt('r-1', '2026-04-01', 'Alpha GmbH'), journalEntryId: 'e-draft', entries: [{ id: 'e-draft', status: 'draft', entryDate: '2026-04-01', sequenceNo: null }] };
     const r2 = { ...receipt('r-2', '2026-05-15', 'Beta GmbH'), status: 'needs_review' };

@@ -17,7 +17,7 @@ import { useLineProposals } from './useLineProposals';
 import { FxBlock } from './FxBlock';
 import { AutoBookedNotice } from '../bank/AutoBookedNotice';
 import { DuplicateNotice } from './DuplicateNotice';
-import { JustBookedNotice } from './JustBookedNotice';
+import { JustBookedNotice, useRememberJustBooked } from './JustBookedNotice';
 import { SeveralDocumentsNotice } from './SeveralDocumentsNotice';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
@@ -30,14 +30,24 @@ import { ReceiptDocumentPane } from './ReceiptDocumentPane';
 import { showsUnreadPages, UnreadPagesNote } from './UnreadPagesNote';
 
 /** The receipt to look at after this one: the oldest that still needs data or a look (what is half done first), else the oldest in the inbox. */
+/**
+ * The receipt after this one: the lists of receipts that need work, oldest first (review, then inbox), read as one row; the one after the
+ * current receipt in that row, else (the current one is not in it any more, or is the last) the first other one. Going on from the next
+ * one therefore moves forward and does not jump back to the oldest.
+ */
 async function findNext(currentId: string): Promise<string | null> {
+  const row: string[] = [];
   for (const status of ['needs_review', 'inbox'] as const) {
-    const { receipts } = await callCommand('receipt.list', { status, limit: 5, order: 'oldest' });
-    const hit = receipts.find((receipt) => receipt.id !== currentId);
-    if (hit !== undefined) return hit.id;
+    const { receipts } = await callCommand('receipt.list', { status, limit: NEXT_WINDOW, order: 'oldest' });
+    row.push(...receipts.map((receipt) => receipt.id));
   }
-  return null;
+  const at = row.indexOf(currentId);
+  const after = at === -1 ? undefined : row.slice(at + 1).find((id) => id !== currentId);
+  return after ?? row.find((id) => id !== currentId) ?? null;
 }
+
+/** How many receipts of each list the next one is looked for in (a receipt further down than this starts again at the oldest). */
+const NEXT_WINDOW = 200;
 
 const EXTRACTION_POLL_MS = 3000;
 
@@ -141,11 +151,19 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
     setBookOpen(true);
   }, []);
   const bookRefused = useCallback((field: string, code: string) => setBookRefusals({ [field]: code }), []);
-  const goNext = useCallback(() => {
-    setBookOpen(false);
-    if (next.data !== undefined && next.data !== null) void navigate({ to: '/receipts/$receiptId', params: { receiptId: next.data } });
-    else void navigate({ to: '/receipts', search: { status: 'needs_review' } });
-  }, [navigate, next.data]);
+  const rememberJustBooked = useRememberJustBooked();
+  const goNext = useCallback(
+    (booked?: { id: string; sequenceNo: number | null }) => {
+      setBookOpen(false);
+      const target = next.data ?? null;
+      if (booked !== undefined) rememberJustBooked(booked, target ?? 'list');
+      if (target !== null) void navigate({ to: '/receipts/$receiptId', params: { receiptId: target } });
+      else void navigate({ to: '/receipts', search: { status: 'needs_review' } });
+    },
+    [navigate, next.data, rememberJustBooked],
+  );
+  // Another receipt is another page: no dialog of the one before stays open over it.
+  useEffect(() => setBookOpen(false), [receiptId]);
 
   // Keys of the review: Ctrl/Cmd+S saves, Ctrl/Cmd+Enter does the next step (ready, then book), `n` goes to the next receipt.
   useEffect(() => {
@@ -242,7 +260,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
         </div>
         <div className="cluster">
           {next.data !== null && next.data !== undefined && (
-            <button type="button" className="btn btn-sm" onClick={goNext} disabled={dirty} title={dirty ? t('review.next.dirty') : undefined} data-testid="next">
+            <button type="button" className="btn btn-sm" onClick={() => goNext()} disabled={dirty} title={dirty ? t('review.next.dirty') : undefined} data-testid="next">
               {t('review.next')} <kbd>n</kbd>
             </button>
           )}
@@ -275,7 +293,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
           <ImportedNote receipt={data} />
           <SeveralDocumentsNotice receipt={data} canWrite={canWrite} />
           <DuplicateNotice receipt={data} />
-          <JustBookedNotice />
+          <JustBookedNotice on={data.id} />
           <AutoBookedNotice kind="receipt" id={data.id} />
           {reversal !== undefined && (
             <Alert kind="info" title={t('review.reversed.title')}>

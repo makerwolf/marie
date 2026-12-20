@@ -18,7 +18,6 @@ import { useRefreshBank } from '../bank/bankQueries';
 import { settleRequestParts } from '../bank/settleModel';
 import { VatRateLine, PaidSuggestion } from './BookFxRates';
 import { BookPayment, useBookPaymentData, usePaymentChoice } from './BookPayment';
-import { useRememberJustBooked } from './JustBookedNotice';
 import { movementFits } from './bookPaymentModel';
 import { counterpartyLabel } from './MovementOption';
 import { FxBlock } from './FxBlock';
@@ -68,7 +67,8 @@ export function BookDialog({
   receipt: ReceiptDetail;
   /** The receipt has a draft entry from an earlier attempt: start at the preview. */
   existingDraft: string | undefined;
-  onNext: () => void;
+  /** On to the next receipt; `booked` is the entry "Buchen und weiter" just posted (the next page names it). */
+  onNext: (booked?: { id: string; sequenceNo: number | null }) => void;
   nextAvailable: boolean;
 }) {
   const i18n = useI18n();
@@ -86,7 +86,6 @@ export function BookDialog({
   const autoTried = useRef(false);
   const autoRunning = useRef(false);
   const autoCancelled = useRef(false);
-  const rememberJustBooked = useRememberJustBooked();
   const today = todayIso();
   const baseCurrency = useSession().organization.baseCurrency;
   // An income receipt is money received (ADR-0045): the words of the form and of the steps speak of receiving, not of paying.
@@ -283,8 +282,7 @@ export function BookDialog({
       setEntry(posted);
       setStep('done');
       if (andNext) {
-        rememberJustBooked({ id: posted.id, sequenceNo: posted.sequenceNo ?? null });
-        onNext();
+        onNext({ id: posted.id, sequenceNo: posted.sequenceNo ?? null });
       }
       await refresh();
     },
@@ -425,7 +423,7 @@ export function BookDialog({
     ) : step === 'done' && draftId !== undefined ? (
       <div className="cluster">
         {nextAvailable && (
-          <button type="button" className="btn btn-primary" onClick={onNext} data-testid="next-receipt">
+          <button type="button" className="btn btn-primary" onClick={() => onNext()} data-testid="next-receipt">
             {t('book.next')} <kbd>n</kbd>
           </button>
         )}
