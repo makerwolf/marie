@@ -507,7 +507,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   // --- the clearest proposals booked by themselves (ADR-0020, amendment of 2026-12-20)
   'bankAuto.title': 'Book automatically',
   'bankAuto.switch': 'Book clear matches automatically',
-  'bankAuto.explain': 'After a statement or a fetch MARIE books a transaction by itself when the match is clear. Without this switch MARIE never books by itself.',
+  'bankAuto.explain': 'After a statement or a fetch MARIE books a transaction by itself when the match is clear. The same happens when you mark a receipt "ready" or issue an invoice and the payment is on the account already. Without this switch MARIE never books by itself.',
   'bankAuto.rules.label': 'What "clear" means',
   'bankAuto.rule.clear': 'Clear means: the number of the receipt or invoice is in the text of the transaction, the amount is exactly what is open, and no other document comes into question. The transaction and the document are in your currency (euro), and the transaction was never matched before.',
   'bankAuto.rule.documents': 'Only receipts you have marked "ready" and issued invoices are taken. A receipt in review or a draft is never booked by itself.',
@@ -521,5 +521,11 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankAuto.result': '{count, plural, one {# booked automatically} other {# booked automatically}}',
   'bankAuto.result.refused': '{count, plural, one {One clear match was not booked (for example because of a filed period); the transaction is open.} other {# clear matches were not booked (for example because of a filed period); the transactions are open.}}',
   'bankAuto.detail': 'MARIE matched and booked this transaction by itself, as your setting says.',
+  'bankAuto.ready.receipt': 'The payment was on the account already: MARIE matched the receipt to the transaction of {date} and booked it.',
+  'bankAuto.ready.receipt.nodate': 'The payment was on the account already: MARIE matched the receipt to the transaction and booked it.',
+  'bankAuto.ready.invoice': 'The payment was on the account already: MARIE matched the invoice to the transaction of {date} and booked it.',
+  'bankAuto.ready.invoice.nodate': 'The payment was on the account already: MARIE matched the invoice to the transaction and booked it.',
+  'bankAuto.ready.reverse': 'Wrong? The booking can be reversed.',
+  'bankAuto.ready.link': 'Open the transaction',
   'bankAuto.detail.reverse': 'Wrong? Reverse it on the entry.',
 };

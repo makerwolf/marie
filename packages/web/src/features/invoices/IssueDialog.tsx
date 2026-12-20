@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery } from '../../api/hooks';
+import { useRememberAutoBooked } from '../bank/AutoBookedNotice';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
@@ -35,9 +36,13 @@ export function IssueDialog({
   const { t, money, date, locale, percentBp } = useI18n();
   const titleId = useId();
   const contact = useQuery(commandQuery('contact.get', { id: doc.contactId ?? '' }, 30_000));
+  const remember = useRememberAutoBooked();
   const issue = useMutation({
     mutationFn: (extra: readonly string[]) => callCommand('invoice.issue', { id: doc.id, acknowledgedWarnings: [...acknowledged, ...extra] }),
-    onSuccess: onIssued,
+    onSuccess: async (issued) => {
+      remember('invoice', doc.id, issued.autoBooked);
+      await onIssued();
+    },
   });
   const needsLayoutAck = needsLayoutOverflowAck(issue.error);
   const acknowledgedIssues = validation.issues.filter((entry) => acknowledged.includes(entry.id));

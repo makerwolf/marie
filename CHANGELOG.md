@@ -14,6 +14,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   ("Automatisch gebucht", list filter, `automatic` on links, `automatic: true` in `bank_transaction.list`) and the audit
   event of the import or fetch names each booking. Never triggered by an agent. New commands `bank_settings.get`,
   `bank_settings.set`, `bank_transaction.book_clear_proposals`; `bank_transaction.strong_proposals` says `clear`.
+- **Clear matches are booked when the document comes later** (ADR-0020, "when a document becomes available"): with the
+  switch on, marking a receipt ready or issuing an invoice books the payment that is on the account already, under the
+  same rules (never for an agent, both or nothing, a refusal never fails the command). `receipt.mark_ready` and
+  `invoice.issue` gain the optional field `autoBooked`; the pages of the receipt and the invoice show a notice with a link
+  to the transaction.
 - **Very likely matches in the bank list** (ADR-0020): a row of an open transaction shows the one very likely
   match (invoice, receipt, collective payment or entry booked already) with **Zuordnen und buchen**; **Alle
   ansehen und buchen** above the list books the chosen ones one after the other. For agents:

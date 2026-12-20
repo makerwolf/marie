@@ -285,6 +285,8 @@ Unter den Feldern stehen die Aktionen:
 - **Als bereit markieren**: speichert, wenn nötig, und prüft den Beleg. Fehlt etwas (zum Beispiel das Belegdatum, die
   Währung oder zu einer Zeile Kategorie und Steuercode), nennt die Seite die Stelle am Feld. Ein bereiter
   Beleg, den Sie ändern, muss danach erneut als bereit markiert werden (Hinweis **Dieser Beleg ist bereit …**).
+  Steht die Zahlung schon auf dem Konto und ist **Eindeutige Zuordnungen automatisch buchen** eingeschaltet
+  ([bank.md](bank.md)), ordnet MARIE sie dem Beleg zu und bucht ihn gleich; ein Hinweis mit Link zur Kontobewegung sagt es.
 - **Buchen …** erscheint, wenn der Beleg bereit und gespeichert ist.
 - **Ablehnen …** öffnet **Beleg ablehnen** mit dem Pflichtfeld **Begründung**. Ein abgelehnter Beleg wird nicht
   gebucht.

@@ -505,7 +505,7 @@ export const bankDe = {
   // --- the clearest proposals booked by themselves (ADR-0020, amendment of 2026-12-20)
   'bankAuto.title': 'Automatisch buchen',
   'bankAuto.switch': 'Eindeutige Zuordnungen automatisch buchen',
-  'bankAuto.explain': 'Nach einem Kontoauszug oder Abruf bucht MARIE eine Bewegung selbst, wenn die Zuordnung eindeutig ist. Ohne diesen Schalter bucht MARIE nie von allein.',
+  'bankAuto.explain': 'Nach einem Kontoauszug oder Abruf bucht MARIE eine Bewegung selbst, wenn die Zuordnung eindeutig ist. Dasselbe gilt, wenn Sie einen Beleg als „bereit“ markieren oder eine Rechnung ausstellen und die Zahlung schon auf dem Konto steht. Ohne diesen Schalter bucht MARIE nie von allein.',
   'bankAuto.rules.label': 'Was „eindeutig“ heißt',
   'bankAuto.rule.clear': 'Eindeutig heißt: Die Nummer des Belegs oder der Rechnung steht im Text der Bewegung, der Betrag ist genau der offene Betrag, und es kommt kein anderer Beleg in Frage. Die Bewegung und der Beleg sind in Ihrer Währung (Euro), und die Bewegung war noch nie zugeordnet.',
   'bankAuto.rule.documents': 'Genommen werden nur Belege, die Sie schon als „bereit“ markiert haben, und ausgestellte Rechnungen. Ein Beleg zur Prüfung oder ein Entwurf wird nie von allein gebucht.',
@@ -519,6 +519,12 @@ export const bankDe = {
   'bankAuto.result': '{count, plural, one {# automatisch gebucht} other {# automatisch gebucht}}',
   'bankAuto.result.refused': '{count, plural, one {Eine eindeutige Zuordnung wurde nicht gebucht (zum Beispiel wegen eines gemeldeten Zeitraums); die Bewegung ist offen.} other {# eindeutige Zuordnungen wurden nicht gebucht (zum Beispiel wegen eines gemeldeten Zeitraums); die Bewegungen sind offen.}}',
   'bankAuto.detail': 'MARIE hat diese Bewegung nach Ihrer Einstellung selbst zugeordnet und gebucht.',
+  'bankAuto.ready.receipt': 'Die Zahlung war schon auf dem Konto: MARIE hat den Beleg der Kontobewegung vom {date} zugeordnet und gebucht.',
+  'bankAuto.ready.receipt.nodate': 'Die Zahlung war schon auf dem Konto: MARIE hat den Beleg der Kontobewegung zugeordnet und gebucht.',
+  'bankAuto.ready.invoice': 'Die Zahlung war schon auf dem Konto: MARIE hat die Rechnung der Kontobewegung vom {date} zugeordnet und gebucht.',
+  'bankAuto.ready.invoice.nodate': 'Die Zahlung war schon auf dem Konto: MARIE hat die Rechnung der Kontobewegung zugeordnet und gebucht.',
+  'bankAuto.ready.reverse': 'Falsch? Die Buchung lässt sich stornieren.',
+  'bankAuto.ready.link': 'Zur Kontobewegung',
   'bankAuto.detail.reverse': 'Falsch? Im Buchungssatz stornieren.',
 
 } as const satisfies Record<string, string>;
