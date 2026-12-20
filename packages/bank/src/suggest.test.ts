@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateInRemittance, dayDistance, findNumber, nameCloseness, nameWords, normalizeForNumber, rankCandidates, STRONG_MATCH_MAX_DAYS, strongMatchIndex, type SuggestCandidate, type SuggestTransaction } from './suggest.js';
+import { candidateDayDistance, dateInRemittance, dayDistance, findNumber, nameCloseness, nameWords, normalizeForNumber, rankCandidates, STRONG_MATCH_MAX_DAYS, strongMatchIndex, type SuggestCandidate, type SuggestTransaction } from './suggest.js';
 import { deriveState } from './state.js';
 
 const tx = (extra: Partial<SuggestTransaction> = {}): SuggestTransaction => ({
@@ -282,5 +282,24 @@ describe('strong match', () => {
     expect(rankCandidates(tx(), [first, second], none)[0]?.candidate.id).toBe('b');
     expect(strong([first, second])).toBe(0);
     expect(strong([first])).toBeNull();
+  });
+});
+
+describe('service period', () => {
+  const period = { from: '2026-05-10', to: '2026-05-18' };
+  it('is 0 inside the period, from the nearer end outside, and the issue date wins when nearer', () => {
+    expect(candidateDayDistance('2026-05-12', { date: '2026-07-01', servicePeriod: period })).toEqual({ days: 0, basis: 'service' });
+    expect(candidateDayDistance('2026-05-20', { date: '2026-07-01', servicePeriod: period })).toEqual({ days: 2, basis: 'service' });
+    expect(candidateDayDistance('2026-05-25', { date: '2026-05-24', servicePeriod: period })).toEqual({ days: 1, basis: 'document' });
+    expect(candidateDayDistance('2026-05-20', { date: '2026-05-22', servicePeriod: period })).toEqual({ days: 2, basis: 'document' });
+    expect(candidateDayDistance('2026-05-20', { date: null, servicePeriod: undefined }).days).toBe(Number.MAX_SAFE_INTEGER);
+  });
+  it('names the basis in the reason only when the period gave the distance', () => {
+    const receipt = (extra: Partial<SuggestCandidate>): SuggestCandidate => ({ kind: 'receipt', id: 'r', number: null, name: null, openAmount: 120_00, date: '2026-07-01', numbers: [], ibans: [], ...extra });
+    const t = tx({ remittances: [], counterpartyName: null, counterpartyIban: null });
+    const [a] = rankCandidates(t, [receipt({ servicePeriod: period })], none);
+    expect(a?.reasons).toContainEqual({ code: 'date_distance', days: 2, basis: 'service' });
+    const [b] = rankCandidates(t, [receipt({ date: '2026-05-21' })], none);
+    expect(b?.reasons).toContainEqual({ code: 'date_distance', days: 1 });
   });
 });

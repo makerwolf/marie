@@ -134,6 +134,8 @@ describe('bank model', () => {
     const english = createTranslator('en');
     expect(reasonText(german, { code: 'number_in_remittance', number: 'RE-1' }, 'EUR')).toBe('Die Nummer RE-1 steht im Verwendungszweck.');
     expect(reasonText(english, { code: 'amount_equal', amount: 12_000 }, 'EUR')).toBe('The amount is the same (€120.00).');
+    expect(reasonText(german, { code: 'date_distance', days: 3, basis: 'service' }, 'EUR')).toBe('3 Tage Abstand zum Leistungszeitraum des Belegs.');
+    expect(reasonText(english, { code: 'date_distance', days: 0, basis: 'service' }, 'EUR')).toBe('Within the service period of the receipt.');
     expect(reasonText(german, { code: 'iban_known', iban: 'AT00', source: 'receipt_hint' }, 'EUR')).toContain('Beleg');
     expect(reasonText(german, { code: 'name_close', transactionName: 'E. Beispiel', candidateName: 'Erika Beispiel', how: 'overlap' }, 'EUR')).toContain('ähneln');
     expect(reasonText(german, { code: 'date_distance', days: -3 }, 'EUR')).toContain('3 Tage');
