@@ -1,6 +1,6 @@
 # ADR-0066: One file with several documents: receipts share the file, each with its pages
 
-- Status: Accepted (the owner, 2026-12-20: the proposal "page ranges, no cut PDFs")
+- Status: Accepted and built (the owner, 2026-12-20: the proposal "page ranges, no cut PDFs")
 - Date: 2026-12-20
 - Builds on: [ADR-0010](0010-immutability-and-audit-log.md) (nothing stored
   is changed), [ADR-0013](0013-document-pipeline.md) (the original stays
@@ -115,6 +115,45 @@ every PDF of more than one page.
   it, and the list of receipts names the pages.
 - The export of a bench set leaves receipts with a range out.
 - The file access log names the receipt through which the file was read.
+
+## As built (2026-12-20)
+
+Migration 0108 (`page_from`, `page_to` on `receipt_file`, the guard of the
+ranges of one file, `extraction_run.document_ranges`); `receipt.split` in
+`packages/receipts/src/commands-files.ts`; `detectDocuments` in
+`packages/extraction/src/text-rules/documents.ts`; `asOneDocument` of
+`receipt.extract`; `duplicateOfAll` of `receipt.capture`. On the review
+page: the notice with the three choices, the dialog "Beleg teilen"
+(`SplitDialog.tsx`), the viewer and the strip with the pages of the range.
+
+Tried: the commands and guards on PostgreSQL, the way from the upload of an
+invented three-page PDF to two receipts in a browser test, and the
+recognition on the owner's file by a script that printed the ranges only
+(pages 1 to 2 and page 3, as the file has them).
+
+Differing from the decision:
+
+- A receipt holds a file once. `receipt.merge` of two parts whose ranges do
+  not touch is refused (`file_ranges_apart`); section 1 allowed two links.
+- A link with a range can be deleted from an open receipt (two ranges that
+  touch become one link), so the application role may delete from
+  `receipt_file`; the guard refuses it for a link without a range and for a
+  frozen receipt.
+- The page does not link the other receipts of the file (no command gives
+  them); the dialog names the new receipts once, after the split.
+- The server gives no page count of a file; the browser counts.
+
+Limits:
+
+- Never tried through the server with a real file, with a real model, on a
+  phone, in dark mode or in English; the dialog was seen in no screenshot;
+  the sentences were not read by the owner.
+- No proposal for a PDF above the page limit of the text reader (20) and
+  none for a scan.
+- A split sets a receipt that was ready back to "Zu prüfen".
+- The in-memory store does not refuse a merge into a frozen receipt
+  (PostgreSQL does).
+- The handover list names the pages in English ("pages 3-4").
 
 ## Open
 

@@ -10,6 +10,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   match (invoice, receipt, collective payment or entry booked already) with **Zuordnen und buchen**; **Alle
   ansehen und buchen** above the list books the chosen ones one after the other. For agents:
   `bank_transaction.strong_proposals` (read only).
+- **One PDF with several invoices** (ADR-0066): MARIE notices a PDF in which several invoices follow each
+  other (page counters that start again, document numbers that change) and proposes the pages of each. **Beleg
+  teilen** makes a receipt per invoice; the file stays whole and every receipt shows and reads its pages only.
+  For agents: `receipt.split`, `pageFrom`/`pageTo` of a file, `extraction.documentRanges`. Migration 0108.
 - **Several files per receipt** (ADR-0065): a receipt holds up to 20 files,
   as pages (read together) or attachments (kept only). On the review page
   files are added, put in order, split off as a receipt of their own, or
