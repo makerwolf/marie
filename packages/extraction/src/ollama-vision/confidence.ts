@@ -71,6 +71,8 @@ export const CONFIDENCE = {
 export interface TextEvidence {
   /** lower case, letters and digits only: whitespace- and punctuation-insensitive substring search */
   readonly compact: string;
+  /** the text as it was given, lines joined: for tokens (`snapToTextLayer`) */
+  readonly raw: string;
   /** upper case, original spacing: for keyword hints */
   readonly upper: string;
   readonly dates: ReadonlySet<string>;
@@ -110,7 +112,7 @@ export function buildEvidence(lines: readonly string[], layout: readonly LayoutL
       if (alone !== null) amounts.add(Math.abs(alone));
     }
   }
-  return { compact, upper: text.toUpperCase(), dates, amounts, layout, source };
+  return { compact, raw: text, upper: text.toUpperCase(), dates, amounts, layout, source };
 }
 
 function compactText(text: string): string {
@@ -121,6 +123,31 @@ const found = (e: TextEvidence, value: string): boolean => {
   const c = compactText(value);
   return c !== '' && e.compact.includes(c);
 };
+
+/**
+ * Characters a model reads for one another in a printed identifier: the capital I, the small l and the digit 1; the letter O and the digit 0; S and 5; B and 8; Z and 2.
+ * Only these, because they are the pairs of one typeface that differ by a stroke (D/0, Q/O, G/6 were left out: seen too rarely to risk a wrong merge).
+ */
+const CONFUSABLE: Readonly<Record<string, string>> = { I: '1', L: '1', O: '0', S: '5', B: '8', Z: '2' };
+const MIN_SNAP_CHARS = 6;
+const confusableKey = (value: string): string => compactText(value).toUpperCase().replace(/[ILOSBZ]/g, (c) => CONFUSABLE[c] ?? c);
+
+/**
+ * A document number or payment reference the model read that is not in the text layer, but whose characters equal exactly one token of it after
+ * the confusable characters are folded: the text layer's token ("3BTSBQ74P2SV03I8" for a read "3BTSBQ74P2SV0318"). None or several: undefined.
+ * Only for the characters of the document itself (`text_layer`); a recognised text makes such mistakes too.
+ */
+export function snapToTextLayer(e: TextEvidence, value: string): string | undefined {
+  if (e.source !== 'text_layer' || found(e, value)) return undefined;
+  const key = confusableKey(value);
+  if (key.length < MIN_SNAP_CHARS || !/\d/.test(key)) return undefined;
+  const tokens = new Map<string, string>();
+  for (const word of e.raw.split(/\s+/)) {
+    const token = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    if (token.length >= MIN_SNAP_CHARS && confusableKey(token) === key) tokens.set(compactText(token), token);
+  }
+  return tokens.size === 1 ? [...tokens.values()][0] : undefined;
+}
 
 /** An address counts as grounded if all of its comma- or line-separated parts occur. */
 const addressFound = (e: TextEvidence, value: string): boolean => found(e, value) || value.split(/[,\n]/).map((p) => p.trim()).filter((p) => p !== '').every((p) => found(e, p));
@@ -353,8 +380,18 @@ interface Draft {
  * (a scan or photo that no text recognition read); its `layout` is null when the positions could not be read.
  */
 export function withConfidence(converted: Converted, evidence: TextEvidence | null): Prediction {
-  const { values: v } = converted;
   const e = evidence;
+  // A model's identifier that is one confusable character away from a token of the text layer is that token (ADR-0060 "As built (2026-12-20, ...)").
+  const matched = new Set<string>();
+  const v = { ...converted.values };
+  for (const name of ['documentNumber', 'paymentReference'] as const) {
+    const value = v[name];
+    const token = e !== null && typeof value === 'string' ? snapToTextLayer(e, value) : undefined;
+    if (token !== undefined) {
+      v[name] = token;
+      matched.add(name);
+    }
+  }
   const layout = e?.layout ?? null;
   const ground = (test: (e: TextEvidence) => boolean): Grounding => (e === null ? null : test(e) ? true : e.source === 'ocr' ? 'unconfirmed' : false);
   const capSign = (c: number): number => (converted.signInferred ? Math.min(c, CONFIDENCE.signInferredCap) : c);
@@ -484,6 +521,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     const g = name === 'supplierAddress' ? ground((ev) => addressFound(ev, value)) : (grounded[name as RoleFieldName] ?? null);
     const reasons = [groundReason(g, e?.source)];
     if (name === 'documentNumber' || name === 'paymentReference') {
+      if (matched.has(name)) reasons.push('matched_text_layer');
       const identifier = looksLikeIdentifier(value);
       if (g === true) {
         reasons.push(...roleReasons(name), identifier ? 'format_ok' : 'format_invalid');

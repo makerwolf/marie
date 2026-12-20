@@ -217,6 +217,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.reason.role_not_checked': 'The place in the document could not be checked.',
   'extraction.reason.sign_inferred': 'The sign was derived from the kind of document.',
   'extraction.reason.recognised_once': 'MARIE read this value from the picture. Single characters can be recognised wrongly.',
+  'extraction.reason.matched_text_layer': 'Taken from the text of the PDF: the model had read a similar-looking character.',
   'extraction.reason.ocr_not_found': 'The text recognition did not find this value in the picture. Compare it with the document.',
   'extraction.reason.no_text_layer': 'The document has no readable text; the value could not be cross-checked.',
   'extraction.reason.unconfirmed': 'The document does not clearly confirm this value.',
