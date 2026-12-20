@@ -209,6 +209,7 @@ describe('text recognised from a photo or scan (ADR-0060 slice 4)', () => {
     expect(tellingReason({ level: 'check', reasons: ['ocr_grounded', 'role_confirmed', 'recognised_once'] }, { noTextLayerSaidOnce: false })).toBe('recognised_once');
     expect(tellingReason({ level: 'check', reasons: ['ocr_grounded', 'only_on_document', 'recognised_once'] }, { noTextLayerSaidOnce: false })).toBe('recognised_once');
     expect(tellingReason({ level: 'check', reasons: ['recognised_once', 'role_unknown'] }, { noTextLayerSaidOnce: false })).toBe('role_unknown');
+    expect(tellingReason({ level: 'supported', reasons: ['grounded', 'matched_text_layer'] }, { noTextLayerSaidOnce: false })).toBe('matched_text_layer');
     expect(tellingReason({ level: 'check', reasons: ['recognised_once', 'sign_inferred'] }, { noTextLayerSaidOnce: false })).toBe('sign_inferred');
     // quiet once the model confirmed it
     expect(tellingReason({ level: 'supported', reasons: ['recognised_once', 'readers_agree'] }, { noTextLayerSaidOnce: false })).toBeUndefined();

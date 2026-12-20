@@ -40,6 +40,7 @@ export const LOWERING_REASONS = [
   'sign_inferred',
   'recognised_once',
   'no_text_layer',
+  'matched_text_layer',
 ] as const;
 export type LoweringReason = (typeof LOWERING_REASONS)[number];
 
@@ -49,6 +50,8 @@ export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, opti
   if (field.reasons.includes('readers_differ')) return 'readers_differ';
   // A name taken from the books is not "found in the document", also when it is quiet: the sentence says where it comes from (ADR-0060 section 5).
   if (field.reasons.includes('name_by_vat_id')) return 'name_by_vat_id';
+  // An identifier the model misread by one similar character and MARIE took from the text of the PDF: said also when it is quiet.
+  if (field.reasons.includes('matched_text_layer')) return 'matched_text_layer';
   if (field.level === 'supported') return undefined;
   for (const reason of LOWERING_REASONS) {
     if (reason === 'no_text_layer' && options.noTextLayerSaidOnce) continue;

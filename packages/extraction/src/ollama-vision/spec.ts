@@ -18,7 +18,7 @@ export const PROMPT_VERSION = '3';
 /** Bump when the intermediate schema changes. 2: the subject of a tax row and of the document (ADR-0057 section 3). */
 export const SCHEMA_VERSION = '2';
 /** Bump when post-processing or the confidence rules change. 2: role check, rule table v2. 3: the tax note of the text layer. 4: more labels of the gross (ADR-0060). 5: the only date or amount, the largest total (ADR-0059). */
-export const POSTPROCESS_VERSION = '5';
+export const POSTPROCESS_VERSION = '6';
 
 /** Extractor version string: every part that can change results. */
 export const EXTRACTOR_VERSION = extractorVersion(PROMPT_VERSION);
