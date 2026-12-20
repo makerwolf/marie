@@ -13,6 +13,7 @@ import { bankConnectionEn } from './messages-bank-connection-en';
 import { bankFetchKeyEn } from './messages-bank-fetch-key-en';
 import { backupEn } from './messages-backup-en';
 import { updateEn } from './messages-update-en';
+import { receiptFilesEn } from './messages-receiptFiles-en';
 import { extractionProviderEn } from './messages-extractionProvider-en';
 import { extractionSetupEn } from './messages-extractionSetup-en';
 import { membersEn } from './messages-members-en';
@@ -51,6 +52,7 @@ export const en: Record<keyof typeof de, string> = {
   ...bankFetchKeyEn,
   ...backupEn,
   ...updateEn,
+  ...receiptFilesEn,
   ...extractionSetupEn,
   ...extractionProviderEn,
   ...membersEn,

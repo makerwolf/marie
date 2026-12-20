@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsToLookAt, readFromRecognisedText, historyAgreementOf, LOWERING_REASONS, lineMarksOf, marksOf, marksToLookAt, statedTotalsOf, tellingReason, type FieldName, type LineState, type ModelRun } from './extractionModel';
 
-const run = (fields: ModelRun['fields'], outcome: ModelRun['outcome'] = 'applied'): ModelRun => ({ method: 'model', outcome, provider: 'ollama', model: 'm', modelDigest: null, providerHost: null, tokens: null, pipelineVersion: 'p', durationMs: 1, problems: [], fields, createdAt: '' });
+const run = (fields: ModelRun['fields'], outcome: ModelRun['outcome'] = 'applied'): ModelRun => ({ method: 'model', outcome, provider: 'ollama', model: 'm', modelDigest: null, providerHost: null, tokens: null, pipelineVersion: 'p', durationMs: 1, problems: [], fileIds: [], fields, createdAt: '' });
 const f = (name: ModelRun['fields'][number]['name'], level: ModelRun['fields'][number]['level'], reasons: string[] = [], unchanged = true): ModelRun['fields'][number] => ({ name, confidence: 0.4, level, reasons, unchanged });
 
 describe('tellingReason', () => {
@@ -36,7 +36,7 @@ describe('marksOf', () => {
 
   it('gives nothing for no run, a structured run, or a run that was not applied or failed', () => {
     expect(marksOf(null, () => true)).toEqual({});
-    expect(marksOf({ method: 'structured', syntax: 'cii', specification: null, container: 'xml', problems: [], createdAt: '' }, () => true)).toEqual({});
+    expect(marksOf({ method: 'structured', syntax: 'cii', specification: null, container: 'xml', problems: [], fileIds: [], createdAt: '' }, () => true)).toEqual({});
     expect(marksOf(run([f('supplierName', 'check')], 'not_applied'), () => true)).toEqual({});
     expect(marksOf(run([], 'failed'), () => true)).toEqual({});
   });

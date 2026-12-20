@@ -2,14 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
-import { commandQuery, useCan, useSession } from '../../api/hooks';
+import { commandQuery, useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { PageHeader } from '../../ui/PageHeader';
 import { AssignSeries } from './AssignSeries';
-import { AttachDocument } from './AttachDocument';
 import { BookDialog } from './BookDialog';
 import { ExtractionNote } from './ExtractionNote';
 import { historyAgreementOf } from './extractionModel';
@@ -20,11 +19,12 @@ import { DuplicateNotice } from './DuplicateNotice';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
-import { SeriesFallback, SeriesNote } from './SeriesParts';
+import { SeriesNote } from './SeriesParts';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
 import { EntryLockNote } from '../journal/lock';
 import { SettlementNote } from '../journal/SettlementParts';
-import { DocumentViewer } from './viewer/DocumentViewer';
+import { ReceiptDocumentPane } from './ReceiptDocumentPane';
+import { UnreadPagesNote } from './UnreadPagesNote';
 
 /** The receipt to look at after this one: the oldest that still needs data or a look (what is half done first), else the oldest in the inbox. */
 async function findNext(currentId: string): Promise<string | null> {
@@ -104,6 +104,12 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const [bookOpen, setBookOpen] = useState(false);
   // What the booking refused about a field of the form (the private share of a line, ADR-0051), by the code of the refusal: shown in words at that field.
   const [bookRefusals, setBookRefusals] = useState<Record<string, string>>({});
+
+  // Reading again without a model: the rules read a PDF, and a photo or scan when the server recognises text (the setting says so).
+  const firstMime = receipt.data?.files[0]?.mimeType;
+  const isPicture = firstMime === 'image/jpeg' || firstMime === 'image/png';
+  const recognition = useCommandQuery('extraction_settings.get', {}, { enabled: canWrite && isPicture && receipt.data?.status === 'needs_review', staleTime: 60_000 });
+  const rulesCanRead = firstMime === 'application/pdf' || (isPicture && recognition.data?.textRecognition === true);
 
   const blocker = useBlocker({ shouldBlockFn: () => dirtyRef.current, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
 
@@ -202,6 +208,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const data = receipt.data;
   const file = data.files[0];
   // Older answers and test doubles may lack the field.
+  const mergedInto = data.mergedInto ?? null;
+  // Older answers and test doubles may lack the field.
   const series = data.series ?? null;
   const frozen = frozenReason(data);
   const bookingEntry = bookingEntryOf(data.entries);
@@ -247,21 +255,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
       </div>
 
       <section id="review-pane-document" role="tabpanel" aria-labelledby="review-tab-document" className={styles['paneDocument']} data-active={pane === 'document'} aria-label={t('review.pane.document')}>
-        {file === undefined ? (
-          <div className="card stack">
-            <p>{t('review.noFile')}</p>
-            {canWrite && frozen === undefined && data.status !== 'rejected' && data.status !== 'duplicate' && <AttachDocument receiptId={data.id} label={t('attach.action')} />}
-            {series !== null && <SeriesFallback series={series} canFiles={canFiles} />}
-          </div>
-        ) : canFiles ? (
-          <DocumentViewer fileId={file.id} mimeType={file.mimeType} fileName={file.originalName} />
-        ) : (
-          <div className="card">
-            <Alert kind="info" live={false}>
-              <span>{t('review.noFileAccess')}</span>
-            </Alert>
-          </div>
-        )}
+        <ReceiptDocumentPane receipt={data} canWrite={canWrite} canFiles={canFiles} unsaved={dirty} />
       </section>
 
       <section id="review-pane-fields" role="tabpanel" aria-labelledby="review-tab-fields" className={styles['paneFields']} data-active={pane === 'fields'} aria-label={t('review.pane.fields')}>
@@ -304,7 +298,17 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             </Alert>
           )}
           {data.fx !== null && <FxBlock receipt={data} baseCurrency={session.organization.baseCurrency} />}
-          {data.status === 'rejected' && (
+          {data.status === 'rejected' && mergedInto !== null && (
+            <Alert kind="info" title={t('rfiles.merged.title')}>
+              <span data-testid="merged-note">{t('rfiles.merged.body')}</span>
+              <p>
+                <Link to="/receipts/$receiptId" params={{ receiptId: mergedInto }} data-testid="merged-link">
+                  {t('rfiles.merged.link')}
+                </Link>
+              </p>
+            </Alert>
+          )}
+          {data.status === 'rejected' && mergedInto === null && (
             <Alert kind="warn" title={t('review.rejected.title')}>
               <span>{data.rejectedReason === REPLACED_BY_DOCUMENT_REASON ? t('review.rejected.replaced') : data.rejectedReason}</span>
               {canWrite && (
@@ -322,7 +326,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               <span>{t('review.readonly')}</span>
             </Alert>
           )}
-          <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} unsaved={dirty} />
+          <UnreadPagesNote receipt={data} canWrite={canWrite} rulesCanRead={rulesCanRead} unsaved={dirty} />
+          <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} unsaved={dirty} rulesCanRead={rulesCanRead} />
           <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} />
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>
