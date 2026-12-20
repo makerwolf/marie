@@ -378,3 +378,38 @@ describe('a value that needs no label (ADR-0059 "Without a label")', () => {
     expect(read(SUMS, [...PAID, 'Zwischensumme 120,00']).gross).toMatchObject(doubt);
   });
 });
+
+describe('an identifier snapped to the text layer', () => {
+  const PAGE = [...TEXT, 'Zahlungsreferenznummer 3BTSBQ74P2SV03I8'];
+  const field = (raw: Intermediate, lines: readonly string[] | null, source: 'text_layer' | 'ocr' = 'text_layer') => {
+    const p = withConfidence(convert(raw), lines === null ? null : buildEvidence(lines, layoutFromStrings(lines), source));
+    return (p.fields as Record<string, { value: unknown; confidence: number; reasons: string[] } | undefined>)['paymentReference'];
+  };
+  it('takes the token of the text layer when the model read I as 1', () => {
+    const f = field({ ...GOOD, paymentReference: '3BTSBQ74P2SV0318' }, PAGE);
+    expect(f?.value).toBe('3BTSBQ74P2SV03I8');
+    expect(f?.reasons).toContain('matched_text_layer');
+    expect(f?.reasons).toContain('grounded');
+    expect(f?.confidence).toBeGreaterThanOrEqual(CONFIDENCE.text.grounded - 0.01);
+  });
+  it('does the same for the document number', () => {
+    const p = withConfidence(convert({ ...GOOD, documentNumber: 'RE-2O26-0001' }), evidenceOf(TEXT));
+    expect((p.fields as Record<string, { value: unknown } | undefined>)['documentNumber']?.value).toBe('RE-2026-0001');
+  });
+  it('does nothing when two different tokens fit', () => {
+    const f = field({ ...GOOD, paymentReference: '3BTSBQ74P2SV0318' }, [...PAGE, 'Alt 3BTSBQ74P2SV0318X', 'Vorher 3BTSBQ74P2SVO3I8']);
+    expect(f?.value).toBe('3BTSBQ74P2SV0318');
+    expect(f?.reasons).not.toContain('matched_text_layer');
+  });
+  it('does nothing for recognised text, a value that is grounded, or no text', () => {
+    expect(field({ ...GOOD, paymentReference: '3BTSBQ74P2SV0318' }, PAGE, 'ocr')?.reasons).not.toContain('matched_text_layer');
+    const same = field({ ...GOOD, paymentReference: '3BTSBQ74P2SV03I8' }, PAGE);
+    expect(same?.value).toBe('3BTSBQ74P2SV03I8');
+    expect(same?.reasons).not.toContain('matched_text_layer');
+    expect(field({ ...GOOD, paymentReference: '3BTSBQ74P2SV0318' }, null)?.value).toBe('3BTSBQ74P2SV0318');
+  });
+  it('does not fold characters outside the small set', () => {
+    expect(field({ ...GOOD, paymentReference: '3BTSBQ74P2SV03X8' }, PAGE)?.value).toBe('3BTSBQ74P2SV03X8');
+  });
+});
+

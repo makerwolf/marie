@@ -121,13 +121,25 @@ interface CompiledLabel {
   readonly pattern: RegExp;
 }
 
+const BARE_NUMBER_WORDS = new Set(['nummer', 'nr', 'number', 'no']);
+
+/**
+ * A label of an identifier may be followed by a number word, glued or apart ("Zahlungsreferenz" is also "Zahlungsreferenznummer",
+ * "Zahlungsreferenz-Nr.", "Reference no."), so the compounds need no entries of their own. Not for the other roles: "Kundennummer" is listed on purpose.
+ */
+const NUMBER_SUFFIX_IDS: ReadonlySet<LabelId> = new Set<LabelId>(['documentNumber', 'paymentReference']);
+const NUMBER_SUFFIX = '(?:\\s*(?:nummer|nr|number|no))?';
+const MIN_SUFFIX_BASE_CHARS = 3;
+
 function compile(labels: Readonly<Record<LabelId, readonly string[]>>): CompiledLabel[] {
   const out: CompiledLabel[] = [];
   for (const [id, list] of Object.entries(labels) as [LabelId, readonly string[]][]) {
     for (const label of list) {
       const words = fold(label).split(/\s+/).filter((w) => w !== '');
       if (words.length === 0) continue;
-      out.push({ id, pattern: new RegExp(`(?<![a-z0-9])${words.join('\\s+')}(?![a-z0-9])`, 'g') });
+      const last = words[words.length - 1] as string;
+      const suffix = NUMBER_SUFFIX_IDS.has(id) && !BARE_NUMBER_WORDS.has(last) && last.length >= MIN_SUFFIX_BASE_CHARS ? NUMBER_SUFFIX : '';
+      out.push({ id, pattern: new RegExp(`(?<![a-z0-9])${words.join('\\s+')}${suffix}(?![a-z0-9])`, 'g') });
     }
   }
   return out;
@@ -139,7 +151,6 @@ const COMPILED = compile(LABELS);
  * All labels in a line, longest first where they overlap; the result is sorted by
  * position and has no overlaps.
  */
-const BARE_NUMBER_WORDS = new Set(['nummer', 'nr', 'number', 'no']);
 /** Words that make a bare "Nr" the number of the document itself ("Beleg-Nr", "Receipt No"); any other word before it names another thing. */
 const DOCUMENT_WORDS = new Set([
   'rechnung', 'rechnungs', 're', 'rg', 'beleg', 'bon', 'kassabon', 'kassenbon', 'kassa', 'kassen', 'dokument', 'gutschrift', 'gutschrifts',

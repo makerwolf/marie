@@ -117,7 +117,7 @@ describe('ollama-vision extractor', () => {
     const old = createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '1' });
     await old.extract(await input());
     expect(system()).not.toContain('Never copy the issue date');
-    expect(old.version).toBe('prompt1-schema2-post5');
+    expect(old.version).toBe('prompt1-schema2-post6');
     expect(() => createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '9' })).toThrow(/prompt version/);
   });
 

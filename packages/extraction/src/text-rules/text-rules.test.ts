@@ -755,7 +755,7 @@ describe('recognised text of a scan or photo (ADR-0060 slice 4)', () => {
   });
 
   it('has its own version', () => {
-    expect(TEXT_RULES_VERSION).toBe('text-rules-9');
+    expect(TEXT_RULES_VERSION).toBe('text-rules-10');
   });
 });
 
@@ -945,3 +945,29 @@ describe('several currencies', () => {
     expect(currency(['Gesamtbetrag  120,00  PLN 45,00', 'Versand  10,00 EUR'])).toBeUndefined();
   });
 });
+
+describe('a number word glued to or after a label', () => {
+  const ref = (line: string) => read([line]).paymentReference?.value;
+  const doc = (line: string) => read([line]).documentNumber?.value;
+  it('reads the payment reference after a compound or a label with a number word', () => {
+    expect(ref('Zahlungsreferenznummer 3BTSBQ74P2SV03I8')).toBe('3BTSBQ74P2SV03I8');
+    expect(ref('Zahlungsreferenznummer: 3BTSBQ74P2SV03I8')).toBe('3BTSBQ74P2SV03I8');
+    expect(ref('Zahlungsreferenz-Nr.: 3BTSBQ74P2SV03I8')).toBe('3BTSBQ74P2SV03I8');
+    expect(ref('Zahlungsreferenz Nr 3BTSBQ74P2SV03I8')).toBe('3BTSBQ74P2SV03I8');
+    expect(ref('Referenz-Nr.: ZR-2026-0042')).toBe('ZR-2026-0042');
+    expect(ref('Payment reference number: PAY-2026-0042')).toBe('PAY-2026-0042');
+    expect(ref('Reference no. PAY-2026-0042')).toBe('PAY-2026-0042');
+  });
+  it('keeps the document number and the other roles as they were', () => {
+    expect(doc('Rechnungsnummer: RE-2026-0042')).toBe('RE-2026-0042');
+    expect(doc('Belegnummer: B-2026-0042')).toBe('B-2026-0042');
+    expect(doc('Belegnummer Nr: B-2026-0042')).toBe('B-2026-0042');
+    expect(doc('Invoice number INV-2026-0042')).toBe('INV-2026-0042');
+    expect(read(['Ihre Referenznummer: ABC-123'])).not.toHaveProperty('paymentReference');
+    expect(read(['Ihre Referenz: ABC-123'])).not.toHaveProperty('paymentReference');
+    expect(read(['Ref 12345678'])).not.toHaveProperty('paymentReference');
+    expect(read(['Karten-Nr. 4711-0815'])).not.toHaveProperty('documentNumber');
+    expect(read(['Card No 4711-0815'])).not.toHaveProperty('documentNumber');
+  });
+});
+

@@ -608,3 +608,19 @@ prints base, tax and sum on a line with the rate counts as a row, so the sums no
 the receipt gets one line per rate, not one per row of the table; the tax of an added row can differ from base times rate by more
 than a cent. Tried on the leasing invoices of the owner's export by a script that prints no values (25 of 25 read with the total),
 with invented lines in the tests; the benchmark splits were not run again.
+
+## As built (2026-12-20, payment reference labels and a misread identifier)
+
+Found on an Amazon invoice with the line `Zahlungsreferenznummer 3BTSBQ74P2SV03I8`: the rules found no payment reference (labels match whole
+words, the compound was not listed), so the model's reading stood, and it had read the `I` as `1`. Two changes, `text-rules-10` and post-processing `6`:
+
+- Labels (`labels.ts`): a label of the document number or the payment reference may be followed by `nummer`, `nr`, `number` or `no`, glued or
+  apart ("Zahlungsreferenznummer", "Zahlungsreferenz-Nr.", "Reference no."), without an entry of its own. Not for the other roles; "Ihre Referenz"
+  stays the customer's, a bare "Nr"/"Ref" is still no label, `Karten-Nr.` and `Card No` are still other numbers.
+- Snapping (`snapToTextLayer` in `confidence.ts`, in `withConfidence`, so for the model alone and, through its prediction, in the joint reading): when a
+  PDF has a text layer (not recognised text) and the model's document number or payment reference is not in it, but exactly one distinct token of at
+  least 6 characters with a digit equals it after I/L/1, O/0, S/5, B/8, Z/2 are folded, the token is the value, with the reason `matched_text_layer`
+  and the confidence of a grounded value. None or several: unchanged. The review page says it ("Aus dem Text des PDFs übernommen: …").
+
+Limits: the pairs are a judgement (D/0, Q/O, G/6 left out); a token split by spaces in the text layer is not found; a value of the rules that
+differs still wins in the joint reading (`readers_differ`); not run with the benchmark or a real model; receipts read before keep their values until read again.
