@@ -29,6 +29,21 @@ describe('compareSuppliers', () => {
 });
 
 describe('duplicateReason', () => {
+  it('does not report the same number when both issue dates are set and differ (a monthly bill)', () => {
+    expect(duplicateReason(base, other({ issueDate: '2026-04-01', grossTotal: null }))).toBeNull();
+  });
+  it('keeps the same number when a date is missing', () => {
+    expect(duplicateReason(base, other({ issueDate: null }))).toBe('same_number');
+    expect(duplicateReason({ ...base, issueDate: null }, other())).toBe('same_number');
+  });
+  it('never takes two receipts of one series for different periods as one document', () => {
+    const a = { ...base, documentNumber: null, series: { id: 's1' }, seriesPeriod: '2026-01-01' };
+    expect(duplicateReason(a, { ...a, id: 'b', seriesPeriod: '2026-02-01' })).toBeNull();
+  });
+  it('still reports the same values in the same period of a series', () => {
+    const a = { ...base, documentNumber: null, series: { id: 's1' }, seriesPeriod: '2026-01-01' };
+    expect(duplicateReason(a, { ...a, id: 'b' })).toBe('same_values');
+  });
   it('finds the same number of the same supplier, whatever the spaces and case', () => {
     expect(duplicateReason(base, other({ documentNumber: 're- 2026-001', issueDate: null, grossTotal: null }))).toBe('same_number');
   });
