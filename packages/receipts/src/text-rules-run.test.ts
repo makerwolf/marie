@@ -883,13 +883,14 @@ describe('a receipt with several files (ADR-0065)', () => {
     expect((await run(env, 'receipt.arrange_files', { receiptId: target['id'], files: [{ fileId: merged['files'][1].id, role: 'page' }, { fileId: merged['files'][0].id, role: 'attachment' }] }))['files'][0].id).toBe(merged['files'][1].id);
   });
 
-  it('refuses a late file for an open receipt, and an agent gets an approval instead of the action', async () => {
+  it('refuses a late file for an open receipt, and an agent that hands in a new file nobody has seen', async () => {
     const env = setup();
     const receipt = (await capture(env, samplePdf('open-one')))['receipt'];
     expect((await refused(env, 'receipt.add_late_file', { receiptId: receipt['id'], file: pdf('late') })).code).toBe('wrong_status');
     await refused(env, 'receipt.add_late_file', { receiptId: receipt['id'] }); // neither a file nor another receipt
     const result = await env.executor.execute('receipt.add_late_file', { receiptId: receipt['id'], file: pdf('late') }, context(agent));
-    expect(result.status).toBe('confirmation_required');
+    // Held for approval only with a receipt that exists: `packages/db/src/receipt-files.db.test.ts`.
+    expect(result).toMatchObject({ status: 'rejected', reason: 'preview_failed' });
     expect(JSON.stringify(result)).not.toContain(encodeBase64(samplePdf('late')).slice(0, 60));
   });
 });
