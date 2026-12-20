@@ -278,7 +278,8 @@ test('booking: payment date and account, the draft and its warnings before posti
   await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
   await expect(dialog.getByRole('table', { name: 'Buchungszeilen' })).toBeVisible();
   await captureScreen(page, '27-book-preview', { fullPage: false });
-  await dialog.getByTestId('post-entry').click();
+  // Another receipt waits for review, so the main button reads "Buchen und weiter"; this test looks at the done step.
+  await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
   await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
   await captureScreen(page, '28-book-done', { fullPage: false });
   await dialog.getByRole('link', { name: 'Buchung im Journal ansehen' }).click();
@@ -358,8 +359,7 @@ test('keyboard only: from the list to a booked receipt and on to the next', asyn
   await expect(page.getByLabel('Steuercode').first()).not.toHaveValue('');
   await page.keyboard.press('Control+s');
   await expect(page.getByText('Gespeichert.')).toBeVisible();
-  await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.status-r-ready')).toBeVisible();
+  // One key marks the receipt ready and opens the booking.
   await page.keyboard.press('Control+Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -368,14 +368,13 @@ test('keyboard only: from the list to a booked receipt and on to the next', asyn
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).focus();
   await page.keyboard.press('Enter');
   await expect(dialog.getByTestId('post-entry')).toBeVisible();
+  // "Buchen und weiter" posts and goes on to the next receipt that needs work (the reopened one), which says what was booked.
+  await expect(dialog.getByTestId('post-entry')).toHaveText('Buchen und weiter');
   await dialog.getByTestId('post-entry').focus();
   await page.keyboard.press('Enter');
-  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
-  // `n` leads to the next receipt that needs work (the reopened one), or says there is none.
-  await expect(dialog.getByTestId('next-receipt')).toBeVisible();
-  await page.keyboard.press('n');
   await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
   await expect(page.getByTestId('review-form')).toBeVisible();
+  await expect(page.getByTestId('just-booked')).toContainText(/Gebucht als Nr\. \d+/u);
 });
 
 test('unsaved changes are not lost silently', async () => {
@@ -468,7 +467,8 @@ test('foreign currency: a USD receipt with reverse charge is booked with the pai
   await expect(block.getByTestId('fx-implied-rate')).toContainText('1 EUR = 1,08108108 USD');
   await expect(dialog.getByTestId('line-original').first()).toContainText(/100,00\s\$/u);
   await captureScreen(page, '32-book-foreign-preview', { fullPage: false });
-  await dialog.getByTestId('post-entry').click();
+  // With another receipt waiting the main button goes on to it; this test stays on the done step ("Nur buchen" exists only then).
+  await (dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry'))).last().click();
   await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
   await dialog.getByRole('button', { name: 'Schließen' }).click();
 
@@ -706,7 +706,7 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   await captureScreen(page, '36-income-book', { fullPage: false });
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
   await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
-  await dialog.getByTestId('post-entry').click();
+  await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
   await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
   await dialog.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.locator('.status-r-booked')).toBeVisible();
@@ -773,7 +773,7 @@ test('income receipt in US dollars with 20 % tax: the tax stated in Euro is kept
   const block = dialog.getByTestId('fx-block');
   await expect(block.getByTestId('fx-paid')).toContainText(/96,00\s€/u);
   await expect(block.getByTestId('fx-vat-rate')).toContainText('1 EUR = 1,2500 USD');
-  await dialog.getByTestId('post-entry').click();
+  await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
   await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
   await dialog.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.locator('.status-r-booked')).toBeVisible();

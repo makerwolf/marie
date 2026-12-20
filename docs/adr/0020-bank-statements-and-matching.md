@@ -442,3 +442,18 @@ for a series receipt (`markReceiptReady` called by a bank command) do not run it
 movements are not all looked at; the pool is loaded per call (one pass over the ready receipts and open invoices, as for a statement); never run
 through a real server and PostgreSQL by hand beyond the database test; the notice was not seen in a browser or on a phone; the sentences were not
 read by the owner.
+
+**As built (2026-12-20, fewer clicks).** Web only, no server change, no migration. On the review page the primary button of a receipt that is not ready is
+"Buchen" (`ready-and-book`; Ctrl/Cmd+Enter does the same): it saves if needed, calls `receipt.mark_ready` and opens the dialog, unless the answer says the
+rule above booked the receipt (`autoBooked.booked` not empty; the notice shows it). "Als bereit markieren" (`mark-ready`) stays, no longer primary. The
+dialog "Beleg buchen" makes the draft by itself and opens at the preview when, once the payment data have loaded, the choice that counts is one movement
+chosen by the rules and not by the person (very likely or clearly best), the receipt fits it and the form is valid without input; it names the movement and
+offers "Zahlung ändern" (discards that draft, back to the form, no second automatic draft). A draft made that way is discarded when the dialog is closed
+without posting (also one still being made when it is closed); a draft that existed before or that the person made with "Entwurf erstellen und ansehen"
+stays on "Später entscheiden". The primary button of the preview is "Buchen und weiter" when a next receipt exists: it posts, goes on at once and leaves
+"Gebucht als Nr. …" with a link in the query cache (shown on the next review page or the receipt list for a minute, gone after a reload); "Nur buchen"
+posts and shows the done step; without a next receipt the primary is "Buchen". Ctrl/Cmd+Enter in the dialog does the primary action of the step.
+Limits: seen in component tests and e2e only, not by eye, on a phone or in English; Ctrl/Cmd+Enter inside the dialog has no test of its own; a draft the
+dialog made by itself and that was left behind by a closed tab or a crash is an ordinary draft (the receipt then shows "Buchungsentwurf vorhanden"); the
+automatic draft also happens for a payment of a very likely movement the person may not have looked at (the preview is the check before posting); the
+sentences were not read by the owner.
