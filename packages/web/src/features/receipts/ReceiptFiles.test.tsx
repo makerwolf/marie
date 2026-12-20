@@ -132,7 +132,7 @@ describe('adding a file to an open receipt', () => {
     expect(within(dialog).getByText(/Der andere Beleg wird abgelehnt und bleibt als abgelehnter Beleg erhalten/u)).toBeInTheDocument();
     await user.type(within(dialog).getByTestId('take-search'), 'alte seite');
     await user.click(await within(dialog).findByTestId('take-r-30'));
-    expect(within(within(dialog).getByTestId('take-r-30').closest('li') as HTMLElement).getByText(/abgelehnt/u)).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId('take-r-30').closest('label') as HTMLElement).getByText(/abgelehnt/u)).toBeInTheDocument();
     await user.clear(within(dialog).getByTestId('take-search'));
     await user.click(await within(dialog).findByTestId('take-r-20'));
     await user.click(within(dialog).getByTestId('add-file-confirm'));
