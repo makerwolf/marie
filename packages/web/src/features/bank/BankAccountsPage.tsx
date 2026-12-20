@@ -11,6 +11,7 @@ import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { hasSavedMapping, type BankAccount } from './bankModel';
+import { AutoBookSwitch } from './AutoBook';
 import { BankConnectEntry } from './BankConnectEntry';
 import { useBankAccounts, useRefreshBank } from './bankQueries';
 import styles from './Bank.module.css';
@@ -118,6 +119,7 @@ export function BankAccountsPage() {
       />
       <div className="stack">
         {isError && <ErrorNotice error={error} />}
+        {!isPending && !isError && accounts.length > 0 && <AutoBookSwitch />}
         {isPending && !isError && (
           <p role="status" className="muted">
             {t('common.loading')}

@@ -132,7 +132,7 @@ come in this order, and within a step by the closeness of the date:
 5. The amount equals what is open.
 
 Each suggestion names its step and what was found, so a person (and an
-agent) can see why. Nothing is matched automatically: a suggestion becomes
+agent) can see why. Nothing is matched automatically (but for one case, see the amendment of 2026-12-20): a suggestion becomes
 a draft only by a command, and a draft counts only after `journal.post`,
 which needs confirmation from a person when an agent asks for it.
 
@@ -376,3 +376,49 @@ Limits: only the oldest 200 open transactions are looked at; the rule of the win
 bank package `strongWinner`) and must be kept alike; the bulk run lives in the browser (a closed tab stops it, what was
 done stays); the entry proposal links a draft entry and posts it; no database test of the command, no e2e; not seen on
 a phone or in dark mode; the sentences were not read by the owner.
+
+## Amendment (2026-12-20): the clearest case is booked by itself, when the organization says so
+
+Decision (the owner, 2026-12-20): "nothing is matched automatically" (section 3) holds for every case but one, and for that one only when the
+organization switches it on. The setting is off by default, per organization (`bank_setting`, migration 0108; `bank_settings.get`,
+`bank_settings.set`).
+
+**The rule ("clear")**, one pure function (`isClearProposal`, `packages/bank/src/clear-proposal.ts`), all of it must hold:
+
+- the proposal is the strong single document of `bank_transaction.strong_proposals` (never a collective payment, never an entry that exists);
+- step 1: the number of the document stands in the text of the movement and the amount equals what is open;
+- the list of suggestions of the movement holds no other candidate at all (any step), so `forward.ranked` has exactly one entry;
+- movement and document are in the base currency of the organization;
+- the movement was never linked, not even by a link that was reversed since (so a booking that a person reversed is not made again);
+- no other movement proposes the same document (already so in `strong_proposals`).
+
+The documents are those of the candidate pool: receipts that a person has marked ready and issued invoices with something open. A person has
+looked at a receipt before it is "ready" (the review page, `receipt.mark_ready`) and issued the invoice themselves; the rule adds no first look at
+an unreviewed document. This is why only documents are taken and not entries, collective payments, private or tax-office proposals.
+
+**The run** (`runAutoBook`, `packages/bank/src/auto-book.ts`): per clear proposal it calls the work of `bank_transaction.match` (the function
+`matchTransaction`, link marked `automatic`, column `bank_match.automatic`) and posts the entry (`postEntry` of the ledger store, as `journal.post`),
+in one savepoint: a refused posting (a filed VAT period, a closed year, any rule of the books) undoes the match, the movement stays open, no draft is
+left, and the refusal is returned (`autoRefused`), never thrown. It runs, only with the setting on, at the end of `bank_statement.import` (not for a
+statement of the old system) and `bank_connection.fetch` (the scheduled fetch too: its actor holds `ledger:write`, `ledger:post`, `receipts:write`
+for it; also after a fetch with nothing new, because a document may have become ready since), for the bank account concerned. The outputs gain
+`autoBooked`, `autoRefused` and `autoBookings` (movement, entry, document), which the audit log keeps, so each booking made by the rule shows there.
+A failure of the run is caught and counted as 0; it never fails the import or the fetch. The command `bank_transaction.book_clear_proposals`
+runs the same function on request (refused with `auto_booking_off` while the setting is off).
+
+**Agents.** The run never starts inside a command of an agent (an agent posts only with a person's approval). `bank_settings.set` and
+`bank_transaction.book_clear_proposals` have the risk `irreversible`: an agent's call waits for a person. Kinds the actor has no scopes for
+(`bank:write`, `ledger:write`, `ledger:post`, `receipts:write` for receipts) are skipped silently.
+
+**Web.** A switch on "Einstellungen, Bankkonten" with the explanation of what "eindeutig" means; a mark "Automatisch gebucht" on the row and at
+the link of the panel (with the way to "Stornieren" on the entry); a filter "Automatisch gebucht" of the list (`automatic: true` of
+`bank_transaction.list`; a link whose entry was reversed does not count); "N automatisch gebucht" in the result of an import and a fetch; one quiet
+line above the list while the setting is off and a proposal shown is `clear`.
+
+Limits: not run when a document becomes ready or is issued later (`receipt.mark_ready`, `invoice.issue`): the packages of the documents do
+not know the bank package and there is no event between them inside a transaction; the next import, fetch or `book_clear_proposals` takes it.
+Only the newest 200 open movements are looked at per run. The rule needs the number in the text: a movement found by IBAN, name or date alone is
+never booked by itself. A foreign-currency document is never clear. Receipts with warnings (for example a possible duplicate) are taken as the
+person left them when marking them ready. Not tried with a real bank file or a real scheduled fetch; not seen on a phone or in English; the
+sentences were not read by the owner.
+

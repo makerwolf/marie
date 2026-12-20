@@ -85,6 +85,7 @@ function toMatch(row: Selectable<BankMatchTable>): BankMatchRecord {
     transactionId: row.transaction_id,
     entryId: row.journal_entry_id,
     amount: Number(row.amount),
+    automatic: row.automatic,
     createdAt: row.created_at.toISOString(),
     createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
   };
@@ -346,6 +347,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
             conditions.push(sql<boolean>`${filter.state === 'drafted' ? sql`` : sql`NOT `}bank_transaction_has_draft(bank_transaction.organization_id, bank_transaction.id)`);
           }
         }
+        if (filter.automatic === true) conditions.push(sql<boolean>`EXISTS (SELECT FROM bank_match am WHERE am.organization_id = bank_transaction.organization_id AND am.transaction_id = bank_transaction.id AND am.automatic AND bank_match_entry_counts(am.organization_id, am.journal_entry_id))`);
         if (filter.ids !== undefined) conditions.push(filter.ids.length === 0 ? sql<boolean>`false` : eb('id', 'in', [...filter.ids]));
         if (filter.from !== undefined) conditions.push(eb('booking_date', '>=', filter.from));
         if (filter.to !== undefined) conditions.push(eb('booking_date', '<=', filter.to));
@@ -469,7 +471,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
     try {
       const row = await this.#db
         .insertInto('bank_match')
-        .values({ organization_id: this.#organizationId, transaction_id: input.transactionId, journal_entry_id: input.entryId, amount: input.amount })
+        .values({ organization_id: this.#organizationId, transaction_id: input.transactionId, journal_entry_id: input.entryId, amount: input.amount, automatic: input.automatic === true })
         .returningAll()
         .executeTakeFirstOrThrow();
       return toMatch(row);
@@ -498,13 +500,14 @@ export class PgBankStatementRepository implements BankStatementRepository {
           transaction_id: string;
           journal_entry_id: string;
           amount: string | number;
+          automatic: boolean;
           created_at: Date;
           created_by_actor_type: string;
           created_by_actor_id: string;
           entry_status: LinkEntryStatus;
           documents: Array<{ kind: 'invoice'; id: string; number: string | null } | { kind: 'receipt'; id: string; documentNumber: string | null; supplierName: string | null }>;
         }>`
-          SELECT m.id, m.transaction_id, m.journal_entry_id, m.amount, m.created_at, m.created_by_actor_type, m.created_by_actor_id,
+          SELECT m.id, m.transaction_id, m.journal_entry_id, m.amount, m.automatic, m.created_at, m.created_by_actor_type, m.created_by_actor_id,
                  CASE WHEN e.status = 'draft' THEN 'draft'
                       WHEN EXISTS (SELECT FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted') THEN 'reversed'
                       ELSE 'posted' END AS entry_status,
@@ -540,6 +543,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
           transactionId: row.transaction_id,
           entryId: row.journal_entry_id,
           amount: Number(row.amount),
+          automatic: row.automatic,
           createdAt: row.created_at.toISOString(),
           createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
           entryStatus: row.entry_status,
