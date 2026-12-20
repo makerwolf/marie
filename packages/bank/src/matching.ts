@@ -39,7 +39,7 @@ export const reasonOutput = z.discriminatedUnion('code', [
   z.object({ code: z.literal('amount_differs'), open: minor, remaining: minor }),
   z.object({ code: z.literal('iban_known'), iban: z.string(), source: z.enum(['receipt_hint', 'earlier_payment']) }),
   z.object({ code: z.literal('name_close'), transactionName: z.string(), candidateName: z.string(), how: z.enum(['equal', 'contains', 'overlap']) }),
-  z.object({ code: z.literal('date_distance'), days: z.int() }),
+  z.object({ code: z.literal('date_distance'), days: z.int(), basis: z.enum(['service']).optional() }),
   z.object({ code: z.literal('date_in_remittance'), date: isoDate }),
 ]);
 
@@ -165,6 +165,13 @@ export function requireScopes(context: HandlerContext, scopes: readonly string[]
   }
 }
 
+/** The service period of a receipt; one date alone is both ends. */
+function servicePeriodOf(receipt: Receipt): { servicePeriod: { from: string; to: string } } | Record<string, never> {
+  const from = receipt.serviceDateFrom ?? receipt.serviceDateTo;
+  const to = receipt.serviceDateTo ?? receipt.serviceDateFrom;
+  return from === null || from === undefined || to === null || to === undefined ? {} : { servicePeriod: { from, to: to < from ? from : to } };
+}
+
 /** The candidate of a receipt for a bank transaction, in the currency of the receipt (the caller marks a foreign one). */
 export function receiptToCandidate(receipt: Receipt): SuggestCandidate {
   const hints = receipt.paymentHints;
@@ -176,6 +183,7 @@ export function receiptToCandidate(receipt: Receipt): SuggestCandidate {
     name: receipt.supplierName,
     openAmount: receipt.grossTotal as number,
     date: receipt.issueDate,
+    ...servicePeriodOf(receipt),
     numbers: [receipt.documentNumber, hints.reference].filter((value): value is string => value !== null && value !== undefined && value !== ''),
     ibans: hints.iban === undefined ? [] : [hints.iban.replace(/\s+/g, '').toUpperCase()],
   };
@@ -1274,7 +1282,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +
         '4: the amount is equal and the name is close; 5: the amount is equal. A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
         'Each candidate has its kind, id, number, name, open amount, date, step and reasons (stable codes with the values found). ' +
-        '`strong` is a hint, at most one suggestion has it (the first): a very likely match. Step 1 is strong unless the second candidate is step 1 too; step 3, or step 4 with a name that is equal or contained, is strong when its date lies at most 60 days from the booking date and no other candidate of step 3 or 4 has the same date distance, and when there is no `taxOffice` or `privateProposal`; step 5, or step 4 with a name that only overlaps, is strong only when its date stands in the remittance (reason date_in_remittance), no other candidate of step 3 to 5 is dated on the same day or the booking date, and there is no such proposal; step 2 never. Nothing is matched by it. ' +
+        'A receipt with a service period counts the shorter of the days to its date and to that period (reason date_distance then has basis service). `strong` is a hint, at most one suggestion has it (the first): a very likely match. Step 1 is strong unless the second candidate is step 1 too; step 3, or step 4 with a name that is equal or contained, is strong when its date lies at most 60 days from the booking date and no other candidate of step 3 or 4 has the same date distance, and when there is no `taxOffice` or `privateProposal`; step 5, or step 4 with a name that only overlaps, is strong only when its date stands in the remittance (reason date_in_remittance), no other candidate of step 3 to 5 is dated on the same day or the booking date, and there is no such proposal; step 2 never. Nothing is matched by it. ' +
         'A transaction that is ignored, before the start date or covered has no candidates. Use bank_transaction.match with the chosen one. ' +
         '`taxOffice` is null unless the country module recognises the counterparty as the tax office (by name, or by an account number of the authority\'s list); then it proposes a booking of kind tax_office: ' +
         'its parts from the settlement code in the remittance (U: vat; E: income_tax; ZI: income_tax_charges; ST, SZA, SZB, SZC: part null, the person chooses the tax; several codes: several parts with no amounts; no or unknown code: no parts), ' +
