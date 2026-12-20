@@ -29,14 +29,6 @@ export function ArrangeFilesDialog({ receipt, open, onClose, unsaved }: { receip
   useEffect(() => {
     if (open) setDetached(undefined);
   }, [open]);
-  useEffect(() => {
-    const target = refocus.current;
-    if (target === undefined) return;
-    refocus.current = undefined;
-    const row = listRef.current?.querySelector<HTMLElement>(`[data-file-id="${target.fileId}"]`);
-    const control = row?.querySelector<HTMLElement>(`[data-control="${target.control}"]:not(:disabled)`) ?? row?.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled)');
-    control?.focus();
-  }, [receipt.files]);
 
   const arrange = useMutation({
     mutationFn: (files: ArrangeFile[]) => callCommand('receipt.arrange_files', { receiptId: receipt.id, files }),
@@ -51,6 +43,15 @@ export function ArrangeFilesDialog({ receipt, open, onClose, unsaved }: { receip
     },
   });
   const busy = arrange.isPending || detach.isPending;
+  // Only once the controls are enabled again: a disabled button takes no focus.
+  useEffect(() => {
+    const target = refocus.current;
+    if (busy || target === undefined) return;
+    refocus.current = undefined;
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-file-id="${target.fileId}"]`);
+    const control = row?.querySelector<HTMLElement>(`[data-control="${target.control}"]:not(:disabled)`) ?? row?.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled)');
+    control?.focus();
+  }, [receipt.files, busy]);
   const current: ArrangeFile[] = receipt.files.map((file) => ({ fileId: file.id, role: roleOf(file) }));
 
   const move = (index: number, direction: 'up' | 'down'): void => {

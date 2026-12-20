@@ -3,6 +3,8 @@ import { Alert } from '../../ui/Alert';
 import { ReadAgain } from './ExtractionNote';
 import type { ReceiptDetail } from './receiptModel';
 
+export const showsUnreadPages = (receipt: ReceiptDetail): boolean => (receipt.unreadPages ?? 0) > 0 && (receipt.status === 'needs_review' || receipt.status === 'ready');
+
 /**
  * Pages that came after the latest reading (ADR-0065 section 4): the values of the receipt come from a reading that did not know them. A receipt in review offers the
  * second reading (it replaces the values: the dialog says so); a receipt that is ready says to take it back to review first; a booked one says nothing.
@@ -11,7 +13,7 @@ export function UnreadPagesNote({ receipt, canWrite, rulesCanRead, unsaved }: { 
   const { t } = useI18n();
   // Older answers and test doubles may lack the field.
   const count = receipt.unreadPages ?? 0;
-  if (count === 0 || (receipt.status !== 'needs_review' && receipt.status !== 'ready')) return null;
+  if (!showsUnreadPages(receipt)) return null;
   const inSeries = receipt.series !== null && receipt.series !== undefined;
   const modelOn = receipt.extractionState.providerOn;
   const canRead = canWrite && !inSeries && (modelOn || rulesCanRead);

@@ -81,6 +81,16 @@ test('the second page is taken over from a receipt of its own: strip, keys, read
   await expect(strip.getByRole('button', { name: /Seite 1:/u })).toHaveAttribute('aria-pressed', 'true');
   await strip.getByRole('button', { name: /Seite 2:/u }).click();
   await expect(page.getByRole('img', { name: /rechnung-seite2\.pdf/u })).toBeVisible();
+  // The page is really drawn after the change of the file, not only named.
+  await expect.poll(() => page.locator('canvas').first().evaluate((node) => {
+    const canvas = node as HTMLCanvasElement;
+    const context = canvas.getContext('2d');
+    if (context === null || canvas.width === 0) return 0;
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let dark = 0;
+    for (let at = 0; at < data.length; at += 4) if ((data[at + 3] ?? 0) > 200 && (data[at] ?? 255) < 100) dark += 1;
+    return dark;
+  })).toBeGreaterThan(50);
 
   // The new page was not read: the notice offers the reading (it replaces values, and says so).
   await expect(page.getByTestId('unread-pages')).toContainText('Die Werte dieses Belegs stammen aus einer früheren Lesung');
