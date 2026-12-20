@@ -4,7 +4,7 @@
 #   update.sh              the newest release (pre-releases included)
 #   update.sh v2026.12.0   this release
 #   update.sh --check      says what is installed and what is newest, changes nothing
-#   update.sh --force      also an older release (see below)
+#   update.sh --force      also an older release, or one that cannot be compared with the installed version
 #
 # Downloads the source over HTTPS, unpacks it as a new directory under /opt/marie/releases, switches `current`
 # and runs `deploy/marie update`, which makes a backup first. If the download or unpacking fails, `current` stays.
@@ -63,8 +63,12 @@ if [ -z "$want" ]; then
 fi
 marie_valid_tag "$want" || die "Not a release tag: $want (expected a name such as v2026.12.0-alpha.4)."
 
-if [ "$want" = "$installed" ]; then echo "$installed is installed already. Nothing to do."; exit 0; fi
+if [ "$want" = "$installed" ]; then echo "$installed is installed already. Nothing to do. (If its update was interrupted: $target/current/deploy/marie update)"; exit 0; fi
 
+if [ "$force" != 1 ] && ! marie_valid_tag "$installed"; then
+  # ship.sh names a release after its commit, --source-archive after its checksum: neither can be compared with a tag.
+  die "The installed version ($installed) was copied from a computer and is no release, so it cannot be told whether $want is newer. An older program may not work with the database. If you are sure that $want is newer: update.sh --force $want"
+fi
 if order="$(marie_version_cmp "$want" "$installed")"; then
   if [ "$order" = -1 ] && [ "$force" != 1 ]; then
     die "$want is older than the installed $installed. A newer version may have changed the database schema, and an older program may not work with it. If you are sure (a backup was made and you will restore it): update.sh --force $want"
@@ -78,4 +82,4 @@ curl -fsSL --proto '=https' --tlsv1.2 -o "$work/source.tar.gz" "$download_base/$
 marie_unpack_release "$work/source.tar.gz" "$want" || die "Unpacking failed. Nothing was changed; $installed stays active."
 marie_switch_current "$want"
 echo "Active now: $want (before: $installed). Updating ..."
-"$target/current/deploy/marie" update
+"$target/current/deploy/marie" update || die "The update to $want did not finish. $want is the active source already. After fixing the cause run: $target/current/deploy/marie update"
