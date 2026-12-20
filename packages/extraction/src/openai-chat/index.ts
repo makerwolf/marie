@@ -10,7 +10,7 @@ import { inProcessPdf, type PdfProcessor } from '../ollama-vision/pdf-port.js';
 import { buildEvidence, withConfidence, type TextEvidence } from '../ollama-vision/confidence.js';
 import { convert } from '../ollama-vision/convert.js';
 import { taxNoteOf } from '../ollama-vision/tax-note.js';
-import { DEFAULT_RENDER, prepareImage, type RenderedPages } from '../ollama-vision/render.js';
+import { DEFAULT_RENDER, prepareImage, renderDocument, type RenderedPages } from '../ollama-vision/render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from '../ollama-vision/spec.js';
 import { OpenAiChatError, OpenAiClient, withUsage, type ChatUsage, type OpenAiNetwork } from './client.js';
 import { applyAssignAnswer, ASSIGN_TIMEOUT_MS_OPENAI as ASSIGN_TIMEOUT_MS, ASSIGN_VERSION, ASSIGN_SYSTEM_PROMPT, assignSchema, assignUserPrompt, planAssign, readAssignAnswer, type AssignCandidate } from '../ollama-vision/assign.js';
@@ -181,7 +181,11 @@ export function createOpenAiVision(options: OpenAiVisionOptions): OpenAiVisionEx
       let pages: RenderedPages;
       let evidence: TextEvidence | null = null;
       const handed = extra?.text;
-      if (file.mimeType === 'application/pdf') {
+      // A document of several files (ADR-0065): its pages are counted through; the text is read by the caller only (`handed`), the extractor reads none itself.
+      const several = file.further !== undefined && file.further.length > 0;
+      if (several) {
+        pages = await renderDocument([file, ...(file.further ?? [])], { maxPages, maxLongSide }, pdfProcessor);
+      } else if (file.mimeType === 'application/pdf') {
         pages = await pdfProcessor.render(file.bytes, { maxPages, maxLongSide });
         if (handed === undefined) {
           try {
@@ -196,7 +200,7 @@ export function createOpenAiVision(options: OpenAiVisionOptions): OpenAiVisionEx
       } else {
         throw new Error(`unsupported file type ${file.mimeType}`);
       }
-      const ocrAbort = handed === undefined && evidence === null && ocr !== undefined ? new AbortController() : undefined;
+      const ocrAbort = handed === undefined && !several && evidence === null && ocr !== undefined ? new AbortController() : undefined;
       const recognised =
         handed !== undefined
           ? handed.then(
@@ -221,7 +225,7 @@ export function createOpenAiVision(options: OpenAiVisionOptions): OpenAiVisionEx
               { role: 'system', content: systemPrompt },
               {
                 role: 'user',
-                content: [{ type: 'text', text: userPrompt(pages.images.length) }, ...pages.images.map((image) => ({ type: 'image_url', image_url: { url: dataUrl(image) } }))],
+                content: [{ type: 'text', text: userPrompt(pages.images.length, pages) }, ...pages.images.map((image) => ({ type: 'image_url', image_url: { url: dataUrl(image) } }))],
               },
             ],
             response_format: { type: 'json_schema', json_schema: { name: 'receipt_reading', schema: STRICT_SCHEMA, strict: true } },

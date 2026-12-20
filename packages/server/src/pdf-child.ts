@@ -21,10 +21,10 @@ runChild({
     const { readPdfText } = await import('@marie/extraction');
     return readPdfText(payload.bytes, payload.maxPages === undefined ? undefined : { maxPages: payload.maxPages });
   },
-  /** PNG images of the first pages. */
-  render: async (payload: BytesPayload & { readonly maxPages: number; readonly maxLongSide: number }) => {
+  /** PNG images of the selected pages (the first two and the last of a long document) or of exactly `pages`. */
+  render: async (payload: BytesPayload & { readonly maxPages: number; readonly maxLongSide: number; readonly pages?: readonly number[] }) => {
     const { renderPdf } = await import('@marie/extraction');
-    return renderPdf(payload.bytes, { maxPages: payload.maxPages, maxLongSide: payload.maxLongSide });
+    return renderPdf(payload.bytes, { maxPages: payload.maxPages, maxLongSide: payload.maxLongSide, ...(payload.pages !== undefined && { pages: payload.pages }) });
   },
   /** The text of a scan or photo, read by the local text recognition. `folder` holds its model files. */
   ocr: async (payload: OcrDocument & { readonly folder: string }) => {
