@@ -12,6 +12,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   taken over from a receipt that exists. A booked or imported receipt takes
   files too ("Datei nachreichen"): the booking does not change, and the
   file is marked as added later. Migration 0107.
+- **Several photos as one receipt** (ADR-0065): whoever uploads 2 to 20 files
+  is asked whether they are one receipt or a receipt each; on a phone MARIE
+  asks after a photo whether another page follows. All pages are read
+  together once the last one is there.
 - **Reading again works without a model**: the rules of MARIE then read the
   document with all its pages.
 
@@ -20,7 +24,7 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 - Of a document with more than three pages the model and the text
   recognition read the first two and the last page (before: the first
   three), because the total stands at the end.
-- For agents: `receipt.attach_file` no longer refuses a receipt that has a
+- For agents: `receipt.capture` takes `morePages`; `receipt.attach_file` no longer refuses a receipt that has a
   file (the error `has_file` is gone) and adds the file as a further page.
 
 ## 2026.12.0-alpha.5 (2026-12-20)

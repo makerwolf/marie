@@ -54,9 +54,10 @@ Built on 2026-12-05, before the owner's first real import:
   ([ADR-0064](adr/0064-updates-from-the-web-app.md), "As built" has the
   limits). Never run on a real installation
 - Several files per receipt: pages and attachments, arranged, merged and
-  split off, also added after the booking
+  split off, also added after the booking; several photos uploaded as one
+  receipt, page after page on a phone
   ([ADR-0065](adr/0065-several-files-of-a-receipt.md), "As built" has the
-  limits). Open: uploading several photos as one receipt in one step
+  limits). Never tried on a real phone
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

@@ -1,6 +1,6 @@
 # ADR-0065: A receipt holds several files: pages and attachments, also added after the booking
 
-- Status: Accepted (the owner, 2026-12-20: the proposal "several original
+- Status: Accepted, slices 1 and 2 built (the owner, 2026-12-20: the proposal "several original
   files per receipt", with files added to a booked receipt from the start)
 - Date: 2026-12-20
 - Builds on: [ADR-0010](0010-immutability-and-audit-log.md) (nothing stored
@@ -104,11 +104,35 @@ of a bench set leaves receipts with several pages out (a case is one
 file). The log of file access names the receipt that held the file at the
 time of the access.
 
-## Not in this slice
+### 6. Several photos as one receipt, at the upload (slice 2)
 
-Uploading several photos as one receipt in one step (a question at the
-upload, "weitere Seite" after each photo on a phone) is slice 2. Until
-then the second photo is added on the review page, or uploaded and merged.
+Decided with the owner on 2026-12-20. Whoever chooses or drops 2 to 20
+files that can be read (PDF, JPEG, PNG) is asked before anything is sent:
+one receipt with these pages, in the order shown, or a receipt each. The
+list can be put in order, a file taken out, a further page added. With an
+XML file among them, or more than 20 files, nothing is asked: a receipt
+each, as before.
+
+On a device that is used with the finger, one photo opens the same dialog:
+"Weitere Seite" or "Fertig". A phone camera hands over one photo at a
+time, so this is the only moment to say that a second page follows.
+
+Nothing is guessed from the pictures or the file names.
+
+The pages are sent one after the other: `receipt.capture` with
+`morePages: true` stores the first and starts no reading, neither of a
+model nor of the rules; `receipt.attach_file` adds the others;
+`receipt.extract` then reads all of them once. One command with all files
+would hold up to 20 documents in memory at once. The price is a receipt
+that may be left with a part of its pages:
+
+- A page that fails is named, the others go on, and what is there is read;
+  the page can be added on the review page.
+- If the first page is stored already, the others are not sent: the
+  existing receipt may be booked or another one. The list links to it.
+- If the page is closed in between, the receipt stays unread in the inbox.
+  The review page therefore offers the first reading of such a receipt
+  without a model, too.
 
 ## As built (2026-12-20, slice 1)
 
@@ -145,6 +169,28 @@ Limits:
 - A file that was added late and then the booking reversed can be moved
   like any other; its mark `added_late` stays until it goes to another
   receipt.
+
+## As built (2026-12-20, slice 2)
+
+`morePages` of `receipt.capture` (no migration; `?read=pages` of the upload
+route), the dialog `PagesDialog.tsx`, `addAsOne` of the upload queue, and
+the first reading without a model on the review page of a receipt in the
+inbox. A tap beside the dialog does not close it: photos taken in the
+browser may exist nowhere else. Tried in a browser test, also with a touch
+screen of 360 px.
+
+Limits:
+
+- Never tried on a real phone, with its camera, or with a real model;
+  a tablet or a touch laptop whose first pointer is the finger is asked
+  after one photo as well.
+- One more tap for every single receipt photographed with a phone.
+- Photos in the dialog live in the page only: reloading it or leaving it
+  loses them, without a question.
+- The pages are sent in order, and one that fails is missing in the middle:
+  added later it goes to the end and has to be moved.
+- A break in the middle of the upload leaves a receipt with a part of its
+  pages in the inbox; nothing in the list marks it.
 
 ## Alternatives considered
 
