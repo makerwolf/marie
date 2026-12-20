@@ -485,6 +485,9 @@ test('case 7: "Beleg buchen" finds the bank movement of the receipt, preselects 
   await page.getByTestId('book').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  // The movement is clear, so the draft is made by itself and the dialog opens at the preview; "Zahlung ändern" goes back to the form.
+  await expect(dialog.getByTestId('book-via')).toContainText('Kontobewegung vom 27.03.2026 über 90,00');
+  await dialog.getByTestId('change-payment').click();
   const movements = dialog.getByRole('group', { name: 'Passende Kontobewegungen' });
   const movement = movements.getByRole('radio', { name: /Passt sehr wahrscheinlich/u });
   await expect(movement).toBeChecked();
@@ -508,7 +511,7 @@ test('case 7: "Beleg buchen" finds the bank movement of the receipt, preselects 
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
   await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
   await expect(dialog.getByTestId('book-via')).toContainText('Kontobewegung vom 27.03.2026 über 90,00');
-  await dialog.getByTestId('post-entry').click();
+  await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
   await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
   expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');
   const transactions = await owner.command<{ transactions: { state: string; counterpartyName: string }[] }>('bank_transaction.list', { text: 'Papier Dialog', limit: 10 });
@@ -528,7 +531,7 @@ test('case 8: a receipt booked on the bank account before its statement came: th
   await expect(dialog.getByTestId('book-account-hint')).toContainText('verknüpfen Sie nach dem Import auf der Bankseite');
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
   await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
-  await dialog.getByTestId('post-entry').click();
+  await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
   await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
   const booked = await owner.command<{ status: string; journalEntryId: string }>('receipt.get', { id: receiptId });
   expect(booked.status).toBe('booked');

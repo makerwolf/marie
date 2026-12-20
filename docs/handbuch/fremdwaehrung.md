@@ -56,7 +56,7 @@ Zentralbank (EZB) vom Tag der Leistung umgerechnet.
    (USD für 1 EUR)**, zum Beispiel `1,0850`, höchstens 8 Nachkommastellen, größer als null. Er ersetzt den Kurs aus
    der Tabelle und wird als von Hand eingegeben gespeichert. Das Feld ist freiwillig: Ohne Eingabe gilt der
    Referenzkurs der EZB vom Tag der Leistung.
-4. Weiter wie sonst: **Entwurf erstellen und ansehen**, prüfen, **Jetzt buchen**. In der Vorschau und im Journal
+4. Weiter wie sonst: **Entwurf erstellen und ansehen**, prüfen, **Buchen**. In der Vorschau und im Journal
    zeigt jede Zeile den Betrag auf dem Beleg (**Beleg: <Betrag>**).
 
 Welcher Tag zählt: das **Leistungsdatum**, sonst das Ende des Leistungszeitraums, sonst das Belegdatum. Liegt es nach
