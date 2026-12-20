@@ -8,6 +8,10 @@
 #
 # Downloads the source over HTTPS, unpacks it as a new directory under /opt/marie/releases, switches `current`
 # and runs `deploy/marie update`, which makes a backup first. If the download or unpacking fails, `current` stays.
+#
+# For the update service of the web app (ADR-0064, update-agent.sh): with MARIE_UPDATE_STEP_FILE set, the name of the step that starts is
+# written to that file (downloading here; backup, building, starting by `deploy/marie update`) and the exit status tells the cause:
+# 10 the download failed, 11 unpacking failed, 12 `deploy/marie update` failed, 1 anything else. Without it nothing changes (status 1).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=release-lib.sh
@@ -18,6 +22,9 @@ api_url="${MARIE_RELEASES_URL:-https://api.github.com/repos/$repo/releases?per_p
 download_base="${MARIE_DOWNLOAD_BASE:-https://github.com/$repo/archive/refs/tags}"
 
 die() { echo "$*" >&2; exit 1; }
+# fail STATUS MESSAGE: like die, with a status of its own when the update service asked for steps.
+fail() { local code="$1"; shift; echo "$*" >&2; if [ -n "${MARIE_UPDATE_STEP_FILE:-}" ]; then exit "$code"; fi; exit 1; }
+step() { [ -z "${MARIE_UPDATE_STEP_FILE:-}" ] || printf '%s\n' "$1" > "$MARIE_UPDATE_STEP_FILE" 2>/dev/null || true; }
 usage() { echo "Usage: update.sh [--check] [--force] [tag]" >&2; }
 
 check=0 force=0 want=
@@ -77,9 +84,14 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+step downloading
 echo "Downloading $want ..."
-curl -fsSL --proto '=https' --tlsv1.2 -o "$work/source.tar.gz" "$download_base/$want.tar.gz" || die "The download of $want failed. Nothing was changed."
-marie_unpack_release "$work/source.tar.gz" "$want" || die "Unpacking failed. Nothing was changed; $installed stays active."
+curl -fsSL --proto '=https' --tlsv1.2 -o "$work/source.tar.gz" "$download_base/$want.tar.gz" || fail 10 "The download of $want failed. Nothing was changed."
+marie_unpack_release "$work/source.tar.gz" "$want" || fail 11 "Unpacking failed. Nothing was changed; $installed stays active."
 marie_switch_current "$want"
 echo "Active now: $want (before: $installed). Updating ..."
-"$target/current/deploy/marie" update || die "The update to $want did not finish. $want is the active source already. After fixing the cause run: $target/current/deploy/marie update"
+# The units (backup, update service) of the new source, so that a release can bring a newer update service. A failure is no reason to stop.
+if [ -x "$target/current/deploy/proxmox/install-units.sh" ]; then
+  "$target/current/deploy/proxmox/install-units.sh" || echo "Warning: the systemd units could not be installed again; run $target/current/deploy/proxmox/install-units.sh" >&2
+fi
+"$target/current/deploy/marie" update || fail 12 "The update to $want did not finish. $want is the active source already. After fixing the cause run: $target/current/deploy/marie update"

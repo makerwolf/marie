@@ -54,6 +54,8 @@ ln -sfn \"releases/\$short_rev\" \"\$target/current\""
 git archive --format=tar "$revision" | $ssh_command "$host" "$remote"
 deploy="$target/current/deploy"
 if $ssh_command "$host" "test -f '$target/marie.env'" </dev/null; then
+  # The systemd units of the new source (the update service of the web app comes with it); a failure does not stop the update.
+  $ssh_command "$host" "'$deploy/proxmox/install-units.sh'" </dev/null || echo "Warning: the systemd units could not be installed; on the VM run $deploy/proxmox/install-units.sh" >&2
   $ssh_command "$host" "'$deploy/marie' update" </dev/null
 else
   echo "Source is in place. First installation: on the VM run"
