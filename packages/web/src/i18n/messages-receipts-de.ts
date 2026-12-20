@@ -216,6 +216,7 @@ export const receiptsDe = {
   'extraction.reason.role_not_checked': 'Die Stelle im Dokument konnte nicht geprüft werden.',
   'extraction.reason.sign_inferred': 'Das Vorzeichen wurde aus der Art des Belegs abgeleitet.',
   'extraction.reason.recognised_once': 'MARIE hat diesen Wert aus dem Bild gelesen. Einzelne Zeichen können falsch erkannt sein.',
+  'extraction.reason.matched_text_layer': 'Aus dem Text des PDFs übernommen: das Modell hatte ein ähnlich aussehendes Zeichen gelesen.',
   'extraction.reason.ocr_not_found': 'Die Texterkennung hat diesen Wert nicht im Bild gefunden. Vergleichen Sie ihn mit dem Dokument.',
   'extraction.reason.no_text_layer': 'Das Dokument hat keinen lesbaren Text; der Wert konnte nicht gegengeprüft werden.',
   'extraction.reason.unconfirmed': 'Das Dokument bestätigt diesen Wert nicht eindeutig.',
