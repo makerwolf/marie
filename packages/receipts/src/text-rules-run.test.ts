@@ -771,3 +771,73 @@ describe('the description of the lines: the hint of the person and earlier recei
     expect(await descriptions(receipt)).toEqual(['Leasing Sonderzahlung']);
   });
 });
+
+describe('a receipt with several files (ADR-0065)', () => {
+  const pdf = (text: string) => ({ fileName: `${text}.pdf`, contentBase64: encodeBase64(samplePdf(text)) });
+
+  it('hands the further pages to the rules, stores the files a run read, and counts the pages a run did not read', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('page-one')))['receipt'];
+    await storeRules(env, receipt, reading());
+    env.port.busy.clear();
+    expect((await run(env, 'receipt.get', { id: receipt['id'] }))).toMatchObject({ unreadPages: 0, extraction: { fileIds: [receipt['files'][0].id] } });
+    const two = await run(env, 'receipt.attach_file', { receiptId: receipt['id'], file: pdf('page-two') });
+    const attachment = await run(env, 'receipt.attach_file', { receiptId: receipt['id'], file: pdf('delivery-note'), role: 'attachment' });
+    expect(attachment['files'].map((file: { role: string }) => file.role)).toEqual(['page', 'page', 'attachment']);
+    // nothing was read by adding the pages
+    expect(attachment).toMatchObject({ status: 'needs_review', unreadPages: 1, extractionState: { jobRunning: false } });
+    env.port.started.length = 0;
+    // no model: the rules read again, all pages (not the attachment)
+    await run(env, 'receipt.extract', { id: receipt['id'], replace: true });
+    expect(env.port.started).toHaveLength(1);
+    expect(env.port.started[0]).toMatchObject({ kind: 'rules', furtherPages: [{ fileId: two['files'][1].id, mimeType: 'application/pdf' }], replaces: expect.any(String) });
+    // the job stores the run with the page it read; adding files did not change the state the reading was asked for
+    const request = env.port.started[0] as { replaces: string };
+    await run(env, 'receipt.store_extraction', {
+      receiptId: receipt['id'], fileId: receipt['files'][0].id, furtherFileIds: [two['files'][1].id], method: 'rules', pipelineVersion: 'text-rules-2', durationMs: 5, replaces: request.replaces, result: { status: 'read', prediction: reading() },
+    }, user, 'job');
+    expect(await run(env, 'receipt.get', { id: receipt['id'] })).toMatchObject({ unreadPages: 0, extraction: { method: 'rules', outcome: 'applied', fileIds: [receipt['files'][0].id, two['files'][1].id] } });
+  });
+
+  it('keeps a run as not applied when a page it read was moved to another receipt meanwhile', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('moving-one')))['receipt'];
+    const two = await run(env, 'receipt.attach_file', { receiptId: receipt['id'], file: pdf('moving-two') });
+    const moved = two['files'][1].id as string;
+    await run(env, 'receipt.detach_file', { receiptId: receipt['id'], fileId: moved });
+    const stored = await run(env, 'receipt.store_extraction', {
+      receiptId: receipt['id'], fileId: receipt['files'][0].id, furtherFileIds: [moved], method: 'rules', pipelineVersion: 'text-rules-2', durationMs: 5, result: { status: 'read', prediction: reading() },
+    }, user, 'job');
+    expect(stored['outcome']).toBe('not_applied');
+    expect(await run(env, 'receipt.get', { id: receipt['id'] })).toMatchObject({ status: 'inbox', extraction: { outcome: 'not_applied', fileIds: [receipt['files'][0].id] } });
+  });
+
+  it('merges, refuses to reopen the emptied receipt, and refuses what has no rule: a last file, a first page that is an attachment', async () => {
+    const env = setup();
+    const target = (await capture(env, samplePdf('target')))['receipt'];
+    const source = (await capture(env, samplePdf('source')))['receipt'];
+    env.port.busy.clear();
+    expect((await refused(env, 'receipt.detach_file', { receiptId: target['id'], fileId: target['files'][0].id })).code).toBe('last_file');
+    // a job is reading the other receipt
+    env.port.busy.add(`${ORG}/${source['id']}`);
+    expect((await refused(env, 'receipt.merge', { receiptId: target['id'], fromReceiptId: source['id'] })).code).toBe('job_running');
+    env.port.busy.clear();
+    const merged = await run(env, 'receipt.merge', { receiptId: target['id'], fromReceiptId: source['id'] });
+    expect(merged['files']).toHaveLength(2);
+    expect(await run(env, 'receipt.get', { id: source['id'] })).toMatchObject({ status: 'rejected', mergedInto: target['id'], files: [] });
+    expect((await refused(env, 'receipt.reopen', { id: source['id'] })).code).toBe('merged_receipt');
+    expect((await refused(env, 'receipt.arrange_files', { receiptId: target['id'], files: [{ fileId: merged['files'][0].id, role: 'attachment' }, { fileId: merged['files'][1].id, role: 'page' }] })).code).toBe('invalid_input');
+    // the state a second reading was asked for does not change when files do
+    expect((await run(env, 'receipt.arrange_files', { receiptId: target['id'], files: [{ fileId: merged['files'][1].id, role: 'page' }, { fileId: merged['files'][0].id, role: 'attachment' }] }))['files'][0].id).toBe(merged['files'][1].id);
+  });
+
+  it('refuses a late file for an open receipt, and an agent gets an approval instead of the action', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('open-one')))['receipt'];
+    expect((await refused(env, 'receipt.add_late_file', { receiptId: receipt['id'], file: pdf('late') })).code).toBe('wrong_status');
+    await refused(env, 'receipt.add_late_file', { receiptId: receipt['id'] }); // neither a file nor another receipt
+    const result = await env.executor.execute('receipt.add_late_file', { receiptId: receipt['id'], file: pdf('late') }, context(agent));
+    expect(result.status).toBe('confirmation_required');
+    expect(JSON.stringify(result)).not.toContain(encodeBase64(samplePdf('late')).slice(0, 60));
+  });
+});

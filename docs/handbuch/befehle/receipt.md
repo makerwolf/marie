@@ -6,10 +6,13 @@ Was diese Befehle in der Anwendung tun, steht unter [Belege](../belege.md). Zur√
 
 | Befehl | Scope | Risiko |
 |---|---|---|
+| [`receipt.add_late_file`](#receiptadd_late_file) | `receipts:write` | `irreversible` |
+| [`receipt.arrange_files`](#receiptarrange_files) | `receipts:write` | `draft` |
 | [`receipt.attach_file`](#receiptattach_file) | `receipts:write` | `draft` |
 | [`receipt.book`](#receiptbook) | `receipts:write` | `draft` |
 | [`receipt.capture`](#receiptcapture) | `receipts:write` | `draft` |
 | [`receipt.derive_amounts`](#receiptderive_amounts) | `receipts:read` | `read` |
+| [`receipt.detach_file`](#receiptdetach_file) | `receipts:write` | `draft` |
 | [`receipt.extract`](#receiptextract) | `receipts:write` | `draft` |
 | [`receipt.extract_inbox`](#receiptextract_inbox) | `receipts:write` | `draft` |
 | [`receipt.extraction_hints`](#receiptextraction_hints) | `receipts:read` | `read` |
@@ -20,27 +23,30 @@ Was diese Befehle in der Anwendung tun, steht unter [Belege](../belege.md). Zur√
 | [`receipt.line_proposals`](#receiptline_proposals) | `receipts:read` | `read` |
 | [`receipt.list`](#receiptlist) | `receipts:read` | `read` |
 | [`receipt.mark_ready`](#receiptmark_ready) | `receipts:write` | `draft` |
+| [`receipt.merge`](#receiptmerge) | `receipts:write` | `draft` |
 | [`receipt.reject`](#receiptreject) | `receipts:write` | `draft` |
 | [`receipt.reopen`](#receiptreopen) | `receipts:write` | `draft` |
 | [`receipt.update`](#receiptupdate) | `receipts:write` | `draft` |
 
-## receipt.attach_file
+## receipt.add_late_file
 
-Add the document (PDF, JPEG, PNG or XML, base64) to a receipt that has none: the receipt a receipt series made on its due day waits for it. The file is checked by its content, stored and kept like a captured one (the retention follows the issue date of the receipt, else today). Only for a receipt without a file that is neither booked, rejected nor frozen (no booking draft); a receipt has one document, it is never replaced (has_file). The bytes must be new to the organization (duplicate_file: the same document is stored for another receipt already). Nothing is read from the document: no model runs and no e-invoice is parsed, enter or correct the values with receipt.update. The receipt keeps its status.
+Add a file to a receipt that is booked, imported or has a booking draft (ADR-0065 section 3): the second page found later, a delivery note, the document of an imported receipt that came without one. Either file (a new document: fileName, contentBase64) or fromReceiptId (all files of another receipt, as receipt.merge moves them: the other receipt is rejected and names this one), exactly one of them. The file goes to the end, with the role (page by default; an XML file on a receipt that has a file is an attachment). No value of the receipt changes and no entry is made or changed; the file is marked addedLate with its time and cannot be moved, reordered or given another role while the receipt stays booked. It works in a closed year too, and it cannot be taken back, so an agent needs a person's approval. Only for such a frozen receipt (wrong_status otherwise: for a receipt that is still open use receipt.attach_file with a new file or receipt.merge with a receipt that exists). The same rules as receipt.merge hold for the other receipt, and a new file must be new to the organization (duplicate_file). At most 20 files (too_many_files). Nothing is read.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `receipts:write` | `draft` (Entwurf) | [`receipt.reject`](#receiptreject) |
+| `receipts:write` | `irreversible` (nicht umkehrbar) | ‚Äì |
 
 Eingabe:
 
 ```ts
 {
   receiptId: string;
-  file: {
+  role?: "page" | "attachment";
+  file?: {
     fileName: string;
     contentBase64: string;
   };
+  fromReceiptId?: string;
 }
 ```
 
@@ -103,7 +109,12 @@ Eingabe:
     source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
     retainUntil: string;
     createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
   }[];
+  mergedInto: string | null;
+  unreadPages: number;
   lines: {
     position: number;
     description: string;
@@ -139,6 +150,7 @@ Eingabe:
       code: string;
       message: string;
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "model";
@@ -170,6 +182,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "rules";
@@ -191,6 +204,426 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
+    createdAt: string;
+  }) | null;
+  checks: {
+    code: string;
+    severity: "error" | "warning";
+    message: string;
+    line?: number;
+  }[];
+  duplicates: {
+    receiptId: string;
+    reason: "same_number" | "same_values";
+    status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+    supplierName: string | null;
+    documentNumber: string | null;
+    issueDate: string | null;
+    grossTotal: number | null;
+    currency: string | null;
+  }[];
+  importedFrom: {
+    sourceSystem: string;
+    sourceKind: string;
+  } | null;
+  extractionState: {
+    providerOn: boolean;
+    provider: string | null;
+    model: string | null;
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
+    jobRunning: boolean;
+  };
+}
+```
+
+</details>
+
+## receipt.arrange_files
+
+Give the files of a receipt their order and roles (ADR-0065): files is the complete list, every file of the receipt exactly once. role is page (a part of the document, read together with the other pages) or attachment (kept, never read). The first file must be a page. An XML file is a page only in the first place, else an attachment. When the values of the receipt come from a structured e-invoice, its file stays first and every other file is an attachment. Nothing is read and no value changes; a page that comes before one the latest run read shows as unreadPages once the run did not read it. Only for a receipt that is not booked, imported, rejected or frozen (no booking draft): the files of those only grow (receipt.add_late_file).
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:write` | `draft` (Entwurf) | [`receipt.arrange_files`](#receiptarrange_files) |
+
+Eingabe:
+
+```ts
+{
+  receiptId: string;
+  files: {
+    fileId: string;
+    role: "page" | "attachment";
+  }[];
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  id: string;
+  status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+  origin: "capture" | "import" | "series";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
+  supplierName: string | null;
+  supplierVatId: string | null;
+  documentNumber: string | null;
+  issueDate: string | null;
+  serviceDateFrom: string | null;
+  serviceDateTo: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  netTotal: number | null;
+  taxTotal: number | null;
+  grossTotal: number | null;
+  statedTaxBase: number | null;
+  extractionHint: string | null;
+  paymentHints: {
+    iban?: string;
+    reference?: string;
+    alreadyPaid?: boolean;
+    note?: string;
+  };
+  rejectedReason: string | null;
+  reviewedAt: string | null;
+  reviewedBy: {
+    type: string;
+    id: string;
+  } | null;
+  createdAt: string;
+  createdBy: {
+    type: string;
+    id: string;
+  };
+  journalEntryId: string | null;
+  fx: {
+    vatRate: string;
+    vatRateDate: string;
+    vatRateSource: "ecb" | "manual" | "import";
+    paidBase: number;
+  } | null;
+  series: {
+    id: string;
+    name: string;
+  } | null;
+  files: {
+    id: string;
+    sha256: string;
+    size: number;
+    mimeType: string;
+    originalName: string;
+    source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+    retainUntil: string;
+    createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
+  }[];
+  mergedInto: string | null;
+  unreadPages: number;
+  lines: {
+    position: number;
+    description: string;
+    accountId: string | null;
+    taxCodeKey: string | null;
+    net: number;
+    tax: number;
+    rateBpSnapshot: number | null;
+    asset: {
+      designation: string;
+      assetClass: string;
+      inServiceDate: string;
+      usefulLifeYears: number;
+      supplierAddress?: string | null;
+    } | null;
+    importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
+  }[];
+  entries: {
+    id: string;
+    entryDate: string;
+    status: "draft" | "posted";
+    sequenceNo: number | null;
+    reversesEntryId: string | null;
+  }[];
+  extraction: ({
+    method: "structured";
+    syntax: "cii" | "ubl" | "ebinterface";
+    specification: string | null;
+    container: "xml" | "pdf";
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fileIds: string[];
+    createdAt: string;
+  } | {
+    method: "model";
+    outcome: "applied" | "not_applied" | "failed";
+    provider: string;
+    model: string;
+    modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    fileIds: string[];
+    createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    fileIds: string[];
+    createdAt: string;
+  }) | null;
+  checks: {
+    code: string;
+    severity: "error" | "warning";
+    message: string;
+    line?: number;
+  }[];
+  duplicates: {
+    receiptId: string;
+    reason: "same_number" | "same_values";
+    status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+    supplierName: string | null;
+    documentNumber: string | null;
+    issueDate: string | null;
+    grossTotal: number | null;
+    currency: string | null;
+  }[];
+  importedFrom: {
+    sourceSystem: string;
+    sourceKind: string;
+  } | null;
+  extractionState: {
+    providerOn: boolean;
+    provider: string | null;
+    model: string | null;
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
+    jobRunning: boolean;
+  };
+}
+```
+
+</details>
+
+## receipt.attach_file
+
+Add a document (PDF, JPEG, PNG or XML, base64) to a receipt as a further file, at the end of its files (ADR-0065): the second photo of a receipt, the delivery note, or the document a receipt series made on its due day waits for. A receipt holds up to 20 files (too_many_files). role says what the file is: page (default; a part of the document, read together with the other pages) or attachment (kept with the receipt, never read). The first file of a receipt is always a page. An XML file on a receipt that has a file, and any file on a receipt whose values came from a structured e-invoice, is stored as an attachment whatever role says. The file is checked by its content, stored and kept like a captured one (the retention follows the issue date of the receipt, else today). Only for a receipt that is neither booked, imported, rejected nor frozen (no booking draft): for a booked receipt see receipt.add_late_file, for a receipt that exists as a receipt of its own see receipt.merge. The bytes must be new to the organization (duplicate_file: the same document is stored for another receipt already). Nothing is read from the document and no value of the receipt changes: no model runs and no e-invoice is parsed; a page that came after the latest reading shows as unreadPages, and receipt.extract with replace reads the document again with all its pages. The receipt keeps its status.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:write` | `draft` (Entwurf) | [`receipt.detach_file`](#receiptdetach_file) |
+
+Eingabe:
+
+```ts
+{
+  receiptId: string;
+  file: {
+    fileName: string;
+    contentBase64: string;
+  };
+  role?: "page" | "attachment";
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  id: string;
+  status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+  origin: "capture" | "import" | "series";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
+  supplierName: string | null;
+  supplierVatId: string | null;
+  documentNumber: string | null;
+  issueDate: string | null;
+  serviceDateFrom: string | null;
+  serviceDateTo: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  netTotal: number | null;
+  taxTotal: number | null;
+  grossTotal: number | null;
+  statedTaxBase: number | null;
+  extractionHint: string | null;
+  paymentHints: {
+    iban?: string;
+    reference?: string;
+    alreadyPaid?: boolean;
+    note?: string;
+  };
+  rejectedReason: string | null;
+  reviewedAt: string | null;
+  reviewedBy: {
+    type: string;
+    id: string;
+  } | null;
+  createdAt: string;
+  createdBy: {
+    type: string;
+    id: string;
+  };
+  journalEntryId: string | null;
+  fx: {
+    vatRate: string;
+    vatRateDate: string;
+    vatRateSource: "ecb" | "manual" | "import";
+    paidBase: number;
+  } | null;
+  series: {
+    id: string;
+    name: string;
+  } | null;
+  files: {
+    id: string;
+    sha256: string;
+    size: number;
+    mimeType: string;
+    originalName: string;
+    source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+    retainUntil: string;
+    createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
+  }[];
+  mergedInto: string | null;
+  unreadPages: number;
+  lines: {
+    position: number;
+    description: string;
+    accountId: string | null;
+    taxCodeKey: string | null;
+    net: number;
+    tax: number;
+    rateBpSnapshot: number | null;
+    asset: {
+      designation: string;
+      assetClass: string;
+      inServiceDate: string;
+      usefulLifeYears: number;
+      supplierAddress?: string | null;
+    } | null;
+    importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
+  }[];
+  entries: {
+    id: string;
+    entryDate: string;
+    status: "draft" | "posted";
+    sequenceNo: number | null;
+    reversesEntryId: string | null;
+  }[];
+  extraction: ({
+    method: "structured";
+    syntax: "cii" | "ubl" | "ebinterface";
+    specification: string | null;
+    container: "xml" | "pdf";
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fileIds: string[];
+    createdAt: string;
+  } | {
+    method: "model";
+    outcome: "applied" | "not_applied" | "failed";
+    provider: string;
+    model: string;
+    modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    fileIds: string[];
+    createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    fileIds: string[];
     createdAt: string;
   }) | null;
   checks: {
@@ -315,7 +748,12 @@ Eingabe:
       source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
       retainUntil: string;
       createdAt: string;
+      role: "page" | "attachment";
+      addedLate: boolean;
+      addedAt: string | null;
     }[];
+    mergedInto: string | null;
+    unreadPages: number;
     lines: {
       position: number;
       description: string;
@@ -351,6 +789,7 @@ Eingabe:
         code: string;
         message: string;
       }[];
+      fileIds: string[];
       createdAt: string;
     } | {
       method: "model";
@@ -382,6 +821,7 @@ Eingabe:
           reason: string;
         }[];
       }[];
+      fileIds: string[];
       createdAt: string;
     } | {
       method: "rules";
@@ -403,6 +843,7 @@ Eingabe:
           reason: string;
         }[];
       }[];
+      fileIds: string[];
       createdAt: string;
     }) | null;
     checks: {
@@ -560,7 +1001,12 @@ Eingabe:
       source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
       retainUntil: string;
       createdAt: string;
+      role: "page" | "attachment";
+      addedLate: boolean;
+      addedAt: string | null;
     }[];
+    mergedInto: string | null;
+    unreadPages: number;
     lines: {
       position: number;
       description: string;
@@ -596,6 +1042,7 @@ Eingabe:
         code: string;
         message: string;
       }[];
+      fileIds: string[];
       createdAt: string;
     } | {
       method: "model";
@@ -627,6 +1074,7 @@ Eingabe:
           reason: string;
         }[];
       }[];
+      fileIds: string[];
       createdAt: string;
     } | {
       method: "rules";
@@ -648,6 +1096,7 @@ Eingabe:
           reason: string;
         }[];
       }[];
+      fileIds: string[];
       createdAt: string;
     }) | null;
     checks: {
@@ -766,9 +1215,219 @@ Eingabe:
 
 </details>
 
+## receipt.detach_file
+
+Split a file off a receipt (ADR-0065): it becomes a receipt of its own in the inbox (same direction, nothing read, no values), the way back from receipt.merge and from a page that came to the wrong receipt. The last file of a receipt stays (last_file). The first file of a receipt whose values come from a structured e-invoice stays too (structured_run). When the first file is split off, the next page becomes the first; refused (invalid_input) when only attachments would stay. Only for a receipt that is not booked, imported, rejected or frozen (the files of those cannot be taken away). Output: receiptId (this receipt), newReceiptId (the new one) and this receipt as it is now.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:write` | `draft` (Entwurf) | [`receipt.merge`](#receiptmerge) |
+
+Eingabe:
+
+```ts
+{
+  receiptId: string;
+  fileId: string;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  receiptId: string;
+  newReceiptId: string;
+  receipt: {
+    id: string;
+    status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+    origin: "capture" | "import" | "series";
+    kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+    direction: "expense" | "income";
+    supplierName: string | null;
+    supplierVatId: string | null;
+    documentNumber: string | null;
+    issueDate: string | null;
+    serviceDateFrom: string | null;
+    serviceDateTo: string | null;
+    dueDate: string | null;
+    currency: string | null;
+    netTotal: number | null;
+    taxTotal: number | null;
+    grossTotal: number | null;
+    statedTaxBase: number | null;
+    extractionHint: string | null;
+    paymentHints: {
+      iban?: string;
+      reference?: string;
+      alreadyPaid?: boolean;
+      note?: string;
+    };
+    rejectedReason: string | null;
+    reviewedAt: string | null;
+    reviewedBy: {
+      type: string;
+      id: string;
+    } | null;
+    createdAt: string;
+    createdBy: {
+      type: string;
+      id: string;
+    };
+    journalEntryId: string | null;
+    fx: {
+      vatRate: string;
+      vatRateDate: string;
+      vatRateSource: "ecb" | "manual" | "import";
+      paidBase: number;
+    } | null;
+    series: {
+      id: string;
+      name: string;
+    } | null;
+    files: {
+      id: string;
+      sha256: string;
+      size: number;
+      mimeType: string;
+      originalName: string;
+      source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+      retainUntil: string;
+      createdAt: string;
+      role: "page" | "attachment";
+      addedLate: boolean;
+      addedAt: string | null;
+    }[];
+    mergedInto: string | null;
+    unreadPages: number;
+    lines: {
+      position: number;
+      description: string;
+      accountId: string | null;
+      taxCodeKey: string | null;
+      net: number;
+      tax: number;
+      rateBpSnapshot: number | null;
+      asset: {
+        designation: string;
+        assetClass: string;
+        inServiceDate: string;
+        usefulLifeYears: number;
+        supplierAddress?: string | null;
+      } | null;
+      importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
+    }[];
+    entries: {
+      id: string;
+      entryDate: string;
+      status: "draft" | "posted";
+      sequenceNo: number | null;
+      reversesEntryId: string | null;
+    }[];
+    extraction: ({
+      method: "structured";
+      syntax: "cii" | "ubl" | "ebinterface";
+      specification: string | null;
+      container: "xml" | "pdf";
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fileIds: string[];
+      createdAt: string;
+    } | {
+      method: "model";
+      outcome: "applied" | "not_applied" | "failed";
+      provider: string;
+      model: string;
+      modelDigest: string | null;
+      providerHost: string | null;
+      tokens: {
+        prompt: number | null;
+        cached: number | null;
+        completion: number | null;
+        reasoning: number | null;
+      } | null;
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      fileIds: string[];
+      createdAt: string;
+    } | {
+      method: "rules";
+      outcome: "applied" | "not_applied" | "failed";
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      fileIds: string[];
+      createdAt: string;
+    }) | null;
+    checks: {
+      code: string;
+      severity: "error" | "warning";
+      message: string;
+      line?: number;
+    }[];
+    duplicates: {
+      receiptId: string;
+      reason: "same_number" | "same_values";
+      status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      supplierName: string | null;
+      documentNumber: string | null;
+      issueDate: string | null;
+      grossTotal: number | null;
+      currency: string | null;
+    }[];
+    importedFrom: {
+      sourceSystem: string;
+      sourceKind: string;
+    } | null;
+    extractionState: {
+      providerOn: boolean;
+      provider: string | null;
+      model: string | null;
+      setting: "undecided" | "off" | "ollama" | "openai_compatible";
+      jobRunning: boolean;
+    };
+  };
+}
+```
+
+</details>
+
 ## receipt.extract
 
-Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. The text of the document (a text layer, or for a photo or scan the text recognised by the server) is also read by the rules of MARIE and the two readings are merged per field (reasons readers_agree, readers_differ, read_by_rules); when the model fails on a first reading, the values of the rules are stored with the cause as a problem, on a second reading (replace) the receipt stays as it is and a failed run is stored. What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. extractionHint (optional, at most 200 characters) is stored on the receipt first and used by the assigning step; it is also the description of the line when the reading gives exactly one line; null or empty clears it, absent keeps it. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already).
+Ask for the document of a receipt to be read, all its pages together (ADR-0065: the files with the role page, up to the first two and the last where only three can be read): by the local model of the organization when one is set up, else by the rules of MARIE alone (no model needed, a PDF with a text layer, or a scan or photo when the server has its text recognition; no_provider when nothing can read the first file). One in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. A run stores the files it read (extraction.fileIds); unreadPages of receipt.get says how many pages came after the latest run. With a model the text of the document (a text layer, or for a photo or scan the text recognised by the server) is also read by the rules of MARIE and the two readings are merged per field (reasons readers_agree, readers_differ, read_by_rules); when the model fails on a first reading, the values of the rules are stored with the cause as a problem, on a second reading (replace) the receipt stays as it is and a failed run is stored. What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. extractionHint (optional, at most 200 characters) is stored on the receipt first and used by the assigning step; it is also the description of the line when the reading gives exactly one line; null or empty clears it, absent keeps it. Refused: no_provider (no model is set up and the rules cannot read the first file either: extractionState.setting says whether a model is on), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -843,7 +1502,12 @@ Eingabe:
     source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
     retainUntil: string;
     createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
   }[];
+  mergedInto: string | null;
+  unreadPages: number;
   lines: {
     position: number;
     description: string;
@@ -879,6 +1543,7 @@ Eingabe:
       code: string;
       message: string;
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "model";
@@ -910,6 +1575,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "rules";
@@ -931,6 +1597,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   }) | null;
   checks: {
@@ -1094,7 +1761,12 @@ Eingabe:
     source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
     retainUntil: string;
     createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
   }[];
+  mergedInto: string | null;
+  unreadPages: number;
   lines: {
     position: number;
     description: string;
@@ -1130,6 +1802,7 @@ Eingabe:
       code: string;
       message: string;
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "model";
@@ -1161,6 +1834,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "rules";
@@ -1182,6 +1856,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   }) | null;
   checks: {
@@ -1586,7 +2261,12 @@ Eingabe:
     source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
     retainUntil: string;
     createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
   }[];
+  mergedInto: string | null;
+  unreadPages: number;
   lines: {
     position: number;
     description: string;
@@ -1622,6 +2302,7 @@ Eingabe:
       code: string;
       message: string;
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "model";
@@ -1653,6 +2334,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "rules";
@@ -1674,6 +2356,214 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
+    createdAt: string;
+  }) | null;
+  checks: {
+    code: string;
+    severity: "error" | "warning";
+    message: string;
+    line?: number;
+  }[];
+  duplicates: {
+    receiptId: string;
+    reason: "same_number" | "same_values";
+    status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+    supplierName: string | null;
+    documentNumber: string | null;
+    issueDate: string | null;
+    grossTotal: number | null;
+    currency: string | null;
+  }[];
+  importedFrom: {
+    sourceSystem: string;
+    sourceKind: string;
+  } | null;
+  extractionState: {
+    providerOn: boolean;
+    provider: string | null;
+    model: string | null;
+    setting: "undecided" | "off" | "ollama" | "openai_compatible";
+    jobRunning: boolean;
+  };
+}
+```
+
+</details>
+
+## receipt.merge
+
+Move all files of another receipt to the end of this one (ADR-0065): the second photo that was uploaded as a receipt of its own. The pages of the other receipt take role (page by default); its attachments stay attachments; an XML file, and every file when this receipt's values come from a structured e-invoice, becomes an attachment. The other receipt (fromReceiptId) is then rejected with a short reason and names this one (mergedInto); it is not deleted, and it cannot be reopened: receipt.detach_file splits a file off again. Nothing is read and no value of either receipt changes: the values of this receipt stay, a page that came after the latest reading shows as unreadPages (receipt.extract with replace reads again). The retention of the moved files becomes that of this receipt. This receipt must be editable (not booked, imported, rejected or frozen; for a booked receipt see receipt.add_late_file). The other receipt must be in the inbox, needs_review, ready or rejected (and not merged before) with at least one file, the same direction, no receipt series, no structured e-invoice, no booking draft and no job reading it (job_running). At most 20 files in all (too_many_files).
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:write` | `draft` (Entwurf) | [`receipt.detach_file`](#receiptdetach_file) |
+
+Eingabe:
+
+```ts
+{
+  receiptId: string;
+  fromReceiptId: string;
+  role?: "page" | "attachment";
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  id: string;
+  status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+  origin: "capture" | "import" | "series";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
+  supplierName: string | null;
+  supplierVatId: string | null;
+  documentNumber: string | null;
+  issueDate: string | null;
+  serviceDateFrom: string | null;
+  serviceDateTo: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  netTotal: number | null;
+  taxTotal: number | null;
+  grossTotal: number | null;
+  statedTaxBase: number | null;
+  extractionHint: string | null;
+  paymentHints: {
+    iban?: string;
+    reference?: string;
+    alreadyPaid?: boolean;
+    note?: string;
+  };
+  rejectedReason: string | null;
+  reviewedAt: string | null;
+  reviewedBy: {
+    type: string;
+    id: string;
+  } | null;
+  createdAt: string;
+  createdBy: {
+    type: string;
+    id: string;
+  };
+  journalEntryId: string | null;
+  fx: {
+    vatRate: string;
+    vatRateDate: string;
+    vatRateSource: "ecb" | "manual" | "import";
+    paidBase: number;
+  } | null;
+  series: {
+    id: string;
+    name: string;
+  } | null;
+  files: {
+    id: string;
+    sha256: string;
+    size: number;
+    mimeType: string;
+    originalName: string;
+    source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+    retainUntil: string;
+    createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
+  }[];
+  mergedInto: string | null;
+  unreadPages: number;
+  lines: {
+    position: number;
+    description: string;
+    accountId: string | null;
+    taxCodeKey: string | null;
+    net: number;
+    tax: number;
+    rateBpSnapshot: number | null;
+    asset: {
+      designation: string;
+      assetClass: string;
+      inServiceDate: string;
+      usefulLifeYears: number;
+      supplierAddress?: string | null;
+    } | null;
+    importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
+  }[];
+  entries: {
+    id: string;
+    entryDate: string;
+    status: "draft" | "posted";
+    sequenceNo: number | null;
+    reversesEntryId: string | null;
+  }[];
+  extraction: ({
+    method: "structured";
+    syntax: "cii" | "ubl" | "ebinterface";
+    specification: string | null;
+    container: "xml" | "pdf";
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fileIds: string[];
+    createdAt: string;
+  } | {
+    method: "model";
+    outcome: "applied" | "not_applied" | "failed";
+    provider: string;
+    model: string;
+    modelDigest: string | null;
+    providerHost: string | null;
+    tokens: {
+      prompt: number | null;
+      cached: number | null;
+      completion: number | null;
+      reasoning: number | null;
+    } | null;
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    fileIds: string[];
+    createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    fileIds: string[];
     createdAt: string;
   }) | null;
   checks: {
@@ -1784,7 +2674,12 @@ Eingabe:
     source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
     retainUntil: string;
     createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
   }[];
+  mergedInto: string | null;
+  unreadPages: number;
   lines: {
     position: number;
     description: string;
@@ -1820,6 +2715,7 @@ Eingabe:
       code: string;
       message: string;
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "model";
@@ -1851,6 +2747,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "rules";
@@ -1872,6 +2769,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   }) | null;
   checks: {
@@ -1908,7 +2806,7 @@ Eingabe:
 
 ## receipt.reopen
 
-Take a rejected receipt back: it returns to needs_review (to inbox if nothing was entered).
+Take a rejected receipt back: it returns to needs_review (to inbox if nothing was entered). Refused (merged_receipt) for a receipt whose files were moved to another by receipt.merge: split a file off the receipt that took them (receipt.detach_file) instead.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1981,7 +2879,12 @@ Eingabe:
     source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
     retainUntil: string;
     createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
   }[];
+  mergedInto: string | null;
+  unreadPages: number;
   lines: {
     position: number;
     description: string;
@@ -2017,6 +2920,7 @@ Eingabe:
       code: string;
       message: string;
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "model";
@@ -2048,6 +2952,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "rules";
@@ -2069,6 +2974,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   }) | null;
   checks: {
@@ -2215,7 +3121,12 @@ Eingabe:
     source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
     retainUntil: string;
     createdAt: string;
+    role: "page" | "attachment";
+    addedLate: boolean;
+    addedAt: string | null;
   }[];
+  mergedInto: string | null;
+  unreadPages: number;
   lines: {
     position: number;
     description: string;
@@ -2251,6 +3162,7 @@ Eingabe:
       code: string;
       message: string;
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "model";
@@ -2282,6 +3194,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   } | {
     method: "rules";
@@ -2303,6 +3216,7 @@ Eingabe:
         reason: string;
       }[];
     }[];
+    fileIds: string[];
     createdAt: string;
   }) | null;
   checks: {
