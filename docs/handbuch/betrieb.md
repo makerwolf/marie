@@ -26,8 +26,9 @@ Dort steht auch, was getestet wurde und was nicht ([../spikes/0033-deployment-no
 | `caddy` | HTTPS, nur wenn mit `--domain` eingerichtet |
 
 Die Daten liegen in zwei Docker-Volumes (`marie-app_db`, `marie-app_files`). Ein drittes
-(`marie-app_import`) hält Exporte des alten Systems für den Import; es gehört nicht zum Backup
-von `deploy/marie` (siehe [import-sevdesk.md](import-sevdesk.md)).
+(`marie-app_import`) hält Exporte des alten Systems für den Import. Sie sind ein Teil des Backups,
+den Sie abwählen können (`deploy/marie backup --no-import`; siehe [sicherung.md](sicherung.md) und
+[import-sevdesk.md](import-sevdesk.md)). Das Backup, das `deploy/marie update` vorher macht, lässt sie weg.
 
 ## Installieren
 
@@ -279,7 +280,7 @@ erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `au
 - Die festgelegten Image-Digests werden von Hand aktualisiert.
 - Das Wiederherstellungsblatt wurde im Druck nicht begutachtet; die Eingabeaufforderungen von
   `restore` und `setup.sh --recovery` wurden nie von Hand getippt (der Smoke-Test nutzt die Umgebung).
-- Der Importordner ist nicht Teil des Backups.
+- Die Backups sagen in ihrer Liste nicht, ob sie die Exporte aus dem alten System enthalten.
 
 ## Siehe auch
 

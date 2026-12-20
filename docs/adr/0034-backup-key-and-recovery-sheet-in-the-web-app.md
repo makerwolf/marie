@@ -299,6 +299,77 @@ Known limits:
 - No e2e test; not tried on a real installation; the sentences were not read
   by the owner.
 
+## Amendment (2026-12-20, exports of the old system in a backup)
+
+Asked for by the project owner on 2026-12-20: the exports of the old system
+(the import folder, `MARIE_IMPORT_DIR`, for example fetched from sevdesk) are an
+optional part of a backup. A document that is left out of the import exists
+only there, and the old rule "an export can be fetched again" does not hold
+for an account that was closed meanwhile.
+
+1. **A fourth member, `import.tar`.** A tar of the import folder (`-C <folder>
+   .`, without `.partial-*`, `.restore-new-*` and `.restore-old-*`), with its
+   own line in `SHA256SUMS`. An archive without it stays valid and restores as
+   before; so does every archive made earlier.
+2. **A choice per backup.** The backup request carries `includeImport`
+   (strictly a boolean, absent means no). The page "Sicherung" shows the
+   checkbox "Exporte aus dem alten System mitsichern" (default on, remembered
+   in the browser) when the server has an import folder. `deploy/marie
+   backup` takes the folder along unless it is called with `--no-import`; so
+   does the nightly backup of the VM. The backup inside `deploy/marie update`
+   passes `--no-import`: an update does not touch the folder, and the folder
+   may be large.
+3. **A restore replaces the exports only if the archive holds them.** The
+   worker and the script extract `import.tar` beside the live folder
+   (`<folder>/.restore-new-<id>`), swap it with the files in one swap (the old
+   content to `.restore-old-<id>`, the new one in) and put both back when a
+   later stage fails. An archive without `import.tar` leaves the folder as it
+   is. The backup made before a restore holds the folder exactly when the
+   archive being restored holds one. A restore during setup does the same.
+4. **No import folder, no exports.** A server without `MARIE_IMPORT_DIR`
+   refuses `includeImport` (409 `import_not_available`); a worker without it
+   fails the job with that code, and refuses to restore an archive that holds
+   exports before anything is changed.
+
+### As built (2026-12-20, exports of the old system)
+
+- `JobRequest.includeImport`, `BackupStep` `import` (between `files` and
+  `encrypt`), `BackupWorkerOptions.importDirectory` (from the optional
+  `MARIE_IMPORT_DIR` of the worker), `importFolder` in the server view of
+  `GET /api/installation/backup`, `POST /api/installation/backups` takes
+  `{ "includeImport": true | false }` (a body without it means no). The audit
+  entry `installation.backup_start` names `includeImport`.
+- The service `backup` of `deploy/compose.yaml` mounts the volume `import`.
+- The restore reads the optional member with GNU tar's behaviour that a
+  member named but absent ends with status 2 after extracting the others: the
+  worker accepts that status only when `import.tar` is absent, and the
+  checksums decide whether anything is missing. The script lists the members
+  first.
+- The server stays quiet while the folder is swapped: the maintenance of a
+  restore stops the fetch and the run of the import (`quiesce`) and answers
+  every request with 503 before it writes the quiet file. The names `.restore-*`
+  in the root of the import folder are no organization id, so no listing shows
+  them, and the clean-up at the start of the server removes only entries that
+  begin with `.partial-`.
+- `deploy/smoke-test.sh` puts a file into the import volume and checks the
+  backup by hand, the backup of an update (without), the restore through the
+  web app and the script (with the folder replaced and a stray file gone),
+  an archive without exports (the folder stays), and the restore onto an
+  empty installation and during setup.
+
+Known limits:
+
+- The archive list does not say which archive holds exports.
+- The choice is per backup and per browser (`localStorage`); the page does
+  not say what the last backup held.
+- Exports of every organization of the installation go into the one archive.
+- The checkbox is not offered on a server without an import folder, and the
+  setup restore page has no choice (the archive decides).
+- The size is the size of the exports (receipt files of a whole account);
+  nothing limits it and no step shows a progress of its own.
+- An export that a fetch is writing is left out (`.partial-*`); one finished
+  while the tar runs may or may not be in.
+
 ## Consequences
 
 - `MARIE_SECRET_KEY` leaves the server through the web app for the
