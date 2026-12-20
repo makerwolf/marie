@@ -807,9 +807,18 @@ export interface BankMatchTable {
   transaction_id: string;
   journal_entry_id: string;
   amount: number;
+  automatic: Generated<boolean>;
   created_at: Created;
   created_by_actor_type: Derived<string>;
   created_by_actor_id: Derived<string>;
+}
+
+export interface BankSettingTable {
+  organization_id: string;
+  auto_book_clear: boolean;
+  updated_at: Derived<Date>;
+  updated_by_actor_type: Derived<string>;
+  updated_by_actor_id: Derived<string>;
 }
 
 export interface OrganizationProfileTable {
@@ -1359,6 +1368,7 @@ export interface Database {
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;
+  bank_setting: BankSettingTable;
   fx_rate: FxRateTable;
   vat_carry_over: VatCarryOverTable;
   vehicle: VehicleTable;
