@@ -181,7 +181,7 @@ describe('BackupWorker', () => {
       const runner = new FakeRunner();
       const worker = make(runner, fakeKeys(true));
       await enqueue(ID, { includeImport: true });
-      const watch = setInterval(() => void stateOf().then((state) => state?.step != null && steps.at(-1) !== state.step && steps.push(state.step)), 0);
+      const watch = setInterval(() => void stateOf().then((state) => state?.step != null && steps.at(-1) !== state.step && steps.push(state.step), () => undefined), 0);
       await worker.tick();
       clearInterval(watch);
       expect(steps).toContain('import');
