@@ -5,6 +5,9 @@ import {
   ReceiptError,
   type ActorRef,
   type FileRecord,
+  type ReceiptFileRecord,
+  type ReceiptFileRole,
+  MAX_RECEIPT_FILES,
   type ExtractionSummary,
   type NewExtractionRun,
   type NewModelRun,
@@ -73,6 +76,8 @@ interface Stored {
   seriesPeriod?: string;
   seriesVersionId?: string;
   fileIds: string[];
+  /** The receipt that took the files of this rejected one (ADR-0065). */
+  mergedIntoId?: string;
   lines: ReceiptLineRecord[];
   extraction: ExtractionSummary | null;
 }
@@ -91,6 +96,8 @@ interface Stored {
 export class InMemoryReceiptRepository implements ReceiptRepository {
   readonly #receipts: Stored[] = [];
   readonly #files = new Map<string, FileRecord>();
+  /** Role and lateness of each file on the receipt that holds it (the table `receipt_file`). */
+  readonly #fileMeta = new Map<string, { role: ReceiptFileRole; addedLate: boolean; addedAt: string }>();
   readonly #series: StoredSeries[] = [];
   readonly #ledger: InMemoryLedgerRepository | undefined;
   /** Who created what; tests set it. The database takes it from the transaction. */
@@ -142,7 +149,8 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   async #detail(stored: Stored): Promise<ReceiptDetail> {
     return {
       ...stored.record,
-      files: stored.fileIds.map((fileId) => this.#files.get(fileId) as FileRecord),
+      mergedIntoId: stored.mergedIntoId ?? null,
+      files: stored.fileIds.map((fileId): ReceiptFileRecord => ({ ...(this.#files.get(fileId) as FileRecord), ...(this.#fileMeta.get(fileId) as { role: ReceiptFileRole; addedLate: boolean; addedAt: string }) })),
       lines: stored.lines,
       entries: await this.#entriesOf(stored.record.id),
       extraction: stored.extraction,
@@ -175,6 +183,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     if (existing !== undefined) return { receipt: existing, duplicate: true };
     const file: FileRecord = { ...input.file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
     this.#files.set(file.id, file);
+    this.#fileMeta.set(file.id, { role: 'page', addedLate: false, addedAt: new Date().toISOString() });
     const stored: Stored = {
       record: {
         id: randomUUID(),
@@ -216,6 +225,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
               specification: input.extraction.specification,
               container: input.extraction.container,
               problems: input.extraction.problems,
+              fileIds: [file.id],
               createdAt: new Date().toISOString(),
             },
     };
@@ -237,6 +247,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       } else {
         const file: FileRecord = { ...input.file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
         this.#files.set(file.id, file);
+        this.#fileMeta.set(file.id, { role: 'page', addedLate: false, addedAt: new Date().toISOString() });
         fileId = file.id;
       }
     }
@@ -370,7 +381,12 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       await this.#sync(stored);
       const file = stored.fileIds[0] === undefined ? undefined : this.#files.get(stored.fileIds[0]);
       if (stored.record.status !== 'inbox' || stored.extraction !== null || file === undefined || !mimeTypes.includes(file.mimeType)) continue;
-      waiting.push({ receiptId: stored.record.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType });
+      const furtherPages = stored.fileIds
+        .slice(1)
+        .map((fileId) => this.#files.get(fileId) as FileRecord)
+        .filter((candidate) => this.#fileMeta.get(candidate.id)?.role === 'page' && mimeTypes.includes(candidate.mimeType))
+        .map((candidate) => ({ fileId: candidate.id, storageKey: candidate.storageKey, mimeType: candidate.mimeType }));
+      waiting.push({ receiptId: stored.record.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, furtherPages });
     }
     return { total: waiting.length, items: waiting.slice(0, limit) };
   }
@@ -524,6 +540,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     if (stored.record.status === 'booked' || stored.record.journalEntryId !== null) {
       throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
     }
+    if (stored.mergedIntoId !== undefined && change.status !== 'rejected') throw new ReceiptError('merged_receipt', 'A merged receipt cannot be reopened; split a file off the receipt that took them instead.');
     if (stored.record.status === 'rejected' && change.status !== 'rejected' && stored.seriesPeriod !== undefined && this.#holdsPeriod(stored)) {
       throw new ReceiptError('period_taken', 'Another receipt holds the period of this receipt.');
     }
@@ -567,10 +584,13 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   async addModelRun(run: NewModelRun | NewRulesRun): Promise<void> {
     const stored = this.#require(await this.#find(run.receiptId), run.receiptId);
     if (!stored.fileIds.includes(run.fileId)) throw new ReceiptError('file_not_found', 'No such file.');
+    const further = run.furtherFileIds ?? [];
+    if (further.some((fileId) => !stored.fileIds.includes(fileId))) throw new ReceiptError('file_not_found', 'No such file.');
+    const fileIds = [run.fileId, ...further];
     const fields = run.fields.map((field) => ({ ...field, reasons: [...field.reasons] }));
     stored.extraction =
       run.method === 'rules'
-        ? { method: 'rules', outcome: run.outcome, pipelineVersion: run.pipelineVersion, durationMs: run.durationMs, problems: run.problems, fields, createdAt: new Date().toISOString() }
+        ? { method: 'rules', outcome: run.outcome, pipelineVersion: run.pipelineVersion, durationMs: run.durationMs, problems: run.problems, fields, fileIds, createdAt: new Date().toISOString() }
         : {
             method: 'model',
             outcome: run.outcome,
@@ -583,6 +603,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
             durationMs: run.durationMs,
             problems: run.problems,
             fields,
+            fileIds,
             createdAt: new Date().toISOString(),
           };
   }
@@ -821,15 +842,75 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return stored === undefined ? undefined : this.get(stored.record.id);
   }
 
-  async attachFile(receiptId: string, file: NewFileRecord): Promise<void> {
+  #isFrozen(stored: Stored): boolean {
+    return stored.record.status === 'booked' || stored.record.status === 'imported' || stored.record.journalEntryId !== null;
+  }
+
+  async attachFile(receiptId: string, file: NewFileRecord, role: ReceiptFileRole = 'page'): Promise<void> {
     const stored = this.#require(await this.#find(receiptId), receiptId);
-    this.#assertNotFrozen(stored);
     if ([...this.#files.values()].some((candidate) => candidate.sha256 === file.sha256)) {
       throw new ReceiptError('duplicate_file', 'These bytes are stored already.');
     }
     const record: FileRecord = { ...file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
     this.#files.set(record.id, record);
+    this.#fileMeta.set(record.id, { role, addedLate: this.#isFrozen(stored), addedAt: new Date().toISOString() });
     stored.fileIds.push(record.id);
+  }
+
+  async arrangeFiles(receiptId: string, files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[]): Promise<void> {
+    const stored = this.#require(await this.#find(receiptId), receiptId);
+    this.#assertNotFrozen(stored);
+    const ids = files.map((file) => file.fileId);
+    if (ids.length !== stored.fileIds.length || new Set(ids).size !== ids.length || ids.some((fileId) => !stored.fileIds.includes(fileId))) {
+      throw new ReceiptError('invalid_input', 'The list must hold every file of the receipt exactly once.');
+    }
+    for (const file of files) {
+      const meta = this.#fileMeta.get(file.fileId);
+      if (meta !== undefined) meta.role = file.role;
+    }
+    stored.fileIds = ids;
+  }
+
+  async moveFiles(input: { readonly fromReceiptId: string; readonly toReceiptId: string; readonly files: readonly { readonly fileId: string; readonly role: ReceiptFileRole }[] }): Promise<void> {
+    const from = this.#require(await this.#find(input.fromReceiptId), input.fromReceiptId);
+    const to = this.#require(await this.#find(input.toReceiptId), input.toReceiptId);
+    if (from === to) throw new ReceiptError('invalid_input', 'The files already belong to this receipt.');
+    this.#assertNotFrozen(from);
+    if (input.files.some((file) => !from.fileIds.includes(file.fileId))) throw new ReceiptError('invalid_input', 'A file does not belong to the receipt it is taken from.');
+    if (to.fileIds.length + input.files.length > MAX_RECEIPT_FILES) throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files.`);
+    const late = this.#isFrozen(to);
+    for (const file of input.files) {
+      const previous = this.#fileMeta.get(file.fileId);
+      this.#fileMeta.set(file.fileId, { role: file.role, addedLate: late, addedAt: late ? new Date().toISOString() : (previous?.addedAt ?? new Date().toISOString()) });
+      from.fileIds = from.fileIds.filter((fileId) => fileId !== file.fileId);
+      to.fileIds.push(file.fileId);
+    }
+  }
+
+  async createEmptyReceipt(input: { readonly kind: ReceiptKind; readonly direction: ReceiptDirection }): Promise<string> {
+    const created = await this.createFromFile({ file: { sha256: randomUUID(), size: 0, mimeType: 'application/octet-stream', originalName: '', storageKey: '', source: 'upload', retainUntil: '1970-01-01' }, ...input });
+    const stored = this.#require(this.#receipts.find((candidate) => candidate.record.id === created.receipt.id), created.receipt.id);
+    for (const fileId of stored.fileIds) {
+      this.#files.delete(fileId);
+      this.#fileMeta.delete(fileId);
+    }
+    stored.fileIds = [];
+    return stored.record.id;
+  }
+
+  async markMerged(receiptId: string, intoReceiptId: string, reason: string): Promise<void> {
+    const stored = this.#require(await this.#find(receiptId), receiptId);
+    this.#require(await this.#find(intoReceiptId), intoReceiptId);
+    if (receiptId === intoReceiptId) throw new ReceiptError('invalid_input', 'A receipt cannot be merged into itself.');
+    if (stored.mergedIntoId !== undefined) throw new ReceiptError('merged_receipt', 'This receipt was merged already.');
+    this.#assertNotFrozen(stored);
+    if (stored.record.status !== 'rejected') {
+      stored.record.status = 'rejected';
+      stored.record.rejectedReason = reason;
+      stored.record.reviewedBy = null;
+      stored.record.reviewedAt = null;
+    }
+    stored.mergedIntoId = intoReceiptId;
   }
 
   async assignToSeries(input: { readonly receiptId: string; readonly seriesId: string; readonly period: string; readonly versionId: string }): Promise<void> {
