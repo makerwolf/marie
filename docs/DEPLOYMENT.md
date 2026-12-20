@@ -660,7 +660,8 @@ You need the recovery sheet of the old installation.
 
 What does not move or has to change:
 
-- The import folder is not in the archive: fetch an export again if needed.
+- The import folder moves only when the backup was made with the exports of the
+  old system.
 - `host.docker.internal` as the address of Ollama works with Docker Desktop
   only. On a Linux host enter the network address of the machine Ollama runs
   on; Ollama must listen on it.

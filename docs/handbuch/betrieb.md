@@ -171,7 +171,7 @@ nach der Wiederherstellung der `MARIE_SECRET_KEY` vom Blatt stehen.
    neues Backup machen.
 5. Einige Belege, Rechnungen und Kontostände vergleichen, bevor Sie auf dem alten Rechner etwas entfernen.
 
-Nicht mit umgezogen sind die Exporte im Importordner. Verbundene Agenten brauchen die neue Adresse und eine
+Exporte aus dem alten System ziehen nur mit um, wenn Sie sie beim Backup mitgesichert haben. Verbundene Agenten brauchen die neue Adresse und eine
 neue Anmeldung. Liest ein lokales Modell Ihre Belege, prüfen Sie unter **Einstellungen, Belegerkennung** die
 Adresse: `host.docker.internal` gilt nur mit Docker Desktop.
 
