@@ -10,6 +10,7 @@ import { ErrorNotice } from '../../ui/Alert';
 import { FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
 import { MarkOf, useOpenInquiryExtra, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { useDebounced } from '../receipts/useDebounced';
+import { AutoBookNote, AutomaticMark, useAutomaticExtra } from './AutoBook';
 import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
 import type { RowAnchor } from './rowAnchor';
 import { SignedAmount, StateBadge } from './parts';
@@ -80,12 +81,15 @@ export function TransactionList({
   const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry, open.data?.capped === true);
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const ids = withInquiry ? open.data?.ids : undefined;
+  // "Automatisch gebucht": only the transactions the rule of clear proposals booked (ADR-0020, amendment of 2026-12-20).
+  const [automatic, setAutomatic] = useState(false);
+  const automaticFilter = useAutomaticExtra(automatic, setAutomatic);
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, filters, ids ?? null],
+    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, filters, ids ?? null, automatic],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...bankFilterInput(filters), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...bankFilterInput(filters), ...(ids !== undefined && { ids }), ...(automatic && { automatic: true as const }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -140,7 +144,7 @@ export function TransactionList({
       <ListToolbar
         search={{ id: 'bank-search', label: t('bankTx.search'), placeholder: t('bankTx.search.placeholder'), value: text, onChange: setText }}
         filters={{ value: filters, onChange: onFilters, options: barOptions }}
-        extras={[inquiryFilter]}
+        extras={[inquiryFilter, automaticFilter]}
         views={
           <div className="field">
             <label htmlFor="bank-state">{t('bankTx.filter.state')}</label>
@@ -171,6 +175,7 @@ export function TransactionList({
         </div>
       )}
       <StrongBulk rows={strong} canBook={canBookStrong} />
+      <AutoBookNote rows={strong} />
       <SeriesProposalsBlock bankAccountId={bankAccountId} />
       {query.isPending && (
         <p role="status" className="muted">
@@ -221,6 +226,7 @@ export function TransactionList({
                     </span>
                     <span className={styles['txState']}>
                       <StateBadge state={transaction.state} />
+                      {transaction.automatic && <AutomaticMark />}
                     </span>
                     <span className={styles['txAmount']}>
                       <SignedAmount transaction={transaction} />

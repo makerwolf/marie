@@ -528,6 +528,11 @@ describe('fetching now', () => {
     expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent('1 neue Bewegung (4 schon bekannt, 2 noch nicht gebucht, 1 vor dem ersten Tag).');
   });
 
+  it('says how many movements were booked by themselves (ADR-0020)', async () => {
+    const { panel } = await fetchOnce(fetched({ autoBooked: 2, autoRefused: 0, autoBookings: [] }));
+    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent(/^3 neue Bewegungen\. 2 automatisch gebucht\.$/u);
+  });
+
   it('says there is nothing new', async () => {
     const { panel } = await fetchOnce(fetched({ status: 'nothing_new', statementId: null, counts: { ...COUNTS, new: 0, known: 5 } }));
     expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent('Keine neuen Bewegungen (5 schon bekannt).');

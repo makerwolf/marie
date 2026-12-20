@@ -6,6 +6,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **Book clear matches by themselves** (ADR-0020, amendment of 2026-12-20; migration 0108): an organization may switch on
+  "Eindeutige Zuordnungen automatisch buchen" (off by default; "Einstellungen, Bankkonten"). After an import or a fetch a
+  movement is matched and posted without a question when a ready receipt or an issued invoice has its number in the
+  text, the amount is exactly the open amount, no other candidate exists, both are in the base currency and the
+  movement was never linked. Both or nothing; a refused posting leaves the movement open. The link is marked
+  ("Automatisch gebucht", list filter, `automatic` on links, `automatic: true` in `bank_transaction.list`) and the audit
+  event of the import or fetch names each booking. Never triggered by an agent. New commands `bank_settings.get`,
+  `bank_settings.set`, `bank_transaction.book_clear_proposals`; `bank_transaction.strong_proposals` says `clear`.
 - **Very likely matches in the bank list** (ADR-0020): a row of an open transaction shows the one very likely
   match (invoice, receipt, collective payment or entry booked already) with **Zuordnen und buchen**; **Alle
   ansehen und buchen** above the list books the chosen ones one after the other. For agents:
@@ -13,7 +21,7 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 - **One PDF with several invoices** (ADR-0066): MARIE notices a PDF in which several invoices follow each
   other (page counters that start again, document numbers that change) and proposes the pages of each. **Beleg
   teilen** makes a receipt per invoice; the file stays whole and every receipt shows and reads its pages only.
-  For agents: `receipt.split`, `pageFrom`/`pageTo` of a file, `extraction.documentRanges`. Migration 0108.
+  For agents: `receipt.split`, `pageFrom`/`pageTo` of a file, `extraction.documentRanges`. Migration 0109.
 - **Several files per receipt** (ADR-0065): a receipt holds up to 20 files,
   as pages (read together) or attachments (kept only). On the review page
   files are added, put in order, split off as a receipt of their own, or

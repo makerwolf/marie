@@ -118,7 +118,7 @@ every PDF of more than one page.
 
 ## As built (2026-12-20)
 
-Migration 0108 (`page_from`, `page_to` on `receipt_file`, the guard of the
+Migration 0109 (`page_from`, `page_to` on `receipt_file`, the guard of the
 ranges of one file, `extraction_run.document_ranges`); `receipt.split` in
 `packages/receipts/src/commands-files.ts`; `detectDocuments` in
 `packages/extraction/src/text-rules/documents.ts`; `asOneDocument` of
