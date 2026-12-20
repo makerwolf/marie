@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares a Debian 12 or 13 VM for MARIE: Docker from Docker's apt repository and a nightly backup.
+# Prepares a Debian 12 or 13 VM for MARIE: Docker from Docker's apt repository, the nightly backup and the update service (units: install-units.sh).
 # Run as root inside the VM: /opt/marie/current/deploy/proxmox/install.sh
 # Steps for Docker: https://docs.docker.com/engine/install/debian/ (read 2026-11-30).
 set -euo pipefail
@@ -37,9 +37,6 @@ command -v openssl >/dev/null || apt-get install -y openssl
 command -v curl >/dev/null || apt-get install -y curl
 systemctl enable --now docker
 
-sed "s|@DEPLOY@|$(dirname "$here")|g" "$here/marie-backup.service" > /etc/systemd/system/marie-backup.service
-cp "$here/marie-backup.timer" /etc/systemd/system/marie-backup.timer
-systemctl daemon-reload
-systemctl enable --now marie-backup.timer
+"$here/install-units.sh"
 
 echo "Ready. Next: $(dirname "$here")/setup.sh --domain <name> [--tls internal] --backup-dir /var/backups/marie"
