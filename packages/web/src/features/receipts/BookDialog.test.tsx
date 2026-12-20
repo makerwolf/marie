@@ -300,6 +300,44 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(within(dialog).getByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
   });
 
+  describe('the payment in the action bar', () => {
+    it('names the movement the rules choose beforehand, and "Andere Zahlung" opens the form without a draft', async () => {
+      const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }) }));
+      const user = userEvent.setup();
+      renderApp('/receipts/r-1');
+      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Zahlung: 12.05.2026 · 120,00 € · Papier Müller GmbH · PayPal'));
+      await user.click(screen.getByTestId('payment-other'));
+      const dialog = await screen.findByRole('dialog');
+      expect(await within(dialog).findByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(0);
+      expect(api.callsTo('POST /api/commands/receipt.book')).toHaveLength(0);
+    });
+
+    it('says the payment is chosen when booking when candidates exist but none is chosen', async () => {
+      const weak = { ...strongSuggestion, strong: false, step: 2, reasons: [{ code: 'amount_equal', amount: 120_00 }, { code: 'date_distance', days: 90 }] };
+      mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [weak] })) }));
+      renderApp('/receipts/r-1');
+      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Zahlung wählen Sie beim Buchen (1 passende Kontobewegungen).'));
+      expect(screen.queryByTestId('payment-other')).toBeNull();
+    });
+
+    it('says so when no movement was found', async () => {
+      mockApi(routes());
+      renderApp('/receipts/r-1');
+      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Keine passende Kontobewegung gefunden.'));
+    });
+
+    it('waits for the save while the form has unsaved input', async () => {
+      mockApi(routes());
+      const user = userEvent.setup();
+      renderApp('/receipts/r-1');
+      const name = await screen.findByDisplayValue('Papier Müller GmbH');
+      await user.type(name, 'x');
+      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Die Zahlung wird nach dem Speichern gesucht.'));
+    });
+  });
+
   it('moves the keyboard to the movement that is chosen when the suggestions arrive, away from the option it stood on', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {

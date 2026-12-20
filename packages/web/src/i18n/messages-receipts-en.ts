@@ -719,4 +719,10 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'bookPay.hint.notYet': 'No bank movements are imported for this day yet. You can close the window and leave the receipt ready: once the statement is imported, MARIE proposes the movement. If you book now, link the movement to this booking on the bank page after the import instead of booking it again.',
   'bookPay.via': 'Booked on the bank movement of {date} for {amount} ({party}, {account}).',
   'bookPay.via.collective': 'Booked as a collective payment of {date} for {amount} ({party}, {account}) with {count} documents.',
+  'review.payment.label': 'Payment:',
+  'review.payment.other': 'Other payment',
+  'review.payment.choose': 'You choose the payment when booking ({count} matching bank movements).',
+  'review.payment.none': 'No matching bank movement found. You choose the payment when booking.',
+  'review.payment.loading': 'Looking for the payment …',
+  'review.payment.dirty': 'The payment is looked for after saving.',
 };

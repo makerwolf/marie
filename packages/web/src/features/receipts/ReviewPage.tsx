@@ -136,8 +136,10 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const setApi = useCallback((value: ReviewApi) => {
     api.current = value;
   }, []);
-  const openBook = useCallback(() => {
+  const [bookAutoDraft, setBookAutoDraft] = useState(true);
+  const openBook = useCallback((options?: { readonly autoDraft: boolean }) => {
     setBookRefusals({});
+    setBookAutoDraft(options?.autoDraft ?? true);
     setBookOpen(true);
   }, []);
   const bookRefused = useCallback((field: string, code: string) => setBookRefusals({ [field]: code }), []);
@@ -296,7 +298,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               <SettlementNote entryId={data.journalEntryId} self={{ receiptId: data.id }} />
               {frozen === 'draft' && draftEntry !== undefined && canWrite && (
                 <p>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={openBook} data-testid="open-draft">
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => openBook()} data-testid="open-draft">
                     {t('review.frozen.draft.action')}
                   </button>
                 </p>
@@ -339,7 +341,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
         </div>
       </section>
 
-      <BookDialog key={data.id} onRefused={bookRefused} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
+      <BookDialog key={data.id} autoDraft={bookAutoDraft} onRefused={bookRefused} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
 
       <Dialog open={blocker.status === 'blocked'} onClose={() => blocker.reset?.()} labelledBy="leave-title">
         <div className="stack">

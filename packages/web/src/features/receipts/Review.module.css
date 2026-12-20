@@ -222,3 +222,19 @@
 .direction p {
   margin: 0;
 }
+
+/* The payment the booking will take, as a line in the action bar (wraps under the buttons on a phone). */
+.paymentPreview {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.paymentMuted {
+  color: var(--text-muted);
+}

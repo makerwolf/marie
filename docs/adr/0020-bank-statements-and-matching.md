@@ -469,3 +469,16 @@ Limits: seen in component tests and e2e only, not by eye, on a phone or in Engli
 dialog made by itself and that was left behind by a closed tab or a crash is an ordinary draft (the receipt then shows "Buchungsentwurf vorhanden"); the
 automatic draft also happens for a payment of a very likely movement the person may not have looked at (the preview is the check before posting); the
 sentences were not read by the owner.
+
+## As built (2026-12-21): the payment in the action bar
+
+The review page shows, under its buttons, the payment the booking will take before the person clicks "Buchen" (`PaymentPreview`, test id
+`payment-preview`): with one movement chosen beforehand "Zahlung: date · amount · party · account", with candidates but none chosen the number of
+candidates, with none a sentence that the payment is chosen when booking, while loading a muted "Zahlung wird gesucht …", and with unsaved input a
+muted sentence that the payment is looked for after saving. The line and the dialog share one decision, `preselectedMovement` in
+`bookPaymentModel.ts` (a very likely or the clearly best movement the receipt fits); the dialog's automatic draft uses it too. With a movement chosen
+the quiet button "Andere Zahlung" marks the receipt ready if needed and opens the dialog at its form (`autoDraft={false}` of `BookDialog`), without
+the draft the dialog makes by itself. Web only, no server change. Limits: the suggestions come from the stored receipt, so a dirty form shows no
+payment; a payment of several documents is never chosen beforehand and counts as candidates; the line asks the same query as the dialog (one more
+request per page view); the count includes collective payments; not seen by eye, on a phone or in English (the line wraps under the buttons by CSS);
+the sentences were not read by the owner.
