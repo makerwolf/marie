@@ -4,7 +4,7 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ## 2026.12.0-alpha.5 (2026-12-20)
 
-The fifth alpha: backups are made and restored in the web app, an
+The fifth alpha: backups and updates are made in the web app, an
 installer sets MARIE up on Proxmox, and receipts can be read by an
 external service.
 
@@ -65,7 +65,7 @@ screens were not yet tried with real books; what is open is listed in
 ### When updating
 
 - Update with `deploy/marie update`; it builds the image with the
-  PostgreSQL client, applies four database migrations (0102 to 0105) and
+  PostgreSQL client, applies five database migrations (0102 to 0106) and
   starts the new service `backup`, which makes and restores the backups of
   the web app. The build fetches the client from apt.postgresql.org.
 - The nightly backup of a VM leaves the exports of the old system out
@@ -73,6 +73,13 @@ screens were not yet tried with real books; what is open is listed in
   Keep one backup with the exports outside the machine.
 - A VM that was installed with `deploy/proxmox/ship.sh` needs
   `update.sh --force` once.
+- Updates from the web app need the update service of the host. The
+  Proxmox installer sets it up; a VM set up before gets it from
+  `deploy/proxmox/ship.sh`, from `update.sh` of this release or from
+  `deploy/proxmox/install-units.sh`. Elsewhere the page "Aktualisierung"
+  shows the newest release and the command to run.
+- MARIE asks api.github.com once a day for the newest release from now
+  on; the switch on the page "Aktualisierung" turns that off.
 - Who holds the setup token of an empty installation can restore any
   backup into it; treat the token and the link like a password of the
   server.
