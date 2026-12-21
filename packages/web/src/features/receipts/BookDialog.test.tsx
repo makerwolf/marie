@@ -300,12 +300,17 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(within(dialog).getByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
   });
 
-  describe('the payment in the action bar', () => {
+  describe('the payment card over the action bar', () => {
     it('names the movement the rules choose beforehand, and "Andere Zahlung" opens the form without a draft', async () => {
       const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }) }));
       const user = userEvent.setup();
       renderApp('/receipts/r-1');
-      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Zahlung: 12.05.2026 · 120,00 € · Papier Müller GmbH · PayPal'));
+      await waitFor(() => expect(screen.getByTestId('payment-facts')).toHaveTextContent('12.05.2026 · 120,00 € · Papier Müller GmbH · PayPal'));
+      expect(screen.getByTestId('payment-card')).toHaveAccessibleName('Zahlung');
+      expect(screen.getByTestId('payment-reasons')).toHaveTextContent('Warum:');
+      const card = screen.getByTestId('payment-card');
+      expect(within(card).getByTestId('book')).toHaveTextContent(/^Buchen/u);
+      expect(within(screen.getByRole('group', { name: 'Aktionen' })).queryByTestId('book')).toBeNull();
       await user.click(screen.getByTestId('payment-other'));
       const dialog = await screen.findByRole('dialog');
       expect(await within(dialog).findByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
@@ -318,14 +323,25 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       const weak = { ...strongSuggestion, strong: false, step: 2, reasons: [{ code: 'amount_equal', amount: 120_00 }, { code: 'date_distance', days: 90 }] };
       mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [weak] })) }));
       renderApp('/receipts/r-1');
-      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Zahlung wählen Sie beim Buchen (1 passende Kontobewegungen).'));
+      await waitFor(() => expect(screen.getByTestId('payment-card')).toHaveTextContent('1 passende Kontobewegungen – Sie wählen beim Buchen.'));
       expect(screen.queryByTestId('payment-other')).toBeNull();
+      expect(screen.getByTestId('book')).toHaveTextContent(/^Buchen …/u);
+    });
+
+    it('opens the dialog at the preview from the button in the card when a movement is chosen beforehand', async () => {
+      mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked) }));
+      const user = userEvent.setup();
+      renderApp('/receipts/r-1');
+      await waitFor(() => expect(screen.getByTestId('payment-facts')).toBeInTheDocument());
+      await user.click(within(screen.getByTestId('payment-card')).getByTestId('book'));
+      const dialog = await screen.findByRole('dialog');
+      expect(await within(dialog).findByTestId('post-entry')).toBeInTheDocument();
     });
 
     it('says so when no movement was found', async () => {
       mockApi(routes());
       renderApp('/receipts/r-1');
-      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Keine passende Kontobewegung gefunden.'));
+      await waitFor(() => expect(screen.getByTestId('payment-card')).toHaveTextContent('Keine passende Kontobewegung gefunden – Sie wählen die Zahlung beim Buchen.'));
     });
 
     it('waits for the save while the form has unsaved input', async () => {
@@ -334,7 +350,8 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       renderApp('/receipts/r-1');
       const name = await screen.findByDisplayValue('Papier Müller GmbH');
       await user.type(name, 'x');
-      await waitFor(() => expect(screen.getByTestId('payment-preview')).toHaveTextContent('Die Zahlung wird nach dem Speichern gesucht.'));
+      await waitFor(() => expect(screen.getByTestId('payment-card')).toHaveTextContent('Die Zahlung wird nach dem Speichern gesucht.'));
+      expect(screen.getByTestId('ready-and-book')).toBeEnabled();
     });
   });
 
@@ -624,7 +641,7 @@ describe('fewer clicks: "Buchen" marks ready and opens the booking, "Buchen und 
     await user.click(primary);
     await waitFor(() => expect(history.location.pathname).toBe('/receipts/r-2'));
     expect(api.callsTo('POST /api/commands/journal.post')).toHaveLength(1);
-    expect(await screen.findByTestId('just-booked')).toHaveTextContent('Gebucht als Nr. 77');
+    expect(await screen.findByTestId('just-booked')).toHaveTextContent('Der vorige Beleg (Alpha GmbH) wurde gebucht, Buchung Nr. 77.');
     expect(screen.getByTestId('just-booked-link')).toBeInTheDocument();
   });
 

@@ -282,7 +282,7 @@ Unter den Feldern stehen die Aktionen:
 
 - **Speichern** (Strg/⌘ S). Daneben zeigt die Seite **Nicht gespeicherte Änderungen**, **Wird gespeichert …**
   oder **Gespeichert.**
-- **Buchen** (Strg/⌘ Enter): der Hauptknopf, solange der Beleg noch nicht bereit ist. Er speichert, wenn nötig, markiert
+- **Buchen** (Strg/⌘ Enter): der Hauptknopf in der Karte **Zahlung** über den Aktionen, solange der Beleg noch nicht bereit ist. Er speichert, wenn nötig, markiert
   den Beleg als bereit und öffnet gleich den Dialog **Beleg buchen** (unten). Fehlt etwas, bleibt die Seite stehen und
   nennt die Stelle, wie bei **Als bereit markieren**. Hat MARIE den Beleg dabei von selbst gebucht (siehe dort),
   öffnet sich kein Dialog; der Hinweis sagt es.
@@ -292,12 +292,17 @@ Unter den Feldern stehen die Aktionen:
   Beleg, den Sie ändern, muss danach erneut als bereit markiert werden (Hinweis **Dieser Beleg ist bereit …**).
   Steht die Zahlung schon auf dem Konto und ist **Eindeutige Zuordnungen automatisch buchen** eingeschaltet
   ([bank.md](bank.md)), ordnet MARIE sie dem Beleg zu und bucht ihn gleich; ein Hinweis mit Link zur Kontobewegung sagt es.
-- Ist der Beleg bereit und gespeichert, heißt der Hauptknopf weiter **Buchen** und öffnet den Dialog.
-- Unter den Knöpfen steht eine Zeile zur Zahlung, bevor Sie buchen. Wählt MARIE die Kontobewegung schon vorab, steht dort
-  **Zahlung:** mit Datum, Betrag, Gegenseite und Konto; **Buchen** nimmt genau diese. Daneben gibt es **Andere Zahlung**:
-  der Dialog öffnet dann beim Formular und macht keinen Entwurf von selbst. Gibt es Kontobewegungen, aber keine klare,
-  steht dort, dass Sie die Zahlung beim Buchen wählen; gibt es keine, steht das auch dort. Die Zeile sucht nach dem
-  gespeicherten Beleg: Mit ungespeicherten Änderungen sagt sie, dass die Zahlung nach dem Speichern gesucht wird.
+- Der Hauptknopf **Buchen** steht nicht in der Knopfleiste, sondern in der Karte **Zahlung** darüber. Karte und Knopfleiste
+  bleiben zusammen am unteren Rand des Fensters, auch wenn Sie die Felder durchblättern. Die Karte ist in der Akzentfarbe
+  gehalten und zeigt, welche Zahlung das Buchen nimmt, bevor Sie klicken. Wählt MARIE die Kontobewegung schon vorab, stehen
+  dort Datum, Betrag, Gegenseite und Konto, der Verwendungszweck der Bewegung (gekürzt, ganz beim Daraufzeigen) und der
+  Grund, warum sie passt (etwa die Nummer im Verwendungszweck oder der gleiche Betrag). **Buchen** nimmt genau diese Zahlung.
+  Daneben gibt es **Andere Zahlung**: der Dialog öffnet dann beim Formular und macht keinen Entwurf von selbst. Gibt es
+  Kontobewegungen, aber keine klare, steht in der Karte, dass Sie die Zahlung beim Buchen wählen, und der Knopf heißt
+  **Buchen …**; gibt es keine, steht das auch dort. Die Karte sucht nach dem gespeicherten Beleg: Mit ungespeicherten
+  Änderungen sagt sie, dass die Zahlung nach dem Speichern gesucht wird; **Buchen** speichert dann zuerst. Ohne Recht auf
+  die Bankseite zeigt die Karte keine Zahlung, nur den Knopf. Auf dem Telefon ist die Karte schmal: eine Zeile mit den
+  Angaben zur Zahlung, ohne Verwendungszweck und Grund.
 - **Ablehnen …** öffnet **Beleg ablehnen** mit dem Pflichtfeld **Begründung**. Ein abgelehnter Beleg wird nicht
   gebucht.
 - Strg/⌘ Enter macht den jeweils nächsten Schritt: als bereit markieren und das Buchen öffnen.
@@ -414,9 +419,9 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
 2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen, dazu **Bitte beachten** mit Warnungen, etwa wenn die
    Steuer auf dem Beleg vom Satz des Codes abweicht, der Zeitpunkt der Steuer angenommen wurde oder der Satz sich
    nach dem Zahltag richtet. Dann:
-   - **Buchen und weiter** (Strg/⌘ Enter) bucht den Entwurf und öffnet gleich den nächsten Beleg; dort steht oben
-     **Gebucht als Nr. <Nummer>** mit einem Link zur Buchung (nach einer Minute oder nach dem Neuladen ist der Hinweis
-     weg). Gibt es keinen weiteren Beleg, heißt der Knopf **Buchen** und führt zu Schritt 3.
+   - **Buchen und weiter** (Strg/⌘ Enter) bucht den Entwurf und öffnet gleich den nächsten Beleg; dort steht ganz oben
+     **Der vorige Beleg (<Lieferant>) wurde gebucht, Buchung Nr. <Nummer>.** mit einem Link zur Buchung und dem Knopf
+     **Schließen** (beim nächsten Beleg oder nach dem Neuladen ist der Hinweis weg). Gibt es keinen weiteren Beleg, heißt der Knopf **Buchen** und führt zu Schritt 3.
    - **Nur buchen** bucht den Entwurf und zeigt Schritt 3 (nur wenn es einen nächsten Beleg gibt).
    - **Entwurf verwerfen** löscht ihn; der Beleg bleibt bereit.
    - **Später entscheiden** schließt den Dialog und lässt den Entwurf stehen.

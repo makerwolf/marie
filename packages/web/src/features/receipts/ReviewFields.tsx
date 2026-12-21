@@ -33,7 +33,7 @@ import {
 import { bookingEntryOf, useTaxCodes } from './taxCodes';
 import { useRememberAutoBooked } from '../bank/AutoBookedNotice';
 import { useDebounced } from './useDebounced';
-import { PaymentPreview } from './PaymentPreview';
+import { PaymentCard } from './PaymentCard';
 import { useLineProposals } from './useLineProposals';
 
 /** The text of a server check in the current language; a check this app has no sentence for shows the server's own. */
@@ -372,13 +372,14 @@ export function ReviewFields({
   };
 
   const kindId = useId();
+  const formId = useId();
   const header = form.header;
   const fieldError = (name: string): string | undefined => errors[name];
   const fieldWarning = (name: string): string | undefined => (errors[name] === undefined ? warnings[name] : undefined);
 
   return (
     <>
-    <form className={styles['fields']} onSubmit={submit} noValidate data-testid="review-form">
+    <form id={formId} className={styles['fields']} onSubmit={submit} noValidate data-testid="review-form">
       {save.error !== null && !(save.error instanceof FormProblems) && <ErrorNotice error={save.error} />}
       {markReady.error !== null && !(markReady.error instanceof FormProblems) && <ErrorNotice error={markReady.error} />}
       {receipt.paymentHints.note === 'import:zero_rate_reinterpreted' && (
@@ -500,47 +501,41 @@ export function ReviewFields({
         )}
       </fieldset>
 
+
+    </form>
       {!readOnly && (
+        <div className={styles['dock']}>
+        {(canMarkReady || canBook) && (
+          <PaymentCard
+            receipt={receipt}
+            dirty={dirty}
+            foreign={receipt.currency !== null && receipt.currency !== session.organization.baseCurrency}
+            busy={markReady.isPending || save.isPending}
+            ready={!canMarkReady}
+            onBook={() => (canMarkReady ? markReady.mutate(true) : onBook())}
+            onOther={() => (canMarkReady ? markReady.mutate('form') : onBook({ autoDraft: false }))}
+          />
+        )}
         <div className={styles['actions']} role="group" aria-label={t('review.actions')}>
           <div className={styles['actionsStatus']} role="status">
             {save.isPending ? t('review.saving') : saved && !dirty ? t('review.saved') : dirty ? t('review.unsaved') : ''}
           </div>
           <div className="cluster">
-            <button type="submit" className="btn" disabled={save.isPending || !dirty} data-testid="save">
+            <button type="submit" form={formId} className="btn btn-sm" disabled={save.isPending || !dirty} data-testid="save">
               {t('review.save')} <kbd>{isMacKey() ? '⌘S' : 'Ctrl S'}</kbd>
             </button>
             {canMarkReady && (
-              <>
-                <button type="button" className="btn" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(false)} data-testid="mark-ready">
-                  {t('review.markReady')}
-                </button>
-                <button type="button" className="btn btn-primary" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(true)} data-testid="ready-and-book">
-                  {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>
-                </button>
-              </>
-            )}
-            {canBook && (
-              <button type="button" className="btn btn-primary" onClick={() => onBook()} data-testid="book">
-                {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>
+              <button type="button" className="btn btn-sm" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(false)} data-testid="mark-ready">
+                {t('review.markReady')}
               </button>
             )}
-            <button type="button" className="btn btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
+            <button type="button" className="btn btn-sm btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
               {t('review.reject')}
             </button>
           </div>
-          {(canMarkReady || canBook || (receipt.status === 'ready' && dirty)) && (
-            <PaymentPreview
-              receipt={receipt}
-              dirty={dirty}
-              foreign={receipt.currency !== null && receipt.currency !== session.organization.baseCurrency}
-              busy={markReady.isPending || save.isPending}
-              onOther={() => (canMarkReady ? markReady.mutate('form') : onBook({ autoDraft: false }))}
-            />
-          )}
+        </div>
         </div>
       )}
-
-    </form>
     <RejectDialog open={rejectOpen} onClose={() => setRejectOpen(false)} receiptId={receipt.id} />
     </>
   );

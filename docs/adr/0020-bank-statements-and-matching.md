@@ -488,3 +488,21 @@ the draft the dialog makes by itself. Web only, no server change. Limits: the su
 payment; a payment of several documents is never chosen beforehand and counts as candidates; the line asks the same query as the dialog (one more
 request per page view); the count includes collective payments; not seen by eye, on a phone or in English (the line wraps under the buttons by CSS);
 the sentences were not read by the owner.
+
+## As built (2026-12-21): the payment card
+
+This replaces the claims of "the payment in the action bar" above where they differ. The line under the buttons (`PaymentPreview`, test id
+`payment-preview`) is gone; the review page has a card "Zahlung" (`PaymentCard`, test id `payment-card`, a section named by its heading) in the
+accent colours of the theme (`--accent` border, `--accent-soft` ground, `--text`; no warning colour). It holds the primary "Buchen" (test id
+`ready-and-book` while the receipt is not ready, `book` once it is, so the tests keep their ids; Ctrl/Cmd+Enter as before) and, with a movement chosen
+beforehand, the quiet "Andere Zahlung". The action bar keeps "Speichern", "Als bereit markieren" and "Ablehnen". Card and action bar are one block
+(`.dock`, sticky at the bottom of the fields pane); the block sits after the form in the DOM (the Save button names the form with `form=`), because a
+sticky element cannot leave its parent and the taller block did not fit into the form. The card shows only where `canMarkReady` or `canBook` holds.
+Content with a movement chosen beforehand: date, amount, party, account, the remittance shortened to one line (the whole text in `title`) and the
+reasons of the suggestion in the words of the dialog (`reasonText`); without one the count of candidates or "none found" (button "Buchen …"); while
+loading a muted line; with unsaved input the sentence that the payment is looked for after saving ("Buchen" saves first, as before); without
+`bank:read`/`bank:write`/`receipts:write` or after a failed query only the button. On a phone the card is one line of facts, remittance and reasons are
+left out by CSS. Same decision and same query as before (`preselectedMovement`, one more request per page view). Limits: all reasons of the
+suggestion are shown, not only the deciding ones; the card is about 200 px tall on a desktop at a pane width of 500 px and takes a third of the pane,
+and the action bar below it wraps to two rows there (as before); the key hint inside the accent button takes the button's colours by its own CSS;
+seen in a throw-away screenshot run (desktop and 375 px, light and dark), not in English or on a real phone; the sentences were not read by the owner.
