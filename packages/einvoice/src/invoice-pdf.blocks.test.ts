@@ -16,7 +16,7 @@ const only = (report: LayoutFrameReport, element: string): LayoutFrame => {
   return found;
 };
 const sized = (sizes: NonNullable<DocumentLayoutV1['type']['sizes']>, baseSizePt = 9): DocumentLayoutV1 => ({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, baseSizePt, sizes } });
-const info = (free: FreeFrame | undefined, arrangement?: 'above' | 'beside' | 'spread', captionSizePt?: number): DocumentLayoutV1 => ({ ...MARIE_STANDARD_LAYOUT, infoBlock: { ...(arrangement !== undefined && { arrangement }), ...(captionSizePt !== undefined && { captionSizePt }), ...(free !== undefined && { free }) } });
+const info = (free: FreeFrame | undefined, arrangement?: 'above' | 'beside' | 'spread', captionSizePt?: number): DocumentLayoutV1 => ({ ...MARIE_STANDARD_LAYOUT, infoBlock: { sellerIdsOnce: true, ...(arrangement !== undefined && { arrangement }), ...(captionSizePt !== undefined && { captionSizePt }), ...(free !== undefined && { free }) } });
 const same = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a).equals(Buffer.from(b));
 const context = { requiredSellerStatements: ['name', 'address', 'vatId'] as const, hasLogo: true };
 const codes = (layout: unknown, hasLogo = true): string[] => checkLayout(layout, { ...context, hasLogo }).map((problem) => `${problem.severity}:${problem.code}:${problem.path}`);

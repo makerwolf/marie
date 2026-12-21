@@ -18,7 +18,7 @@ import { glyphChecker } from './font-check.js';
 import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, freeFrameBox, pageMetrics, type FontSource, type LayoutAreas, type OwnFontFiles } from './invoice-metrics.js';
 import type { RichText } from '@marie/richtext';
 import { layoutRichText, richFaceOf, richTextSizes, type FaceKey, type TextLine, type TextMeasurer } from './line-text.js';
-import { EXTRA_TEXT_SIZE_PT, layoutForKind, type DocumentLayout, type Extra, type FooterItem } from './layout.js';
+import { EXTRA_TEXT_SIZE_PT, infoBlockShowsSellerId, layoutForKind, type DocumentLayout, type Extra, type FooterItem } from './layout.js';
 import type { Invoice } from './model.js';
 import { XML_FILE_NAME, facturXMetadata } from './pdf.js';
 import { documentKindOf, type PrintLabels, type PrintableAdvanceFinal, type PrintableInvoice, type PrintableLine } from './printable.js';
@@ -554,8 +554,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     if (invoice.dueDate !== undefined) facts.push([label(labels, 'dueDate'), formatDateText(invoice.dueDate, locale)]);
   }
   if (invoice.buyer.vatId !== undefined) facts.push([label(labels, 'customerVatId'), invoice.buyer.vatId]);
-  if (seller.vatId !== undefined) facts.push([label(labels, 'sellerVatId'), seller.vatId]);
-  if (seller.taxNumber !== undefined) facts.push([label(labels, 'sellerTaxNumber'), seller.taxNumber]);
+  // The footer shows the business's own ids too (with `sellerIdsOnce` the block then leaves them out); a letter paper prints no footer.
+  if (seller.vatId !== undefined && infoBlockShowsSellerId(layout, 'vatId', !paper)) facts.push([label(labels, 'sellerVatId'), seller.vatId]);
+  if (seller.taxNumber !== undefined && infoBlockShowsSellerId(layout, 'taxNumber', !paper)) facts.push([label(labels, 'sellerTaxNumber'), seller.taxNumber]);
   const ki = k.infoBlock;
   const beside = m.info.arrangement === 'beside';
   const spread = m.info.arrangement === 'spread';
