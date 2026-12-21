@@ -28,7 +28,7 @@ export function usePaymentChoice(receipt: ReceiptDetail, dirty: boolean, foreign
 export type PaymentChoice = ReturnType<typeof usePaymentChoice>;
 
 /**
- * The card "Zahlung" under the amounts of the review: shown only when `usePaymentChoice` names a payment. It says which payment the
+ * The card "Zahlung" above the action bar of the review (sticky with it): shown only when `usePaymentChoice` names a payment. It says which payment the
  * booking will take and why, and holds the primary "Buchen". "Andere Zahlung" opens the dialog at its form.
  */
 export function PaymentCard({
@@ -83,7 +83,7 @@ export function PaymentCard({
           )}
         </div>
       </div>
-      <div className={`cluster ${styles['paymentButtons']}`}>
+      <div className={`${styles['actionButtons']} ${styles['paymentButtons']}`}>
         <button type="button" className="btn btn-quiet btn-sm" onClick={onOther} disabled={busy} data-testid="payment-other">
           {t('review.payment.other')}
         </button>

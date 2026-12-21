@@ -520,6 +520,19 @@ day the note "Dieser Beleg wurde aus sevdesk importiert" left the fields pane: `
 open). Limits: while the suggestions load the bar shows "Buchen" and the card may take its place a moment later; component tests and the e2e run
 only, not seen on a phone or in English; the sentences were not read by the owner.
 
+## As built (2026-12-21): the card above the bar again, shown before the receipt is ready
+
+Owner feedback of the same day, after the card stood under the amounts: it floats above the action bar again, in the sticky dock (outside the form).
+The buttons of the card and of the bar stand in one grid of four equal columns (`actionButtons` in `Review.module.css`; card and bar are equally wide,
+so every button has the same width; fewer buttons keep to the right; two columns on a phone); the state line of the bar stands above the buttons.
+
+The owner saw the card only after pressing "Buchen", then the dialog for a moment, then the preview: `bank_transaction.suggest_for_receipt` answered
+empty for any receipt that was not `ready`, so a receipt in review had no card, and "Buchen" marked it ready first. The command now looks at a receipt
+in review (`needs_review`) as if it were ready: the receipt joins the candidate pool of the forward check and of the settlement proposals for this one
+call, so `strong` and the payments of several documents are what they would be once it is ready. An `inbox` receipt still answers empty. Limits: the
+card of a receipt in review may change when "Buchen" saves changed values; tested in memory only (no PostgreSQL test of the command); the card
+itself is in no e2e (the harness has no movement that fits a receipt in review); not seen in a browser with a card.
+
 ## As built (2026-12-21): the number at a boundary, and the date in the text before a number with another amount
 
 Two changes after a receipt of 86,88 Euro (dated 18.06.2026) ranked its payment second: the movement with that amount and the date in its text

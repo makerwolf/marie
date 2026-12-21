@@ -162,6 +162,16 @@ describe('bank_transaction.suggest_for_receipt (in memory, Austrian module)', ()
     expect([early.id, gone.id]).toHaveLength(2);
   });
 
+  it('looks at a receipt in review as if it were ready: the same movement, strong', async () => {
+    const receiptId = await readyReceipt();
+    await run(env, 'receipt.update', { id: receiptId, supplierName: 'Papier Müller GmbH' });
+    const receipt = (await run(env, 'receipt.get', { id: receiptId })) as Record<string, any>;
+    expect(receipt['status']).toBe('needs_review');
+    const hit = await one({ amount: -120_00, bookingDate: '2026-05-12', remittance: 'Zahlung ER-2026-77', counterpartyName: 'Papier Müller GmbH' });
+    const out = (await suggestFor(receiptId)) as Out;
+    expect(out.suggestions.map((s) => [s.transaction.id, s.step, s.strong])).toEqual([[hit.id, 1, true]]);
+  });
+
   it('answers empty for a receipt that is not ready or booked, and refuses an unknown one', async () => {
     const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('x')) });
     await one({ amount: -120_00, bookingDate: '2026-05-12' });

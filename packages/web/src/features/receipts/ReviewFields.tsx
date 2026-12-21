@@ -502,18 +502,18 @@ export function ReviewFields({
             style={{ maxWidth: '14rem' }}
           />
         )}
-        {paymentChoice.chosen !== undefined && (
-          <PaymentCard choice={paymentChoice} busy={markReady.isPending || save.isPending} ready={!canMarkReady} onBook={bookNow} onOther={bookOther} />
-        )}
       </fieldset>
     </form>
       {!readOnly && (
         <div className={styles['dock']}>
+        {paymentChoice.chosen !== undefined && (
+          <PaymentCard choice={paymentChoice} busy={markReady.isPending || save.isPending} ready={!canMarkReady} onBook={bookNow} onOther={bookOther} />
+        )}
         <div className={styles['actions']} role="group" aria-label={t('review.actions')}>
           <div className={styles['actionsStatus']} role="status">
             {save.isPending ? t('review.saving') : saved && !dirty ? t('review.saved') : dirty ? t('review.unsaved') : ''}
           </div>
-          <div className="cluster">
+          <div className={styles['actionButtons']}>
             {(canMarkReady || canBook) && paymentChoice.chosen === undefined && (
               <button type="button" className="btn btn-primary btn-sm" disabled={markReady.isPending || save.isPending} onClick={bookNow} data-testid={canMarkReady ? 'ready-and-book' : 'book'}>
                 {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>

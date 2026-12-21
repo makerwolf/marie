@@ -155,10 +155,8 @@
 
 .actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  flex-direction: column;
+  gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
@@ -172,17 +170,33 @@
   font-size: var(--text-sm);
 }
 
-.actions > :global(.cluster) {
-  flex: 1 1 auto;
-  justify-content: flex-end;
-  min-width: 0;
+/* No state to say: no empty line above the buttons (the live region stays in place). */
+.actionsStatus:empty {
+  display: none;
 }
 
-/* No state to say: the buttons take the whole row instead of wrapping beside an empty line (the live region stays in place). */
-.actionsStatus:empty {
-  flex: 0 0 0;
-  min-height: 0;
-  margin-right: calc(-1 * var(--space-4));
+/*
+ * The buttons of the bar and of the card "Zahlung" stand in the same four equal columns (card and bar are equally wide), so every button
+ * has the same width (the owner, 2026-12-21). Fewer buttons keep to the right.
+ */
+.actionButtons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.actionButtons > :global(.btn) {
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+.actionButtons > :first-child:nth-last-child(3) {
+  grid-column-start: 2;
+}
+.actionButtons > :first-child:nth-last-child(2) {
+  grid-column-start: 3;
+}
+.actionButtons > :first-child:nth-last-child(1) {
+  grid-column-start: 4;
 }
 
 @media (max-width: 56rem) {
@@ -247,19 +261,12 @@
     display: none;
   }
 
-  .actions :global(.cluster) {
-    flex: 1;
-    flex-wrap: wrap;
-  }
-
   .actions :global(.btn) {
-    flex: 1 1 auto;
     min-height: 2.5rem;
     padding: 0 var(--space-3);
   }
 
   .actionsStatus {
-    flex-basis: 100%;
     min-height: 0;
   }
 
@@ -284,22 +291,17 @@
 /* The card "Zahlung" above the action bar: the payment the booking will take, why, and the primary button. */
 .paymentCard {
   display: flex;
-  flex-wrap: wrap;
-  /* The buttons sit at the bottom of the card, beside the last line of the text. */
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  flex-direction: column;
+  gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--accent);
   border-radius: var(--radius-lg);
   background: var(--accent-soft);
   color: var(--text);
   box-shadow: var(--shadow);
-  margin-top: var(--space-3);
 }
 
 .paymentBody {
-  flex: 1 1 18rem;
   min-width: 0;
 }
 
@@ -351,13 +353,9 @@
   color: var(--text-muted);
 }
 
-.paymentButtons {
-  flex: 0 0 auto;
-  justify-content: flex-end;
-}
-
 /* The key hint inside the accent button takes the button's own colours (the plain kbd is white on a light button). */
-.paymentButtons kbd {
+.paymentButtons kbd,
+.actionButtons > :global(.btn-primary) kbd {
   background: transparent;
   color: inherit;
   border-color: currentColor;
@@ -384,16 +382,18 @@
     display: none;
   }
 
-  .paymentButtons {
-    flex: 1 1 100%;
-  }
-
-  .paymentButtons :global(.btn) {
-    flex: 1 1 auto;
-    min-height: 2.5rem;
-  }
-
   .paymentButtons kbd {
     display: none;
+  }
+
+  /* Two equal columns on a phone, in the bar as in the card. */
+  .actionButtons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .actionButtons > :first-child:nth-last-child(n) {
+    grid-column-start: auto;
+  }
+  .actionButtons > :global(.btn) {
+    min-height: 2.5rem;
   }
 }
