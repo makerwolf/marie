@@ -259,6 +259,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
                 {t(bookingEntry.status === 'draft' ? 'review.paymentDate.provisional' : 'review.paymentDate')}: {i18n.date(bookingEntry.entryDate)}
               </span>
             )}
+            <ImportedNote receipt={data} />
           </p>
         </div>
         <div className="cluster">
@@ -293,7 +294,6 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               {file !== undefined && frozen === undefined && data.status !== 'duplicate' && <AssignSeries receiptId={data.id} />}
             </div>
           )}
-          <ImportedNote receipt={data} />
           <SeveralDocumentsNotice receipt={data} canWrite={canWrite} />
           <DuplicateNotice receipt={data} />
           <AutoBookedNotice kind="receipt" id={data.id} />
