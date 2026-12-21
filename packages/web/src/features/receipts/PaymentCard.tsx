@@ -72,9 +72,14 @@ export function PaymentCard({
             </p>
           )}
           {reasons.length > 0 && (
-            <p className={`${styles['paymentLine']} ${styles['paymentReasons']}`} data-testid="payment-reasons">
-              {t('review.payment.why')} {reasons.map((reason) => reasonText(i18n, reason, chosen.currency)).join(' · ')}
-            </p>
+            <div className={styles['paymentReasons']} data-testid="payment-reasons">
+              <p className={styles['paymentLine']}>{t('review.payment.why')}</p>
+              <ul className={styles['paymentReasonList']}>
+                {reasons.map((reason, index) => (
+                  <li key={index}>{reasonText(i18n, reason, chosen.currency)}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       </div>
