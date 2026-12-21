@@ -83,6 +83,12 @@ export interface InfoBlockSettings {
   /** The size of the small caption in points as printed (`above`, `beside`; not used by `spread`). Absent: 7.5 points times the scale of the block. */
   readonly captionSizePt?: number | undefined;
   /**
+   * 2026-12-21: the block prints the business's own VAT id and tax number only when the footer does not show that field (no duplicate). Absent or false: it
+   * prints both always, as every document issued before did; a frozen layout keeps its value. A stored or imported layout without it is read with true
+   * (`withCurrentColumns`); a layout made by hand through a command without it behaves as before until it is stored.
+   */
+  readonly sellerIdsOnce?: boolean | undefined;
+  /**
    * A free frame; absent: beside the envelope window. The facts fill `maxHeightMm` and go on in further columns side by side inside `widthMm`. Nothing is ever
    * left out (the law asks for these statements): what does not fit makes the block higher. The title stands below the block. Always set from the left.
    */
@@ -286,8 +292,11 @@ function currentTable(table: unknown): unknown {
 export function withCurrentColumns<T extends object>(layout: T): T {
   const source = layout as Record<string, unknown>;
   const deviations = source['deviations'];
+  const info = source['infoBlock'];
   return {
     ...source,
+    // 2026-12-21: a layout stored before has the information block without duplicates of the footer's ids (`sellerIdsOnce`); one that says otherwise keeps it.
+    ...(source['schemaVersion'] !== 1 ? {} : info === undefined ? { infoBlock: { sellerIdsOnce: true } } : isRecord(info) && info['sellerIdsOnce'] === undefined ? { infoBlock: { ...info, sellerIdsOnce: true } } : {}),
     ...(source['table'] !== undefined && { table: currentTable(source['table']) }),
     ...(isRecord(deviations) && {
       deviations: Object.fromEntries(Object.entries(deviations).map(([kind, deviation]) => [kind, isRecord(deviation) && deviation['table'] !== undefined ? { ...deviation, table: currentTable(deviation['table']) } : deviation])),
@@ -308,6 +317,7 @@ export const MARIE_STANDARD_LAYOUT: DocumentLayoutV1 = {
     contact: { visible: true, place: 'right' },
   },
   addressField: { form: 'B', window: 'left', returnAddressLine: true, foldMarks: true },
+  infoBlock: { sellerIdsOnce: true },
   table: { columns: ['position', 'description', 'quantityUnit', 'unitPrice', 'amount'] },
   payment: { scanToPayPlace: 'right' },
   footer: {
@@ -326,7 +336,16 @@ export const MARIE_STANDARD_LAYOUT: DocumentLayoutV1 = {
  * The page of a document whose snapshot has no layout (issued before layouts): the built-in layout with the table it had then. With the two font files of that
  * time it gives the same bytes as before. Never change it.
  */
-export const LEGACY_PAGE_LAYOUT: DocumentLayoutV1 = { ...MARIE_STANDARD_LAYOUT, table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] } };
+export const LEGACY_PAGE_LAYOUT: DocumentLayoutV1 = { ...MARIE_STANDARD_LAYOUT, infoBlock: undefined, table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] } };
+
+/**
+ * Whether the information block prints the business's own VAT id or tax number (`facts` of the renderer, the one place that decides): always, unless the layout
+ * says `sellerIdsOnce` and the footer, which is printed (not with a letter paper), already shows that field.
+ */
+export function infoBlockShowsSellerId(layout: DocumentLayoutV1 | undefined, field: 'vatId' | 'taxNumber', footerPrinted: boolean): boolean {
+  if (layout?.infoBlock?.sellerIdsOnce !== true || !footerPrinted) return true;
+  return !layout.footer.columns.some((column) => column.some((item) => 'field' in item && item.field === field));
+}
 
 /** A statement of the business that must stand on the first page; the country module names them (ADR-0050, section 3). */
 export type RequiredSellerStatement = 'name' | 'address' | 'vatId' | 'taxNumber' | 'companyRegister';

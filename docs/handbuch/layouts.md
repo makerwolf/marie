@@ -107,6 +107,9 @@ Der Block mit Rechnungsnummer, Datum, Leistungsdatum, Zahlungsziel und UID steht
 auf der Seite an eine andere Stelle oder an einer seiner vier Ecken in eine andere Größe (ohne Alt-Taste); damit hat er eine
 [freie Position](#freie-position). Alles geht auch in den Feldern, **Platz** stellt ihn zurück.
 
+Die eigene UID und die Steuernummer stehen im Block nur, wenn die Fußzeile des Layouts sie nicht schon zeigt; so steht keine Angabe doppelt,
+und die UID fehlt nie auf dem Beleg. Die UID des Kunden steht immer im Block. Bereits ausgestellte Belege bleiben, wie sie waren.
+
 - Ein **niedriger, breiter Rahmen** stellt die Angaben in Spalten nebeneinander, zum Beispiel als Streifen zwischen
   Anschriftfeld und Titel (170 mm breit, 18 mm hoch, 92 mm von oben bei Form B; eine Spalte ist mindestens 25 mm breit, nebeneinander 45 mm).
 - Reicht der Rahmen nicht, wird der Block **höher**; weggelassen wird nichts, denn diese Angaben sind Pflicht. Die
