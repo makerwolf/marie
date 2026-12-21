@@ -26,6 +26,18 @@ const movement = (id: string, extra: Partial<MovementForRanking> = {}): Movement
 const order = (candidate: SuggestCandidate, movements: MovementForRanking[], currency = 'EUR') =>
   rankMovementsForReceipt(candidate, currency, movements).map((entry) => [entry.movement.id, entry.step]);
 
+describe('rankMovementsForReceipt: date in the text before a number with another amount', () => {
+  it('puts step 5 with the date in the text before step 2', () => {
+    const c = receipt({ numbers: ['ER-2026-77'], name: null });
+    const ranked = rankMovementsForReceipt(c, 'EUR', [
+      movement('number', { bookingDate: '2026-05-20', remaining: 99_00, remittances: ['x ER-2026-77 y'] }),
+      movement('card', { bookingDate: '2026-05-23', remittances: ['POS 120,00 AT 20.05. 13:46 PARKEN'] }),
+    ]);
+    expect(ranked.map((entry) => [entry.movement.id, entry.step])).toEqual([['card', 5], ['number', 2]]);
+    expect(isStrongForReceipt(ranked, true)).toBe(true);
+  });
+});
+
 describe('rankMovementsForReceipt', () => {
   it('puts the movement whose text names the date of the receipt before one booked nearer', () => {
     const c = receipt({ numbers: [], name: null });

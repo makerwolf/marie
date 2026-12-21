@@ -519,3 +519,20 @@ day the note "Dieser Beleg wurde aus sevdesk importiert" left the fields pane: `
 (`imported-from`, `imported-from-invoice`) and the checksum is behind a small "Prüfsumme" button (`aria-expanded`, `imported-checksum` only while
 open). Limits: while the suggestions load the bar shows "Buchen" and the card may take its place a moment later; component tests and the e2e run
 only, not seen on a phone or in English; the sentences were not read by the owner.
+
+## As built (2026-12-21): the number at a boundary, and the date in the text before a number with another amount
+
+Two changes after a receipt of 86,88 Euro (dated 18.06.2026) ranked its payment second: the movement with that amount and the date in its text
+(step 5, `date_in_remittance`) stood behind a movement whose text held the receipt number somewhere inside a long string, with another amount (step 2).
+
+- `findNumber` still compares letters and digits only, upper case ("RE 2026-0001" is "RE2026-0001"), but a hit must start and end at a boundary of the
+  original text: the text's start or end, a character that is no letter or digit, or a change between letter and digit. "1234" is found in "Rechnung 1234",
+  "RE1234" and "INV-1234/x", not in "551234", "12345" or "4111123499". Every occurrence is checked. All callers get the rule (suggestions, settlements,
+  strong proposals, automatic booking, existing entries). A number that a text writes with a letter/digit change inside a longer id is still found there.
+- Order (`orderGroup` in `suggest.ts`, used by `rankCandidates` and `rankMovementsForReceipt`): step 1 first, then a candidate of step 3, 4 or 5 whose date stands in the
+  text, then the rest; inside a group the order is step, date distance and the old tie-breakers. The `step` values do not change.
+- "Very likely": step 2 is no rival of a step 5 candidate. A step 3 or 4 candidate is, wherever its date lies (the first can now be a step 5 candidate although
+  a step 3 one exists); `strongMatchIndex` and `isStrongForReceipt` say so. The web app takes the server's order (`clearBest`) and `fitOf` already puts a date in the text first.
+- Limits: a number that is split by spaces inside a longer digit run in the text (a card number printed in groups) is found at the group; the date rule
+  reads `DD.MM.` forms and ISO dates only (as before); the test of `settle-proposals` for a number contained in another was rewritten, the combination
+  by a contained number is gone; not seen on screen; the full test run of other packages was not done by the subagent.

@@ -3,7 +3,7 @@
  * its direction; the movements it fits come out, best first. Pure. The rules of a single comparison are those of `rankCandidates`, so the
  * two directions never disagree about a step; only the question "very likely" needs both sides (see `isStrongForReceipt`).
  */
-import { dateDistanceOf, rankCandidates, type SuggestCandidate, type SuggestReason } from './suggest.js';
+import { dateDistanceOf, orderGroup, rankCandidates, type SuggestCandidate, type SuggestReason } from './suggest.js';
 
 /** What the ranking needs of an open bank movement. */
 export interface MovementForRanking {
@@ -27,7 +27,7 @@ export interface RankedMovement<M extends MovementForRanking> {
 }
 
 /**
- * The movements the receipt fits, ordered by step, then by how close the dates are, then the newer booking first. A receipt in another
+ * The movements the receipt fits, ordered by step (a movement with an equal amount whose text names the receipt's date comes before step 2), then by how close the dates are, then the newer booking first. A receipt in another
  * currency than the movement is found by its number only (the candidate is marked foreign), as in `bank_transaction.suggest`.
  */
 export function rankMovementsForReceipt<M extends MovementForRanking>(receipt: SuggestCandidate, receiptCurrency: string, movements: readonly M[]): Array<RankedMovement<M>> {
@@ -40,7 +40,7 @@ export function rankMovementsForReceipt<M extends MovementForRanking>(receipt: S
     if (first === undefined) continue;
     ranked.push({ movement, step: first.step, reasons: first.reasons, distance: dateDistanceOf(movement, receipt) });
   }
-  return ranked.sort((a, b) => a.step - b.step || a.distance - b.distance || b.movement.bookingDate.localeCompare(a.movement.bookingDate) || a.movement.id.localeCompare(b.movement.id));
+  return ranked.sort((a, b) => orderGroup(a) - orderGroup(b) || a.step - b.step || a.distance - b.distance || b.movement.bookingDate.localeCompare(a.movement.bookingDate) || a.movement.id.localeCompare(b.movement.id));
 }
 
 /**
@@ -56,6 +56,6 @@ export function isStrongForReceipt<M extends MovementForRanking>(ranked: Readonl
   const others = ranked.slice(1);
   if (first.step === 1) return !others.some((other) => other.step === 1);
   if (first.step === 3 || first.step === 4) return !others.some((other) => (other.step === 3 || other.step === 4) && other.distance === first.distance);
-  if (first.step === 5) return !others.some((other) => other.distance === first.distance);
+  if (first.step === 5) return !others.some((other) => other.step === 3 || other.step === 4 || (other.step === 5 && other.distance === first.distance));
   return false;
 }

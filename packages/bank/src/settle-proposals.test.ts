@@ -200,11 +200,11 @@ describe('receipts and the strong hint', () => {
 });
 
 describe('a number contained in another number', () => {
-  // "2026-00012" is contained in "2026-000123": a remittance that names the first also contains the second
+  // since 2026-12-21 a number must stand at boundaries of the text: "2026-00012" is not found in "2026-000123" (ADR-0020), so only named documents count
   const longer = (id: string, number: string, amount: number, date: string): SettleCandidate => inv(id, amount, date, { number, numbers: [number] });
-  const remittances = ['Rechnung 2026-00012 bezahlt'];
+  const remittances = ['Rechnung 2026-0001 und 2026-00012 bezahlt'];
 
-  it('takes the one subset that adds up exactly, and drops the document that is only contained', () => {
+  it('takes the documents the text names, not the one that only contains a named number', () => {
     const result = proposeSettlements(
       tx({ remaining: 300_00, remittances, counterpartyName: null }),
       [longer('1', '2026-0001', 100_00, '2026-01-01'), longer('2', '2026-00012', 200_00, '2026-02-01'), longer('3', '2026-000123', 55_00, '2026-03-01')],

@@ -44,6 +44,27 @@ describe('numbers in the remittance', () => {
   });
 });
 
+describe('numbers at boundaries of the original text', () => {
+  it('finds a number after a word, glued to letters, or inside separators', () => {
+    expect(findNumber(['1234'], ['Rechnung 1234'])).toBe('1234');
+    expect(findNumber(['1234'], ['RE1234'])).toBe('1234');
+    expect(findNumber(['1234'], ['INV-1234/x'])).toBe('1234');
+    expect(findNumber(['RE 2026-0001'], ['RE2026-0001'])).toBe('RE 2026-0001');
+    expect(findNumber(['RE-2026-0001'], ['zu re 20260001'])).toBe('RE-2026-0001');
+  });
+
+  it('does not find a number inside a longer number', () => {
+    expect(findNumber(['1234'], ['551234'])).toBeUndefined();
+    expect(findNumber(['1234'], ['12345'])).toBeUndefined();
+    expect(findNumber(['1234'], ['4111123499'])).toBeUndefined();
+  });
+
+  it('checks every occurrence, not only the first', () => {
+    expect(findNumber(['1234'], ['Karte 51234 Beleg 1234'])).toBe('1234');
+    expect(findNumber(['1234'], ['Karte 51234 und 12345'])).toBeUndefined();
+  });
+});
+
 describe('names', () => {
   it('drops punctuation and legal forms', () => {
     expect(nameWords('Muster Handels GmbH & Co. KG')).toEqual(['muster', 'handels']);
@@ -188,6 +209,31 @@ describe('derived state', () => {
     expect(deriveState({ ...base, ignoredReason: 'x' }, starts, [link(100_00, 'posted')]).state).toBe('ignored');
     expect(deriveState({ ...base, bookingDate: '2025-12-31' }, starts, [link(100_00, 'posted')]).state).toBe('before_start');
     expect(deriveState({ ...base, amount: -80_00 }, starts, [link(-80_00, 'draft')])).toEqual({ state: 'drafted', matchedAmount: -80_00, openAmount: 0 });
+  });
+});
+
+describe('equal amount with the date in the text before a number with another amount', () => {
+  it('ranks step 5 with the date in the text before step 2 at the receipt date', () => {
+    const t = tx({ bookingDate: '2026-06-19', remaining: 86_88, counterpartyName: null, counterpartyIban: null, remittances: ['POS 86,88 18.06. 13:46 PARKEN'] });
+    const dated = invoice('dated', { number: 'ER-9', numbers: ['ER-9'], openAmount: 86_88, date: '2026-06-18', name: null });
+    const numbered = invoice('numbered', { numbers: ['RE-2026-0042'], openAmount: 55_00, date: '2026-06-19', name: null });
+    const t2 = { ...t, remittances: [...t.remittances, 'RE-2026-0042'] };
+    const ranked = rankCandidates(t2, [numbered, dated], none);
+    expect(ranked.map((r) => [r.candidate.id, r.step])).toEqual([['dated', 5], ['numbered', 2]]);
+    expect(strongMatchIndex(ranked, { hasOtherProposal: false })).toBe(0);
+  });
+
+  it('keeps step 1 first', () => {
+    const t = tx({ remittances: ['RE-2026-0042 am 18.06.'], bookingDate: '2026-06-19' });
+    const ranked = rankCandidates(t, [invoice('dated', { numbers: [], date: '2026-06-18' }), invoice('one')], none);
+    expect(ranked.map((r) => r.candidate.id)).toEqual(['one', 'dated']);
+  });
+
+  it('a step 3 or 4 candidate is a rival of a step 5 candidate that names the date', () => {
+    const t = tx({ bookingDate: '2026-06-19', remittances: ['POS 18.06. 13:46'], counterpartyName: 'Muster Handels GmbH' });
+    const ranked = rankCandidates(t, [invoice('five', { numbers: [], name: null, date: '2026-06-18' }), invoice('four', { numbers: [], date: '2026-06-01' })], none);
+    expect(ranked[0]?.step).toBe(5);
+    expect(strongMatchIndex(ranked, { hasOtherProposal: false })).toBeNull();
   });
 });
 
