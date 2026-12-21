@@ -223,6 +223,13 @@ export function fieldsToLookAt(run: ModelRun, lineState?: LineState): number {
   return marksToLookAt(marksOf(run, () => true, lineState));
 }
 
+/** The same marks as `fieldsToLookAt`, by name: what the note lists under "Mehr dazu" (a line field with its number of lines). */
+export function fieldsToLookAtByName(run: ModelRun, lineState?: LineState): { name: FieldName; lines: number }[] {
+  return Object.entries(marksOf(run, () => true, lineState))
+    .filter(([, mark]) => mark !== undefined && mark.level !== 'supported')
+    .map(([name, mark]) => ({ name: name as FieldName, lines: mark?.lines ?? 1 }));
+}
+
 export type StatedTotals = { readonly net?: number; readonly tax?: number; readonly gross?: number };
 
 type Totalled = Pick<ReceiptDetail, 'extraction' | 'lines' | 'netTotal' | 'taxTotal' | 'grossTotal'>;

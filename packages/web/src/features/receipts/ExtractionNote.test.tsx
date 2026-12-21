@@ -262,6 +262,13 @@ describe('ExtractionNote, reading a receipt in review once more', () => {
     await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract').map((call) => call.body)).toEqual([{ id: 'r-1', replace: true }]));
   });
 
+  it('names the fields to look at under "Mehr dazu", in the order of the form', () => {
+    renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'check'), field('issueDate', 'supported'), field('grossTotal', 'check')] })} {...props} />);
+    const list = within(screen.getByTestId('extraction-look-list'));
+    expect(screen.getByTestId('extraction-more')).toContainElement(screen.getByTestId('extraction-look-list'));
+    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Lieferant', 'Brutto laut Dokument']);
+  });
+
   it('shows title, fields to look at and the button at once, and folds the rest open under "Mehr dazu"', async () => {
     renderIn(<ExtractionNote extraction={model({ problems: [{ code: 'nothing_found', message: 'y' }] })} {...props} />);
     const more = screen.getByTestId('extraction-more');
