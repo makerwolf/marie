@@ -113,10 +113,26 @@
   font-size: var(--text-xs, 0.75rem);
 }
 
+.importedToggle {
+  background: none;
+  font: inherit;
+  font-size: var(--text-xs, 0.75rem);
+  cursor: pointer;
+}
+
+.importedToggle:hover,
+.importedToggle[aria-expanded='true'] {
+  border-color: var(--text-muted);
+  color: var(--text);
+}
+
+/* The checksum stands right of the tag, as small as the tag. */
 .importedChecksums {
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
-  flex-basis: 100%;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs, 0.75rem);
   overflow-wrap: anywhere;
 }
 

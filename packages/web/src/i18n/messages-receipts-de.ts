@@ -273,7 +273,7 @@ export const receiptsDe = {
   'review.imported.generic': 'Aus dem bisherigen System importiert',
   'review.imported.fromInvoice': 'Rechnung aus dem alten System (nicht von MARIE ausgestellt)',
   'review.imported.checksum': 'Prüfsumme der Originaldatei (SHA-256)',
-  'review.imported.checksumShow': 'Prüfsumme',
+  'review.imported.checksumShow': 'Prüfsumme der Originaldatei anzeigen',
   'review.duplicates.title': 'Diesen Beleg gibt es vielleicht schon',
   'review.duplicates.noSupplier': 'Lieferant unbekannt',
   'review.duplicates.reason.same_number': 'Gleicher Lieferant und gleiche Belegnummer',

@@ -8,11 +8,12 @@ const SHA = 'a'.repeat(64);
 const file = { id: '00000000-0000-7000-8000-0000000000f1', sha256: SHA } as never;
 
 describe('ImportedNote', () => {
-  it('says where an imported receipt comes from and hides the checksum of the original file until the button is pressed', async () => {
+  it('says where an imported receipt comes from and hides the checksum of the original file until the tag is pressed', async () => {
     renderIn(<ImportedNote receipt={{ origin: 'import', importedFrom: { sourceSystem: 'sevdesk', sourceKind: 'voucher' }, files: [file] }} />);
     expect(screen.getByTestId('imported-from')).toHaveTextContent('Aus sevdesk importiert');
     expect(screen.queryByTestId('imported-checksum')).not.toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'Prüfsumme' });
+    const toggle = screen.getByRole('button', { name: 'Aus sevdesk importiert' });
+    expect(toggle).toHaveAttribute('title', 'Prüfsumme der Originaldatei anzeigen');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.setup().click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -28,7 +29,7 @@ describe('ImportedNote', () => {
   it('names the previous system in general when the source is not known', () => {
     renderIn(<ImportedNote receipt={{ origin: 'import', importedFrom: null, files: [] }} />);
     expect(screen.getByTestId('imported-from')).toHaveTextContent('Aus dem bisherigen System importiert');
-    expect(screen.queryByRole('button', { name: 'Prüfsumme' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('shows nothing for a receipt that was captured here', () => {
