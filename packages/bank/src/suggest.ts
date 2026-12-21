@@ -83,13 +83,49 @@ export function normalizeForNumber(text: string): string {
 
 const MIN_NUMBER_LENGTH = 4;
 
-/** The first of the candidate's numbers that appears in one of the remittances; numbers shorter than 4 characters are not used. */
+/** What kind of character it is: letter, digit or other; a change between letter and digit counts as a boundary. */
+function charClass(char: string | undefined): 'letter' | 'digit' | 'other' {
+  if (char === undefined) return 'other';
+  if (/\p{N}/u.test(char)) return 'digit';
+  return /\p{L}/u.test(char) ? 'letter' : 'other';
+}
+
+/**
+ * Whether `wanted` (normalized) stands in `text` between two boundaries of the original text: its start and end, a character that is no
+ * letter or digit, or a change between letter and digit. "1234" is in "Rechnung 1234", "RE1234" and "INV-1234/x", not in "551234" or "12345".
+ */
+function hasNumberAtBoundaries(text: string, wanted: string): boolean {
+  const original = [...text];
+  // The normalized characters and the index in `original` each came from.
+  const chars: string[] = [];
+  const source: number[] = [];
+  original.forEach((char, index) => {
+    for (const part of normalizeForNumber(char)) {
+      chars.push(part);
+      source.push(index);
+    }
+  });
+  const normalizedText = chars.join('');
+  for (let at = normalizedText.indexOf(wanted); at !== -1; at = normalizedText.indexOf(wanted, at + 1)) {
+    const first = source[at] as number;
+    const last = source[at + wanted.length - 1] as number;
+    const startsOk = charClass(original[first - 1]) === 'other' || charClass(original[first - 1]) !== charClass(original[first]);
+    const endsOk = charClass(original[last + 1]) === 'other' || charClass(original[last + 1]) !== charClass(original[last]);
+    if (startsOk && endsOk) return true;
+  }
+  return false;
+}
+
+/**
+ * The first of the candidate's numbers that appears in one of the remittances; numbers shorter than 4 characters are not used. Spaces and
+ * dashes do not matter ("RE 2026-0001" is "RE20260001"), but the number must start and end at a boundary of the original text, so it is
+ * not found inside a longer number such as a card number or a transaction id.
+ */
 export function findNumber(numbers: readonly string[], remittances: readonly string[]): string | undefined {
-  const texts = remittances.map(normalizeForNumber).filter((text) => text !== '');
   for (const number of numbers) {
     const wanted = normalizeForNumber(number);
     if (wanted.length < MIN_NUMBER_LENGTH) continue;
-    if (texts.some((text) => text.includes(wanted))) return number;
+    if (remittances.some((text) => hasNumberAtBoundaries(text, wanted))) return number;
   }
   return undefined;
 }
@@ -173,6 +209,15 @@ export function dateDistanceOf(transaction: Pick<SuggestTransaction, 'bookingDat
   return dateInRemittance(transaction.bookingDate, candidate.date, transaction.remittances) ? 0 : candidateDayDistance(transaction.bookingDate, candidate).days;
 }
 
+/**
+ * Order group: step 1 first; then an equal amount (step 3 to 5) whose date stands in the text of the transaction; then the rest. So a
+ * movement that names the date of the document with the same amount beats one that only holds the number with another amount (step 2).
+ */
+export function orderGroup(entry: { readonly step: number; readonly reasons: readonly SuggestReason[] }): 0 | 1 | 2 {
+  if (entry.step === 1) return 0;
+  return entry.step >= 3 && entry.reasons.some((reason) => reason.code === 'date_in_remittance') ? 1 : 2;
+}
+
 /** Ranks the candidates for one transaction; those that fit no step are left out. Ties keep the order the caller gave. */
 export function rankCandidates(transaction: SuggestTransaction, candidates: readonly SuggestCandidate[], knowledge: SuggestKnowledge): RankedCandidate[] {
   const ranked: Array<RankedCandidate & { readonly distance: number; readonly index: number }> = [];
@@ -207,7 +252,7 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
     if (days !== Number.MAX_SAFE_INTEGER) reasons.push(basis === 'service' ? { code: 'date_distance', days, basis } : { code: 'date_distance', days });
     ranked.push({ candidate, step, reasons, distance, index });
   });
-  ranked.sort((a, b) => a.step - b.step || a.distance - b.distance || a.index - b.index);
+  ranked.sort((a, b) => orderGroup(a) - orderGroup(b) || a.step - b.step || a.distance - b.distance || a.index - b.index);
   return ranked.map(({ candidate, step, reasons }) => ({ candidate, step, reasons }));
 }
 
@@ -245,7 +290,8 @@ export function strongMatchIndex(ranked: readonly RankedCandidate[], options: { 
   const known = step === 3 || (step === 4 && name !== undefined && name.how !== 'overlap');
   if (!known) {
     if (!first.reasons.some((item) => item.code === 'date_in_remittance')) return null;
-    return ranked.slice(1).some((other) => other.step >= 3 && distanceOf(other) === 0) ? null : 0;
+    // Step 2 is no rival (another amount); a step 3 or 4 candidate (known IBAN or name) is, wherever its date lies.
+    return ranked.slice(1).some((other) => other.step >= 3 && (other.step < 5 || distanceOf(other) === 0)) ? null : 0;
   }
   const distance = distanceOf(first);
   if (distance === null || distance > STRONG_MATCH_MAX_DAYS) return null;
