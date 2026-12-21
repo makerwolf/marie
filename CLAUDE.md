@@ -1668,10 +1668,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   preview ("Zahlung ändern"; closing discards that draft); "Buchen und weiter" posts and goes to the next receipt with "Gebucht als Nr. …".
   A draft of the dialog left behind by a closed tab stays as an ordinary draft; Ctrl/Cmd+Enter twice can post a clear receipt before the
   preview was read; Ctrl/Cmd+Enter inside the dialog has no test of its own; not seen by eye, on a phone or in English; the sentences were
-  not read by the owner. Since 2026-12-21: the action bar names the payment the booking will take (`PaymentCard.tsx` since the card "Zahlung" of 2026-12-21, "Andere Zahlung"
-  opens the form; one more request per page view; the count includes collective payments); "Nächster Beleg" moves forward through review
-  and inbox instead of going back to the oldest; "Gebucht als Nr. …" shows on the page it leads to only. What the owner saw on 2026-12-20
-  (dialog and note staying on the next receipt) was not reproduced; the fix is the likely cause read from the code.
+  not read by the owner. Since 2026-12-21: a card "Zahlung" in the accent colour above the action bar (`PaymentCard.tsx`, sticky with the bar as one block)
+  names the payment the booking will take (date, amount, party, account, remittance, all reasons of the suggestion, not only the deciding
+  ones) and holds "Buchen" and "Andere Zahlung"; the bar keeps "Speichern", "Als bereit markieren", "Ablehnen" as small buttons; one more
+  request per page view; on a narrow desktop pane the block is tall. "Nächster Beleg" moves forward through review and inbox instead of
+  going back to the oldest; the note "Der vorige Beleg (…) wurde gebucht, Buchung Nr. …" stands at the top of the page it leads to, with a
+  button "Schließen". What the owner saw on 2026-12-20 (dialog and note staying on the next receipt) was not reproduced; the fix is the
+  likely cause read from the code. Seen in e2e screenshots (German, light, desktop and phone), not with a real movement in a browser.
 
 - A rounding cent between the printed amounts (built 2026-12-21, no migration, ADR-0057 "As built (2026-12-21, a rounding cent between
   the printed amounts)"): a till that prints net and tax each rounded from the gross (75,27 = 62,73 + 12,55) gave a line one cent above
@@ -1689,8 +1692,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Fewer clicks when booking (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On a receipt in review press "Buchen": with a clear payment the preview opens at once, "Buchen und weiter" leads to the next receipt.
   Try "Zahlung ändern" and closing the preview (the draft is gone). Say whether the preview could be skipped for the clearest case.
-  Since 2026-12-21 (`pnpm web:build`, restart; the VM: `ship.sh`): the line "Zahlung: …" beside "Buchen", "Andere Zahlung", and
-  "Nächster Beleg" several times in a row. If the dialog or "Gebucht als Nr. …" still stays on the next receipt, say which button.
+  Since 2026-12-21 (`pnpm web:build`, restart; the VM: `ship.sh`): the card "Zahlung" above the buttons with "Buchen" and "Andere
+  Zahlung", the note of the previous receipt at the top, and "Nächster Beleg" several times in a row; say whether the card is too tall. If the dialog or "Gebucht als Nr. …" still stays on the next receipt, say which button.
 
 - Parking statements fetched later (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open a parking statement whose service period lies weeks before its date, in "Beleg buchen":
