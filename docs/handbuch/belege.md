@@ -282,7 +282,7 @@ Unter den Feldern stehen die Aktionen:
 
 - **Speichern** (Strg/⌘ S). Daneben zeigt die Seite **Nicht gespeicherte Änderungen**, **Wird gespeichert …**
   oder **Gespeichert.**
-- **Buchen** (Strg/⌘ Enter): der Hauptknopf, solange der Beleg noch nicht gebucht ist (steht die Karte **Zahlung** unter den Beträgen, sitzt er in der Karte, sonst in der Knopfleiste). Er speichert, wenn nötig, markiert
+- **Buchen** (Strg/⌘ Enter): der Hauptknopf, solange der Beleg noch nicht gebucht ist (steht die Karte **Zahlung** über der Knopfleiste, sitzt er in der Karte, sonst in der Knopfleiste). Er speichert, wenn nötig, markiert
   den Beleg als bereit und öffnet gleich den Dialog **Beleg buchen** (unten). Fehlt etwas, bleibt die Seite stehen und
   nennt die Stelle, wie bei **Als bereit markieren**. Hat MARIE den Beleg dabei von selbst gebucht (siehe dort),
   öffnet sich kein Dialog; der Hinweis sagt es.
@@ -292,15 +292,15 @@ Unter den Feldern stehen die Aktionen:
   Beleg, den Sie ändern, muss danach erneut als bereit markiert werden (Hinweis **Dieser Beleg ist bereit …**).
   Steht die Zahlung schon auf dem Konto und ist **Eindeutige Zuordnungen automatisch buchen** eingeschaltet
   ([bank.md](bank.md)), ordnet MARIE sie dem Beleg zu und bucht ihn gleich; ein Hinweis mit Link zur Kontobewegung sagt es.
-- Die Karte **Zahlung** steht nur dann direkt unter den Beträgen, wenn MARIE eine Zahlung zuordnen kann, also eine
-  Kontobewegung vorab wählt. Sie ist in der Akzentfarbe gehalten und zeigt, welche Zahlung das Buchen nimmt, bevor Sie
+- Die Karte **Zahlung** steht nur dann über der Knopfleiste, wenn MARIE eine Zahlung zuordnen kann, also eine
+  Kontobewegung vorab wählt. Sie erscheint von selbst, sobald der Beleg geöffnet ist, auch wenn er noch in **Zu prüfen** liegt. Sie ist in der Akzentfarbe gehalten und zeigt, welche Zahlung das Buchen nimmt, bevor Sie
   klicken: Datum, Betrag, Gegenseite und Konto, den Verwendungszweck der Bewegung (gekürzt, ganz beim Daraufzeigen) und den
   Grund, warum sie passt (etwa die Nummer im Verwendungszweck oder der gleiche Betrag). **Buchen** in der Karte nimmt
   genau diese Zahlung. Daneben gibt es **Andere Zahlung**: der Dialog öffnet dann beim Formular und macht keinen Entwurf von
   selbst. Findet MARIE keine klare Zahlung (keine Bewegung, mehrere Kandidaten, noch ungespeicherte Änderungen oder kein Recht
-  auf die Bankseite), gibt es keine Karte; dann steht **Buchen** in der Knopfleiste, gleich groß wie **Ablehnen**, und Sie wählen
-  die Zahlung im Dialog. Es gibt immer nur ein **Buchen** auf der Seite. Die Knopfleiste bleibt am unteren Rand des Fensters,
-  auch wenn Sie die Felder durchblättern. Auf dem Telefon ist die Karte schmal: eine Zeile mit den Angaben zur Zahlung,
+  auf die Bankseite), gibt es keine Karte; dann steht **Buchen** in der Knopfleiste, und Sie wählen
+  die Zahlung im Dialog. Es gibt immer nur ein **Buchen** auf der Seite. Alle Knöpfe in Karte und Leiste sind gleich breit.
+  Karte und Knopfleiste bleiben am unteren Rand des Fensters, auch wenn Sie die Felder durchblättern. Auf dem Telefon ist die Karte schmal: eine Zeile mit den Angaben zur Zahlung,
   ohne Verwendungszweck und Grund.
 - **Ablehnen** öffnet **Beleg ablehnen** mit dem Pflichtfeld **Begründung**. Ein abgelehnter Beleg wird nicht
   gebucht.

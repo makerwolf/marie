@@ -304,7 +304,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(within(dialog).getByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
   });
 
-  describe('the payment card under the amounts', () => {
+  describe('the payment card above the action bar', () => {
     it('names the movement the rules choose beforehand, and "Andere Zahlung" opens the form without a draft', async () => {
       const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }) }));
       const user = userEvent.setup();
@@ -315,8 +315,9 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       const card = screen.getByTestId('payment-card');
       expect(within(card).getByTestId('book')).toHaveTextContent(/^Buchen/u);
       expect(within(screen.getByRole('group', { name: 'Aktionen' })).queryByTestId('book')).toBeNull();
-      // The card stands in the form, after the amounts, not in the action bar.
-      expect(card.closest('form')).not.toBeNull();
+      // The card stands above the action bar, outside the form and outside the bar's group.
+      expect(card.closest('form')).toBeNull();
+      expect(card.nextElementSibling).toBe(screen.getByRole('group', { name: 'Aktionen' }));
       expect(screen.getAllByTestId('book')).toHaveLength(1);
       await user.click(screen.getByTestId('payment-other'));
       const dialog = await screen.findByRole('dialog');

@@ -88,7 +88,7 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
       description:
         'The open bank movements that may have paid a ready, not yet booked receipt: the other direction of bank_transaction.suggest, with the same rules, steps and reasons (1: its number is in the remittance and the amount is equal; 2: number, amount differs; 3: amount equal and IBAN known; 4: amount equal and name close; 5: amount equal). ' +
         'Movements are the open ones of all active bank accounts, in the direction of the receipt (an expense receipt: money paid out; an income receipt or credit note: money received), newest first, at most 2000 read (cut says more exist). Order: step, then how close the dates are, then the newer booking first. ' +
-        'A receipt in a foreign currency is found by its number only. Anything but a ready, unbooked receipt with a positive gross amount and a currency returns no suggestions (an unknown receipt is refused). ' +
+        'A receipt in a foreign currency is found by its number only. A receipt in review is looked at as if it were ready (the review page shows its payment before it is marked ready); anything but a ready or reviewed, unbooked receipt with a positive gross amount and a currency returns no suggestions (an unknown receipt is refused). ' +
         'The date distance is the shorter of the days to the receipt date and to its service period (date_distance with basis service). `strong` is a hint, at most the first suggestion: very likely the payment. It holds only when bank_transaction.suggest for that very movement also marks this receipt strong, and no other movement is a rival (step 1: no second movement at step 1; step 3 or 4: no other movement of step 3 or 4 at the same date distance; step 5: no other movement at the same date distance). ' +
         '`collective` lists payments that cover several documents with this receipt among them (the proposals of bank_transaction.suggest_settlement with difference 0 that contain it; only movements that name its number, its IBAN or an equal or contained name, and are larger than the receipt; at most the 10 nearest by date), at most 3, strong first; ' +
         'confirm one with bank_transaction.settle. A strong collective payment replaces the strong single suggestion. accounts: the active bank accounts with the last booking date stored for each. ' +
@@ -108,7 +108,7 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
         const coverage = await store.coverage(active.map((account) => account.id), startDates);
         const accountsOut = active.map((account) => ({ bankAccountId: account.id, lastBookingDate: coverage.find((entry) => entry.bankAccountId === account.id)?.lastBookingDate ?? null }));
         const empty: Answer = { suggestions: [], collective: [], accounts: accountsOut, cut: false };
-        if (receipt.status !== 'ready' || receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0 || receipt.currency === null || active.length === 0) return empty;
+        if ((receipt.status !== 'ready' && receipt.status !== 'needs_review') || receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0 || receipt.currency === null || active.length === 0) return empty;
 
         const credit = receiptIsCredit(receipt);
         const activeIds = new Set(active.map((account) => account.id));
@@ -145,7 +145,13 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
         // The forward direction of the first movement, over all its candidates: the documents are read once, and only when there is a first movement.
         // Open invoices are only loaded when the caller holds `invoices:read` (matching `bank_transaction.suggest_settlement`).
         let pool: CandidatePool | undefined;
-        const poolOf = async (): Promise<CandidatePool> => (pool ??= await loadCandidatePool(context, { invoices: credit && context.actor.scopes.has('invoices:read'), receipts: true }));
+        // A receipt in review is not among the ready receipts of the pool: it joins it here, so that `strong` and the payments of several documents are what they would be once it is ready.
+        const poolOf = async (): Promise<CandidatePool> => {
+          if (pool !== undefined) return pool;
+          const loaded = await loadCandidatePool(context, { invoices: credit && context.actor.scopes.has('invoices:read'), receipts: true });
+          pool = receipt.status === 'ready' ? loaded : { ...loaded, receipts: [...loaded.receipts, { credit, currency: receipt.currency as string, candidate }] };
+          return pool;
+        };
         let strong = false;
         const first = ranked[0];
         if (first !== undefined) {
