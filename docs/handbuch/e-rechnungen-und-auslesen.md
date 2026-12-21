@@ -224,6 +224,10 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 
 ### Was die Seite zeigt
 
+Der Hinweiskasten ist klein: Auf den ersten Blick stehen nur die Überschrift, die Zahl der Felder, die Sie prüfen sollten, und der Knopf
+zum Lesen. Woher die Werte kommen, welches Modell gelesen hat, was beim Lesen aufgefallen ist und der Weg zu den Einstellungen stehen unter
+**Mehr dazu** (bei Auffälligkeiten mit ihrer Zahl, etwa „Mehr dazu, eine Auffälligkeit“). Ein Klick klappt das auf, ein zweiter wieder zu.
+
 | Lage | Hinweiskasten |
 |---|---|
 | Ein Modell ist an, der Beleg liegt im **Eingang** und wurde noch nicht gelesen | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen**. Bei einem lokalen Modell steht „Ein lokales Modell (…)“, bei einem externen Anbieter das Modell mit der Adresse des Anbieters und der Hinweis, dass die Bilder der Seiten dorthin gehen |
@@ -235,7 +239,8 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 | Aus dem Text des PDFs gelesen (ohne Modell) | **Aus dem Text des PDFs gelesen**, mit dem Satz, dass nichts den Server verlassen hat und kein Modell im Einsatz war, und der Zahl der Felder zum Prüfen |
 | Aus einem Foto oder Scan gelesen (ohne Modell) | **Aus dem Foto oder Scan gelesen**, mit dem Satz, dass MARIE den Text im Bild auf Ihrem Server erkannt hat, nichts den Server verlassen hat, kein Modell im Einsatz war und einzelne Zeichen falsch erkannt sein können |
 | Fehlgeschlagen | **Das Modell konnte das Dokument nicht lesen**, mit Grund und **Noch einmal versuchen** |
-| Der Beleg liegt in der **Prüfung** (gelesen oder von Hand ausgefüllt), ein Modell ist an | In jedem der Kästen darüber (auch ohne Lauf und nach einem Fehlschlag) der Knopf **Noch einmal lesen lassen**, siehe unten |
+| Der Beleg liegt in der **Prüfung** und wurde schon gelesen, ein Modell ist an | In jedem der Kästen darüber (auch nach einem Fehlschlag) der Knopf **Noch einmal lesen lassen**, siehe unten |
+| Der Beleg liegt in der **Prüfung** und wurde nie gelesen (von Hand ausgefüllt oder importiert) | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen**. Das Fenster davor sagt, dass das Ergebnis die eingetragenen Werte und Zeilen ersetzt |
 | Beleg wurde währenddessen geändert | Die Werte wurden nicht übernommen (**Der Beleg wurde geändert, während das Dokument gelesen wurde.**) |
 | Scan oder Foto | **Das Dokument ist ein Scan oder Foto. MARIE hat seinen Text zusätzlich selbst gelesen und die Werte damit verglichen.** Siehe unten, „Scans und Fotos“ |
 | Scan oder Foto, vom Modell und von den Regeln gelesen | **Das Dokument ist ein Scan oder Foto. MARIE hat seinen Text selbst erkannt, die Werte daraus gelesen und beides verglichen. …** (statt des Satzes über den Text des PDFs, nie beide) |

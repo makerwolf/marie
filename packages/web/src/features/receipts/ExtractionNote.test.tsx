@@ -241,12 +241,37 @@ describe('ExtractionNote, reading a receipt in review once more', () => {
   const props = { state: idle, receiptId: 'r-1', status: 'needs_review' as const, mimeType: 'application/pdf', canWrite: true };
   const button = () => screen.queryByRole('button', { name: 'Noch einmal lesen lassen' });
 
-  it('is offered after an applied run, a run that was not applied, a failed run and where no run exists yet', () => {
-    for (const extraction of [model(), model({ outcome: 'not_applied' }), model({ outcome: 'failed', fields: [] }), null]) {
+  it('is offered after an applied run, a run that was not applied and a failed run', () => {
+    for (const extraction of [model(), model({ outcome: 'not_applied' }), model({ outcome: 'failed', fields: [] })]) {
       const { unmount } = renderIn(<ExtractionNote extraction={extraction} {...props} />);
       expect(button()).toBeEnabled();
       unmount();
     }
+  });
+
+  it('says "Dokument lesen lassen", not "noch einmal", where no run exists yet, and still replaces', async () => {
+    const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }), 'POST /api/commands/receipt.list': () => ok({ receipts: [] }) });
+    renderIn(<ExtractionNote extraction={null} {...props} />);
+    expect(button()).not.toBeInTheDocument();
+    expect(screen.getByText('Das Dokument wurde noch nicht gelesen')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Dokument lesen lassen' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Dokument lesen lassen?' })).toBeInTheDocument();
+    expect(within(dialog).getByText(/auch die, die Sie eingetragen haben/u)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Lesen lassen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract').map((call) => call.body)).toEqual([{ id: 'r-1', replace: true }]));
+  });
+
+  it('shows title, fields to look at and the button at once, and folds the rest open under "Mehr dazu"', async () => {
+    renderIn(<ExtractionNote extraction={model({ problems: [{ code: 'nothing_found', message: 'y' }] })} {...props} />);
+    const more = screen.getByTestId('extraction-more');
+    expect(more).not.toHaveAttribute('open');
+    expect(within(more).getByText('Mehr dazu, eine Auffälligkeit')).toBeInTheDocument();
+    expect(more).toContainElement(screen.getByTestId('extraction-from'));
+    expect(more).not.toContainElement(screen.getByTestId('extraction-look'));
+    expect(more).not.toContainElement(button());
+    await userEvent.click(within(more).getByText('Mehr dazu, eine Auffälligkeit'));
+    expect(more).toHaveAttribute('open');
   });
 
   it('is not offered for a structured e-invoice, a receipt of a series, an unreadable file, no model, no right to write or a receipt outside review', () => {

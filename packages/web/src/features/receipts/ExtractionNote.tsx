@@ -4,6 +4,8 @@ import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { Link } from '@tanstack/react-router';
 import { Alert, ErrorNotice } from '../../ui/Alert';
+import { Icon } from '../../ui/Icon';
+import styles from './ExtractionNote.module.css';
 import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
@@ -106,48 +108,47 @@ export function ExtractionNote({
   // A second reading (`receipt.extract` with `replace`): a receipt in review, read before or filled by hand, never a series receipt or a structured e-invoice.
   const canAskAgain =
     canWrite && (state?.providerOn === true || rulesCanRead) && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method !== 'structured');
-  const again = canAskAgain && !againElsewhere && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} modelOn={state?.providerOn === true} /> : null;
+  // A receipt in review that was never read (filled by hand, imported): the button asks for a first reading, not for "once more".
+  const again =
+    canAskAgain && !againElsewhere && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} modelOn={state?.providerOn === true} neverRead={extraction === null} /> : null;
   if (extraction === null) {
     if (again !== null) {
-      return (
-        <Alert kind="info" title={t('extraction.idle.title')} live={false}>
-          <span>{state?.providerOn === true ? idleBody(t, state) : t('rfiles.idle.rules.body')}</span>
-          {again}
-        </Alert>
-      );
+      return <CompactNote kind="info" title={t('extraction.idle.title')} action={again} details={<p>{state?.providerOn === true ? idleBody(t, state) : t('rfiles.idle.rules.body')}</p>} />;
     }
     // No model, but MARIE's rules can read it (a PDF, or a photo or scan with the server's text recognition): the first reading is offered here too (ADR-0065 section 6: pages that were
     // uploaded one by one are not read before the last one is there, and a closed page leaves them unread).
     if (canAskByRules) {
       return (
-        <Alert kind="info" title={t('extraction.idle.title')} live={false}>
-          <span>{t('rfiles.idle.rules.body')}</span>
-          <ReadAgain first modelOn={false} receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} />
-        </Alert>
+        <CompactNote
+          kind="info"
+          title={t('extraction.idle.title')}
+          action={<ReadAgain first modelOn={false} receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} />}
+          details={<p>{t('rfiles.idle.rules.body')}</p>}
+        />
       );
     }
     // Nothing was decided about receipt recognition: a receipt in the inbox that no model will read says where to set it up (ADR-0056, section 4).
     if (canSetUp && state?.setting === 'undecided' && status === 'inbox') return <ExtractionHintBox title={t('extraction.idle.title')} />;
     if (!canAsk) return null;
-    return (
-      <Alert kind="info" title={t('extraction.idle.title')} live={false}>
-        <span>{idleBody(t, state)}</span>
-        <ReadAgain first receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} />
-      </Alert>
-    );
+    return <CompactNote kind="info" title={t('extraction.idle.title')} action={<ReadAgain first receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} />} details={<p>{idleBody(t, state)}</p>} />;
   }
   if (extraction.method === 'rules') return <RulesNote run={extraction} again={again} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} again={again} receiptId={receiptId} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
   return (
-    <Alert kind="info" title={t('extraction.title')} live={false}>
-      <span data-testid="extraction-from">{t(extraction.container === 'pdf' ? 'extraction.from.pdf' : 'extraction.from.xml', { syntax })}</span>
-      {extraction.syntax !== 'ebinterface' && extraction.specification !== null && (
-        <span data-testid="extraction-specification">{t('extraction.specification', { specification: extraction.specification })}</span>
-      )}
-      <ProblemList problems={extraction.problems} />
-    </Alert>
+    <CompactNote
+      kind="info"
+      title={t('extraction.title')}
+      problems={extraction.problems.length}
+      details={
+        <>
+          <p data-testid="extraction-from">{t(extraction.container === 'pdf' ? 'extraction.from.pdf' : 'extraction.from.xml', { syntax })}</p>
+          {extraction.syntax !== 'ebinterface' && extraction.specification !== null && <p data-testid="extraction-specification">{t('extraction.specification', { specification: extraction.specification })}</p>}
+          <ProblemList problems={extraction.problems} />
+        </>
+      }
+    />
   );
 }
 
@@ -165,23 +166,68 @@ function RulesNote({ run, again, canSetUp, historyAgrees }: { run: Extract<Extra
   // The text was recognised from a picture (ADR-0060 slice 4): the sentences about "the text of the PDF" are not true for it.
   const key = `extraction.rules.${readFromRecognisedText(run) ? 'scan.' : ''}${failed ? 'modelFailed.' : ''}` as const;
   return (
-    <Alert kind={failed ? 'warn' : 'info'} title={t(`${key}title`)} live={false}>
-      <span data-testid="extraction-from">{applied ? t(`${key}body`) : t('extraction.rules.notApplied')}</span>
-      {applied && run.fields.length > 0 && (
-        <span data-testid="extraction-look" data-count={look}>
-          {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
-        </span>
-      )}
-      <ProblemList problems={run.problems} />
-      {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && (
-        <p>
-          <Link to="/settings/extraction" data-testid="extraction-settings-link">
-            {t('extractionSetup.failedLink')}
-          </Link>
-        </p>
-      )}
-      {again}
-    </Alert>
+    <CompactNote
+      kind={failed ? 'warn' : 'info'}
+      title={t(`${key}title`)}
+      summary={applied && run.fields.length > 0 ? <LookCount look={look} /> : undefined}
+      action={again}
+      problems={run.problems.length}
+      details={
+        <>
+          <p data-testid="extraction-from">{applied ? t(`${key}body`) : t('extraction.rules.notApplied')}</p>
+          <ProblemList problems={run.problems} />
+          {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && <SettingsLink />}
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * The note in one line: title, what to look at and the button stand at once; where the values come from, what was noticed and the link to the
+ * setting fold open under "Mehr dazu" (the owner, 2026-12-21: the first look shows only what is needed and the way to a reading).
+ */
+function CompactNote({ kind, title, summary, action, details, problems = 0 }: { kind: 'info' | 'warn'; title: string; summary?: ReactNode; action?: ReactNode; details?: ReactNode; problems?: number }) {
+  const { t } = useI18n();
+  return (
+    <div className={`alert alert-${kind} ${styles['note']}`} role="note" data-testid="extraction-note">
+      <Icon name={kind === 'warn' ? 'warning' : 'info'} />
+      <div className={styles['body']}>
+        <div className={styles['head']}>
+          <div className={styles['text']}>
+            <strong>{title}</strong>
+            {summary}
+          </div>
+          {action !== undefined && action !== null && action !== false && <div className={styles['action']}>{action}</div>}
+        </div>
+        {details !== undefined && (
+          <details className={styles['more']} data-testid="extraction-more">
+            <summary>{problems > 0 ? t('extraction.moreProblems', { count: problems }) : t('extraction.more')}</summary>
+            <div className={styles['details']}>{details}</div>
+          </details>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LookCount({ look }: { look: number }) {
+  const { t } = useI18n();
+  return (
+    <span data-testid="extraction-look" data-count={look}>
+      {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
+    </span>
+  );
+}
+
+function SettingsLink() {
+  const { t } = useI18n();
+  return (
+    <p>
+      <Link to="/settings/extraction" data-testid="extraction-settings-link">
+        {t('extractionSetup.failedLink')}
+      </Link>
+    </p>
   );
 }
 
@@ -213,19 +259,24 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
   const { t } = useI18n();
   if (run.outcome === 'failed') {
     return (
-      <Alert kind="warn" title={t('extraction.failed.title')} live={false}>
-        <span data-testid="extraction-from">{run.providerHost == null ? t('extraction.failed.body', { model: run.model }) : t('extraction.failed.bodyExternal', { model: run.model, host: run.providerHost })}</span>
-        <ProblemList problems={run.problems} />
-        {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && (
-          <p>
-            <Link to="/settings/extraction" data-testid="extraction-settings-link">
-              {t('extractionSetup.failedLink')}
-            </Link>
-          </p>
-        )}
-        {canAsk && receiptId !== undefined && <ExtractButton receiptId={receiptId} label={t('extraction.retry')} />}
-        {again}
-      </Alert>
+      <CompactNote
+        kind="warn"
+        title={t('extraction.failed.title')}
+        action={
+          <>
+            {canAsk && receiptId !== undefined && <ExtractButton receiptId={receiptId} label={t('extraction.retry')} />}
+            {again}
+          </>
+        }
+        problems={run.problems.length}
+        details={
+          <>
+            <p data-testid="extraction-from">{run.providerHost == null ? t('extraction.failed.body', { model: run.model }) : t('extraction.failed.bodyExternal', { model: run.model, host: run.providerHost })}</p>
+            <ProblemList problems={run.problems} />
+            {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && <SettingsLink />}
+          </>
+        }
+      />
     );
   }
   const applied = run.outcome === 'applied';
@@ -233,29 +284,32 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
   const lineState: LineState | undefined = historyAgrees === undefined ? undefined : { untouched: () => true, historyAgrees: (position) => historyAgrees.has(position) };
   const look = fieldsToLookAt(run, lineState);
   return (
-    <Alert kind="info" title={t(host === undefined ? 'extraction.model.title' : 'extraction.model.titleExternal')} live={false}>
-      <span data-testid="extraction-from">
-        {host === undefined
-          ? applied
-            ? t('extraction.model.body', { model: run.model })
-            : t('extraction.model.notApplied', { model: run.model })
-          : applied
-            ? t('extraction.model.bodyExternal', { model: run.model, host })
-            : t('extraction.model.notAppliedExternal', { model: run.model, host })}
-      </span>
-      {applied && run.fields.length > 0 && (
-        <span data-testid="extraction-look" data-count={look}>
-          {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
-        </span>
-      )}
-      {applied && allWithoutTextLayer(run) && <span data-testid="extraction-no-text">{t('extraction.model.noText')}</span>}
-      {/* one sentence that is true: the rules read the text of a PDF, or the recognised text of a picture, or the text was only checked against */}
-      {applied && readTogetherWithRules(run) && !readFromRecognisedText(run) && <span data-testid="extraction-joint">{t('extraction.model.joint')}</span>}
-      {applied && readTogetherWithRules(run) && readFromRecognisedText(run) && <span data-testid="extraction-ocr">{t('extraction.model.jointScan')}</span>}
-      {applied && !readTogetherWithRules(run) && checkedByTextRecognition(run) && <span data-testid="extraction-ocr">{t('extraction.model.ocr')}</span>}
-      <ProblemList problems={run.problems} />
-      {again}
-    </Alert>
+    <CompactNote
+      kind="info"
+      title={t(host === undefined ? 'extraction.model.title' : 'extraction.model.titleExternal')}
+      summary={applied && run.fields.length > 0 ? <LookCount look={look} /> : undefined}
+      action={again}
+      problems={run.problems.length}
+      details={
+        <>
+          <p data-testid="extraction-from">
+            {host === undefined
+              ? applied
+                ? t('extraction.model.body', { model: run.model })
+                : t('extraction.model.notApplied', { model: run.model })
+              : applied
+                ? t('extraction.model.bodyExternal', { model: run.model, host })
+                : t('extraction.model.notAppliedExternal', { model: run.model, host })}
+          </p>
+          {applied && allWithoutTextLayer(run) && <p data-testid="extraction-no-text">{t('extraction.model.noText')}</p>}
+          {/* one sentence that is true: the rules read the text of a PDF, or the recognised text of a picture, or the text was only checked against */}
+          {applied && readTogetherWithRules(run) && !readFromRecognisedText(run) && <p data-testid="extraction-joint">{t('extraction.model.joint')}</p>}
+          {applied && readTogetherWithRules(run) && readFromRecognisedText(run) && <p data-testid="extraction-ocr">{t('extraction.model.jointScan')}</p>}
+          {applied && !readTogetherWithRules(run) && checkedByTextRecognition(run) && <p data-testid="extraction-ocr">{t('extraction.model.ocr')}</p>}
+          <ProblemList problems={run.problems} />
+        </>
+      }
+    />
   );
 }
 
@@ -264,7 +318,23 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
  * Otherwise reading a receipt in review once more: a confirmation first, because the new run overwrites what the model reads, also what a person changed, and
  * replaces the lines. While the form holds unsaved input the button is disabled and says why (the new values would meet input that is not saved).
  */
-export function ReadAgain({ receiptId, unsaved, storedHint, first = false, modelOn = true }: { receiptId: string; unsaved: boolean; storedHint: string; first?: boolean; /** False: no model is set up, the rules of MARIE read (the dialog says so). */ modelOn?: boolean }) {
+export function ReadAgain({
+  receiptId,
+  unsaved,
+  storedHint,
+  first = false,
+  modelOn = true,
+  neverRead = false,
+}: {
+  receiptId: string;
+  unsaved: boolean;
+  storedHint: string;
+  first?: boolean;
+  /** False: no model is set up, the rules of MARIE read (the dialog says so). */
+  modelOn?: boolean;
+  /** A receipt in review that was never read: it replaces like a second reading, but the button and the dialog do not say "once more". */
+  neverRead?: boolean;
+}) {
   const { t } = useI18n();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -297,18 +367,18 @@ export function ReadAgain({ receiptId, unsaved, storedHint, first = false, model
           }}
           data-testid={first ? 'extract' : 'extract-again'}
         >
-          {t(first ? 'extraction.start' : 'extraction.again')}
+          {t(first || neverRead ? 'extraction.start' : 'extraction.again')}
         </button>
       </p>
       {unsaved && (
-        <p id={whyId} className="muted" data-testid="extract-again-why">
+        <p id={whyId} className={`muted ${styles['why']}`} data-testid="extract-again-why">
           {t('extraction.again.unsaved')}
         </p>
       )}
       <Dialog open={open} onClose={() => setOpen(false)} labelledBy={titleId}>
         <div className="stack">
-          <h2 id={titleId}>{t(first ? 'extraction.first.title' : 'extraction.again.title')}</h2>
-          {!first && <p>{t(modelOn ? 'extraction.again.body' : 'rfiles.again.rules.body')}</p>}
+          <h2 id={titleId}>{t(first ? 'extraction.first.title' : neverRead ? 'extraction.neverRead.title' : 'extraction.again.title')}</h2>
+          {!first && <p>{t(neverRead ? 'extraction.neverRead.body' : modelOn ? 'extraction.again.body' : 'rfiles.again.rules.body')}</p>}
           <ExtractionHintField value={hint} onChange={setHint} label={t(first ? 'upload.ask.label' : 'extraction.again.hint.label')} help={t(first ? (modelOn ? 'extraction.first.help' : 'rfiles.first.rules.help') : 'extraction.again.hint.help')} autoFocus={first} testId="extract-again-hint" onEnter={() => !ask.isPending && ask.mutate()} />
           {ask.error !== null && <ErrorNotice error={ask.error} />}
           <div className="cluster">
