@@ -803,3 +803,22 @@ by default, remembered per browser in `marie.layouts.pdfPreview`) chooses betwee
   uses none). A glyph with a y offset is drawn, not tested with a font that has one. Own fonts are parsed per drawing (about 50 ms of the time; fonts of the
   product are kept parsed in a small cache, up to 48). Image decoding needs `createImageBitmap` or `Image`; an image that cannot be decoded is left out of the
   fast picture only. A JPEG is sent without its EXIF segments, because pdfkit turns it by them already and the browser would turn it again. The canvas anti-aliases text differently from pdf.js (see the tolerance above). Not seen on a phone, in dark mode by eye, in English or by the owner.
+
+## As built (2026-12-21, no duplicate ids in the information block)
+
+The owner's decision: the business's own VAT id and tax number stood in the information block and in the footer. Now the block prints `sellerVatId` and
+`sellerTaxNumber` only when the footer does not show that field; the customer's VAT id always stays. The VAT id is a duty on an invoice (§ 11 Abs 1 Z 3
+lit i UStG), so a layout whose footer lacks it keeps it in the block.
+
+- One decision: `infoBlockShowsSellerId` in `layout.ts`, called by the renderer where it builds the facts (the only place; metrics and the fast preview
+  take the facts from the renderer's report). A footer shows a field when any footer column holds `{ field: 'vatId' }` / `{ field: 'taxNumber' }`; a letter
+  paper prints no footer, so there the block keeps both.
+- The layout carries the optional `infoBlock.sellerIdsOnce`. **Absent or false means the old behaviour**, so issued documents (frozen layout, or no layout:
+  `LEGACY_PAGE_LAYOUT` has none) draw as before; golden and byte hashes are untouched. `MARIE_STANDARD_LAYOUT` and so every new layout and copy has it `true`. The
+  validator, layout files and the 64 KB and unknown-key checks accept it; no switch in the editor.
+- **Stored layouts: no migration.** A version row is read through `withCurrentColumns` (the repository, the in-memory store and a layout file on import),
+  which now sets `sellerIdsOnce: true` where it is absent (only for `schemaVersion` 1 data). A migration would rewrite append-only version rows; the read
+  default needs none and, like the three columns of 2026-12-16, never reaches the copy an issued document froze. An explicit `false` is kept.
+- Limits: the footer counts as showing the field even when it is cut off by the footer limit or a free frame drops the line; a layout sent by an agent
+  to `layout.preview` without the field draws the old block until it is stored; a draft reopened after the layout changed shows the new block; the
+  database test of `layouts.db.test.ts` was not run (no Docker daemon in the session); not seen by eye.

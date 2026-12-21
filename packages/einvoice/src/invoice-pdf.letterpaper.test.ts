@@ -58,7 +58,8 @@ describe('a letter paper', () => {
   });
 
   it('keeps the body where it was and prints the page numbers', async () => {
-    const plain = await draw(long, MARIE_STANDARD_LAYOUT);
+    // The information block of a page with a footer leaves out the ids the footer shows; a paper prints no footer, so the baseline keeps them too.
+    const plain = await draw(long, { ...MARIE_STANDARD_LAYOUT, infoBlock: { sellerIdsOnce: false } });
     const papered = await draw(long, withPaper('same'), { letterPaper: paper });
     expect(papered.report.pageCount).toBe(plain.report.pageCount);
     expect(papered.report.frames.filter((frame) => frame.element === 'table')).toEqual(plain.report.frames.filter((frame) => frame.element === 'table'));
