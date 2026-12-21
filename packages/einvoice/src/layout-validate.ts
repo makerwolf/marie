@@ -244,9 +244,10 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   if (input.infoBlock !== undefined) {
     if (!isBag(input.infoBlock)) add('unknown_value', 'infoBlock');
     else {
-      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'captionSizePt', 'free']);
+      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'captionSizePt', 'free', 'sellerIdsOnce']);
       if (input.infoBlock.arrangement !== undefined) oneOf(input.infoBlock, 'arrangement', 'infoBlock.arrangement', INFO_ARRANGEMENTS);
       if (input.infoBlock.captionSizePt !== undefined) number(input.infoBlock, 'captionSizePt', 'infoBlock.captionSizePt', LAYOUT_RANGES.infoCaptionSizePt.min, LAYOUT_RANGES.infoCaptionSizePt.max);
+      if (input.infoBlock.sellerIdsOnce !== undefined && typeof input.infoBlock.sellerIdsOnce !== 'boolean') add('unknown_value', 'infoBlock.sellerIdsOnce');
       if (input.infoBlock.free !== undefined) freeObject(input.infoBlock.free, 'infoBlock.free', true);
     }
   }
