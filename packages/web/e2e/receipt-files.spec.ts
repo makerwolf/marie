@@ -303,6 +303,10 @@ test('a receipt that was stored for more pages and never read offers the first r
   // Nothing read it after the capture: not the rules either.
   expect((await settled(stored.receipt.id)).status).toBe('inbox');
   await page.goto(`/receipts/${stored.receipt.id}`);
+  // The note shows its title and the button at once; why MARIE can read it folds open under "Mehr dazu".
+  await expect(page.getByText('Das Dokument wurde noch nicht gelesen')).toBeVisible();
+  await expect(page.getByTestId('extract')).toBeVisible();
+  await page.getByTestId('extraction-more').getByText('Mehr dazu').click();
   await expect(page.getByText('MARIE kann den Text dieses Dokuments selbst lesen')).toBeVisible();
   await captureScreen(page, 'files-42-first-reading-by-rules');
   await page.getByTestId('extract').click();

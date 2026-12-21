@@ -1,0 +1,62 @@
+/* The note of the receipt recognition: one line with the title, what to look at and the button; the rest folds open (2026-12-21). */
+.note {
+  padding: var(--space-2) var(--space-3);
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+.text > span {
+  font-size: var(--text-sm);
+}
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+.action p {
+  margin: 0;
+}
+.action .why {
+  font-size: var(--text-xs);
+}
+.more {
+  font-size: var(--text-sm);
+}
+.more > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  width: fit-content;
+}
+.more > summary:hover {
+  color: var(--text);
+}
+.more[open] > summary {
+  margin-bottom: var(--space-1);
+}
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.details p,
+.details ul {
+  margin: 0;
+}

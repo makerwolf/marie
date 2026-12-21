@@ -1708,7 +1708,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   Try "Zahlung ändern" and closing the preview (the draft is gone). Say whether the preview could be skipped for the clearest case.
   Since 2026-12-21 (`pnpm web:build`, restart; the VM: `ship.sh`): the card "Zahlung" above the buttons with "Buchen" and "Andere
   Zahlung", the note of the previous receipt at the top, and "Nächster Beleg" several times in a row; say whether the card is too tall. Then the card under the amounts, "Buchen" in the bar of a receipt without a clear
-  payment, and the tag "Aus sevdesk importiert" with "Prüfsumme" in the header of an imported receipt. If the dialog or "Gebucht als Nr. …" still stays on the next receipt, say which button.
+  payment, and the tag "Aus sevdesk importiert" with "Prüfsumme" in the header of an imported receipt. The note of the
+  receipt recognition is one line since the same day (title, fields to look at, button; the rest under "Mehr dazu"), and a receipt in
+  review that was never read offers "Dokument lesen lassen": say whether anything folded away should stand at once. If the dialog or "Gebucht als Nr. …" still stays on the next receipt, say which button.
 
 - Parking statements fetched later (2026-12-20): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open a parking statement whose service period lies weeks before its date, in "Beleg buchen":
