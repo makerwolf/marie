@@ -269,7 +269,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'review.imported.generic': 'Imported from the previous system',
   'review.imported.fromInvoice': 'Invoice from the old system (not issued by MARIE)',
   'review.imported.checksum': 'Checksum of the original file (SHA-256)',
-  'review.imported.checksumShow': 'Checksum',
+  'review.imported.checksumShow': 'Show the checksum of the original file',
   'review.duplicates.title': 'This receipt may already exist',
   'review.duplicates.noSupplier': 'Supplier unknown',
   'review.duplicates.reason.same_number': 'Same supplier and same document number',

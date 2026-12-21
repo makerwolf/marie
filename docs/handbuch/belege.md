@@ -651,9 +651,9 @@ Texterkennung für ein Foto), sagt die Seite es in Worten.
 ## Belege aus dem alten System
 
 Belege, die der Import aus sevdesk bringt, tragen im Kopf der Seite, neben dem Namen, eine kleine Marke **Aus sevdesk importiert**
-(bei einer Rechnung des alten Systems zusätzlich **Rechnung aus dem alten System (nicht von MARIE ausgestellt)**). Hinter dem
-kleinen Knopf **Prüfsumme** steht die SHA-256-Prüfsumme der Originaldatei, damit Sie sie mit der Datei im alten System
-vergleichen können.
+(bei einer Rechnung des alten Systems zusätzlich **Rechnung aus dem alten System (nicht von MARIE ausgestellt)**). Ein Klick auf
+die Marke zeigt rechts daneben die SHA-256-Prüfsumme der Originaldatei, damit Sie sie mit der Datei im alten System
+vergleichen können; ein zweiter Klick blendet sie wieder aus.
 
 - Als gebucht übernommene Belege (Stand **Übernommen**) sind gesperrt: **Aus einem anderen Programm übernommen**,
   **Dieser Beleg wurde als gebucht übernommen und kann nicht geändert werden.**
