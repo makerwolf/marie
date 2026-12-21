@@ -240,6 +240,9 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
   async function openDialog(path = '/receipts/r-1') {
     const user = userEvent.setup();
     renderApp(path);
+    await screen.findByTestId('book');
+    // The button moves into the card once the suggestions have arrived and name a payment: let them arrive first.
+    await new Promise((resolve) => setTimeout(resolve, 100));
     await user.click(await screen.findByTestId('book'));
     return { user, dialog: await screen.findByRole('dialog') };
   }
@@ -277,6 +280,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     await waitFor(() => expect(api.callsTo('POST /api/commands/journal.draft.discard')).toHaveLength(1));
     expect(api.callsTo('POST /api/commands/journal.draft.discard')[0]?.body).toMatchObject({ id: 'e-new' });
     // The person's own draft (made with "Entwurf erstellen und ansehen" after choosing the account) stays on "Später entscheiden".
+    await new Promise((resolve) => setTimeout(resolve, 100));
     await user.click(await screen.findByTestId('book'));
     const again = await screen.findByRole('dialog');
     await within(again).findByTestId('book-via');
@@ -300,7 +304,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(within(dialog).getByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
   });
 
-  describe('the payment card over the action bar', () => {
+  describe('the payment card under the amounts', () => {
     it('names the movement the rules choose beforehand, and "Andere Zahlung" opens the form without a draft', async () => {
       const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }) }));
       const user = userEvent.setup();
@@ -311,6 +315,9 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       const card = screen.getByTestId('payment-card');
       expect(within(card).getByTestId('book')).toHaveTextContent(/^Buchen/u);
       expect(within(screen.getByRole('group', { name: 'Aktionen' })).queryByTestId('book')).toBeNull();
+      // The card stands in the form, after the amounts, not in the action bar.
+      expect(card.closest('form')).not.toBeNull();
+      expect(screen.getAllByTestId('book')).toHaveLength(1);
       await user.click(screen.getByTestId('payment-other'));
       const dialog = await screen.findByRole('dialog');
       expect(await within(dialog).findByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
@@ -319,13 +326,15 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       expect(api.callsTo('POST /api/commands/receipt.book')).toHaveLength(0);
     });
 
-    it('says the payment is chosen when booking when candidates exist but none is chosen', async () => {
+    it('shows no card when candidates exist but none is chosen, and puts "Buchen" in the action bar', async () => {
       const weak = { ...strongSuggestion, strong: false, step: 2, reasons: [{ code: 'amount_equal', amount: 120_00 }, { code: 'date_distance', days: 90 }] };
       mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [weak] })) }));
       renderApp('/receipts/r-1');
-      await waitFor(() => expect(screen.getByTestId('payment-card')).toHaveTextContent('1 passende Kontobewegungen – Sie wählen beim Buchen.'));
-      expect(screen.queryByTestId('payment-other')).toBeNull();
-      expect(screen.getByTestId('book')).toHaveTextContent(/^Buchen …/u);
+      const bar = await screen.findByRole('group', { name: 'Aktionen' });
+      const book = await within(bar).findByTestId('book');
+      expect(book).toHaveTextContent(/^Buchen\b(?! …)/u);
+      expect(screen.queryByTestId('payment-card')).toBeNull();
+      expect(screen.getAllByTestId('book')).toHaveLength(1);
     });
 
     it('opens the dialog at the preview from the button in the card when a movement is chosen beforehand', async () => {
@@ -338,20 +347,22 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       expect(await within(dialog).findByTestId('post-entry')).toBeInTheDocument();
     });
 
-    it('says so when no movement was found', async () => {
+    it('shows no card when no movement was found', async () => {
       mockApi(routes());
       renderApp('/receipts/r-1');
-      await waitFor(() => expect(screen.getByTestId('payment-card')).toHaveTextContent('Keine passende Kontobewegung gefunden – Sie wählen die Zahlung beim Buchen.'));
+      const bar = await screen.findByRole('group', { name: 'Aktionen' });
+      await within(bar).findByTestId('book');
+      expect(screen.queryByTestId('payment-card')).toBeNull();
     });
 
-    it('waits for the save while the form has unsaved input', async () => {
+    it('shows no card while the form has unsaved input; the bar books', async () => {
       mockApi(routes());
       const user = userEvent.setup();
       renderApp('/receipts/r-1');
       const name = await screen.findByDisplayValue('Papier Müller GmbH');
       await user.type(name, 'x');
-      await waitFor(() => expect(screen.getByTestId('payment-card')).toHaveTextContent('Die Zahlung wird nach dem Speichern gesucht.'));
-      expect(screen.getByTestId('ready-and-book')).toBeEnabled();
+      expect(screen.queryByTestId('payment-card')).toBeNull();
+      expect(within(screen.getByRole('group', { name: 'Aktionen' })).getByTestId('ready-and-book')).toBeEnabled();
     });
   });
 

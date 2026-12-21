@@ -157,7 +157,7 @@ MARIE schützt auf zwei Wegen davor, dasselbe Dokument zweimal zu verbuchen:
   Verglichen werden nur Belege derselben Richtung (Ausgabe oder Einnahme); abgelehnte Belege zählen nicht. Dazu kommt die
   Prüfung **Mögliches Duplikat** als Warnung; sie hält **Als bereit markieren** nie auf.
 
-Ist es dasselbe Dokument, öffnen Sie den anderen Beleg zum Vergleich und legen den neuen mit **Ablehnen …** beiseite
+Ist es dasselbe Dokument, öffnen Sie den anderen Beleg zum Vergleich und legen den neuen mit **Ablehnen** beiseite
 (Begründung zum Beispiel „Doppelt“). Ist es ein anderes Dokument (etwa zwei gleich teure Quittungen vom selben Tag),
 bearbeiten Sie den Beleg wie gewohnt. Der Stand **Doppelt** wird dabei nicht gesetzt.
 
@@ -282,7 +282,7 @@ Unter den Feldern stehen die Aktionen:
 
 - **Speichern** (Strg/⌘ S). Daneben zeigt die Seite **Nicht gespeicherte Änderungen**, **Wird gespeichert …**
   oder **Gespeichert.**
-- **Buchen** (Strg/⌘ Enter): der Hauptknopf in der Karte **Zahlung** über den Aktionen, solange der Beleg noch nicht bereit ist. Er speichert, wenn nötig, markiert
+- **Buchen** (Strg/⌘ Enter): der Hauptknopf, solange der Beleg noch nicht gebucht ist (steht die Karte **Zahlung** unter den Beträgen, sitzt er in der Karte, sonst in der Knopfleiste). Er speichert, wenn nötig, markiert
   den Beleg als bereit und öffnet gleich den Dialog **Beleg buchen** (unten). Fehlt etwas, bleibt die Seite stehen und
   nennt die Stelle, wie bei **Als bereit markieren**. Hat MARIE den Beleg dabei von selbst gebucht (siehe dort),
   öffnet sich kein Dialog; der Hinweis sagt es.
@@ -292,18 +292,17 @@ Unter den Feldern stehen die Aktionen:
   Beleg, den Sie ändern, muss danach erneut als bereit markiert werden (Hinweis **Dieser Beleg ist bereit …**).
   Steht die Zahlung schon auf dem Konto und ist **Eindeutige Zuordnungen automatisch buchen** eingeschaltet
   ([bank.md](bank.md)), ordnet MARIE sie dem Beleg zu und bucht ihn gleich; ein Hinweis mit Link zur Kontobewegung sagt es.
-- Der Hauptknopf **Buchen** steht nicht in der Knopfleiste, sondern in der Karte **Zahlung** darüber. Karte und Knopfleiste
-  bleiben zusammen am unteren Rand des Fensters, auch wenn Sie die Felder durchblättern. Die Karte ist in der Akzentfarbe
-  gehalten und zeigt, welche Zahlung das Buchen nimmt, bevor Sie klicken. Wählt MARIE die Kontobewegung schon vorab, stehen
-  dort Datum, Betrag, Gegenseite und Konto, der Verwendungszweck der Bewegung (gekürzt, ganz beim Daraufzeigen) und der
-  Grund, warum sie passt (etwa die Nummer im Verwendungszweck oder der gleiche Betrag). **Buchen** nimmt genau diese Zahlung.
-  Daneben gibt es **Andere Zahlung**: der Dialog öffnet dann beim Formular und macht keinen Entwurf von selbst. Gibt es
-  Kontobewegungen, aber keine klare, steht in der Karte, dass Sie die Zahlung beim Buchen wählen, und der Knopf heißt
-  **Buchen …**; gibt es keine, steht das auch dort. Die Karte sucht nach dem gespeicherten Beleg: Mit ungespeicherten
-  Änderungen sagt sie, dass die Zahlung nach dem Speichern gesucht wird; **Buchen** speichert dann zuerst. Ohne Recht auf
-  die Bankseite zeigt die Karte keine Zahlung, nur den Knopf. Auf dem Telefon ist die Karte schmal: eine Zeile mit den
-  Angaben zur Zahlung, ohne Verwendungszweck und Grund.
-- **Ablehnen …** öffnet **Beleg ablehnen** mit dem Pflichtfeld **Begründung**. Ein abgelehnter Beleg wird nicht
+- Die Karte **Zahlung** steht nur dann direkt unter den Beträgen, wenn MARIE eine Zahlung zuordnen kann, also eine
+  Kontobewegung vorab wählt. Sie ist in der Akzentfarbe gehalten und zeigt, welche Zahlung das Buchen nimmt, bevor Sie
+  klicken: Datum, Betrag, Gegenseite und Konto, den Verwendungszweck der Bewegung (gekürzt, ganz beim Daraufzeigen) und den
+  Grund, warum sie passt (etwa die Nummer im Verwendungszweck oder der gleiche Betrag). **Buchen** in der Karte nimmt
+  genau diese Zahlung. Daneben gibt es **Andere Zahlung**: der Dialog öffnet dann beim Formular und macht keinen Entwurf von
+  selbst. Findet MARIE keine klare Zahlung (keine Bewegung, mehrere Kandidaten, noch ungespeicherte Änderungen oder kein Recht
+  auf die Bankseite), gibt es keine Karte; dann steht **Buchen** in der Knopfleiste, gleich groß wie **Ablehnen**, und Sie wählen
+  die Zahlung im Dialog. Es gibt immer nur ein **Buchen** auf der Seite. Die Knopfleiste bleibt am unteren Rand des Fensters,
+  auch wenn Sie die Felder durchblättern. Auf dem Telefon ist die Karte schmal: eine Zeile mit den Angaben zur Zahlung,
+  ohne Verwendungszweck und Grund.
+- **Ablehnen** öffnet **Beleg ablehnen** mit dem Pflichtfeld **Begründung**. Ein abgelehnter Beleg wird nicht
   gebucht.
 - Strg/⌘ Enter macht den jeweils nächsten Schritt: als bereit markieren und das Buchen öffnen.
 
@@ -651,9 +650,10 @@ Texterkennung für ein Foto), sagt die Seite es in Worten.
 
 ## Belege aus dem alten System
 
-Belege, die der Import aus sevdesk bringt, tragen oben den Hinweis **Dieser Beleg wurde aus sevdesk importiert.**
-und die SHA-256-Prüfsumme der Originaldatei (**Prüfsumme der Originaldatei (SHA-256)**), damit Sie sie mit der Datei
-im alten System vergleichen können.
+Belege, die der Import aus sevdesk bringt, tragen im Kopf der Seite, neben dem Namen, eine kleine Marke **Aus sevdesk importiert**
+(bei einer Rechnung des alten Systems zusätzlich **Rechnung aus dem alten System (nicht von MARIE ausgestellt)**). Hinter dem
+kleinen Knopf **Prüfsumme** steht die SHA-256-Prüfsumme der Originaldatei, damit Sie sie mit der Datei im alten System
+vergleichen können.
 
 - Als gebucht übernommene Belege (Stand **Übernommen**) sind gesperrt: **Aus einem anderen Programm übernommen**,
   **Dieser Beleg wurde als gebucht übernommen und kann nicht geändert werden.**
