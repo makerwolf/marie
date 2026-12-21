@@ -1693,7 +1693,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   any step 3 or 4 candidate exists. A number glued between letters ("AB1234CD") still counts; never tried with the real
   movement of the owner; not seen on screen.
 
+- No duplicate ids in the information block (built 2026-12-21, no migration, ADR-0050 "As built (2026-12-21, no duplicate ids in the
+  information block)"): the block prints the own VAT id and tax number only when the footer does not show that field (layout field
+  `infoBlock.sellerIdsOnce`, set on every stored layout when it is read; a letter paper prints no footer, so the block keeps them there). Issued
+  documents keep their frozen layout and do not change. A footer line cut off by the footer's room still counts as shown; `layouts.db.test.ts`
+  was not run (Docker was not up); nothing seen by eye.
+
 ## Waiting for the owner
+
+- No duplicate ids in the information block (2026-12-21): restart the server (no migration, no `pnpm web:build`); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open the estimate draft and its preview: "UID" and "Steuernr." should stand only in the footer,
+  "UID Kunde" still in the block.
 
 - Payment of a receipt with the date in the text (2026-12-21): restart the server (no migration, no `pnpm web:build`); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open the receipt of 2026-06-18 over 86,88 Euro in "Beleg buchen": the movement whose
