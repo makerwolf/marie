@@ -33,7 +33,7 @@ import {
 import { bookingEntryOf, useTaxCodes } from './taxCodes';
 import { useRememberAutoBooked } from '../bank/AutoBookedNotice';
 import { useDebounced } from './useDebounced';
-import { PaymentCard } from './PaymentCard';
+import { PaymentCard, usePaymentChoice } from './PaymentCard';
 import { useLineProposals } from './useLineProposals';
 
 /** The text of a server check in the current language; a check this app has no sentence for shows the server's own. */
@@ -360,6 +360,9 @@ export function ReviewFields({
 
   const canMarkReady = !readOnly && (receipt.status === 'needs_review' || receipt.status === 'inbox' || (receipt.status === 'ready' && dirty));
   const canBook = !readOnly && receipt.status === 'ready' && !dirty;
+  const paymentChoice = usePaymentChoice(receipt, dirty, receipt.currency !== null && receipt.currency !== session.organization.baseCurrency, canMarkReady || canBook);
+  const bookNow = () => (canMarkReady ? markReady.mutate(true) : onBook());
+  const bookOther = () => (canMarkReady ? markReady.mutate('form') : onBook({ autoDraft: false }));
   useEffect(() => {
     onApi({ save: saveNow, markReady: () => markReady.mutate(false), readyAndBook: () => markReady.mutate(true), book: () => onBook(), dirty, canMarkReady, canBook });
   }, [onApi, saveNow, markReady, onBook, dirty, canMarkReady, canBook]);
@@ -499,28 +502,23 @@ export function ReviewFields({
             style={{ maxWidth: '14rem' }}
           />
         )}
+        {paymentChoice.chosen !== undefined && (
+          <PaymentCard choice={paymentChoice} busy={markReady.isPending || save.isPending} ready={!canMarkReady} onBook={bookNow} onOther={bookOther} />
+        )}
       </fieldset>
-
-
     </form>
       {!readOnly && (
         <div className={styles['dock']}>
-        {(canMarkReady || canBook) && (
-          <PaymentCard
-            receipt={receipt}
-            dirty={dirty}
-            foreign={receipt.currency !== null && receipt.currency !== session.organization.baseCurrency}
-            busy={markReady.isPending || save.isPending}
-            ready={!canMarkReady}
-            onBook={() => (canMarkReady ? markReady.mutate(true) : onBook())}
-            onOther={() => (canMarkReady ? markReady.mutate('form') : onBook({ autoDraft: false }))}
-          />
-        )}
         <div className={styles['actions']} role="group" aria-label={t('review.actions')}>
           <div className={styles['actionsStatus']} role="status">
             {save.isPending ? t('review.saving') : saved && !dirty ? t('review.saved') : dirty ? t('review.unsaved') : ''}
           </div>
           <div className="cluster">
+            {(canMarkReady || canBook) && paymentChoice.chosen === undefined && (
+              <button type="button" className="btn btn-primary btn-sm" disabled={markReady.isPending || save.isPending} onClick={bookNow} data-testid={canMarkReady ? 'ready-and-book' : 'book'}>
+                {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>
+              </button>
+            )}
             <button type="submit" form={formId} className="btn btn-sm" disabled={save.isPending || !dirty} data-testid="save">
               {t('review.save')} <kbd>{isMacKey() ? '⌘S' : 'Ctrl S'}</kbd>
             </button>

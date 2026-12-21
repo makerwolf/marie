@@ -506,3 +506,16 @@ left out by CSS. Same decision and same query as before (`preselectedMovement`, 
 suggestion are shown, not only the deciding ones; the card is about 200 px tall on a desktop at a pane width of 500 px and takes a third of the pane,
 and the action bar below it wraps to two rows there (as before); the key hint inside the accent button takes the button's colours by its own CSS;
 seen in a throw-away screenshot run (desktop and 375 px, light and dark), not in English or on a real phone; the sentences were not read by the owner.
+
+## As built (2026-12-21): the card under the amounts
+
+This replaces the placement of the card above. Owner feedback of the same day. The card "Zahlung" is rendered only when `preselectedMovement` names a
+payment (`usePaymentChoice` in `PaymentCard.tsx`, called by `ReviewFields`); not while the form is dirty or the suggestions load, not with several
+candidates or none, so the texts for those cases (`review.payment.dirty|loading|choose|none|bookChoose`) are gone. It stands in the form in normal
+flow directly after the amounts (after the stated-tax field), no longer in the sticky dock, which keeps only the action bar. Exactly one "Buchen"
+exists: in the card when it is shown, else in the action bar before "Ablehnen" (same test ids `ready-and-book` / `book`, same handlers; Ctrl/Cmd+Enter
+unchanged). "Buchen" and "Andere Zahlung" are `btn-sm`, like "Ablehnen", and none of the labels ends in "…" ("Ablehnen …" is "Ablehnen"). The same
+day the note "Dieser Beleg wurde aus sevdesk importiert" left the fields pane: `ImportedNote` is now a muted tag in the header's meta line
+(`imported-from`, `imported-from-invoice`) and the checksum is behind a small "Prüfsumme" button (`aria-expanded`, `imported-checksum` only while
+open). Limits: while the suggestions load the bar shows "Buchen" and the card may take its place a moment later; component tests and the e2e run
+only, not seen on a phone or in English; the sentences were not read by the owner.
