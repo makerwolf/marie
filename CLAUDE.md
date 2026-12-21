@@ -1685,7 +1685,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   gross minus net); receipts read before keep their lines until read again; never run with a real model; the sentence was not read
   by the owner.
 
+- A number at a boundary of the text, the date before a number (built 2026-12-21, no migration, ADR-0020 "As built
+  (2026-12-21)"): a document number counts in the text of a bank movement only when it starts and ends at a boundary (a space,
+  a sign, a change between letter and digit), so not inside a card number or a transaction id; this holds for every caller
+  (suggestions, settlements, booking by itself). An equal amount with the document's date in the text now stands before a
+  number with another amount (step 2); the steps are unchanged. Not asked for: a step 5 first is no longer very likely while
+  any step 3 or 4 candidate exists. A number glued between letters ("AB1234CD") still counts; never tried with the real
+  movement of the owner; not seen on screen.
+
 ## Waiting for the owner
+
+- Payment of a receipt with the date in the text (2026-12-21): restart the server (no migration, no `pnpm web:build`); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open the receipt of 2026-06-18 over 86,88 Euro in "Beleg buchen": the movement whose
+  text names 18.06.2026 should stand first. Say whether a movement you expected lost its number hit.
 
 - A rounding cent (2026-12-21): restart the server (no migration, `pnpm web:build` for the sentence); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open the fuel receipt of Theo Webersdorfer of 2026-03-03 and use "Noch einmal lesen lassen" (or
