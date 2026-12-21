@@ -9,7 +9,7 @@ import styles from './ExtractionNote.module.css';
 import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
-import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelFailureOf, modelReadable, readFromRecognisedText, readTogetherWithRules, type LineState } from './extractionModel';
+import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, fieldsToLookAtByName, modelFailureOf, modelReadable, readFromRecognisedText, readTogetherWithRules, type LineState } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
@@ -174,6 +174,7 @@ function RulesNote({ run, again, canSetUp, historyAgrees }: { run: Extract<Extra
       problems={run.problems.length}
       details={
         <>
+          {applied && <LookList run={run} lineState={lineState} />}
           <p data-testid="extraction-from">{applied ? t(`${key}body`) : t('extraction.rules.notApplied')}</p>
           <ProblemList problems={run.problems} />
           {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && <SettingsLink />}
@@ -217,6 +218,25 @@ function LookCount({ look }: { look: number }) {
     <span data-testid="extraction-look" data-count={look}>
       {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
     </span>
+  );
+}
+
+/** The fields the count above names, by their labels, in the order of the form. */
+function LookList({ run, lineState }: { run: Extract<Extraction, { method: 'model' | 'rules' }>; lineState: LineState | undefined }) {
+  const { t } = useI18n();
+  const fields = fieldsToLookAtByName(run, lineState);
+  if (fields.length === 0) return null;
+  return (
+    <div data-testid="extraction-look-list">
+      <p>{t('extraction.lookList')}</p>
+      <ul>
+        {fields.map(({ name, lines }) => (
+          <li key={name} data-field={name}>
+            {t(`extraction.field.${name}`, { count: lines })}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -292,6 +312,7 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
       problems={run.problems.length}
       details={
         <>
+          {applied && <LookList run={run} lineState={lineState} />}
           <p data-testid="extraction-from">
             {host === undefined
               ? applied

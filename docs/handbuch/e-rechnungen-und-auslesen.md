@@ -225,7 +225,7 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 ### Was die Seite zeigt
 
 Der Hinweiskasten ist klein: Auf den ersten Blick stehen nur die Überschrift, die Zahl der Felder, die Sie prüfen sollten, und der Knopf
-zum Lesen. Woher die Werte kommen, welches Modell gelesen hat, was beim Lesen aufgefallen ist und der Weg zu den Einstellungen stehen unter
+zum Lesen. Welche Felder das sind (etwa „Lieferant“, „Brutto laut Dokument“, „Kategorie von 2 Zeilen“), woher die Werte kommen, welches Modell gelesen hat, was beim Lesen aufgefallen ist und der Weg zu den Einstellungen stehen unter
 **Mehr dazu** (bei Auffälligkeiten mit ihrer Zahl, etwa „Mehr dazu, eine Auffälligkeit“). Ein Klick klappt das auf, ein zweiter wieder zu.
 
 | Lage | Hinweiskasten |
