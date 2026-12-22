@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { DateField } from '../../ui/DateField';
 import { Field, TextField } from '../../ui/Field';
+import { InfoTip } from '../../ui/FieldHead';
 import styles from './Asset.module.css';
 import { assetChoice, type AssetRules } from './assetChoice';
 import type { Derived, LineForm } from './reviewForm';
@@ -49,6 +50,7 @@ export function AssetFields({ index, line, rules, categoryKey, taxCode, result, 
   const label = (key: string, labels: Record<string, string>): string => labels[i18n.locale] ?? Object.values(labels)[0] ?? key;
   const hint = choice.hint;
   const chosen = asset === null ? undefined : rules.classes.find((candidate) => candidate.key === asset.assetClass);
+  const minLife = chosen?.minLifeYears ?? undefined;
   const patch = (change: Partial<NonNullable<LineForm['asset']>>): void => {
     if (asset !== null) onChange({ asset: { ...asset, ...change } });
   };
@@ -56,6 +58,8 @@ export function AssetFields({ index, line, rules, categoryKey, taxCode, result, 
   // One tree while the switch is turned on inside the fold: the switch is not mounted again and keeps the keyboard focus.
   const folded = choice.visibility === 'folded' || (choice.foldable && asset !== null);
   const isOpen = opened || asset !== null;
+  // Why the switch cannot be used stays in sight; what it does stands behind the "i".
+  const blocked = line.privateShare !== null && asset === null;
 
   const body = (
     <>
@@ -64,30 +68,39 @@ export function AssetFields({ index, line, rules, categoryKey, taxCode, result, 
           {t(`asset.limit.${hint}`, { limit })}
         </p>
       )}
-      <label className={styles['toggle']}>
-        <input
-          type="checkbox"
-          checked={asset !== null}
-          disabled={disabled || (creditNote && asset === null) || (line.privateShare !== null && asset === null)}
-          aria-describedby={`${id}-toggle`}
-          onChange={(event) => {
-            // Also when a stored choice is turned off: the fold stays open, so the switch stays and keeps the keyboard focus.
-            setOpened(true);
-            onChange({
-              asset: event.target.checked ? { designation: line.description, assetClass: null, inServiceDate: defaultInServiceDate, life: '', supplierAddress: '' } : null,
-            });
-          }}
-        />
-        <span>{t('asset.toggle')}</span>
-      </label>
+      <div className="field-title">
+        <label className={styles['toggle']}>
+          <input
+            type="checkbox"
+            checked={asset !== null}
+            disabled={disabled || (creditNote && asset === null) || blocked}
+            aria-describedby={`${id}-toggle`}
+            onChange={(event) => {
+              // Also when a stored choice is turned off: the fold stays open, so the switch stays and keeps the keyboard focus.
+              setOpened(true);
+              onChange({
+                asset: event.target.checked ? { designation: line.description, assetClass: null, inServiceDate: defaultInServiceDate, life: '', supplierAddress: '' } : null,
+              });
+            }}
+          />
+          <span>{t('asset.toggle')}</span>
+        </label>
+        {!blocked && (
+          <InfoTip id={`${id}-toggle`} about={t('asset.toggle')}>
+            {t('asset.toggle.hint')}
+          </InfoTip>
+        )}
+      </div>
       {line.importedAsset && (
         <p className="hint" data-testid="asset-imported">
           {t('asset.imported')}
         </p>
       )}
-      <p className="hint" id={`${id}-toggle`}>
-        {line.privateShare !== null && asset === null ? t('asset.blockedByPrivateShare') : t('asset.toggle.hint')}
-      </p>
+      {blocked && (
+        <p className="hint" id={`${id}-toggle`}>
+          {t('asset.blockedByPrivateShare')}
+        </p>
+      )}
       {creditNote && asset !== null && <p className="field-error">{t('asset.creditNote')}</p>}
 
       {asset !== null && (
@@ -113,18 +126,20 @@ export function AssetFields({ index, line, rules, categoryKey, taxCode, result, 
               </select>
             )}
           </Field>
-          <DateField label={t('asset.inService')} text={asset.inServiceDate} onTextChange={(text) => patch({ inServiceDate: text })} error={error('asset.inServiceDate')} hint={t('asset.inService.hint')} readOnly={disabled} name={`asset-in-service-${index}`} />
+          <DateField label={t('asset.inService')} text={asset.inServiceDate} onTextChange={(text) => patch({ inServiceDate: text })} error={error('asset.inServiceDate')} info={t('asset.inService.hint')} readOnly={disabled} name={`asset-in-service-${index}`} />
           <TextField
             label={t('asset.life')}
             value={asset.life}
             onChange={(event) => patch({ life: event.target.value })}
             error={error('asset.life')}
-            hint={
-              chosen?.minLifeYears === null || chosen?.minLifeYears === undefined
-                ? t('asset.life.hint')
+            // A proposal without a source asks for a confirmation, so it stays in sight; the minimum of the law is an explanation.
+            hint={minLife === undefined ? t('asset.life.hint') : undefined}
+            info={
+              chosen === undefined || minLife === undefined
+                ? undefined
                 : chosen.citation === null
-                  ? t('asset.life.minOnly', { years: chosen.minLifeYears })
-                  : t('asset.life.min', { years: chosen.minLifeYears, citation: chosen.citation })
+                  ? t('asset.life.minOnly', { years: minLife })
+                  : t('asset.life.min', { years: minLife, citation: chosen.citation })
             }
             inputMode="numeric"
             autoComplete="off"
@@ -132,7 +147,7 @@ export function AssetFields({ index, line, rules, categoryKey, taxCode, result, 
             name={`asset-life-${index}`}
           />
           <div className={styles['wide']}>
-            <TextField label={t('asset.supplierAddress')} value={asset.supplierAddress} onChange={(event) => patch({ supplierAddress: event.target.value })} hint={t('asset.supplierAddress.hint')} autoComplete="off" name={`asset-address-${index}`} />
+            <TextField label={t('asset.supplierAddress')} value={asset.supplierAddress} onChange={(event) => patch({ supplierAddress: event.target.value })} info={t('asset.supplierAddress.hint')} autoComplete="off" name={`asset-address-${index}`} />
           </div>
         </fieldset>
       )}

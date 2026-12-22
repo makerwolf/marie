@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { FieldHead, isShown } from './FieldHead';
 import { useI18n } from '../i18n';
 import styles from './Combobox.module.css';
 
@@ -39,6 +40,8 @@ export function Combobox({
   disabled = false,
   placeholder,
   describedBy,
+  mark,
+  info,
   loading = false,
 }: {
   label: string;
@@ -50,6 +53,9 @@ export function Combobox({
   disabled?: boolean;
   placeholder?: string;
   describedBy?: string;
+  /** The mark of a proposal and the explanation behind an "i", in the row of the label (see `Field`). */
+  mark?: ReactNode;
+  info?: ReactNode;
   /** The options are still being fetched: the list says so, and nothing can be chosen yet. */
   loading?: boolean;
 }) {
@@ -97,7 +103,7 @@ export function Combobox({
   const activeId = open && current >= 0 ? `${id}-option-${current}` : undefined;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <FieldHead htmlFor={id} label={label} mark={mark} markId={`${id}-mark`} info={info} infoId={`${id}-info`} />
       <div className={styles['wrap']}>
         <input
           ref={input}
@@ -115,7 +121,7 @@ export function Combobox({
           value={shown}
           {...(activeId !== undefined && { 'aria-activedescendant': activeId })}
           {...(error !== undefined && { 'aria-invalid': true })}
-          {...((describedBy !== undefined || error !== undefined || hint !== undefined) && { 'aria-describedby': [describedBy, hint !== undefined ? `${id}-hint` : undefined, error !== undefined ? `${id}-error` : undefined].filter(Boolean).join(' ') })}
+          {...((describedBy !== undefined || error !== undefined || hint !== undefined || isShown(mark) || isShown(info)) && { 'aria-describedby': [describedBy, isShown(mark) ? `${id}-mark` : undefined, isShown(info) ? `${id}-info` : undefined, hint !== undefined ? `${id}-hint` : undefined, error !== undefined ? `${id}-error` : undefined].filter(Boolean).join(' ') })}
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);

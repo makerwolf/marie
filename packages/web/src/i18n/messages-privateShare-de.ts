@@ -49,6 +49,7 @@ export const privateShareDe = {
   'privateShare.default.other': 'Die Kategorie „{category}“ hat {percent} als Vorgabe für den Privatanteil. Diese Zeile hat einen anderen Anteil.',
   'privateShare.default.save': 'Als Vorgabe für diese Kategorie speichern',
   'privateShare.default.remove': 'Vorgabe entfernen',
+  'privateShare.default.about': 'Vorgabe der Kategorie',
   'privateShare.default.help': 'Die Vorgabe der Kategorie „{category}“ gilt für künftige Belege, sobald Sie diese Kategorie wählen. Bereits erfasste Belege ändert sie nicht.',
   'privateShare.default.saved': 'Vorgabe für „{category}“ gespeichert.',
   'privateShare.default.removed': 'Vorgabe für „{category}“ entfernt.',

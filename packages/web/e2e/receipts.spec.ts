@@ -609,7 +609,8 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await expect(supplier).toHaveAccessibleDescription(/Im Dokument gefunden/u);
   await expect(form.getByLabel('UID-Nummer des Lieferanten')).toHaveAccessibleDescription(/Bitte prüfen.*Schreibweise ist nicht gültig/u);
   await expect(form.getByLabel('Belegnummer')).toHaveAccessibleDescription(/Unsicher.*Nicht im Text des Dokuments gefunden/u);
-  await expect(page.getByTestId('lines-mark')).toContainText('Die Summen gehen nicht auf.');
+  await expect(page.getByTestId('lines-mark')).toContainText('Bitte prüfen');
+  await expect(page.locator('#amounts-info')).toContainText('Die Summen gehen nicht auf.');
   await expect(page.getByTestId('field-mark')).toHaveCount(6);
   await captureScreen(page, '34-review-model-marks');
 

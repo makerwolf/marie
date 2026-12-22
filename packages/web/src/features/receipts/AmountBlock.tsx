@@ -5,7 +5,8 @@ import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
 import { LINE_DESCRIPTION_MAX, descriptionAfterCategory, emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
 import { AssetFields, type AssetRules } from './AssetFields';
-import { ContentMark, HistoryMark } from './FieldMark';
+import { FieldHead, InfoTip, isShown } from '../../ui/FieldHead';
+import { infoParts, lineMark } from './FieldMark';
 import type { LineMark } from './extractionModel';
 import { PrivateShareFields } from './PrivateShareFields';
 import { PrivateSplit, type PrivateSplitProps } from './PrivateSplitFields';
@@ -19,6 +20,12 @@ type DerivedLine = Derived['lines'][number];
 
 /** Format errors show at once; "still missing" errors only after the person tried to save or mark ready. */
 const FORMAT_ERRORS = new Set(['invalidAmount', 'ambiguousAmount', 'invalidRate']);
+
+/** The mark of a proposal and what stands behind the "i" beside it (finished elements). */
+export interface MarkWithInfo {
+  readonly mark?: ReactNode;
+  readonly info?: ReactNode;
+}
 
 export interface AmountBlockProps {
   readonly lines: readonly LineForm[];
@@ -56,15 +63,15 @@ export interface AmountBlockProps {
   } | undefined;
   /** The private share per line (ADR-0051): offered on expense receipts only. */
   readonly privateShare?: boolean | undefined;
-  /** The mark of a model's proposal (ADR-0030) for the lines; already a finished element or absent. The marks of the totals stand on `stated`. */
-  readonly marks?: { readonly lines?: ReactNode } | undefined;
+  /** The mark of a model's proposal (ADR-0030) for the lines; it stands in the row of the heading, its reason behind the "i" there. The marks of the totals stand on `stated`. */
+  readonly marks?: { readonly lines?: MarkWithInfo } | undefined;
   /**
-   * The totals the document states (ADR-0057 section 1), read-only: the values, their marks (finished elements), and a sentence per total
+   * The totals the document states (ADR-0057 section 1), read-only: the values, their marks with the reasons, and a sentence per total
    * that the lines do not add up to (the server's check, worded by the page). Absent: nothing was read, or nothing is held any more.
    */
   readonly stated?: {
     readonly totals: StatedTotals;
-    readonly marks: { readonly net?: ReactNode; readonly tax?: ReactNode; readonly gross?: ReactNode };
+    readonly marks: { readonly net?: MarkWithInfo | undefined; readonly tax?: MarkWithInfo | undefined; readonly gross?: MarkWithInfo | undefined };
     readonly differs: { readonly net?: string; readonly tax?: string; readonly gross?: string };
     readonly hasLines: boolean;
   } | undefined;
@@ -240,11 +247,21 @@ export function AmountBlock(props: AmountBlockProps) {
   const sums = derived?.sums ?? null;
   return (
     <section className={styles['block']} aria-labelledby="amounts-title" aria-busy={pending}>
-      <div className="cluster-between">
-        <h2 id="amounts-title" className="h3">
-          {t('amounts.title')}
-        </h2>
-        <p className="muted">{t('amounts.lead')}</p>
+      <div className="field-head">
+        <span className="field-title">
+          <h2 id="amounts-title" className="h3">
+            {t('amounts.title')}
+          </h2>
+          <InfoTip id="amounts-info" about={t('amounts.title')}>
+            {props.marks?.lines?.info}
+            {infoParts(t('amounts.lead'), t('amounts.totals.hint'))}
+          </InfoTip>
+        </span>
+        {isShown(props.marks?.lines?.mark) && (
+          <span id="amounts-lines-mark" className="field-head-mark" data-testid="lines-mark">
+            {props.marks?.lines?.mark}
+          </span>
+        )}
       </div>
       {props.errors['amounts'] !== undefined && <p className="field-error">{props.errors['amounts']}</p>}
       {props.warnings['amounts'] !== undefined && <p className={styles['warn']}>{props.warnings['amounts']}</p>}
@@ -253,12 +270,7 @@ export function AmountBlock(props: AmountBlockProps) {
           {props.historyNote}
         </p>
       )}
-      {props.marks?.lines !== undefined && (
-        <div id="amounts-lines-mark" data-testid="lines-mark">
-          {props.marks.lines}
-        </div>
-      )}
-      <ol className={styles['lines']} {...(props.marks?.lines !== undefined && { 'aria-describedby': 'amounts-lines-mark' })}>
+      <ol className={styles['lines']} {...(isShown(props.marks?.lines?.mark) && { 'aria-describedby': 'amounts-lines-mark amounts-info' })}>
         {lines.map((line, index) => (
           <LineEditor
             key={line.key}
@@ -319,7 +331,6 @@ export function AmountBlock(props: AmountBlockProps) {
           <dd className="num" data-testid="total-gross">{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
         </div>
       </dl>
-      <p className="hint">{t('amounts.totals.hint')}</p>
       {props.stated !== undefined && <StatedTotalsBlock stated={props.stated} currency={props.currency} />}
       {props.afterTotals}
 
@@ -391,25 +402,36 @@ function StatedTotalsBlock({ stated, currency }: { stated: NonNullable<AmountBlo
   const id = useId();
   return (
     <section className={styles['stated']} aria-labelledby={`${id}-title`} data-testid="stated-totals">
-      <h3 id={`${id}-title`} className={styles['statedTitle']}>
-        {t('amounts.stated.title')}
-      </h3>
-      <p className="hint">{t('amounts.stated.lead')}</p>
+      <span className="field-title">
+        <h3 id={`${id}-title`} className={styles['statedTitle']}>
+          {t('amounts.stated.title')}
+        </h3>
+        <InfoTip id={`${id}-info`} about={t('amounts.stated.title')}>
+          {t('amounts.stated.lead')}
+        </InfoTip>
+      </span>
       {!stated.hasLines && <p className="hint">{t('amounts.stated.noLines')}</p>}
       <dl className={styles['statedList']}>
         {(['net', 'tax', 'gross'] as const).map((key) => {
           const value = stated.totals[key];
           if (value === undefined) return null;
-          const mark = stated.marks[key];
+          const { mark, info } = stated.marks[key] ?? {};
           const differs = stated.differs[key];
-          const describedBy = [mark !== undefined ? `${id}-${key}-mark` : undefined, differs !== undefined ? `${id}-${key}-differs` : undefined].filter((entry) => entry !== undefined).join(' ');
+          const describedBy = [isShown(mark) ? `${id}-${key}-mark` : undefined, isShown(info) ? `${id}-${key}-info` : undefined, differs !== undefined ? `${id}-${key}-differs` : undefined].filter((entry) => entry !== undefined).join(' ');
           return (
             <div key={key} data-testid={`stated-${key}`}>
-              <dt id={`${id}-${key}-label`}>{t(`amounts.${key}`)}</dt>
+              <dt id={`${id}-${key}-label`}>
+                {t(`amounts.${key}`)}
+                {isShown(info) && (
+                  <InfoTip id={`${id}-${key}-info`} about={t(`amounts.${key}`)}>
+                    {info}
+                  </InfoTip>
+                )}
+              </dt>
               <dd className="num" {...(describedBy !== '' && { 'aria-describedby': describedBy })} data-testid={`stated-${key}-value`}>
                 {i18n.money(value, currency)}
               </dd>
-              {mark !== undefined && (
+              {isShown(mark) && (
                 <dd id={`${id}-${key}-mark`} className={styles['totalMark']}>
                   {mark}
                 </dd>
@@ -576,15 +598,13 @@ function LineEditor({
               disabled={disabled}
               placeholder={t('amounts.category.placeholder')}
               error={error('account')}
-              {...(accountMark !== undefined && { describedBy: `${id}-account-mark` })}
+              {...lineMark(accountMark, t)}
             />
           )}
-          {accountMark === 'history' && <HistoryMark id={`${id}-account-mark`} />}
-          {accountMark === 'content' && <ContentMark id={`${id}-account-mark`} source="content" />}
         </div>
         <div className="field">
-          <label htmlFor={`${id}-code`}>{t('amounts.taxCode')}</label>
-          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...describedByOf([codeMark !== undefined && `${id}-code-mark`, owedCode !== undefined && `${id}-owed`])} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
+          <FieldHead htmlFor={`${id}-code`} label={t('amounts.taxCode')} {...lineMark(codeMark, t)} markId={`${id}-code-mark`} infoId={`${id}-code-info`} />
+          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...describedByOf([codeMark !== undefined && `${id}-code-mark`, codeMark !== undefined && `${id}-code-info`, owedCode !== undefined && `${id}-owed`])} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
             <option value="">{t('amounts.taxCode.none')}</option>
             {line.taxCodeKey !== null && !taxCodes.some((code) => code.key === line.taxCodeKey) && <option value={line.taxCodeKey}>{taxCodeLabelOf(i18n, labelCodes, line.taxCodeKey)}</option>}
             {taxCodes.map((code) => (
@@ -593,9 +613,6 @@ function LineEditor({
               </option>
             ))}
           </select>
-          {codeMark === 'history' && <HistoryMark id={`${id}-code-mark`} />}
-          {codeMark === 'category' && <ContentMark id={`${id}-code-mark`} source="category" />}
-          {(codeMark === 'document' || codeMark === 'noTax' || codeMark === 'foreign') && <ContentMark id={`${id}-code-mark`} source={codeMark} />}
           {/* The server's refusal of tax on an owed line says what OwedTax says beside it, with the button: once is enough. */}
           {error('taxCode') !== undefined && !(owedCode !== undefined && lineTaxState(line, result) === 'nonzero') && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
@@ -724,7 +741,7 @@ function LineEditor({
 
       {descriptions && (
         <div className="field">
-          <label htmlFor={`${id}-description`}>{t('amounts.description')}</label>
+          <FieldHead htmlFor={`${id}-description`} label={t('amounts.description')} info={t('amounts.description.hint')} infoId={`${id}-description-info`} markId={`${id}-description-mark`} />
           <input
             ref={descriptionField}
             id={`${id}-description`}
@@ -735,12 +752,9 @@ function LineEditor({
             value={line.description}
             disabled={disabled}
             onChange={(event) => onChange({ description: event.target.value })}
-            {...describedByOf([`${id}-description-hint`, descriptionError !== undefined && `${id}-description-error`])}
+            {...describedByOf([`${id}-description-info`, descriptionError !== undefined && `${id}-description-error`])}
             {...(descriptionError !== undefined && { 'aria-invalid': true })}
           />
-          <div className="hint" id={`${id}-description-hint`}>
-            {t('amounts.description.hint')}
-          </div>
           {descriptionError !== undefined && (
             <div className="field-error" id={`${id}-description-error`}>
               {descriptionError}
