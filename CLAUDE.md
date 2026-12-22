@@ -1739,7 +1739,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   again (reversing alone is safe); a title added by "Titel nachholen" to an issued document is printed if that document is reopened and issued
   again.
 
+- Reason of the agent on an approval (built 2026-12-22, web only, no migration): the card shows `description` of `journal.reverse` and `reason` of
+  `invoice.cancel`, `invoice.reopen` and `vat_return.withdraw_external` first, as "Begründung des Agenten" (`agentReason` in
+  `features/approvals/model.ts`: a new command with such a field must be added there). All other commands that wait (`journal.post`,
+  `invoice.issue`, `document.send`, ...) have no field for a reason; one for every waiting command would need a column of `pending_action` and a
+  field in every tool schema. The sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Reason of the agent (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Let an agent
+  propose a reversal and look at "Freigaben": its text should stand at the top of the card. Say whether every waiting action should carry a reason.
 
 - Hints as buttons (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Upload a
   receipt, press one of the buttons beside "Gleich lesen als:" (the reading starts at once); upload another and leave the field empty.

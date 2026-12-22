@@ -36,8 +36,6 @@ export interface FilingPreview {
   readonly period: { readonly from: string; readonly to: string };
   readonly submittedOn?: string;
   readonly payable?: number;
-  /** The reason given for withdrawing a period recorded as filed in another system. */
-  readonly reason?: string;
   /** Set when the form of the return was not published yet and the lines of an earlier version were carried over. */
   readonly assumedForm?: { readonly version: string; readonly assumedFrom: string | undefined };
 }
@@ -57,8 +55,32 @@ export function asFilingPreview(command: string, preview: unknown): FilingPrevie
     ...(filing['formStatus'] === 'assumed' && typeof version === 'string' && { assumedForm: { version, assumedFrom: typeof filing['assumedFrom'] === 'string' ? filing['assumedFrom'] : undefined } }),
     ...(typeof preview['submittedOn'] === 'string' && { submittedOn: preview['submittedOn'] }),
     ...(isRecord(summary) && typeof summary['amount'] === 'number' && { payable: summary['amount'] }),
-    ...(typeof preview['reason'] === 'string' && { reason: preview['reason'] }),
   };
+}
+
+/**
+ * The commands that wait for approval and take words from the agent on why it asks, with the field that holds them. The field is
+ * more than a remark for some of them: it becomes the text of the reversal entry, or stands on the cancellation document.
+ */
+const REASON_FIELDS = {
+  'journal.reverse': 'description',
+  'invoice.cancel': 'reason',
+  'invoice.reopen': 'reason',
+  'vat_return.withdraw_external': 'reason',
+} as const;
+
+export interface AgentReason {
+  readonly command: keyof typeof REASON_FIELDS;
+  /** The agent's own words; undefined when it sent none. */
+  readonly text: string | undefined;
+}
+
+/** What the agent wrote about why it asks; undefined for a command that has no field for it. */
+export function agentReason(command: string, input: unknown): AgentReason | undefined {
+  if (!Object.hasOwn(REASON_FIELDS, command)) return undefined;
+  const known = command as AgentReason['command'];
+  const value = isRecord(input) ? input[REASON_FIELDS[known]] : undefined;
+  return { command: known, text: typeof value === 'string' && value.trim() !== '' ? value : undefined };
 }
 
 /** Where to look at what an approved command did: the entry it posted or reversed, or the VAT screen. */
