@@ -61,6 +61,13 @@ export function InfoTip({ id, about, children }: { id: string; /** What the expl
     <span
       ref={root}
       className="info-tip"
+      onKeyDown={(event) => {
+        // Only the bubble closes, not a dialog around it.
+        if (!open || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) close();
       }}

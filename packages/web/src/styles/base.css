@@ -284,6 +284,10 @@ hr {
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 400;
+  /* The bubble is a sentence, whatever stands around its button (the heading of a total is in capitals). */
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
 }
 .info-tip-part {
   display: block;
@@ -318,9 +322,6 @@ hr {
 }
 .field-mark[data-level='doubt'] .mark-badge > svg {
   color: var(--danger);
-}
-.field-mark .mark-reason {
-  color: var(--text);
 }
 .hint {
   color: var(--text-muted);

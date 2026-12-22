@@ -19,10 +19,10 @@ const account = (id: string, key: string, name: string, defaultTaxCode: string |
 const CAR = '00000000-0000-7000-8000-0000000000a3';
 const CHART = [account(CAR, 'at:ea.car', 'Kfz-Kosten (mit CO2)', 'AT:vat.input.non_deductible'), account(VEHICLE, 'at:ea.vehicle', 'Kfz-Kosten', 'AT:vat.standard'), account(OFFICE, 'at:ea.office', 'Büromaterial', 'AT:vat.standard')];
 
-const CONTENT = 'Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen';
-const CATEGORY = 'Aus der Kategorie vorgeschlagen, bitte prüfen';
+const CONTENT = 'Aus dem Inhalt des Belegs vorgeschlagen.';
+const CATEGORY = 'Aus der Kategorie vorgeschlagen.';
 const HISTORY = 'Wie bei früheren Belegen dieses Lieferanten';
-const DOCUMENT = 'Auf dem Dokument steht „innergemeinschaftliche Lieferung“, bitte prüfen';
+const DOCUMENT = 'Auf dem Dokument steht „innergemeinschaftliche Lieferung“.';
 const ACQUISITION = 'AT:vat.intra_community_acquisition';
 
 const line = (position: number, description: string, accountId: string | null, taxCodeKey: string | null) => ({ position, description, accountId, taxCodeKey, net: 10_000, tax: 2000, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 0, privateShareNote: null });
@@ -74,6 +74,8 @@ function show(detail: ReceiptDetail, proposals: unknown = NO_HISTORY, extraRoute
   return { api, unmount: view.unmount };
 }
 const drawn = () => screen.queryAllByTestId('field-mark').length;
+/** The row of the label with the mark and the sentence behind its "i". */
+const rowOf = (mark: HTMLElement): HTMLElement => mark.closest('.field-head') as HTMLElement;
 const counted = () => Number(screen.getByTestId('extraction-look').getAttribute('data-count'));
 
 describe('what the content of the document proposed, on the review fields (ADR-0057 sections 3 and 6)', () => {
@@ -81,12 +83,11 @@ describe('what the content of the document proposed, on the review fields (ADR-0
     show(receipt());
     await waitFor(() => expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Kfz-Kosten'));
     const marks = screen.getAllByTestId('field-mark');
-    expect(marks.map((mark) => mark.textContent)).toEqual([expect.stringContaining(CONTENT), expect.stringContaining(CATEGORY)]);
+    expect(marks.map((mark) => rowOf(mark).textContent)).toEqual([expect.stringContaining(CONTENT), expect.stringContaining(CATEGORY)]);
     expect(marks.every((mark) => mark.getAttribute('data-level') === 'check' && mark.querySelector('svg') !== null)).toBe(true);
     // described by the field, so a screen reader hears it with the field
-    const described = (label: string) => document.getElementById((screen.getByLabelText(label, { exact: true }).getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '');
-    expect(described('Kategorie')).toHaveTextContent(CONTENT);
-    expect(described('Steuercode')).toHaveTextContent(CATEGORY);
+        expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveAccessibleDescription(expect.stringMatching(new RegExp(`Bitte prüfen.*${CONTENT}`, 'u')));
+    expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveAccessibleDescription(expect.stringMatching(new RegExp(`Bitte prüfen.*${CATEGORY}`, 'u')));
     expect(screen.queryByTestId('history-mark')).not.toBeInTheDocument();
     expect(counted()).toBe(2);
     expect(drawn()).toBe(counted());
@@ -101,10 +102,10 @@ describe('what the content of the document proposed, on the review fields (ADR-0
 
   it('lets the quiet history mark stand instead when the history proposes the same category, and the note does not count it', async () => {
     show(receipt(), sameCategory(1, VEHICLE));
-    await waitFor(() => expect(screen.getByTestId('history-mark')).toHaveTextContent(HISTORY));
+    await waitFor(() => expect(rowOf(screen.getByTestId('history-mark') as HTMLElement)).toHaveTextContent(HISTORY));
     // the category carries the history mark; the code still comes from the category's default
     const marks = screen.getAllByTestId('field-mark');
-    expect(marks.map((mark) => mark.textContent)).toEqual([expect.stringContaining(CATEGORY)]);
+    expect(marks.map((mark) => rowOf(mark).textContent)).toEqual([expect.stringContaining(CATEGORY)]);
     expect(screen.getAllByTestId('history-mark')).toHaveLength(1);
     await waitFor(() => expect(counted()).toBe(1));
     expect(drawn()).toBe(counted());
@@ -115,7 +116,7 @@ describe('what the content of the document proposed, on the review fields (ADR-0
     await waitFor(() => expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Kfz-Kosten'));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('history-mark')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('field-mark')[0]).toHaveTextContent(CONTENT);
+    expect(rowOf(screen.getAllByTestId('field-mark')[0] as HTMLElement)).toHaveTextContent(CONTENT);
     expect(counted()).toBe(2);
   });
 
@@ -134,7 +135,7 @@ describe('what the content of the document proposed, on the review fields (ADR-0
     await waitFor(() => expect(drawn()).toBe(2));
     await userEvent.selectOptions(screen.getByLabelText('Steuercode', { exact: true }), '');
     await waitFor(() => expect(drawn()).toBe(1));
-    expect(screen.getByTestId('field-mark')).toHaveTextContent(CONTENT);
+    expect(rowOf(screen.getByTestId('field-mark') as HTMLElement)).toHaveTextContent(CONTENT);
   });
 
   it('shows no mark on a receipt that cannot be changed, and none for a run that was not applied', async () => {
@@ -166,8 +167,8 @@ describe('what the content of the document proposed, on the review fields (ADR-0
     client.setQueryData(sessionQuery.queryKey, sessionView());
     renderIn(<ReviewFields receipt={detail} locked={false} onDirtyChange={() => undefined} onApi={() => undefined} onBook={() => undefined} />, { client, router: true, locale: 'en' });
     await waitFor(() => expect(drawn()).toBe(2));
-    expect(screen.getAllByTestId('field-mark')[0]).toHaveTextContent('Proposed from what the document says was bought, please check');
-    expect(screen.getAllByTestId('field-mark')[1]).toHaveTextContent('Proposed from the category, please check');
+    expect(rowOf(screen.getAllByTestId('field-mark')[0] as HTMLElement)).toHaveTextContent('Proposed from what the document says was bought.');
+    expect(rowOf(screen.getAllByTestId('field-mark')[1] as HTMLElement)).toHaveTextContent('Proposed from the category.');
   });
 });
 
@@ -211,9 +212,9 @@ describe('a code from a note on the document (ADR-0057 "A tax note on the docume
   it('marks the code without any category, in words, and the note counts it', async () => {
     show(noted());
     await waitFor(() => expect(drawn()).toBe(1));
-    expect(screen.getByTestId('field-mark')).toHaveTextContent(DOCUMENT);
+    expect(rowOf(screen.getByTestId('field-mark') as HTMLElement)).toHaveTextContent(DOCUMENT);
     expect(screen.getByTestId('field-mark').getAttribute('data-source')).toBe('document');
-    expect(document.getElementById((screen.getByLabelText('Steuercode', { exact: true }).getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '')).toHaveTextContent(DOCUMENT);
+    expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveAccessibleDescription(expect.stringContaining(DOCUMENT));
     expect(counted()).toBe(1);
   });
 
@@ -238,7 +239,7 @@ describe('a code from a note on the document (ADR-0057 "A tax note on the docume
     expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue(ACQUISITION);
     // the history fills the empty category only; the code that stands is not replaced, and its mark stays
     expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Kfz-Kosten');
-    expect(screen.getAllByTestId('field-mark').map((mark) => mark.textContent)).toEqual([expect.stringContaining(DOCUMENT)]);
+    expect(screen.getAllByTestId('field-mark').map((mark) => rowOf(mark).textContent)).toEqual([expect.stringContaining(DOCUMENT)]);
   });
 });
 

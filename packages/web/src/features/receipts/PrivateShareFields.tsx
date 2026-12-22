@@ -6,7 +6,9 @@ import { useI18n } from '../../i18n';
 import { parsePercentText } from '../../lib/moneyInput';
 import { ErrorNotice } from '../../ui/Alert';
 import { TextField } from '../../ui/Field';
+import { InfoTip } from '../../ui/FieldHead';
 import styles from './Asset.module.css';
+import { infoParts } from './FieldMark';
 import { splitShare, type CategoryDefault } from './privateShareModel';
 import type { Derived, LineForm } from './reviewForm';
 
@@ -44,7 +46,8 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
   const complete = result !== undefined && result.complete && result.net !== null && result.tax !== null && result.gross !== null;
   const split = bp !== undefined && complete ? splitShare(result.net as number, result.tax as number, bp) : undefined;
   const refusal = error('privateShare');
-  const hasAsset = line.asset !== null;
+  // Why the switch cannot be used stays in sight; what it does stands behind the "i".
+  const blocked = line.asset !== null && share === null;
   const fromDefault = share !== null && share.fromDefault !== undefined && share.fromDefault === line.accountId;
   const sameAsDefault = categoryDefault !== null && bp === categoryDefault.bp;
   const defaultPercent = categoryDefault === null ? '' : i18n.percentBp(categoryDefault.bp);
@@ -64,19 +67,28 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
 
   return (
     <div className={styles['asset']} data-testid="private-share-line">
-      <label className={styles['toggle']}>
-        <input
-          type="checkbox"
-          checked={share !== null}
-          disabled={hasAsset && share === null}
-          aria-describedby={`${id}-hint`}
-          onChange={(event) => onChange({ privateShare: event.target.checked ? { percent: '', note: '' } : null })}
-        />
-        <span>{t('privateShare.toggle')}</span>
-      </label>
-      <p className="hint" id={`${id}-hint`}>
-        {hasAsset && share === null ? t('privateShare.blockedByAsset') : t('privateShare.toggle.hint')}
-      </p>
+      <div className="field-title">
+        <label className={styles['toggle']}>
+          <input
+            type="checkbox"
+            checked={share !== null}
+            disabled={blocked}
+            aria-describedby={`${id}-hint`}
+            onChange={(event) => onChange({ privateShare: event.target.checked ? { percent: '', note: '' } : null })}
+          />
+          <span>{t('privateShare.toggle')}</span>
+        </label>
+        {!blocked && (
+          <InfoTip id={`${id}-hint`} about={t('privateShare.toggle')}>
+            {infoParts(t('privateShare.toggle.hint'), share === null ? undefined : t('privateShare.effect.hint'))}
+          </InfoTip>
+        )}
+      </div>
+      {blocked && (
+        <p className="hint" id={`${id}-hint`}>
+          {t('privateShare.blockedByAsset')}
+        </p>
+      )}
       {refusal !== undefined && (
         <p className="field-error" role="alert" data-testid="private-share-refusal">
           {refusal}
@@ -90,7 +102,7 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
               value={share.percent}
               onChange={(event) => onChange({ privateShare: { percent: event.target.value, note: share.note } })}
               error={parsed !== undefined && !parsed.ok && share.percent.trim() !== '' ? t(`privateShare.error.${parsed.code}` as 'privateShare.error.invalid') : undefined}
-              hint={t('privateShare.percent.hint')}
+              info={t('privateShare.percent.hint')}
               inputMode="decimal"
               autoComplete="off"
               spellCheck={false}
@@ -101,7 +113,7 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
               label={t('privateShare.note')}
               value={share.note}
               onChange={(event) => onChange({ privateShare: { percent: share.percent, note: event.target.value } })}
-              hint={t('privateShare.note.hint')}
+              info={t('privateShare.note.hint')}
               autoComplete="off"
               maxLength={200}
               name={`private-share-note-${index}`}
@@ -116,7 +128,6 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
             )}
           </fieldset>
           {split !== undefined && bp !== undefined && <PrivateShareEffect split={split} currency={currency} all={bp === 10_000} />}
-          <p className="hint">{t('privateShare.effect.hint')}</p>
           {fromDefault && (
             <p className="hint" data-testid="private-share-from-default">
               {t('privateShare.default.applied', { category: accountName ?? '' })} <Link to="/settings/categories">{t('categories.fromReceipt')}</Link>
@@ -133,7 +144,7 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
       {line.accountId !== null && accountName !== null && (
         <CategoryDefaultActions accountId={line.accountId} accountName={accountName} line={line} bp={bp} categoryDefault={categoryDefault} />
       )}
-      {/* After the fields of the share: the keyboard goes from the switch straight to the percentage. */}
+      {/* After the fields of the share: the keyboard goes from the switch to the percentage, past the explanations only. */}
       {splitAction !== undefined && <div>{splitAction}</div>}
     </div>
   );
@@ -183,10 +194,10 @@ function CategoryDefaultActions({ accountId, accountName, line, bp, categoryDefa
             {t('privateShare.default.remove')}
           </button>
         )}
+        <InfoTip id={`${id}-help`} about={t('privateShare.default.about')}>
+          {t('privateShare.default.help', { category: accountName })}
+        </InfoTip>
       </div>
-      <p className="hint" id={`${id}-help`}>
-        {t('privateShare.default.help', { category: accountName })}
-      </p>
       {change.isSuccess && (
         <p className="hint" role="status">
           {t(change.variables.shareBp === null ? 'privateShare.default.removed' : 'privateShare.default.saved', { category: accountName })}
