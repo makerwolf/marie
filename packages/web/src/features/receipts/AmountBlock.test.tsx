@@ -365,3 +365,72 @@ describe('a code whose tax the recipient owes', () => {
     expect(screen.getByTestId('total-net')).toHaveTextContent(/120,00\s€/u);
   });
 });
+
+describe('a proposed owed code follows the category to the side of the deduction (ADR-0070)', () => {
+  const base = { validFrom: '2026-01-01', validUntil: null } as const;
+  const codes: TaxCodeInfo[] = [
+    ...CODES,
+    { ...base, key: 'AT:vat.acquisition_non_deductible', direction: 'input', category: 'intra_community', rateBp: 2000, inputDeductible: false, labels: { 'de-AT': 'Erwerb, nicht abziehbar' } },
+    { ...base, key: 'AT:vat.input.non_deductible', direction: 'input', category: 'taxable', rateBp: 2000, inputDeductible: false, labels: { 'de-AT': 'Vorsteuer nicht abziehbar' } },
+  ];
+  const accounts = [...ACCOUNTS, { id: 'a-car', key: 'at:ea.car', name: 'Kfz-Kosten', defaultTaxCode: 'AT:vat.input.non_deductible' }];
+  const owedLine = (): LineForm => ({ ...emptyLine(), amount: '100,00', accountId: 'a-office', taxCodeKey: 'AT:vat.acquisition', rate: '0', rateTyped: true });
+
+  function Proposed({ mark }: { mark?: 'document' }) {
+    const [lines, setLines] = useState<readonly LineForm[]>(() => [owedLine()]);
+    const [stored] = useState(() => lines[0] as LineForm);
+    return (
+      <AmountBlock
+        lines={lines}
+        onLines={setLines}
+        override={{ open: false, net: '', tax: '', gross: '' }}
+        onOverride={() => undefined}
+        derived={fakeServer(lines, { open: false, net: '', tax: '', gross: '' })}
+        pending={false}
+        accounts={accounts}
+        taxCodes={codes}
+        currency="EUR"
+        disabled={false}
+        showMissing={false}
+        errors={{}}
+        warnings={{}}
+        owed={{ baseCurrency: 'EUR', mayDeductInputVat: true }}
+        {...(mark !== undefined && lines[0]?.taxCodeKey === stored.taxCodeKey && { lineMarks: new Map([[stored.key, { code: mark }]]) })}
+      />
+    );
+  }
+
+  const pickCategory = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    const box = firstLine().getByRole('combobox', { name: 'Kategorie' });
+    await user.clear(box);
+    await user.type(box, name);
+    await user.click(await screen.findByRole('option', { name: new RegExp(name, 'u') }));
+  };
+
+  it('takes the sibling without deduction and comes back with a deductible category', async () => {
+    const user = userEvent.setup();
+    renderIn(<Proposed mark="document" />);
+    expect(firstLine().getByText(/20\s% angenommen/u)).toBeInTheDocument();
+    await pickCategory(user, 'Kfz-Kosten');
+    expect(firstLine().getByLabelText('Steuercode')).toHaveValue('AT:vat.acquisition_non_deductible');
+    expect(firstLine().getByTestId('owed-tax')).toHaveTextContent(/nicht abgezogen, sie zählt als Kosten/u);
+    await pickCategory(user, 'Büromaterial');
+    expect(firstLine().getByLabelText('Steuercode')).toHaveValue('AT:vat.acquisition');
+    expect(firstLine().getByTestId('owed-tax')).toHaveTextContent(/zieht sie als Vorsteuer wieder ab/u);
+  });
+
+  it('never changes a code the person chose', async () => {
+    const user = userEvent.setup();
+    renderIn(<Proposed mark="document" />);
+    await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.acquisition');
+    await pickCategory(user, 'Kfz-Kosten');
+    expect(firstLine().getByLabelText('Steuercode')).toHaveValue('AT:vat.acquisition');
+  });
+
+  it('leaves a stored code alone that nothing proposed', async () => {
+    const user = userEvent.setup();
+    renderIn(<Proposed />);
+    await pickCategory(user, 'Kfz-Kosten');
+    expect(firstLine().getByLabelText('Steuercode')).toHaveValue('AT:vat.acquisition');
+  });
+});

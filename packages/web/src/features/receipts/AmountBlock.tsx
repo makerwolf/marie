@@ -13,7 +13,7 @@ import { splitPrivatePart } from './privateSplit';
 import { parsePercentText } from '../../lib/moneyInput';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
 import type { StatedTotals } from './extractionModel';
-import { chipRates, documentRateBp, isOwedCode, lineTaxState, rateFitsLine, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
+import { chipRates, documentRateBp, isOwedCode, lineTaxState, owedSiblingOf, rateFitsLine, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
 
@@ -153,6 +153,10 @@ export function AmountBlock(props: AmountBlockProps) {
       return next;
     });
 
+  // The lines whose code the person chose on this page (never changed for them), and those whose proposed owed code followed the category (still a proposal).
+  const [handCodes, setHandCodes] = useState<ReadonlySet<string>>(() => new Set());
+  const [siblingCodes, setSiblingCodes] = useState<ReadonlySet<string>>(() => new Set());
+
   const codeOf = (key: string | null): TaxCodeInfo | undefined =>
     key === null ? undefined : (codeByKey.get(key) ?? props.labelCodes?.find((code) => code.key === key));
 
@@ -165,6 +169,7 @@ export function AmountBlock(props: AmountBlockProps) {
   const chooseCode = (index: number, key: string | null): void => {
     const line = lines[index] as LineForm;
     setAuto(line.key, false);
+    setHandCodes((before) => new Set(before).add(line.key));
     const code = key === null ? undefined : codeByKey.get(key);
     // An owed code chosen by the person: the document shows no tax, whatever the line held. Leaving it for no code takes its 0 along.
     const pair = isOwedCode(code)
@@ -190,8 +195,29 @@ export function AmountBlock(props: AmountBlockProps) {
       accountId !== null &&
       accountId !== line.accountId &&
       (autoCodes.has(line.key) || props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey || ['category', 'history'].includes(props.lineMarks?.get(line.key)?.code ?? ''));
+    // An owed code that was only proposed keeps its kind and rate and takes the side of the deduction the new category says (ADR-0070 section 2). A
+    // category whose own default is another owed code brings that one; a code that only a default brought follows a default that is not excluded.
+    const current = codeOf(line.taxCodeKey);
+    const usualCode = fallback === null ? undefined : codeByKey.get(fallback);
+    const owedProposal =
+      current !== undefined &&
+      isOwedCode(current) &&
+      accountId !== null &&
+      accountId !== line.accountId &&
+      !handCodes.has(line.key) &&
+      (proposedCode || siblingCodes.has(line.key) || ['document', 'foreign'].includes(props.lineMarks?.get(line.key)?.code ?? ''));
+    const fromDefault = autoCodes.has(line.key) || props.lineMarks?.get(line.key)?.code === 'category';
+    if (owedProposal && !isOwedCode(usualCode) && (!fromDefault || usualCode?.inputDeductible === false)) {
+      const sibling = owedSiblingOf(taxCodes, current, usualCode);
+      if (sibling !== undefined) {
+        setAuto(line.key, false);
+        setSiblingCodes((before) => new Set(before).add(line.key));
+      }
+      update(index, { accountId, ...(sibling !== undefined && { taxCodeKey: sibling.key }), ...share, ...text });
+      return;
+    }
     if (proposedCode) {
-      const fallbackCode = fallback === null ? undefined : codeByKey.get(fallback);
+      const fallbackCode = usualCode;
       // The 0 an earlier owed default put on the line is not the document's: the next default sets its own rate.
       const fits = fallbackCode !== undefined && ((autoCodes.has(line.key) && isOwedCode(codeOf(line.taxCodeKey))) || fitsAsDefault(index, line, fallbackCode));
       setAuto(line.key, fits);
@@ -595,7 +621,7 @@ function LineEditor({
           </select>
           {codeMark === 'history' && <HistoryMark id={`${id}-code-mark`} />}
           {codeMark === 'category' && <ContentMark id={`${id}-code-mark`} source="category" />}
-          {(codeMark === 'document' || codeMark === 'noTax' || codeMark === 'foreign') && <ContentMark id={`${id}-code-mark`} source={codeMark} />}
+          {(codeMark === 'document' || codeMark === 'noTax' || codeMark === 'foreign') && <ContentMark id={`${id}-code-mark`} source={codeMark} rate={chosenCode === undefined ? '' : i18n.percentBp(chosenCode.rateBp)} />}
           {/* The server's refusal of tax on an owed line says what OwedTax says beside it, with the button: once is enough. */}
           {error('taxCode') !== undefined && !(owedCode !== undefined && lineTaxState(line, result) === 'nonzero') && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}

@@ -94,6 +94,17 @@ export function isOwedCode(code: Pick<TaxCodeInfo, 'category'> | undefined): boo
   return code?.category === 'reverse_charge' || code?.category === 'intra_community';
 }
 
+/**
+ * The owed code a line with this category takes in place of `code` (ADR-0070 section 2): where the category's default tax code is not deductible, the
+ * sibling without deduction of the same tax category and rate, else the deductible one. Undefined: `code` fits already, or there is no sibling.
+ * `categoryDefault` is the category's default code, when it has one the list knows.
+ */
+export function owedSiblingOf(codes: readonly TaxCodeInfo[], code: TaxCodeInfo, categoryDefault: TaxCodeInfo | undefined): TaxCodeInfo | undefined {
+  const deductible = categoryDefault?.inputDeductible !== false;
+  if ((code.inputDeductible !== false) === deductible) return undefined;
+  return codes.find((other) => other.category === code.category && other.rateBp === code.rateBp && (other.inputDeductible !== false) === deductible);
+}
+
 /** The rate the document shows for a line with this code, basis points: 0 for an owed code, else the rate of the code. */
 export function documentRateBp(code: Pick<TaxCodeInfo, 'category' | 'rateBp'>): number {
   return isOwedCode(code) ? 0 : code.rateBp;

@@ -221,8 +221,10 @@ Umsatzsteuer (Adresse `/vat/zm`); dort führt **‹ Umsatzsteuer** zurück.
   Zusammenfassende Meldung gibt es nur als Liste zum Abtippen. Ob für Sie eine Voranmeldung Pflicht ist, prüft MARIE nicht.
 - Eine Datei lässt sich erst für Zeiträume ab Juli 2026 erzeugen (nur dafür kennt MARIE das Dateiformat); ein
   Quartal, das den laufenden Monat enthält, wird abgelehnt. Frühere Zeiträume zeigen Zahlen und Probleme.
-- Nur die Kennzahlen, die die vorhandenen Steuercodes speisen; nicht alle Zeilen des Formulars. Gutschriften auf
-  innergemeinschaftliche Erwerbe (negative Bemessung) führen zu einem Fehler der Prüfung.
+- Nur die Kennzahlen, die die vorhandenen Steuercodes speisen; nicht alle Zeilen des Formulars. Übersteigen die
+  Gutschriften auf innergemeinschaftliche Erwerbe die Erwerbe eines Zeitraums (negative Bemessung), meldet MARIE die
+  Kennzahl mit null, trägt die Steuer in Kennzahl 090 und eine negative Vorsteuer in 067 ein und bittet mit einem Hinweis,
+  das zu prüfen (Q-09).
 - Die Schätzung der Zahllast ist abgeleitet; mit einer Korrektur in Kennzahl 063 gibt es keine Schätzung.
 - Ist die Vorsteuer eines ganzen Zeitraums negativ (etwa durch die Gutschrift eines Lieferanten), steht der Betrag
   mit positivem Vorzeichen in Kennzahl 067 und erhöht die Zahllast. Eine Meldung, die vor dem 18.12.2026 vorbereitet
