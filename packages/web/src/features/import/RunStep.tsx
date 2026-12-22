@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -9,6 +10,7 @@ import { blockersOf, domainText, num, type Draft, type RunStatus } from './impor
 import { useImportPreview, useRefreshImport, useRunStatus } from './importQueries';
 import { ConnectBanks } from './ConnectBanks';
 import { ReportView } from './ReportView';
+import { ArchiveOffer, ArchiveOutcome } from './InvoiceArchiveParts';
 import { parseYear } from './ScopeStep';
 import styles from './Import.module.css';
 
@@ -44,14 +46,15 @@ function LastRun({ run }: { run: NonNullable<RunStatus['run']> }) {
 
 function Progress({ status }: { status: RunStatus }) {
   const { t, dateTime } = useI18n();
+  const title = status.task === 'invoice_archive' ? t('import.archive.running') : t('import.run.progress.title');
   return (
     <section className="stack-sm" aria-labelledby="import-progress" data-testid="import-progress">
       <h3 id="import-progress" className="h4">
-        {t('import.run.progress.title')}
+        {title}
       </h3>
       <p role="status" className="cluster">
         <span className="spinner" aria-hidden="true" />
-        <span>{status.startedAt === null ? t('import.run.progress.title') : t('import.run.progress.running', { when: dateTime(status.startedAt) })}</span>
+        <span>{status.startedAt === null ? title : t('import.run.progress.running', { when: dateTime(status.startedAt) })}</span>
       </p>
       <h4 className="h5">{t('import.run.progress.lines')}</h4>
       {status.progress.length === 0 ? (
@@ -69,6 +72,7 @@ function Outcome({ status }: { status: RunStatus }) {
   const i18n = useI18n();
   const { t, dateTime } = i18n;
   if (status.state === 'running') return <Progress status={status} />;
+  if (status.task === 'invoice_archive' && (status.state === 'finished' || status.state === 'failed')) return <ArchiveOutcome status={status} />;
   if (status.state === 'unknown_after_restart') {
     return (
       <Alert kind="warn" title={t('import.run.unknown.title')}>
@@ -163,6 +167,17 @@ export function RunStep({ draft, canWrite }: { draft: Draft; canWrite: boolean }
       {status.isError && <ErrorNotice error={status.error} />}
       {status.data !== undefined && <Outcome status={status.data} />}
       {status.data?.run != null && status.data.state !== 'running' && <LastRun run={status.data.run} />}
+      {!running && canWrite && (
+        <ArchiveOffer
+          draft={draft}
+          unsealed={unsealed}
+          onStarted={async () => {
+            awaitingCompletion.current = true;
+            setPollUntil(Date.now() + 10_000);
+            await refresh();
+          }}
+        />
+      )}
 
       {!running && (
         <form className="stack" onSubmit={submit} noValidate data-testid="import-run-form">

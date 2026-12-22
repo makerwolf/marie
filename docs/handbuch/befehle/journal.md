@@ -17,7 +17,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Journal und Kontenplan](../
 
 ## journal.documents
 
-What one journal entry is made of, document by document: the invoices it pays or refunds, the receipts it books, the bank transactions linked to it and the movements without a document. Changes nothing. A document of the entry is an invoice or receipt that one of its lines carries; invoices lists those with a payment or refund on this entry ({id, number, contactName, kind: payment | refund, amount (positive minor units)}), receipts those that point at this entry ({id, documentNumber, supplierName, grossTotal, direction: expense | income}), bankTransactions the linked ones as journal.reverse_preview shows them ({id, bankAccountId, bookingDate, amount, currency, linkedAmount}). movements: the lines that carry no document and are not on the bank account of a linked transaction, added up per account ({accountId, amount}, signed, debit positive): the fee, its expense account and tax lines of a settlement (bank_transaction.settle, ADR-0025). settlement is true when the entry has more than one document, or one document and at least one movement; a plain payment, a booked receipt, a plain booking and a transfer are not. invoices, receipts and bankTransactions are null when the caller lacks invoices:read, receipts:read or bank:read; settlement and movements do not depend on those scopes.
+What one journal entry is made of, document by document: the invoices it pays or refunds, the receipts it books, the bank transactions linked to it and the movements without a document. Changes nothing. A document of the entry is an invoice or receipt that one of its lines carries; invoices lists those with a payment or refund on this entry ({id, number, contactName, kind: payment | refund, amount (positive minor units)}), receipts those that point at this entry ({id, documentNumber, supplierName, grossTotal, direction: expense | income}), bankTransactions the linked ones as journal.reverse_preview shows them ({id, bankAccountId, bookingDate, amount, currency, linkedAmount}). movements: the lines that carry no document and are not on the bank account of a linked transaction, added up per account ({accountId, amount}, signed, debit positive): the fee, its expense account and tax lines of a settlement (bank_transaction.settle, ADR-0025). settlement is true when the entry has more than one document, or one document and at least one movement; a plain payment, a booked receipt, a plain booking and a transfer are not. archivedInvoices: the invoices of the invoice archive (imported closed years) this entry is a payment of ({id, number, customerName, grossTotal, currency}). invoices, archivedInvoices, receipts and bankTransactions are null when the caller lacks invoices:read, receipts:read or bank:read; settlement and movements do not depend on those scopes.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -43,6 +43,13 @@ Eingabe:
     contactName: string | null;
     kind: "payment" | "refund";
     amount: number;
+  }[] | null;
+  archivedInvoices: {
+    id: string;
+    number: string | null;
+    customerName: string | null;
+    grossTotal: number | null;
+    currency: string | null;
   }[] | null;
   receipts: {
     id: string;

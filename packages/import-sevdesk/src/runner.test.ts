@@ -32,13 +32,14 @@ import {
   registerTaxProfileCommands,
   registerVatReturnCommands,
 } from '@marie/ledger';
-import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, createInMemoryArchive, registerArchiveCommands, CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
 import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contact-testing.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { REASONS, type ReasonCode } from './reasons.js';
 import { buildReport, formatReport } from './report.js';
+import { applyInvoiceArchiveOnly } from './runner-archive.js';
 import { applyPlan, RunnerError, type RunnerPorts } from './runner.js';
 import { ExportBuilder, FIXTURE_SECRETS, fileChecksOf, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
 
@@ -80,7 +81,7 @@ const toy: CountryModule = {
   conformance: { fixtures: () => [] },
 };
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write', 'invoices:read']);
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const context = (): CommandContext => ({ actor: user, channel: 'job', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') });
 
@@ -89,6 +90,7 @@ function setup(baseCurrency = 'EUR') {
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
+  const archive = createInMemoryArchive();
   const contacts = inMemoryContactStore();
   const files = new InMemoryFileStore();
   const audit = new InMemoryAuditLog();
@@ -105,6 +107,7 @@ function setup(baseCurrency = 'EUR') {
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
           [CONTACT_STORE, contacts],
+          [ARCHIVED_INVOICE_STORE, archive],
           [FILE_STORE, files],
           [FILE_ACCESS_LOG, new InMemoryFileAccessLog()],
         ]),
@@ -120,6 +123,7 @@ function setup(baseCurrency = 'EUR') {
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries);
   registerImportCommands(registry);
+  registerArchiveCommands(registry, countries);
   registerContactImportCommands(registry, countries);
   const executor = new CommandExecutor({ registry, unitOfWork });
   return { ledger, receipts, imports, contacts, files, audit, executor };
@@ -170,8 +174,8 @@ describe('applying the plan', () => {
     expect(applied.receiptsWithFileStored).toBe(8);
     expect(applied.yearsClosed).toEqual([2023, 2024, 2025]);
     expect(applied.yearsLeftOpen).toEqual([]);
-    // 8 files of the receipts and one of the draft voucher
-    expect(env.files.size).toBe(9);
+    // 8 files of the receipts, one of the draft voucher and two PDFs of the invoice archive
+    expect(env.files.size).toBe(11);
 
     // entries are posted, from the import, balanced, with the tax information of the source and no tax code of any module
     const entries = await allEntries(env);
@@ -516,5 +520,47 @@ describe('what a report may contain', () => {
     };
     collect(report);
     for (const text of strings) expect(text).toMatch(/^(\d{4}-\d{2}-\d{2}|[a-z_:A-Za-z]+)$/);
+  });
+});
+
+describe('the invoice archive (ADR-0067)', () => {
+  const archiveOf = async (env: Env) => call(env, 'archived_invoice.list', { limit: 200 });
+
+  it('is written at the end of a run, and a second run adds nothing', async () => {
+    const env = setup();
+    const exported = syntheticExport();
+    const plan = planOf(exported);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.invoiceArchive).toMatchObject({ planned: 2, created: 2, existing: 0, withFile: 2, skipped: 0, refused: {} });
+    const listed = await archiveOf(env);
+    expect(listed['total']).toBe(2);
+    const paid = (await Promise.all((listed['invoices'] as Array<{ id: string }>).map((row) => call(env, 'archived_invoice.get', { id: row.id })))).find((found) => found['entries'].length > 0);
+    expect(paid?.['entries'][0]).toMatchObject({ amount: expect.any(Number), sequenceNo: expect.any(Number) });
+    const events = env.audit.events(ORG).length;
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.invoiceArchive).toMatchObject({ created: 0, existing: 2 });
+    expect(env.audit.events(ORG)).toHaveLength(events + 2);
+  });
+
+  it('is written on its own after a run without it, creating nothing else', async () => {
+    const env = setup();
+    const exported = syntheticExport();
+    const plan = planOf(exported);
+    await applyPlan({ ...plan, archivedInvoices: [] }, portsOf(env, exported));
+    const counts = async () => ({
+      entries: (await allEntries(env)).length,
+      accounts: (await call(env, 'account.list', { activeOnly: false }))['accounts'].length,
+      contacts: (await call(env, 'import.list_refs', { sourceSystem: 'sevdesk', sourceKind: 'contact', limit: 1000 }))['references'].length,
+      years: (await call(env, 'fiscal_year.list'))['years'],
+      runs: (await call(env, 'import.list_runs', { sourceSystem: 'sevdesk' }))['runs'].length,
+    });
+    const before = await counts();
+    const only = await applyInvoiceArchiveOnly(plan, portsOf(env, exported));
+    expect(only.invoiceArchive).toMatchObject({ created: 2, withFile: 2 });
+    expect(await counts()).toEqual(before);
+    const rows = await archiveOf(env);
+    const entries = await Promise.all((rows['invoices'] as Array<{ id: string }>).map(async (row) => (await call(env, 'archived_invoice.get', { id: row.id }))['entries'].length));
+    expect(entries.reduce((sum, count) => sum + count, 0)).toBeGreaterThan(0);
+    expect((await applyInvoiceArchiveOnly(plan, portsOf(env, exported))).invoiceArchive).toMatchObject({ created: 0, existing: 2 });
   });
 });

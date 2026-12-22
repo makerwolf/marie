@@ -1,3 +1,4 @@
+import { searchAmountOf } from '@marie/core';
 import { FileError } from '@marie/files';
 import {
   EXTRACTION_FIELD_NAMES,
@@ -677,12 +678,28 @@ export class PgReceiptRepository implements ReceiptRepository {
     return sql`(replace(lower(unaccent(NULLIF(btrim(receipt.supplier_name), ''))), 'ß', 'ss') COLLATE "C")`;
   }
 
-  /** The conditions of a filter: status, direction and ids always; the period, the amount and the "lacks" conditions as asked. */
+  /** One condition per word of the search, as the invoice list has it (ADR-0067 section 5). */
+  #searchConditions(search: string): Array<RawBuilder<boolean>> {
+    return search
+      .split(/\s+/u)
+      .filter((word) => word !== '')
+      .map((word) => {
+        const pattern = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
+        const amount = searchAmountOf(word);
+        return sql<boolean>`(${amount === undefined ? sql`false` : sql`abs(receipt.gross_total) = ${amount}`}
+          OR unaccent(receipt.supplier_name) ILIKE unaccent(${pattern})
+          OR unaccent(receipt.document_number) ILIKE unaccent(${pattern})
+          OR EXISTS (SELECT 1 FROM receipt_line l WHERE l.organization_id = receipt.organization_id AND l.receipt_id = receipt.id AND unaccent(l.description) ILIKE unaccent(${pattern})))`;
+      });
+  }
+
+  /** The conditions of a filter: status, direction, ids and search always; the period, the amount and the "lacks" conditions as asked. */
   #conditions(filter: ReceiptFilter, apply: { readonly period: boolean; readonly amount: boolean; readonly lacksDate: boolean; readonly lacksAmount: boolean }): Array<RawBuilder<boolean>> {
     const conditions: Array<RawBuilder<boolean>> = [];
     if (filter.status !== undefined) conditions.push(sql<boolean>`receipt.status = ${filter.status}`);
     if (filter.direction !== undefined) conditions.push(sql<boolean>`receipt.direction = ${filter.direction}`);
     if (filter.ids !== undefined) conditions.push(filter.ids.length === 0 ? sql<boolean>`false` : sql<boolean>`receipt.id IN (${sql.join(filter.ids.map((id) => sql`${id}::uuid`))})`);
+    conditions.push(...this.#searchConditions(filter.search ?? ''));
     const field = filter.dateField ?? 'issue';
     const date = this.#dateSql(field, filter);
     if (apply.period) {

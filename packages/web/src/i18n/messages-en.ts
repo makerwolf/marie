@@ -454,6 +454,8 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.import_foreign_currency_choice_missing': 'The export holds vouchers in a foreign currency from open years. Choose how they are converted first: in the "Years" step or on the page "Documents that were not imported".',
   'error.domain.import_decision_waiting_for_foreign_currency': 'At least one document still waits for the choice of how foreign-currency vouchers are converted and takes no decision yet. Nothing was stored.',
   'error.domain.import_run_undecided': 'Some documents that fall out of the import have no decision yet. Decide about every one of them first.',
+  'error.domain.import_archive_needs_run': 'No import has been completed yet. The import itself writes the invoice archive.',
+  'error.domain.import_archive_scope_differs': 'The cut-over date or the last closed year do not match the import that was run. Set both as they were then.',
   'error.domain.import_run_closed_year_differs': 'The year you confirmed is not the last closed year of the draft. Look at the draft again.',
   'error.domain.import_run_busy': 'An import is running already. Wait until it is finished.',
   'error.domain.import_run_needs_person': 'The import runs as a person; this sign-in belongs to none.',

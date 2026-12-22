@@ -9,7 +9,7 @@ import { InquiryPanel } from '../inquiries/InquiryPanel';
 import styles from './Journal.module.css';
 import { EntryLock } from './lock';
 import { ReverseDialog } from './ReverseDialog';
-import { SettlementBlock } from './SettlementParts';
+import { SettlementBlock, useEntryDocuments } from './SettlementParts';
 import { StatusBadge, useAccounts, useEntry, type Entry } from './shared';
 import { useTaxCodeNames } from './taxNames';
 
@@ -187,6 +187,8 @@ export function JournalDetail({ entryId }: { entryId: string }) {
   const [reversing, setReversing] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const reversedBy = useRef<HTMLAnchorElement>(null);
+  // The payment of an invoice of a closed year carries no invoice id on its lines; only the server knows the archived invoice (ADR-0067).
+  const archived = useEntryDocuments(entryId).data?.archivedInvoices ?? [];
   // Only a posted entry that is no reversal and has not been reversed offers the action.
   const canReverse = canPost && entry.data !== undefined && entry.data.status === 'posted' && entry.data.reversesEntryId === null && entry.data.reversedByEntryId === null;
   usePaletteItems(
@@ -261,6 +263,21 @@ export function JournalDetail({ entryId }: { entryId: string }) {
                 <Link key={invoiceId} to="/invoices/$invoiceId" params={{ invoiceId }} data-testid="entry-invoice-link">
                   {t('journal.invoice.open')}
                 </Link>
+              ))}
+            </dd>
+          </>
+        )}
+        {archived.length > 0 && (
+          <>
+            <dt>{t('journal.archivedInvoice.label')}</dt>
+            <dd>
+              {archived.map((invoice) => (
+                <div key={invoice.id}>
+                  <Link to="/invoices/archive/$archivedId" params={{ archivedId: invoice.id }} data-testid="entry-archive-link">
+                    {invoice.number ?? t('archive.noNumber')}
+                  </Link>
+                  {invoice.customerName !== null && ` · ${invoice.customerName}`}
+                </div>
               ))}
             </dd>
           </>

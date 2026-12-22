@@ -618,6 +618,11 @@ export interface NewImportedReceiptLine {
 export interface ReceiptFilter {
   readonly status?: ReceiptStatus | undefined;
   readonly direction?: ReceiptDirection | undefined;
+  /**
+   * Free text (ADR-0067 section 5): every word must occur in the supplier name, the document number or the description of a line,
+   * without regard to case and accents; a word that reads as an amount (`searchAmountOf`) also matches the gross total without its sign.
+   */
+  readonly search?: string | undefined;
   /** Only these receipts (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[] | undefined;
   readonly limit: number;

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "8edd972a625842be";
+export const GENERATED_COMMANDS_VERSION = "9aff3ac2df366416";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -314,6 +314,133 @@ export interface CommandTypes {
         count: number;
         amount: number;
       };
+    };
+  };
+  /** One invoice of the invoice archive with its lines, texts and the journal entries of its payments (`amount`: the sum of the debit lines of the entry, in the base currency). The original PDF, if there is one (`fileId`), comes with archived_invoice.get_file. */
+  "archived_invoice.get": {
+    input: {
+      id: string;
+    };
+    output: {
+      invoice: {
+        id: string;
+        number: string | null;
+        sourceType: string;
+        contactId: string | null;
+        contactName: string | null;
+        customerName: string | null;
+        issueDate: string;
+        dueDate: string | null;
+        currency: string | null;
+        netTotal: number | null;
+        taxTotal: number | null;
+        grossTotal: number | null;
+        fileId: string | null;
+        serviceFrom: string | null;
+        serviceTo: string | null;
+        buyerAddress: string | null;
+        headerText: string | null;
+        footerText: string | null;
+        lines: {
+          description: string;
+          net: number | null;
+          tax: number | null;
+          rateBp: number | null;
+        }[];
+      };
+      entries: {
+        id: string;
+        date: string;
+        sequenceNo: number | null;
+        amount: number;
+      }[];
+    };
+  };
+  /** The original PDF of an archived invoice, base64. The read is written to the file access log. The web app downloads it from GET /api/files/<fileId>. */
+  "archived_invoice.get_file": {
+    input: {
+      id: string;
+    };
+    output: {
+      fileId: string;
+      name: string;
+      mimeType: string;
+      sha256: string;
+      size: number;
+      contentBase64: string;
+    };
+  };
+  /** Put an invoice of another system into the invoice archive (ADR-0067): an invoice that is NOT a document of MARIE, kept so that it can be found and opened. It takes what the other system said (number, type, contact, printed address, dates, totals in any currency and also negative or absent, texts, lines, the original PDF) and the journal entries of its payments. It posts nothing, gives out no number and has no status. It is never changed or deleted. A second call for the same source record only adds entry links that are missing. When the bytes of the PDF belong to another file already, the record has no file (fileShared). */
+  "archived_invoice.import": {
+    input: {
+      runId?: string;
+      sourceSystem: string;
+      sourceId: string;
+      number: string | null;
+      sourceType: string;
+      contactId: string | null;
+      customerName: string | null;
+      buyerAddress: string | null;
+      issueDate: string;
+      serviceFrom: string | null;
+      serviceTo: string | null;
+      dueDate: string | null;
+      currency: string | null;
+      netTotal: number | null;
+      taxTotal: number | null;
+      grossTotal: number | null;
+      headerText: string | null;
+      footerText: string | null;
+      lines: {
+        description: string;
+        net: number | null;
+        tax: number | null;
+        rateBp: number | null;
+      }[];
+      entryIds: string[];
+      relatesTo: string;
+      pdfBase64?: string;
+    };
+    output: {
+      id: string;
+      created: boolean;
+      entriesAdded: number;
+      fileStored: boolean;
+      fileShared: boolean;
+      retentionBasis: ("record_date" | "capture_date") | null;
+      retentionExpired: boolean;
+    };
+  };
+  /** The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId. */
+  "archived_invoice.list": {
+    input: {
+      contactId?: string;
+      from?: string;
+      to?: string;
+      amountFrom?: number;
+      amountTo?: number;
+      search?: string;
+      limit?: number;
+      afterId?: string;
+    };
+    output: {
+      invoices: {
+        id: string;
+        number: string | null;
+        sourceType: string;
+        contactId: string | null;
+        contactName: string | null;
+        customerName: string | null;
+        issueDate: string;
+        dueDate: string | null;
+        currency: string | null;
+        netTotal: number | null;
+        taxTotal: number | null;
+        grossTotal: number | null;
+        fileId: string | null;
+      }[];
+      total: number;
+      nextAfterId: string | null;
     };
   };
   /** The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. `neverAssetCategoryKeys` are template keys of expense categories whose receipts buy no asset (a help for screens, nothing is refused because of it). `mayDeductInputVat` says whether the VAT scheme of the tax profile valid on the date asked may deduct input tax (null without a profile). The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules. */
@@ -5898,7 +6025,7 @@ export interface CommandTypes {
       tokenSetAt: string | null;
     };
   };
-  /** The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. Reading the log is not itself logged. */
+  /** The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, archived invoice, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. Reading the log is not itself logged. */
   "file_access.list": {
     input: {
       limit?: number;
@@ -5907,8 +6034,9 @@ export interface CommandTypes {
       receiptId?: string;
       bankStatementId?: string;
       receiptSeriesId?: string;
+      archivedInvoiceId?: string;
       kind?: "view" | "download" | "agent" | "export" | "send" | "import_context";
-      subject?: "document" | "receipt" | "bank_statement" | "receipt_series";
+      subject?: "document" | "receipt" | "bank_statement" | "receipt_series" | "archived_invoice";
       actorId?: string;
       grantId?: string;
       from?: string;
@@ -5934,6 +6062,7 @@ export interface CommandTypes {
         documentId: string | null;
         bankStatementId: string | null;
         receiptSeriesId: string | null;
+        archivedInvoiceId: string | null;
       }[];
       nextBeforeId: string | null;
     };
@@ -6333,7 +6462,7 @@ export interface CommandTypes {
         sourceId: string;
         sourceNumber: string | null;
         sourceFingerprint: string | null;
-        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series";
+        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series" | "archived_invoice";
         targetId: string;
       }[];
       nextAfterId: string | null;
@@ -6522,6 +6651,15 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries: no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing. */
+  "import_draft.archive_invoices": {
+    input: {
+      allowUnsealed?: boolean;
+    };
+    output: {
+      started: true;
+    };
+  };
   /** The bank mapping of the import draft as a form: every check account of the export (name, IBAN, type, number and dates of its transactions before the cut-over date), what the template proposes (bank account name and IBAN, seam date) merged with what is saved, and the state of the saved mapping with its problem codes and counts. Needs the export and the years. Send the `mapping` back to `import_draft.set_bank_mapping` after changes. Read-only. */
   "import_draft.bank_mapping": {
     input: Record<string, unknown>;
@@ -6667,7 +6805,7 @@ export interface CommandTypes {
       exportName: string | null;
     };
   };
-  /** The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. Read-only. */
+  /** The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone. Read-only. */
   "import_draft.get": {
     input: {
       checkSeal?: boolean;
@@ -6731,6 +6869,11 @@ export interface CommandTypes {
         stored: number;
         stale: number | null;
         unknown: number | null;
+      };
+      invoiceArchive: {
+        planned: number | null;
+        archived: number;
+        available: boolean;
       };
     };
   };
@@ -7043,6 +7186,7 @@ export interface CommandTypes {
     input: Record<string, unknown>;
     output: {
       state: "idle" | "running" | "finished" | "failed" | "unknown_after_restart";
+      task: "import" | "invoice_archive";
       origin: "memory" | "database" | "none";
       startedAt: string | null;
       finishedAt: string | null;
@@ -11455,7 +11599,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** What one journal entry is made of, document by document: the invoices it pays or refunds, the receipts it books, the bank transactions linked to it and the movements without a document. Changes nothing. A document of the entry is an invoice or receipt that one of its lines carries; invoices lists those with a payment or refund on this entry ({id, number, contactName, kind: payment | refund, amount (positive minor units)}), receipts those that point at this entry ({id, documentNumber, supplierName, grossTotal, direction: expense | income}), bankTransactions the linked ones as journal.reverse_preview shows them ({id, bankAccountId, bookingDate, amount, currency, linkedAmount}). movements: the lines that carry no document and are not on the bank account of a linked transaction, added up per account ({accountId, amount}, signed, debit positive): the fee, its expense account and tax lines of a settlement (bank_transaction.settle, ADR-0025). settlement is true when the entry has more than one document, or one document and at least one movement; a plain payment, a booked receipt, a plain booking and a transfer are not. invoices, receipts and bankTransactions are null when the caller lacks invoices:read, receipts:read or bank:read; settlement and movements do not depend on those scopes. */
+  /** What one journal entry is made of, document by document: the invoices it pays or refunds, the receipts it books, the bank transactions linked to it and the movements without a document. Changes nothing. A document of the entry is an invoice or receipt that one of its lines carries; invoices lists those with a payment or refund on this entry ({id, number, contactName, kind: payment | refund, amount (positive minor units)}), receipts those that point at this entry ({id, documentNumber, supplierName, grossTotal, direction: expense | income}), bankTransactions the linked ones as journal.reverse_preview shows them ({id, bankAccountId, bookingDate, amount, currency, linkedAmount}). movements: the lines that carry no document and are not on the bank account of a linked transaction, added up per account ({accountId, amount}, signed, debit positive): the fee, its expense account and tax lines of a settlement (bank_transaction.settle, ADR-0025). settlement is true when the entry has more than one document, or one document and at least one movement; a plain payment, a booked receipt, a plain booking and a transfer are not. archivedInvoices: the invoices of the invoice archive (imported closed years) this entry is a payment of ({id, number, customerName, grossTotal, currency}). invoices, archivedInvoices, receipts and bankTransactions are null when the caller lacks invoices:read, receipts:read or bank:read; settlement and movements do not depend on those scopes. */
   "journal.documents": {
     input: {
       id: string;
@@ -11469,6 +11613,13 @@ export interface CommandTypes {
         contactName: string | null;
         kind: "payment" | "refund";
         amount: number;
+      }[] | null;
+      archivedInvoices: {
+        id: string;
+        number: string | null;
+        customerName: string | null;
+        grossTotal: number | null;
+        currency: string | null;
       }[] | null;
       receipts: {
         id: string;
@@ -15071,12 +15222,13 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; order newest: the exact reverse, receipts without the date first (they are unfinished work). sort (default date) chooses the key instead: name (the supplier name, without case and accents), number (the document number, without case) or amount (the signed gross total in the receipt's own currency, without conversion); for these three order oldest means ascending and order newest descending, a receipt without the value comes last in both directions, and ties go by id in the direction of the order. Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. dateField issue is the document date; payment is the date of the entry the receipt is booked with; an imported receipt (old system) has one payment date per posted entry that carries it and is neither reversed nor a reversal, and with a period it shows when any of them lies in it and is dated by the latest one inside it, else by the latest one (a receipt not booked, with only a booking draft, or imported without such an entry has none); supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) in the receipt's own currency, without conversion; a receipt without a gross total drops out. missing date lists instead the receipts that lack the chosen date (with dateField payment: those not booked yet, status inbox, needs_review or ready), missing amount those without a gross total; every other filter holds, the period (missing date) or the amount filter (missing amount) is not applied. withoutDate counts, when from or to is set, the receipts that pass every other filter but lack the date; withoutAmount, when amountFrom or amountTo is set, those that pass every other filter but lack the gross total; a receipt that lacks both counts in neither, and both are 0 with missing set. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes). */
+  /** List receipts, optionally by status, by direction (expense or income), by a period, by an amount and by a free-text search, or only the given ids (at most 500). search: every word must occur in the supplier name, the document number or the description of a line, without regard to case and accents; a word that reads as an amount (49,90, 49.90, 1.234,56 or 120) also matches the gross total without its sign. It holds with every other filter, also in the two counts. The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; order newest: the exact reverse, receipts without the date first (they are unfinished work). sort (default date) chooses the key instead: name (the supplier name, without case and accents), number (the document number, without case) or amount (the signed gross total in the receipt's own currency, without conversion); for these three order oldest means ascending and order newest descending, a receipt without the value comes last in both directions, and ties go by id in the direction of the order. Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. dateField issue is the document date; payment is the date of the entry the receipt is booked with; an imported receipt (old system) has one payment date per posted entry that carries it and is neither reversed nor a reversal, and with a period it shows when any of them lies in it and is dated by the latest one inside it, else by the latest one (a receipt not booked, with only a booking draft, or imported without such an entry has none); supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) in the receipt's own currency, without conversion; a receipt without a gross total drops out. missing date lists instead the receipts that lack the chosen date (with dateField payment: those not booked yet, status inbox, needs_review or ready), missing amount those without a gross total; every other filter holds, the period (missing date) or the amount filter (missing amount) is not applied. withoutDate counts, when from or to is set, the receipts that pass every other filter but lack the date; withoutAmount, when amountFrom or amountTo is set, those that pass every other filter but lack the gross total; a receipt that lacks both counts in neither, and both are 0 with missing set. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes). */
   "receipt.list": {
     input: {
       status?: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
       direction?: "expense" | "income";
       ids?: string[];
+      search?: string;
       limit?: number;
       afterId?: string;
       order?: "oldest" | "newest";
@@ -18390,6 +18542,10 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "annual_report.export": { scope: "ledger:read", risk: "read", inverse: null },
   "annual_report.get": { scope: "ledger:read", risk: "read", inverse: null },
   "annual_report.lines": { scope: "ledger:read", risk: "read", inverse: null },
+  "archived_invoice.get": { scope: "invoices:read", risk: "read", inverse: null },
+  "archived_invoice.get_file": { scope: "files:read", risk: "read", inverse: null },
+  "archived_invoice.import": { scope: "import:write", risk: "irreversible", inverse: null },
+  "archived_invoice.list": { scope: "invoices:read", risk: "read", inverse: null },
   "asset.classes": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.dismiss_candidate": { scope: "ledger:post", risk: "draft", inverse: "asset.undo_dismiss_candidate" },
   "asset.dispose": { scope: "ledger:post", risk: "book", inverse: "asset.undo_disposal" },
@@ -18499,6 +18655,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import_draft.account_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.account_mapping_context": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.account_mapping_positions": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.archive_invoices": { scope: "import:write", risk: "irreversible", inverse: null },
   "import_draft.bank_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.cancel_fetch": { scope: "import:write", risk: "draft", inverse: "import_draft.fetch_export" },
   "import_draft.company_proposal": { scope: "import:read", risk: "read", inverse: null },

@@ -97,6 +97,7 @@ export function stepStateKey(step: ImportStep, draft: Draft, run: RunStatus | un
     case 'report':
       return { key: draft.plan.state === 'ready' ? 'import.state.report.ready' : 'import.state.report.waiting' };
     case 'run':
-      return { key: `import.state.run.${run?.state ?? 'idle'}` };
+      // An archive run that is over says nothing about the import itself, which was completed before it.
+      return { key: `import.state.run.${run?.task === 'invoice_archive' && run.state !== 'running' ? 'finished' : (run?.state ?? 'idle')}` };
   }
 }

@@ -26,7 +26,7 @@ import {
 } from '@marie/core';
 import { OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64 } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, spreadDiscountAndTax, type PaymentState } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, spreadDiscountAndTax, type PaymentState } from '@marie/invoicing';
 import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
@@ -248,6 +248,7 @@ async function setup(options: Setup = {}) {
           [DOCUMENT_LAYOUT_STORE, invoicing.layouts],
           [BANK_ACCOUNT_STORE, banks],
           [BANK_STATEMENT_STORE, statements],
+          [ARCHIVED_INVOICE_STORE, invoicing.archive],
           [FILE_STORE, files],
           [FILE_ACCESS_LOG, accessLog],
           [

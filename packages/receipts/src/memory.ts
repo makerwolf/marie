@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { searchAmountOf } from '@marie/core';
 import { DUPLICATE_CANDIDATE_LIMIT, normalizeDocumentNumber, type DuplicateCandidate, type DuplicateSubject } from './duplicates.js';
 import type { InMemoryLedgerRepository } from '@marie/ledger';
 import {
@@ -50,6 +51,20 @@ import {
   type WaitingReceipt,
 } from './repository.js';
 import { pickHistory, type SupplierHistoryReceipt, type SupplierKey } from './supplier-history.js';
+
+/** Folded for the search as PostgreSQL's `unaccent` and `ILIKE` compare: no case, no accents, ß as ss. */
+const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/gu, 'ss');
+
+/** Every word of the search occurs in the supplier, the document number or a line; a word that reads as an amount also matches the gross total. */
+function matchesSearch(record: Pick<ReceiptRecord, 'supplierName' | 'documentNumber' | 'grossTotal'>, lines: readonly ReceiptLineRecord[], search: string): boolean {
+  const words = search.split(/\s+/u).filter((word) => word !== '');
+  if (words.length === 0) return true;
+  const texts = [record.supplierName ?? '', record.documentNumber ?? '', ...lines.map((line) => line.description)].map(fold);
+  return words.every((word) => {
+    const amount = searchAmountOf(word);
+    return (amount !== undefined && record.grossTotal !== null && Math.abs(record.grossTotal) === amount) || texts.some((text) => text.includes(fold(word)));
+  });
+}
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -460,6 +475,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       if (filter.status !== undefined && record.status !== filter.status) continue;
       if (filter.direction !== undefined && record.direction !== filter.direction) continue;
       if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
+      if (!matchesSearch(record, stored.lines, filter.search ?? '')) continue;
       const date = await this.#dateOf(stored, field, filter);
       if (apply.period && (filter.from !== undefined || filter.to !== undefined)) {
         if (date === null || (filter.from !== undefined && date < filter.from) || (filter.to !== undefined && date > filter.to)) continue;

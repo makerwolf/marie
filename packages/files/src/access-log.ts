@@ -25,12 +25,14 @@ export interface FileAccessEntry {
   readonly channel: Channel;
   /** Absent for the kind `import_context` only. */
   readonly fileId?: string | undefined;
-  /** The record the file belongs to: exactly one of the four is set. */
+  /** The record the file belongs to: exactly one of the five is set. */
   readonly receiptId?: string | undefined;
   readonly documentId?: string | undefined;
   readonly bankStatementId?: string | undefined;
   /** The document of a receipt series (a contract). */
   readonly receiptSeriesId?: string | undefined;
+  /** The PDF of an invoice in the invoice archive (ADR-0067). */
+  readonly archivedInvoiceId?: string | undefined;
 }
 
 export interface FileAccessRecord extends FileAccessEntry {
@@ -61,9 +63,10 @@ export interface FileAccessQuery {
   readonly receiptId?: string | undefined;
   readonly bankStatementId?: string | undefined;
   readonly receiptSeriesId?: string | undefined;
+  readonly archivedInvoiceId?: string | undefined;
   readonly kind?: FileAccessKind | undefined;
-  /** Only the reads of files of issued documents, of receipts, of bank statements, or of receipt series. */
-  readonly subject?: 'document' | 'receipt' | 'bank_statement' | 'receipt_series' | undefined;
+  /** Only the reads of files of issued documents, of receipts, of bank statements, of receipt series, or of archived invoices. */
+  readonly subject?: 'document' | 'receipt' | 'bank_statement' | 'receipt_series' | 'archived_invoice' | undefined;
   /** Only the reads by this person or agent (`actorId`; an agent's reads carry the agent's id). */
   readonly actorId?: string | undefined;
   /** Only the reads made through this agent grant (`grantId` of an entry). */
@@ -99,8 +102,9 @@ export class InMemoryFileAccessLog implements FileAccessLog {
       .filter((record) => options.receiptId === undefined || record.receiptId === options.receiptId)
       .filter((record) => options.bankStatementId === undefined || record.bankStatementId === options.bankStatementId)
       .filter((record) => options.receiptSeriesId === undefined || record.receiptSeriesId === options.receiptSeriesId)
+      .filter((record) => options.archivedInvoiceId === undefined || record.archivedInvoiceId === options.archivedInvoiceId)
       .filter((record) => options.kind === undefined || record.kind === options.kind)
-      .filter((record) => options.subject === undefined || (options.subject === 'document' ? record.documentId !== undefined : options.subject === 'bank_statement' ? record.bankStatementId !== undefined : options.subject === 'receipt_series' ? record.receiptSeriesId !== undefined : record.receiptId !== undefined))
+      .filter((record) => options.subject === undefined || (options.subject === 'document' ? record.documentId !== undefined : options.subject === 'bank_statement' ? record.bankStatementId !== undefined : options.subject === 'receipt_series' ? record.receiptSeriesId !== undefined : options.subject === 'archived_invoice' ? record.archivedInvoiceId !== undefined : record.receiptId !== undefined))
       .filter((record) => options.actorId === undefined || record.actorId === options.actorId)
       .filter((record) => options.grantId === undefined || record.grantId === options.grantId)
       .filter((record) => options.from === undefined || record.occurredAt >= options.from)
