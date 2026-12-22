@@ -1745,14 +1745,24 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `tax_on_recipient_owed`). The account mapping of the import still accepts such a code for a source rate of 20 % (the receipt stays in review);
   one acquisition code at 20 % only (goods at 10, 13 or 4.9 % have none; asked, not decided); the deduction named follows the tax profile of
   today; seen in e2e screenshots only (German, light); the sentences were not read by the owner. Three entries booked the wrong way in 2026
-  were reversed on 2026-12-22, the corrected ones wait for the owner's approval to be posted; years to 2024 were not searched. The test
-  "removes the partial file when the connection breaks off" of `backup-archive-service.test.ts` failed once in a full `pnpm check` that day.
+  were reversed on 2026-12-22, the corrected ones wait for the owner's approval to be posted; years to 2024 were not searched. At a load
+  average of 30 to 89 (another session's e2e run) `backup-archive-service.test.ts`, `extraction-openai-job.test.ts` and
+  `extraction-settings.test.ts` hit their 5 s limit in full `pnpm check` runs of that day; all passed alone and in the next full run.
+
+- Reason of the agent on an approval (built 2026-12-22, web only, no migration): the card shows `description` of `journal.reverse` and `reason` of
+  `invoice.cancel`, `invoice.reopen` and `vat_return.withdraw_external` first, as "Begründung des Agenten" (`agentReason` in
+  `features/approvals/model.ts`: a new command with such a field must be added there). All other commands that wait (`journal.post`,
+  `invoice.issue`, `document.send`, ...) have no field for a reason; one for every waiting command would need a column of `pending_action` and a
+  field in every tool schema. The sentences were not read by the owner.
 
 ## Waiting for the owner
 
 - No VAT with reverse charge and intra-Community acquisition (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On a receipt in review choose "Innergemeinschaftlicher Erwerb": rate and tax give way to a sentence and
   the amount stays. Read the sentences. Say whether codes for acquisitions at 10, 13 and 4.9 % should follow.
+
+- Reason of the agent (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Let an agent
+  propose a reversal and look at "Freigaben": its text should stand at the top of the card. Say whether every waiting action should carry a reason.
 
 - Hints as buttons (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Upload a
   receipt, press one of the buttons beside "Gleich lesen als:" (the reading starts at once); upload another and leave the field empty.
