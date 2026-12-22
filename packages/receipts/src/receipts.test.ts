@@ -1745,6 +1745,55 @@ describe('receipt.list by date and amount (ADR-0053)', () => {
   });
 });
 
+describe('receipt.list with a search (ADR-0067 section 5)', () => {
+  let env: Env;
+  let costId = '';
+
+  beforeEach(async () => {
+    env = setup();
+    costId = (await env.ledger.createAccount({ key: 'cost', name: 'cost', kind: 'expense' })).id;
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+  });
+
+  async function make(salt: string, header: Record<string, unknown>, description = 'x', gross?: number) {
+    const receiptId = (await capture(env, samplePdf(salt)))['receipt'].id as string;
+    const amounts = gross === undefined ? {} : { netTotal: gross, taxTotal: 0, grossTotal: gross, lines: [{ description, accountId: costId, taxCodeKey: 'XX:vat.std', net: gross, tax: 0 }] };
+    await run(env, 'receipt.update', { id: receiptId, currency: 'EUR', ...header, ...amounts });
+    return receiptId;
+  }
+  const found = async (input: Record<string, unknown>) => ((await run(env, 'receipt.list', input))['receipts'] as Array<{ id: string }>).map((receipt) => receipt.id);
+
+  it('finds every word in supplier, number or line, without case and accents, and an amount without its sign', async () => {
+    const a = await make('a', { supplierName: 'Café Émile', documentNumber: 'RE-100%', issueDate: '2026-03-01' }, 'Büromaterial Straße', 49_90);
+    const b = await make('b', { supplierName: 'Cafe Zeta', documentNumber: 'RE-1005', issueDate: '2026-03-02' }, 'Toner', 120_00);
+    const c = await make('c', { supplierName: null, documentNumber: 'G_7' });
+    expect(await found({ search: 'cafe' })).toEqual([a, b]);
+    expect(await found({ search: '  EMILE   buromaterial ' })).toEqual([a]);
+    expect(await found({ search: 'strasse' })).toEqual([a]);
+    expect(await found({ search: 'emile toner' })).toEqual([]);
+    expect(await found({ search: '100%' })).toEqual([a]);
+    expect(await found({ search: 'g_7' })).toEqual([c]);
+    expect(await found({ search: '_' })).toEqual([c]);
+    expect(await found({ search: '49,90' })).toEqual([a]);
+    expect(await found({ search: 'zeta 120' })).toEqual([b]);
+    expect(await found({ search: 'cafe', amountFrom: 100_00 })).toEqual([b]);
+    expect(await found({ search: 'cafe', ids: [a] })).toEqual([a]);
+    expect(await found({ search: 'cafe', direction: 'income' })).toEqual([]);
+  });
+
+  it('holds together with sort, paging and the counts of what dropped out', async () => {
+    const a = await make('p1', { supplierName: 'Huber B', issueDate: '2026-03-01' });
+    const b = await make('p2', { supplierName: 'Huber A' });
+    await make('p3', { supplierName: 'Other' });
+    const first = await run(env, 'receipt.list', { search: 'huber', sort: 'name', limit: 1 });
+    expect(first['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([b]);
+    expect(await found({ search: 'huber', sort: 'name', limit: 1, afterId: b })).toEqual([a]);
+    expect(await run(env, 'receipt.list', { search: 'huber', from: '2026-01-01', amountFrom: 1 })).toMatchObject({ receipts: [], withoutDate: 0, withoutAmount: 1 });
+    expect(await run(env, 'receipt.list', { search: 'huber', from: '2026-01-01' })).toMatchObject({ withoutDate: 1 });
+    expect(await found({ search: 'huber', from: '2026-01-01', missing: 'date' })).toEqual([b]);
+  });
+});
+
 describe('payment difference line of a receipt', () => {
   let env: Env;
   const accounts: Record<string, Account> = {};

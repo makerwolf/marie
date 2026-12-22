@@ -5,13 +5,24 @@ export type ReceiptListItem = CommandOutput<'receipt.list'>['receipts'][number];
 export type ReceiptDetail = CommandOutput<'receipt.get'>;
 export type ReceiptStatus = ReceiptDetail['status'];
 
-/** The statuses of the inbox tabs, in the order of the work: what arrived, what needs a look, what can be booked, what is done, what was refused. Imported receipts are not part of the inbox. */
-export const INBOX_STATUSES = ['inbox', 'needs_review', 'ready', 'booked', 'rejected'] as const;
-export type InboxStatus = (typeof INBOX_STATUSES)[number];
+/**
+ * The tabs of the receipt list, in the order of the work: what arrived, what needs a look, what can be booked, what is done, what came
+ * booked from an old system, what was refused; then every receipt, whatever its status (ADR-0067 section 5).
+ */
+export const RECEIPT_TABS = ['inbox', 'needs_review', 'ready', 'booked', 'imported', 'rejected', 'all'] as const;
+export type ReceiptTab = (typeof RECEIPT_TABS)[number];
 
-export function isInboxStatus(value: unknown): value is InboxStatus {
-  return typeof value === 'string' && (INBOX_STATUSES as readonly string[]).includes(value);
+export function isReceiptTab(value: unknown): value is ReceiptTab {
+  return typeof value === 'string' && (RECEIPT_TABS as readonly string[]).includes(value);
 }
+
+/** The tab a receipt stands in: that of its status; `all` for a status without a tab of its own. */
+export function tabOfStatus(status: ReceiptStatus): ReceiptTab {
+  return isReceiptTab(status) ? status : 'all';
+}
+
+/** The longest search text `receipt.list` takes. */
+export const SEARCH_MAX = 200;
 
 export type ReceiptDirection = ReceiptDetail['direction'];
 
