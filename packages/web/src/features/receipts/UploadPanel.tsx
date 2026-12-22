@@ -34,7 +34,7 @@ const isOpen = (item: UploadItem): boolean => item.question === 'open' || item.q
 
 /**
  * The question before the model runs: what the document is for, and the button that starts the reading. The first question takes the focus,
- * unless the person is typing somewhere; Enter starts the reading.
+ * unless the person is typing somewhere; Enter starts the reading, and so does a button with a hint used before (with that hint).
  */
 function ReadQuestion({ item, onAnswer, onRead }: { item: UploadItem; onAnswer: (answer: string) => void; onRead: () => void }) {
   const { t } = useI18n();
@@ -61,6 +61,7 @@ function ReadQuestion({ item, onAnswer, onRead }: { item: UploadItem; onAnswer: 
         help={t('upload.ask.help')}
         readOnly={item.question === 'asking'}
         testId="upload-question-hint"
+        onTake={onRead}
       />
       {item.questionError !== undefined && <ErrorNotice error={item.questionError} />}
       <div>
