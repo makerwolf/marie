@@ -11,6 +11,7 @@
  * remembers about problems: never a value of a record.
  */
 import { deriveRate } from '@marie/core';
+import { archivedInvoiceOf, type PlannedArchivedInvoice } from './archive-plan.js';
 import { reconcileSums } from './sums-rounding.js';
 import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './allocate.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
@@ -647,6 +648,8 @@ export interface ImportPlan {
   /** The templates that at least one voucher of the export was made from, by template id, with whether the export has a usable original file for it (the file route serves exactly these, besides the vouchers of the lists). */
   readonly voucherTemplates: Readonly<Record<string, VoucherTemplate>>;
   /** Issued invoices in scope for an open year, before any mapping. Input of `applyInvoiceMapping`; the runner does not read it. */
+  /** The invoices of closed years for the invoice archive (ADR-0067); the runner leaves out those that are documents of MARIE. */
+  readonly archivedInvoices: readonly PlannedArchivedInvoice[];
   readonly openInvoiceCandidates: readonly OpenInvoiceCandidate[];
   /** Every contact of the export that MARIE can represent, whatever years are open (ADR-0022, section 3). The runner applies them; invoices refer to them by `sourceId`. */
   readonly contacts: readonly PlannedContact[];
@@ -1922,6 +1925,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     return contactId === null ? null : (contactOf(contactId)?.name ?? null);
   };
   const rawInvoiceCandidates: Array<Omit<OpenInvoiceCandidate, 'fileName' | 'fileProblem'>> = [];
+  /** The payment entries of each invoice in the closed years, for the invoice archive. */
+  const closedEntries = new Map<string, readonly PlannedEntry[]>();
   for (const id of invoiceIds) {
     const row = invoices.get(id) as Row;
     invoicesConsidered += 1;
@@ -2014,6 +2019,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     // paid partly in a closed year and not in full: not planned for the open years, but said so (a candidate that is held back)
     if (payments.entries.length > 0 && (payments.laterPayments > 0 || payments.openGross > 0)) keepAsCandidate(true);
     problems.add('invoice_document_not_stored', 'invoice');
+    closedEntries.set(id, payments.entries);
     entries.push(...payments.entries);
   }
 
@@ -2178,6 +2184,44 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     ...fallbackIds('invoice').map((id) => ({ ...(rawFallbacks.get(exceptionKey('invoice', id)) as Omit<PlannedDraftVoucher, 'fileName'>), fileName: invoiceCandidateFiles.has(id) ? (invoiceCandidateFiles.get(id) as string | null) : invoiceFileOf(id).fileName })),
   ];
 
+  // The invoice archive (ADR-0067, section 2): every issued invoice that is not a draft, dated before the cut-over and either before the first open year or with a payment
+  // in a closed year. Its files are looked at after all others, so that no other planned record loses its file; an invoice that got a file above keeps it.
+  const invoiceFallbacks = reviewFallbacks.slice(fallbackIds('voucher').length);
+  const assignedFiles = new Map([...invoiceCandidateFiles, ...invoiceFallbacks.map((fallback) => [fallback.sourceId, fallback.fileName] as const)]);
+  const archivedInvoices: PlannedArchivedInvoice[] = [];
+  let undatable = 0;
+  for (const id of closedThrough === null ? [] : invoiceIds) {
+    const row = invoices.get(id) as Row;
+    if (scalarText(row['status']) === DRAFT_INVOICE) continue;
+    const issueDate = calendarDate(row['invoiceDate']);
+    if (issueDate === null || !plausible(issueDate)) {
+      undatable += 1;
+      continue;
+    }
+    const paid = closedEntries.get(id) ?? [];
+    if (issueDate >= cutover || (!beforeBoundary(issueDate) && paid.length === 0)) continue;
+    const contactId = idOf(row['contact']);
+    const contactName = contactNameOf(row);
+    const positions = invoicePositions.byParent.get(id) ?? [];
+    archivedInvoices.push({
+      ...archivedInvoiceOf({
+        sourceId: id,
+        row,
+        positions,
+        header: draftOf(id, row, positions, { contactName }),
+        issueDate,
+        contactSourceId: contactId === null ? null : (contactOf(contactId)?.sourceId ?? null),
+        contactName,
+        entries: paid,
+        baseCurrency,
+        assumeBaseCurrency: options.assumeBaseCurrencyWhenMissing === true,
+        plausible,
+      }),
+      fileName: assignedFiles.has(id) ? (assignedFiles.get(id) as string | null) : invoiceFileOf(id).fileName,
+    });
+  }
+  problems.add('invoice_archive_undatable', 'invoice', undatable);
+
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {
     sourceSystem: SOURCE_SYSTEM,
@@ -2200,6 +2244,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     receiptSeriesLinks: seriesPlan.links,
     voucherTemplateIds,
     voucherTemplates,
+    archivedInvoices,
     openInvoiceCandidates,
     contacts: contactPlan.contacts,
     items: itemPlan.items,

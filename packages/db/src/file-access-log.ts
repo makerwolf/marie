@@ -16,6 +16,8 @@ interface Row {
   document_id: string | null;
   bank_statement_id: string | null;
   receipt_series_id: string | null;
+  archived_invoice_id: string | null;
+  archived_invoice_number: string | null;
   kind: 'view' | 'download' | 'agent' | 'export' | 'send' | 'import_context';
   actor_name: string | null;
   document_number: string | null;
@@ -37,9 +39,9 @@ export class PgFileAccessLog implements FileAccessLog {
 
   async record(entry: FileAccessEntry): Promise<void> {
     await sql`
-      INSERT INTO file_access_log (organization_id, occurred_at, actor_type, actor_id, on_behalf_of_user_id, grant_id, channel, file_id, receipt_id, document_id, bank_statement_id, receipt_series_id, kind)
+      INSERT INTO file_access_log (organization_id, occurred_at, actor_type, actor_id, on_behalf_of_user_id, grant_id, channel, file_id, receipt_id, document_id, bank_statement_id, receipt_series_id, archived_invoice_id, kind)
       VALUES (${this.#organizationId}, now(), ${entry.actorType}, ${entry.actorId}, ${entry.onBehalfOfUserId ?? null},
-              ${entry.grantId ?? null}, ${entry.channel}, ${entry.fileId ?? null}, ${entry.receiptId ?? null}, ${entry.documentId ?? null}, ${entry.bankStatementId ?? null}, ${entry.receiptSeriesId ?? null}, ${entry.kind})`.execute(this.#db);
+              ${entry.grantId ?? null}, ${entry.channel}, ${entry.fileId ?? null}, ${entry.receiptId ?? null}, ${entry.documentId ?? null}, ${entry.bankStatementId ?? null}, ${entry.receiptSeriesId ?? null}, ${entry.archivedInvoiceId ?? null}, ${entry.kind})`.execute(this.#db);
   }
 
   async list(options: FileAccessQuery): Promise<readonly FileAccessRecord[]> {
@@ -63,13 +65,15 @@ export class PgFileAccessLog implements FileAccessLog {
                r.revision AS document_revision,
                COALESCE(rc.supplier_name, rc.document_number) AS receipt_label,
                bf.original_name AS bank_statement_label,
-               rs.name AS receipt_series_name
+               rs.name AS receipt_series_name,
+               ai.number AS archived_invoice_number
         FROM file_access_log l
           LEFT JOIN app_user u ON l.actor_type = 'user' AND u.id = CASE WHEN l.actor_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN l.actor_id::uuid END
           LEFT JOIN agent_grant g ON g.id = CASE WHEN l.grant_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN l.grant_id::uuid END
           LEFT JOIN document d ON d.id = l.document_id AND d.organization_id = l.organization_id
           LEFT JOIN document_revision r ON r.rendered_pdf_file_id = l.file_id AND r.organization_id = l.organization_id
           LEFT JOIN receipt rc ON rc.id = l.receipt_id AND rc.organization_id = l.organization_id
+          LEFT JOIN archived_invoice ai ON ai.id = l.archived_invoice_id AND ai.organization_id = l.organization_id
           LEFT JOIN receipt_series rs ON rs.id = l.receipt_series_id AND rs.organization_id = l.organization_id
           LEFT JOIN bank_statement bs ON bs.id = l.bank_statement_id AND bs.organization_id = l.organization_id
           LEFT JOIN file bf ON bf.id = bs.file_id AND bf.organization_id = bs.organization_id
@@ -90,9 +94,10 @@ export class PgFileAccessLog implements FileAccessLog {
       ...(row.document_id !== null && { documentId: row.document_id }),
       ...(row.bank_statement_id !== null && { bankStatementId: row.bank_statement_id }),
       ...(row.receipt_series_id !== null && { receiptSeriesId: row.receipt_series_id }),
+      ...(row.archived_invoice_id !== null && { archivedInvoiceId: row.archived_invoice_id }),
       kind: row.kind,
       ...(row.actor_name !== null && { actorName: row.actor_name }),
-      ...(row.document_number !== null && { documentNumber: row.document_number }),
+      ...(row.document_number !== null ? { documentNumber: row.document_number } : row.archived_invoice_number !== null ? { documentNumber: row.archived_invoice_number } : {}),
       ...(row.document_revision !== null && { documentRevision: row.document_revision }),
       ...(row.receipt_label !== null ? { receiptLabel: row.receipt_label } : row.receipt_series_name !== null ? { receiptLabel: row.receipt_series_name } : {}),
       ...(row.bank_statement_label !== null && { bankStatementLabel: row.bank_statement_label }),

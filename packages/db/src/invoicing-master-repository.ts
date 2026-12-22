@@ -472,7 +472,7 @@ export class PgFileLocator implements FileLocator {
   }
 
   async locate(fileId: string): Promise<LocatedFile | undefined> {
-    type Row = { id: string; sha256: string; size_bytes: number; mime_type: string; original_name: string; storage_key: string; kind: 'receipt' | 'document' | 'bank_statement'; owner_id: string; status: string | null };
+    type Row = { id: string; sha256: string; size_bytes: number; mime_type: string; original_name: string; storage_key: string; kind: 'receipt' | 'document' | 'bank_statement' | 'archived_invoice'; owner_id: string; status: string | null };
     const rows = (
       await sql<Row>`
         SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'receipt' AS kind, rf.receipt_id AS owner_id, NULL::text AS status
@@ -487,13 +487,17 @@ export class PgFileLocator implements FileLocator {
         FROM file f JOIN document_revision r ON r.organization_id = f.organization_id AND r.rendered_pdf_file_id = f.id
         WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}
         UNION ALL
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'archived_invoice' AS kind, a.id AS owner_id, NULL::text AS status
+        FROM file f JOIN archived_invoice a ON a.organization_id = f.organization_id AND a.file_id = f.id
+        WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}
+        UNION ALL
         SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.original_name, f.storage_key, 'bank_statement' AS kind, bs.id AS owner_id, bs.status
         FROM file f JOIN bank_statement bs ON bs.organization_id = f.organization_id AND bs.file_id = f.id
         WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}
         ORDER BY owner_id DESC`.execute(this.#db)
     ).rows as Row[];
     // The same bytes can be held by several records; a receipt or document wins, then a statement that is not discarded, the newest first.
-    const row = rows.find((candidate) => candidate.kind !== 'bank_statement') ?? rows.find((candidate) => candidate.status !== 'discarded') ?? rows[0];
+    const row = rows.find((candidate) => candidate.kind !== 'bank_statement' && candidate.kind !== 'archived_invoice') ?? rows.find((candidate) => candidate.kind === 'archived_invoice') ?? rows.find((candidate) => candidate.status !== 'discarded') ?? rows[0];
     if (row === undefined) return undefined;
     return { id: row.id, sha256: row.sha256.trim(), size: row.size_bytes, mimeType: row.mime_type, originalName: row.original_name, storageKey: row.storage_key, owner: { kind: row.kind, id: row.owner_id } };
   }

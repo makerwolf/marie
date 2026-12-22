@@ -64,7 +64,8 @@ export const REASONS = {
   open_receipt_zero_rate_reinterpreted: { disposition: 'flagged', text: 'An expense voucher of an open year was booked at 0 % in the old system and is taken over with a tax code whose input tax is not deducted (for example a vehicle account): the gross amount is kept, net and tax are split off it at the rate of the code. The receipt is kept in review, not booked or matched, so the person checks that the document shows that tax. Count: vouchers.' },
   position_asset_open_year: { disposition: 'flagged', text: 'A voucher position of an open year is marked as an asset: the receipt is kept in review and is not booked or matched, so the person capitalises the line or books it as a low-value asset (ADR-0027, section 4). Count: positions.' },
   document_total_zero: { disposition: 'flagged', text: 'The gross total is zero: no entry can be derived.' },
-  invoice_document_not_stored: { disposition: 'flagged', text: 'The issued invoice is imported through its payment entries only; its PDF has no home in MARIE yet (the unchanged export is the archive).' },
+  invoice_document_not_stored: { disposition: 'flagged', text: 'The issued invoice of a closed year is imported as booked through its payment entries; the invoice and its PDF are kept in the invoice archive, not as a document of MARIE.' },
+  invoice_archive_undatable: { disposition: 'flagged', text: 'An issued invoice without a readable date is not put into the invoice archive (the unchanged export keeps it).' },
   field_truncated: { disposition: 'flagged', text: 'A text of a voucher, a planned issued invoice, a contact or an item was longer than MARIE stores and was cut.' },
   // payments
   payment_link_document_missing: { disposition: 'skipped', text: 'A payment link points at a voucher or invoice that is not in the export (or has been skipped for another reason).' },

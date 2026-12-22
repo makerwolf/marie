@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { CommandExecutor, type Actor, type CommandContext } from '@marie/core';
 import { PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createDatabase, createPool, describeSchemaCheck, organizationExists } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
-import { ORGANIZATION_STORE } from '@marie/ledger';
+import { IMPORT_STORE, ORGANIZATION_STORE } from '@marie/ledger';
 import {
   AccountMappingError,
   BankMappingError,
@@ -30,6 +30,7 @@ import {
   taxProfileGapsOf,
   type TreatmentSpan,
   applyDecisions,
+  applyInvoiceArchiveOnly,
   applyPlan,
   buildReport,
   bankMappingTemplateFromDirectory,
@@ -95,6 +96,8 @@ export interface CliOptions {
   readonly foreignCurrencyOpenYears: 'as_booked' | 'marie' | undefined;
   /** Apply an export that has no manifest (it is flagged). */
   readonly allowUnsealed: boolean;
+  /** Write the invoice archive only (ADR-0067), for an organization whose import was completed with the same dates. */
+  readonly onlyInvoiceArchive: boolean;
   readonly databaseUrl: string | undefined;
   readonly fileDir: string | undefined;
   readonly organizationId: string;
@@ -167,6 +170,8 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
                                    A real run is refused while documents are undecided and neither this flag nor --decisions covers them; a dry run prints how many there are
   --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
                                    An export whose files do not match its manifest is always refused
+  --only-invoice-archive           write only the invoice archive (the invoices of closed years, ADR-0067) of an import that was completed with the same --until and
+                                   --closed-through; no entry, account or contact is created and no year changes. Needs no mapping, decision or tax profile
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
   --foreign-currency-open-years <as_booked|marie>
                                    how an expense voucher in a foreign currency of an open year is converted: "as_booked" with the rate and the Euro amount of the old
@@ -188,7 +193,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const values = new Map<string, string>();
   const flags = new Set<string>();
   const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--fill-account-mapping', '--write-invoice-mapping', '--invoice-mapping', '--decisions', '--foreign-currency-open-years', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
-  const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed', '--leave-out-undecided']);
+  const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed', '--leave-out-undecided', '--only-invoice-archive']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
     if (boolean.has(arg)) flags.add(arg);
@@ -252,6 +257,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
     foreignCurrencyOpenYears: foreignChoice,
     allowUnsealed: flags.has('--allow-unsealed'),
+    onlyInvoiceArchive: flags.has('--only-invoice-archive'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
     fileDir: values.get('--file-dir') ?? env['MARIE_FILE_DIR'],
     organizationId,
@@ -600,7 +606,7 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     return 1;
   }
   const undecided = undecidedByReason(plan);
-  if (undecided.size > 0) {
+  if (undecided.size > 0 && !options.onlyInvoiceArchive) {
     deps.err(
       `Refusing to import: ${[...undecided.values()].reduce((sum, count) => sum + count, 0)} document(s) that fall out of the import have no decision${formatByReason(undecided)}. ` +
         'Decide about them with --decisions <file>, or state that all of them are left out with --leave-out-undecided. A dry run lists the counts.\n',
@@ -648,7 +654,21 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
     const context = (): CommandContext => ({ actor, channel: 'job', organizationId: options.organizationId, now: new Date() });
     const organization = await unitOfWork.run(context(), (uow) => uow.tx.get(ORGANIZATION_STORE).get());
 
-    const applied = await applyPlan(
+    if (options.onlyInvoiceArchive) {
+      const runs = await unitOfWork.run(context(), (uow) => uow.tx.get(IMPORT_STORE).listRuns({ sourceSystem: plan.sourceSystem, limit: 100 }));
+      const completed = runs.find((run) => run.status === 'completed');
+      if (completed === undefined || completed.cutoverDate !== plan.cutover || completed.closedThroughYear !== plan.closedThroughYear) {
+        deps.err(
+          completed === undefined
+            ? 'Refusing to write the invoice archive: no import of this organization was completed yet (the import writes the archive itself).\n'
+            : 'Refusing to write the invoice archive: --until or --closed-through differ from the completed import. Give the same dates.\n',
+        );
+        return 1;
+      }
+    }
+
+    const apply = options.onlyInvoiceArchive ? applyInvoiceArchiveOnly : applyPlan;
+    const applied = await apply(
       plan,
       {
         execute: (name, input) => executor.execute(name, input, context()),
