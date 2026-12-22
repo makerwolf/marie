@@ -25,7 +25,7 @@ export type SkipReason = (typeof SKIP_REASONS)[number];
 
 /** The parts of `receipt.get` this export reads. Everything else the server sends is ignored. */
 interface ReceiptFile { readonly id: string; readonly mimeType: string; readonly role?: string; readonly pageFrom?: number | null; readonly pageTo?: number | null }
-interface ReceiptLine { readonly net: number; readonly tax: number; readonly rateBpSnapshot: number | null }
+interface ReceiptLine { readonly net: number; readonly tax: number; readonly rateBpSnapshot: number | null; readonly paymentDifference?: boolean }
 interface ReceiptData {
   readonly id: string;
   readonly status: string;
@@ -104,6 +104,8 @@ export interface MappedReceipt {
 
 /** The breakdown per rate from the lines; null when a line has no rate or the lines do not add up to the gross. */
 export function breakdownOf(lines: readonly ReceiptLine[], gross: number): TaxLine[] | null {
+  // a payment difference is not part of the document
+  lines = lines.filter((line) => line.paymentDifference !== true);
   if (lines.length === 0) return null;
   const byRate = new Map<number, { base: number; tax: number }>();
   for (const line of lines) {
