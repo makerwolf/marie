@@ -557,6 +557,7 @@ export interface ReceiptLineTable {
   /** The private share of the line (0082): basis points, 0 to 10000; the note says how it was found. */
   private_share_bp: Generated<number>;
   private_share_note: string | null;
+  payment_difference: Generated<boolean>;
 }
 
 export interface FixedAssetTable {

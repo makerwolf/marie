@@ -3,7 +3,7 @@
  * its direction; the movements it fits come out, best first. Pure. The rules of a single comparison are those of `rankCandidates`, so the
  * two directions never disagree about a step; only the question "very likely" needs both sides (see `isStrongForReceipt`).
  */
-import { dateDistanceOf, orderGroup, rankCandidates, type SuggestCandidate, type SuggestReason } from './suggest.js';
+import { dateDistanceOf, orderGroup, rankCandidates, type SuggestCandidate, type SuggestReason, type SuggestStep } from './suggest.js';
 
 /** What the ranking needs of an open bank movement. */
 export interface MovementForRanking {
@@ -20,7 +20,7 @@ export interface MovementForRanking {
 
 export interface RankedMovement<M extends MovementForRanking> {
   readonly movement: M;
-  readonly step: 1 | 2 | 3 | 4 | 5;
+  readonly step: SuggestStep;
   readonly reasons: readonly SuggestReason[];
   /** Days between the booking date of the movement and the date of the receipt (0 when the movement's text names that date); very large without a receipt date. */
   readonly distance: number;

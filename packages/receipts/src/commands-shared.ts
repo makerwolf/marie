@@ -114,6 +114,8 @@ export const lineOutput = z.object({
   privateShareBp: z.int().min(0).max(10000),
   /** How the share was found, for example "geschätzt"; null without a note. */
   privateShareNote: z.string().nullable(),
+  /** The line is not part of the document: it is what the payment differs from the document's gross total (positive: more was paid). */
+  paymentDifference: z.boolean(),
 });
 
 export const entryRefOutput = z.object({
@@ -145,6 +147,8 @@ export const receiptOutput = z.object({
   netTotal: minorUnits.nullable(),
   taxTotal: minorUnits.nullable(),
   grossTotal: minorUnits.nullable(),
+  /** What the payment of the document moves: grossTotal plus the payment-difference line, if there is one; null without a gross total. */
+  paidTotal: minorUnits.nullable(),
   /**
    * The tax the document states in the base currency (minor units), for a receipt in a foreign currency; null otherwise (ADR-0045, slice 3).
    * Booking an income receipt warns when MARIE's own conversion gives another amount and books its own; an expense receipt ignores it.
@@ -391,6 +395,12 @@ export const lineInput = z.object({
   privateShareBp: z.int().min(0).max(10000).nullable().optional(),
   /** How the share was found, for example "geschätzt" (at most 200 characters); only with a share above 0. Left out with a share left out: the note of the category's default. */
   privateShareNote: z.string().min(1).max(200).nullable().optional(),
+  /**
+   * The line is not part of the document: net is what the payment differs from the document's gross total (positive: more was paid,
+   * negative: less). At most one, on an expense receipt in the base currency that is not a credit note; tax 0, no asset, no private
+   * share; it needs a category and a tax code. The sums of the document leave it out. Left out: false.
+   */
+  paymentDifference: z.boolean().default(false),
 });
 
 const reasonCode = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'a reason is a code, not text');
@@ -980,6 +990,11 @@ export async function resolvePrivateShares(
   const resolved: ResolvedLine[] = [];
   for (const [index, line] of lines.entries()) {
     const { privateShareBp, privateShareNote, ...rest } = line;
+    // A payment difference never takes the category's default share; a share given for it is refused by the caller.
+    if (line.paymentDifference) {
+      resolved.push({ ...rest, privateShareBp: privateShareBp ?? 0, privateShareNote: privateShareNote ?? null });
+      continue;
+    }
     if (privateShareBp !== undefined) {
       // Explicit: null is "no share".
       resolved.push({ ...rest, privateShareBp: privateShareBp ?? 0, privateShareNote: privateShareNote ?? null });

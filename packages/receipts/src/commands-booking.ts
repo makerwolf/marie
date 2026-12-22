@@ -88,7 +88,7 @@ async function assertLowValueWithinLimit(context: HandlerContext, countries: Cou
   }
   const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
   receipt.lines.forEach((line, index) => {
-    if (line.asset !== null) return;
+    if (line.asset !== null || line.paymentDifference) return;
     const account = accounts.find((candidate) => candidate.id === line.accountId);
     if (account?.templateKey !== rules.lowValueCategoryKey) return;
     const category = plan.result.categories[index];

@@ -45,6 +45,7 @@ import {
   type ReceiptSeriesDetail,
   type ReceiptSeriesRecord,
   type SeriesVersionLine,
+  documentLines,
 } from './repository.js';
 import { computeSeriesHints, HINT_ITEMS_PER_KIND, type HintSeries } from './series-hints.js';
 import { addDays, isOnGrid, nextPeriodAfter, seriesPeriodList, versionFor, type SeriesGrid } from './series-periods.js';
@@ -256,7 +257,7 @@ function resolveTemplate(fields: { supplierName?: string | null | undefined; sup
   const lines =
     fields.lines !== undefined && fields.lines.length > 0
       ? fields.lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax }))
-      : (from?.lines ?? []).map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax }));
+      : documentLines(from?.lines ?? []).map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax }));
   if (lines.length === 0) throw new ReceiptError('invalid_input', 'The template needs at least one line (give lines, or the receipt it is made from must have some).');
   const currencyCode = fields.currency ?? from?.currency ?? undefined;
   if (currencyCode === undefined) throw new ReceiptError('invalid_input', 'The template needs a currency (give one, or the receipt it is made from must have one).');

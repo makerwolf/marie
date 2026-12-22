@@ -13,7 +13,7 @@ import type {
   ReceiptPatch,
   StoredExtractionField,
 } from './repository.js';
-import { kindFitsDirection } from './repository.js';
+import { documentLines, kindFitsDirection } from './repository.js';
 import { proposeFromHistory, proposeTaxCode, type ProposalEnvironment, type SupplierHistoryReceipt, type TaxCodeSource } from './supplier-history.js';
 
 /** A predicted value with an optional rule value in [0, 1] and the codes behind it. `value: null`: the document does not have it. */
@@ -466,7 +466,7 @@ function currentValue(receipt: ReceiptDetail, name: ExtractionFieldName): unknow
     case 'lineTaxCodes':
       return null; // compared per line, by `heldLinePositions`
     case 'lines':
-      return receipt.lines.map((line) => ({ net: line.net, tax: line.tax }));
+      return documentLines(receipt.lines).map((line) => ({ net: line.net, tax: line.tax }));
     default:
       return receipt[name];
   }

@@ -35,7 +35,7 @@ export const seriesProposalOutput = z.object({
   /** The period (a date) the receipt was made for. */
   period: isoDate,
   state: z.enum(SERIES_PROPOSAL_STATES),
-  /** The gross amount of the receipt, positive. */
+  /** What paying the receipt moves, positive: its gross total plus a payment-difference line, if it has one. */
   receiptGross: minor,
   currency: z.string(),
   /** What the transaction pays minus the gross amount of the receipt (positive: paid more); null when the amounts are equal. */
@@ -82,8 +82,8 @@ async function candidatesOf(context: HandlerContext): Promise<Candidate[]> {
         const receipt: ReceiptDetail | undefined = await receipts.get(member.id);
         if (receipt === undefined || receipt.journalEntryId !== null || receipt.kind === 'credit_note') continue;
         const iban = normalisedIban(receipt.paymentHints.iban);
-        if (iban === null || receipt.grossTotal === null || receipt.grossTotal <= 0 || receipt.currency === null) continue;
-        found.push({ receiptId: receipt.id, seriesId: series.id, seriesName: series.name, seriesKind: series.kind, period: member.seriesPeriod, gross: receipt.grossTotal, currency: receipt.currency, iban, hasFile: receipt.files.length > 0 });
+        if (iban === null || receipt.paidTotal === null || receipt.paidTotal <= 0 || receipt.currency === null) continue;
+        found.push({ receiptId: receipt.id, seriesId: series.id, seriesName: series.name, seriesKind: series.kind, period: member.seriesPeriod, gross: receipt.paidTotal, currency: receipt.currency, iban, hasFile: receipt.files.length > 0 });
       }
     }
     if (batch.length < 200) break;
