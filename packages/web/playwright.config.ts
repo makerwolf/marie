@@ -31,7 +31,8 @@ const specsBySize = readdirSync(E2E_DIR)
 
 export default defineConfig({
   testDir: 'e2e',
-  globalSetup: './e2e/global-setup.ts',
+  // First the lock: one test run at a time on this machine (scripts/test-lock.mjs).
+  globalSetup: ['../../scripts/test-lock.mjs', './e2e/global-setup.ts'],
   // Files in parallel; inside a file the tests are a story that builds on itself (set up, sign out, sign in, ...).
   workers: Number.isInteger(workers) && workers > 0 ? workers : 6,
   fullyParallel: false,
