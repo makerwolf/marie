@@ -109,6 +109,25 @@ export interface ReceiptLineRecord {
   readonly privateShareBp: number;
   /** How the share was found ("geschätzt"); null without a note. */
   readonly privateShareNote: string | null;
+  /**
+   * The line is not part of the document: it is the amount the payment differs from the document's gross total (positive: more was paid;
+   * negative: less). Booked like any line; the sums of the document leave it out.
+   */
+  readonly paymentDifference: boolean;
+}
+
+/** What `receiptPaidTotal` needs of a line. */
+export type DifferenceLine = Pick<ReceiptLineRecord, 'net' | 'paymentDifference'>;
+
+/** What the payment of the receipt moves: the gross total of the document plus its payment-difference line. Null without a gross total. */
+export function receiptPaidTotal(receipt: { readonly grossTotal: number | null; readonly lines: readonly DifferenceLine[] }): number | null {
+  if (receipt.grossTotal === null) return null;
+  return receipt.lines.reduce((total, line) => (line.paymentDifference ? total + line.net : total), receipt.grossTotal);
+}
+
+/** The lines that are part of the document: all but the payment difference. */
+export function documentLines<T extends { readonly paymentDifference: boolean }>(lines: readonly T[]): T[] {
+  return lines.filter((line) => !line.paymentDifference);
 }
 
 /** An entry that carries the receipt on its lines: the booking, and a reversal of it. */
@@ -185,6 +204,8 @@ export interface ReceiptRecord {
   readonly series: ReceiptSeriesRef | null;
   /** The period of the series the receipt was made or assigned for; null or absent for a receipt of no series or one that joined it without a period. */
   readonly seriesPeriod?: string | null;
+  /** `grossTotal` plus the payment-difference line (`receiptPaidTotal`); null without a gross total. */
+  readonly paidTotal: number | null;
 }
 
 /** How a series is documented (ADR-0044): one document per period, or one document for all periods (a contract, a prescription). */
@@ -539,6 +560,8 @@ export interface NewReceiptLine {
   /** Default 0. Expense receipts only. */
   readonly privateShareBp?: number | undefined;
   readonly privateShareNote?: string | null | undefined;
+  /** Default false: see `ReceiptLineRecord.paymentDifference`. */
+  readonly paymentDifference?: boolean | undefined;
 }
 
 export interface NewFileRecord {
@@ -677,6 +700,13 @@ export type ReceiptErrorCode =
   | 'asset_on_income_receipt'
   | 'private_share_on_income'
   | 'private_share_on_asset'
+  | 'payment_difference_repeated'
+  | 'payment_difference_not_expense'
+  | 'payment_difference_foreign_currency'
+  | 'payment_difference_tax'
+  | 'payment_difference_asset'
+  | 'payment_difference_private_share'
+  | 'payment_difference_zero'
   | 'direction_not_for_series'
   | 'replace_required'
   | 'series_receipt';

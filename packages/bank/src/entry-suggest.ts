@@ -40,7 +40,7 @@ export const entryOutput = z.object({
   /** What bank_transaction.match {entryId} links by default: the smaller of the open rest of the transaction and `free`, signed. */
   linkAmount: minor,
   /** 1 to 5 as bank_transaction.suggest; null for an entry found by the text only. */
-  step: z.int().min(1).max(5).nullable(),
+  step: z.int().min(1).max(6).nullable(),
   reasons: z.array(reasonOutput),
   strong: z.boolean(),
 });

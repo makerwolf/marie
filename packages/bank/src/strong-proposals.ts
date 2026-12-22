@@ -116,7 +116,7 @@ export async function computeStrongProposals(
         clear: isClearProposal({
           winner,
           step,
-          candidateCount: forward.ranked.length,
+          candidateCount: forward.ranked.filter((entry) => entry.step !== 6).length,
           transactionCurrency: transaction.currency,
           documentCurrency: candidate.currency,
           baseCurrency,

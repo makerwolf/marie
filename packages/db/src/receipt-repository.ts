@@ -50,6 +50,8 @@ import {
   type ReceiptStatus,
   type ExtractionHintUse,
   type IncomeReceiptTurnover,
+  receiptPaidTotal,
+  type DifferenceLine,
   type SupplierHistoryReceipt,
   type SupplierKey,
   pickHistory,
@@ -123,7 +125,7 @@ function toReceiptFile(row: ReceiptFileRow): ReceiptFileRecord {
   return { ...toFile(row), role: row.rf_role, addedLate: row.rf_added_late, addedAt: row.rf_added_at === null ? null : row.rf_added_at.toISOString(), pageFrom: row.rf_page_from, pageTo: row.rf_page_to };
 }
 
-function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptRecord {
+function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null, differences: readonly DifferenceLine[]): ReceiptRecord {
   return {
     id: row.id,
     status: row.status,
@@ -156,6 +158,7 @@ function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptReco
         : { vatRate: row.fx_vat_rate, vatRateDate: row.fx_vat_rate_date, vatRateSource: row.fx_vat_rate_source, paidBase: row.fx_paid_base_amount },
     series,
     seriesPeriod: row.series_period,
+    paidTotal: receiptPaidTotal({ grossTotal: row.gross_total, lines: differences }),
   };
 }
 
@@ -189,6 +192,7 @@ function toLine(row: LineRow): ReceiptLineRecord {
     importedAsset: row.imported_asset,
     privateShareBp: row.private_share_bp,
     privateShareNote: row.private_share_note,
+    paymentDifference: row.payment_difference,
     asset:
       row.asset_designation === null || row.asset_class === null || row.asset_in_service_date === null || row.asset_life_years === null
         ? null
@@ -482,7 +486,7 @@ export class PgReceiptRepository implements ReceiptRepository {
       };
     }
     const series = row.series_id === null ? null : ((await this.#seriesRefs([row.series_id])).get(row.series_id) ?? null);
-    return { ...toRecord(row, series), mergedIntoId: row.merged_into_id, files: files.map(toReceiptFile), lines: lines.map(toLine), entries: refs, extraction };
+    return { ...toRecord(row, series, lines.map(toLine)), mergedIntoId: row.merged_into_id, files: files.map(toReceiptFile), lines: lines.map(toLine), entries: refs, extraction };
   }
 
   async incomeTurnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<IncomeReceiptTurnover> {
@@ -576,6 +580,8 @@ export class PgReceiptRepository implements ReceiptRepository {
       .selectFrom('receipt_line')
       .select(['receipt_id', 'position', 'account_id', 'tax_code', 'net', 'tax', 'description'])
       .where('receipt_id', 'in', chosen.map((receipt) => receipt.id))
+      // not part of the document: it says nothing about what the supplier bills
+      .where('payment_difference', '=', false)
       .orderBy('position')
       .execute();
     return chosen.map((receipt) => ({
@@ -748,7 +754,8 @@ export class PgReceiptRepository implements ReceiptRepository {
     }
     const rows = await query.limit(filter.limit).execute();
     const refs = await this.#seriesRefs(rows.flatMap((row) => (row.series_id === null ? [] : [row.series_id])));
-    return rows.map((row) => toRecord(row, row.series_id === null ? null : (refs.get(row.series_id) ?? null)));
+    const differences = await this.#differenceLines(rows.map((row) => row.id));
+    return rows.map((row) => toRecord(row, row.series_id === null ? null : (refs.get(row.series_id) ?? null), differences.get(row.id) ?? []));
   }
 
   async countFiltered(filter: ReceiptFilter): Promise<ReceiptFilterCounts> {
@@ -764,6 +771,13 @@ export class PgReceiptRepository implements ReceiptRepository {
       withoutDate: hasPeriod ? await count({ period: false, amount: true, lacksDate: true, lacksAmount: false }) : 0,
       withoutAmount: hasAmount ? await count({ period: true, amount: false, lacksDate: false, lacksAmount: true }) : 0,
     };
+  }
+
+  /** The payment-difference line of each of these receipts that has one, for the paid total of a list row. */
+  async #differenceLines(ids: readonly string[]): Promise<Map<string, readonly DifferenceLine[]>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.#db.selectFrom('receipt_line').select(['receipt_id', 'net']).where('receipt_id', 'in', [...ids]).where('payment_difference', '=', true).execute();
+    return new Map(rows.map((row) => [row.receipt_id, [{ net: row.net, paymentDifference: true }]]));
   }
 
   async #seriesRefs(ids: readonly string[]): Promise<Map<string, ReceiptSeriesRef>> {
@@ -815,6 +829,7 @@ export class PgReceiptRepository implements ReceiptRepository {
             imported_asset: hints.has(index + 1),
             private_share_bp: line.privateShareBp ?? 0,
             private_share_note: line.privateShareNote ?? null,
+            payment_difference: line.paymentDifference === true,
           })),
         )
         .execute();

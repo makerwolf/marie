@@ -349,3 +349,77 @@ describe('service period', () => {
     expect(b?.reasons).toContainEqual({ code: 'date_distance', days: 1 });
   });
 });
+
+describe('step 6: an expense receipt whose amount is nearly equal', () => {
+  const movement = (extra: Partial<SuggestTransaction> = {}) => tx({ remaining: 120_02, remittances: [], counterpartyName: null, counterpartyIban: null, bookingDate: '2026-05-20', ...extra });
+  const receipt = (id: string, extra: Partial<SuggestCandidate> = {}): SuggestCandidate => ({
+    kind: 'receipt',
+    receiptDirection: 'expense',
+    differenceAllowed: true,
+    id,
+    number: 'ER-9911',
+    name: 'Papier Müller',
+    openAmount: 120_00,
+    date: '2026-04-01',
+    numbers: ['ER-9911'],
+    ibans: [],
+    ...extra,
+  });
+  const ranked = (candidates: SuggestCandidate[], t = movement()) => rankCandidates(t, candidates, none);
+  const strong = (candidates: SuggestCandidate[], t = movement()) => strongMatchIndex(ranked(candidates, t), { hasOtherProposal: false });
+
+  it('is not proposed by the amount alone', () => {
+    expect(ranked([receipt('r')])).toEqual([]);
+  });
+
+  it('is proposed with one more sign: IBAN, name, date in the text, or at most 3 days', () => {
+    const iban = 'AT611904300234573201';
+    for (const [candidate, t] of [
+      [receipt('r', { ibans: [iban] }), movement({ counterpartyIban: iban })],
+      [receipt('r'), movement({ counterpartyName: 'Papier Müller GmbH' })],
+      [receipt('r', { date: '2026-05-01' }), movement({ remittances: ['POS 01.05. 13:46'] })],
+      [receipt('r', { date: '2026-05-17' }), movement()],
+    ] as const) {
+      const [first] = ranked([candidate], t);
+      expect(first).toMatchObject({ step: 6 });
+      expect(first?.reasons[0]).toEqual({ code: 'amount_near', open: 120_00, remaining: 120_02, difference: 2 });
+      expect(first?.reasons.some((reason) => reason.code === 'amount_differs')).toBe(false);
+      expect(strongMatchIndex(ranked([candidate], t), { hasOtherProposal: false })).toBeNull();
+    }
+    expect(ranked([receipt('r', { date: '2026-05-16' })])).toEqual([]);
+  });
+
+  it('takes 1 to 10 minor units in both directions, not 11', () => {
+    const named = movement({ counterpartyName: 'Papier Müller' });
+    expect(ranked([receipt('r', { openAmount: 120_12 })], named)[0]?.reasons[0]).toMatchObject({ code: 'amount_near', difference: -10 });
+    expect(ranked([receipt('r', { openAmount: 119_92 })], named)[0]?.step).toBe(6);
+    expect(ranked([receipt('r', { openAmount: 119_91 })], named)).toEqual([]);
+    expect(ranked([receipt('r', { openAmount: 120_13 })], named)).toEqual([]);
+  });
+
+  it('is for expense receipts that take a difference line only, and not with a number hit (that stays step 2)', () => {
+    const named = movement({ counterpartyName: 'Papier Müller' });
+    expect(ranked([receipt('r', { differenceAllowed: false })], named)).toEqual([]);
+    expect(ranked([receipt('r', { differenceAllowed: undefined })], named)).toEqual([]);
+    expect(ranked([invoice('i', { openAmount: 120_00, name: 'Papier Müller', numbers: ['RE-1'] })], named)).toEqual([]);
+    expect(ranked([receipt('r', { foreign: true })], named)).toEqual([]);
+    expect(ranked([receipt('r')], movement({ remittances: ['ER-9911'] }))[0]?.step).toBe(2);
+  });
+
+  it('comes after every other step and is no rival of them', () => {
+    const near = receipt('near', { date: '2026-05-20' });
+    const t = movement({ remittances: ['ER-5555 POS 20.05. 09:00'], counterpartyName: 'Papier Müller' });
+    const exact = receipt('exact', { openAmount: 120_02, number: null, numbers: [], name: 'Other', date: '2026-05-20' });
+    const byNumber = receipt('number', { openAmount: 500_00, number: 'ER-5555', numbers: ['ER-5555'], date: '2026-01-01' });
+    expect(ranked([near, byNumber, exact], t).map((entry) => [entry.candidate.id, entry.step])).toEqual([
+      ['exact', 5],
+      ['number', 2],
+      ['near', 6],
+    ]);
+    // step 5 by the date in the text stays very likely next to a step 6 of the same day
+    expect(strong([near, exact], t)).toBe(0);
+    // and so do step 1 and step 4
+    expect(strong([near, receipt('one', { openAmount: 120_02, number: 'ER-5555', numbers: ['ER-5555'] })], t)).toBe(0);
+    expect(strong([near, receipt('four', { openAmount: 120_02, number: null, numbers: [], date: '2026-05-10' })], movement({ counterpartyName: 'Papier Müller' }))).toBe(0);
+  });
+});

@@ -24,7 +24,7 @@ function derive(lines: readonly LineForm[]): Derived {
   return { lines: results, sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true };
 }
 
-function Harness({ initial = [emptyLine({ amount: '120,00', taxCodeKey: 'AT:vat.standard' })], privateShare = true, disabled = false, errors = {} }: { initial?: LineForm[]; privateShare?: boolean; disabled?: boolean; errors?: Record<string, string> }) {
+function Harness({ initial = [emptyLine({ amount: '120,00', taxCodeKey: 'AT:vat.standard' })], privateShare = true, disabled = false, descriptions = false, errors = {} }: { initial?: LineForm[]; privateShare?: boolean; disabled?: boolean; descriptions?: boolean; errors?: Record<string, string> }) {
   const [lines, setLines] = useState<readonly LineForm[]>(initial);
   const [override, setOverride] = useState<OverrideForm>({ open: false, net: '', tax: '', gross: '' });
   return (
@@ -43,6 +43,7 @@ function Harness({ initial = [emptyLine({ amount: '120,00', taxCodeKey: 'AT:vat.
       errors={errors}
       warnings={{}}
       privateShare={privateShare}
+      descriptions={descriptions}
       assets={{ rules: RULES, baseCurrency: 'EUR', creditNote: false, defaultInServiceDate: '15.03.2026' }}
     />
   );
@@ -124,6 +125,46 @@ describe('the private share of a line', () => {
     expect(line().getByText(/Nicht möglich, solange die Zeile einen Privatanteil hat/u)).toBeInTheDocument();
     await user.click(toggle());
     expect(line().getByRole('checkbox', { name: 'Als Anlage aktivieren' })).toBeEnabled();
+  });
+
+  it('splits a private part off a line: two lines, the new one wholly private, without a category field', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness descriptions initial={[emptyLine({ amount: '76,77', taxCodeKey: 'AT:vat.standard' })]} />);
+    await user.click(line().getByRole('button', { name: 'Privaten Teil abspalten' }));
+    const field = line().getByLabelText('Betrag (brutto)');
+    expect(field).toHaveFocus();
+    await user.type(field, '80{Enter}');
+    expect(line().getByRole('alert')).toHaveTextContent('Ganz privat');
+    await user.clear(field);
+    await user.type(field, '1,50{Enter}');
+    const [first, second] = screen.getAllByTestId('amount-line').map((element) => within(element));
+    expect(first?.getByLabelText('Betrag laut Beleg')).toHaveValue('75,27');
+    expect(second?.getByLabelText('Betrag laut Beleg')).toHaveValue('1,50');
+    expect(second?.getByLabelText('Privatanteil in Prozent')).toHaveValue('100');
+    expect(second?.getByLabelText('Beschreibung (freiwillig)')).toHaveValue('Privat');
+    expect(second?.getByLabelText('Beschreibung (freiwillig)')).toHaveFocus();
+    expect(second?.getByText('Privat: keine Kategorie nötig')).toBeInTheDocument();
+    expect(second?.queryByRole('button', { name: 'Privaten Teil abspalten' })).not.toBeInTheDocument();
+    expect(first?.queryByText('Privat: keine Kategorie nötig')).not.toBeInTheDocument();
+  });
+
+  it('closes the split fields with Escape and gives the focus back', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.click(line().getByRole('button', { name: 'Privaten Teil abspalten' }));
+    await user.keyboard('{Escape}');
+    expect(line().queryByLabelText('Betrag (brutto)')).not.toBeInTheDocument();
+    expect(line().getByRole('button', { name: 'Privaten Teil abspalten' })).toHaveFocus();
+  });
+
+  it('sets the whole line private with "Ganz privat"', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    await user.click(toggle());
+    await user.click(line().getByRole('button', { name: 'Ganz privat' }));
+    expect(line().getByLabelText('Privatanteil in Prozent')).toHaveValue('100');
+    expect(line().getByTestId('private-share-effect')).toHaveTextContent('Betrieblich: nichts');
+    expect(line().queryByRole('button', { name: 'Ganz privat' })).not.toBeInTheDocument();
   });
 
   it('is not offered on an income receipt', () => {
