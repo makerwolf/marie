@@ -11,6 +11,7 @@ import { SOURCE_SYSTEM } from './plan.js';
 import type { ImportPlan } from './plan.js';
 import { Problems, rejectedReason } from './reasons.js';
 import type { AppliedInvoiceArchive, AppliedSummary } from './report.js';
+import { fillTitles } from './runner-titles.js';
 import { Refused } from './runner-open.js';
 import { RunnerError, type RunnerOptions, type RunnerPorts } from './runner.js';
 
@@ -114,6 +115,10 @@ export async function applyInvoiceArchiveOnly(plan: ImportPlan, ports: RunnerPor
   const entryIds = new Map<string, string>();
   for (const sourceKind of ['payment_link', 'unlinked_payment']) for (const [sourceId, id] of await refsOf(sourceKind)) entryIds.set(entryRefKey({ sourceKind, sourceId }), id);
   const problems = new Problems();
+  // what was there before the archive is written: new rows take their title from `archived_invoice.import`
+  const invoiceRefs = await refsOf('invoice');
+  const archivedRefs = await refsOf('archived_invoice');
+  const titles = await fillTitles(plan, call, { invoices: invoiceRefs, estimates: await refsOf('estimate'), archived: archivedRefs });
   const invoiceArchive = await applyInvoiceArchive(
     plan,
     { call, readFile: (name) => ports.readFile(name) },
@@ -121,8 +126,8 @@ export async function applyInvoiceArchiveOnly(plan: ImportPlan, ports: RunnerPor
       problems,
       contactIds: await refsOf('contact'),
       entryIds,
-      documentSourceIds: new Set((await refsOf('invoice')).keys()),
-      archivedIds: await refsOf('archived_invoice'),
+      documentSourceIds: new Set(invoiceRefs.keys()),
+      archivedIds: archivedRefs,
       log,
     },
   );
@@ -139,6 +144,7 @@ export async function applyInvoiceArchiveOnly(plan: ImportPlan, ports: RunnerPor
     yearsClosed: [],
     yearsLeftOpen: [],
     ...(invoiceArchive !== undefined && { invoiceArchive }),
+    ...(titles !== undefined && { titles }),
     problems: problems.list(),
   };
 }

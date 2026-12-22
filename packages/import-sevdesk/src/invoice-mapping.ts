@@ -535,6 +535,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       addressBlock: candidate.addressBlock,
       headerText: candidate.headerText,
       footerText: candidate.footerText,
+      title: candidate.title,
       currency: candidate.currency,
       state,
       sourceType: advance ? 'advance' : 'regular',

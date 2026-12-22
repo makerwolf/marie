@@ -148,6 +148,7 @@ export async function applyEstimates(plan: ImportPlan, ports: OpenPartPorts, con
           currency: estimate.currency,
           headerText: estimate.headerText,
           footerText: estimate.footerText,
+          title: estimate.title,
           status: estimate.status,
           lines: estimate.lines.map((line) => ({
             name: line.name,
