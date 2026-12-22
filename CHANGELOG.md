@@ -6,6 +6,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **The name of a line is printed bold** (ADR-0054): invoices and estimates print the name of a line in bold above its
+  description, also with a layout stored before; "Bezeichnung einer Position fett drucken" in the layout switches it off.
+  Issued documents do not change.
 - **A payment that differs from the receipt by a few cents** (ADR-0020, migration 0110): a receipt takes what was really
   paid ("Abweichende Zahlung eintragen"); the difference is booked with the receipt on a category of its own, without
   input tax, and the bank movement is found by the amount paid. A movement up to 0,10 off that fits otherwise is proposed
