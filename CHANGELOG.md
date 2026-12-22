@@ -19,7 +19,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 - The field that asks what a receipt is for shows the four hints used most as buttons; its list opens only once something is typed, so it no
   longer covers "Beleg lesen lassen". After an upload a press on such a button starts the reading at once.
 - The fields of a receipt take less room: what a field is for and why a proposed value asks for a look stand behind an "i" beside the label, and
-  "Bitte prüfen" stands at the right edge of the same row. Errors and warnings stay in sight.
+  "Bitte prüfen" stands at the right edge of the same row, in the amounts too (there also when bank bookings and series are entered). A category
+  or tax code taken from earlier receipts says "Wie bisher". Errors and warnings stay in sight.
 
 ### Fixed
 

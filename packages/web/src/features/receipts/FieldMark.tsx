@@ -7,10 +7,10 @@ const ICON: Record<FieldMarkInfo['level'], IconName> = { supported: 'check', che
 
 /**
  * What the proposal (of the model or of the rules that read the text) for one field is worth (ADR-0030 section 7): a shape and words, never colour alone, and never the number.
- * `supported` is quiet (one short phrase); `check` and `doubt` add the most telling reason as a sentence. The field wires the
- * element to its input (`aria-describedby`), so a screen reader hears it with the field.
+ * `supported` is quiet; the most telling reason of `check` and `doubt` stands behind the "i" of the field (`fieldInfo`). The field wires both
+ * to its input (`aria-describedby`), so a screen reader hears it with the field.
  */
-export function FieldMark({ info, reasonElsewhere = false }: { info: FieldMarkInfo; /** The place shows the reason itself (`fieldInfo` behind the "i" of the field). */ reasonElsewhere?: boolean }) {
+export function FieldMark({ info }: { info: FieldMarkInfo }) {
   const { t } = useI18n();
   // A name from the books was not found in the document: the quiet badge says where it comes from instead.
   const badge = info.source === 'books' && info.level === 'supported' ? t('extraction.mark.books') : t(`extraction.mark.${info.level}`);
@@ -21,31 +21,38 @@ export function FieldMark({ info, reasonElsewhere = false }: { info: FieldMarkIn
         <span className="visually-hidden">{t('extraction.mark.prefix')}</span>
         <span>{badge}</span>
       </span>
-      {info.reason !== undefined && !reasonElsewhere && <span className="mark-reason">{t(`extraction.reason.${info.reason}`)}</span>}
     </span>
   );
 }
 
 /** What stands behind the "i" of a field of the review: why its mark asks for a look, then what the field is for. Undefined when there is neither. */
 export function fieldInfo(mark: FieldMarkInfo | undefined, help: string | undefined, t: Translator['t']): ReactNode {
-  const reason = mark?.reason === undefined ? undefined : t(`extraction.reason.${mark.reason}`);
-  if (reason === undefined) return help;
+  return infoParts(mark?.reason === undefined ? undefined : t(`extraction.reason.${mark.reason}`), help);
+}
+
+/** Several sentences behind one "i", each a paragraph of its own; undefined when there is none. */
+export function infoParts(...texts: readonly (string | undefined)[]): ReactNode {
+  const present = texts.filter((text): text is string => text !== undefined);
+  if (present.length === 0) return undefined;
   return (
     <>
-      <span className="info-tip-part">{reason}</span>
-      {help !== undefined && <span className="info-tip-part"> {help}</span>}
+      {present.map((text) => (
+        <span key={text} className="info-tip-part">
+          {text}{' '}
+        </span>
+      ))}
     </>
   );
 }
 
 /**
  * The quiet mark of a value proposed from the supplier history (ADR-0057 section 6): a kind of its own, not one of the three levels of the
- * model's proposal. Those speak about the document, this one about the books. Wired to its field by `aria-describedby` through `id`.
+ * model's proposal. Those speak about the document, this one about the books. What it means stands behind the "i" (`lineMark`).
  */
-export function HistoryMark({ id }: { id: string }) {
+function HistoryMark() {
   const { t } = useI18n();
   return (
-    <span id={id} className="field-mark" data-source="history" data-testid="history-mark">
+    <span className="field-mark" data-source="history" data-testid="history-mark">
       <span className="mark-badge">
         <Icon name="history" size={16} />
         <span className="visually-hidden">{t('amounts.history.prefix')}</span>
@@ -60,20 +67,29 @@ export function HistoryMark({ id }: { id: string }) {
  * category (ADR-0057 section 6): level `check` (words and an eye, never quiet), a kind of its own for the source. Counted by the note like
  * any other mark that asks for a look; the quiet history mark stands instead when the history proposes the same category.
  */
-export function ContentMark({ id, source, rate = '' }: {
-  id: string;
-  source: 'content' | 'category' | 'document' | 'noTax' | 'foreign';
-  /** `document` only: the rate of the proposed code, which the document does not state. */
-  rate?: string;
-}) {
+function ContentMark({ source }: { source: LineMarkSource }) {
   const { t } = useI18n();
   return (
-    <span id={id} className="field-mark" data-level="check" data-source={source} data-testid="field-mark">
+    <span className="field-mark" data-level="check" data-source={source} data-testid="field-mark">
       <span className="mark-badge">
         <Icon name="eye" size={16} />
         <span className="visually-hidden">{t('extraction.mark.prefix')}</span>
-        <span>{t(source === 'content' ? 'extraction.mark.content' : source === 'document' ? (rate === '' ? 'extraction.mark.document' : 'extraction.mark.documentRate') : source === 'noTax' ? 'extraction.mark.noTax' : source === 'foreign' ? 'extraction.mark.foreign' : 'extraction.mark.category', { rate })}</span>
+        <span>{t('extraction.mark.check')}</span>
       </span>
     </span>
   );
+}
+
+/** Where the category or the tax code of a line was proposed from: the earlier receipts of the supplier, or something that asks for a look. */
+type LineMarkSource = 'content' | 'category' | 'document' | 'noTax' | 'foreign';
+
+/**
+ * The mark of a category or tax code and the sentence behind the "i" of its field that says where the proposal comes from. `rate`: the rate of the
+ * proposed code, named where the document does not state it (`document`).
+ */
+export function lineMark(source: 'history' | LineMarkSource | undefined, t: Translator['t'], rate?: string): { mark: ReactNode; info: string | undefined } {
+  if (source === undefined) return { mark: undefined, info: undefined };
+  if (source === 'history') return { mark: <HistoryMark />, info: t('amounts.history.info') };
+  const info = source === 'document' && rate !== undefined ? t('extraction.mark.documentRate', { rate }) : t(`extraction.mark.${source}`);
+  return { mark: <ContentMark source={source} />, info };
 }
