@@ -5,6 +5,10 @@ import { useI18n } from '../../i18n';
 import { Field } from '../../ui/Field';
 import styles from '../../ui/Combobox.module.css';
 import { useFloatingList } from '../../ui/useFloatingList';
+import hintStyles from './ExtractionHintField.module.css';
+
+/** How many of the hints used most stand as buttons under the field. */
+const FREQUENT = 4;
 
 /** Case, accents and "ß" folded: "Müll" is found by "mull", "Straße" by "strasse". */
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss');
@@ -19,9 +23,10 @@ export function filterHints(hints: readonly string[], typed: string): readonly s
 
 /**
  * The hint of the person for the Belegerkennung (what kind of document this is): one short line, at most 200 characters; it helps the model choose the
- * category and is never booked. A text field with suggestions: the hints receipts of the organization hold already, most used first, narrowed while
- * typing. Arrow keys move, Enter or a click takes the highlighted one (Enter with none highlighted does what it does in any field), Escape closes the
- * list only. Free text stays free; without hints, or when they cannot be loaded, it is a plain field.
+ * category and is never booked. The four hints used most stand as buttons under the field; a second press takes the hint back. The list of all hints
+ * receipts of the organization hold already (most used first) opens only once something is typed, or with the arrow key down, so that it does not cover
+ * what stands below a field that is to stay empty. Arrow keys move, Enter or a click takes the highlighted one (Enter with none highlighted does what
+ * it does in any field), Escape closes the list only. Free text stays free; without hints, or when they cannot be loaded, it is a plain field.
  */
 export function ExtractionHintField({
   value,
@@ -93,49 +98,57 @@ export function ExtractionHintField({
         {(aria) => {
           const listId = `${aria.id}-list`;
           return (
-            <div className={styles['wrap']} ref={wrapRef}>
-              <input
-                className="input"
-                {...aria}
-                type="text"
-                role="combobox"
-                aria-expanded={shown}
-                aria-controls={listId}
-                aria-autocomplete="list"
-                {...(current >= 0 && { 'aria-activedescendant': `${aria.id}-option-${current}` })}
-                value={value}
-                onChange={(event) => {
-                  onChange(event.target.value);
-                  setOpen(true);
-                  setActive(-1);
-                }}
-                onFocus={() => {
-                  setOpen(true);
-                  void used.refetch();
-                }}
-                onClick={() => setOpen(true)}
-                onBlur={() => {
-                  setOpen(false);
-                  setActive(-1);
-                }}
-                onKeyDown={onKeyDown}
-                maxLength={200}
-                autoComplete="off"
-                readOnly={readOnly}
-                autoFocus={autoFocus}
-                name="extractionHint"
-                data-testid={testId}
-              />
-              {shown && (
-                <ul id={listId} role="listbox" aria-label={t('receipts.hint.used')} className={styles['list']} {...(floating !== null && { style: floating })} onMouseDown={(event) => event.preventDefault()}>
-                  {results.map((text, index) => (
-                    <li key={text} id={`${aria.id}-option-${index}`} role="option" aria-selected={index === current} data-active={index === current} className={styles['option']} onMouseMove={() => setActive(index)} onClick={() => choose(text)}>
-                      <span>{text}</span>
-                    </li>
+            <>
+              <div className={styles['wrap']} ref={wrapRef}>
+                <input
+                  className="input"
+                  {...aria}
+                  type="text"
+                  role="combobox"
+                  aria-expanded={shown}
+                  aria-controls={listId}
+                  aria-autocomplete="list"
+                  {...(current >= 0 && { 'aria-activedescendant': `${aria.id}-option-${current}` })}
+                  value={value}
+                  onChange={(event) => {
+                    onChange(event.target.value);
+                    setOpen(event.target.value.trim() !== '');
+                    setActive(-1);
+                  }}
+                  onFocus={() => void used.refetch()}
+                  onBlur={() => {
+                    setOpen(false);
+                    setActive(-1);
+                  }}
+                  onKeyDown={onKeyDown}
+                  maxLength={200}
+                  autoComplete="off"
+                  readOnly={readOnly}
+                  autoFocus={autoFocus}
+                  name="extractionHint"
+                  data-testid={testId}
+                />
+                {shown && (
+                  <ul id={listId} role="listbox" aria-label={t('receipts.hint.used')} className={styles['list']} {...(floating !== null && { style: floating })} onMouseDown={(event) => event.preventDefault()}>
+                    {results.map((text, index) => (
+                      <li key={text} id={`${aria.id}-option-${index}`} role="option" aria-selected={index === current} data-active={index === current} className={styles['option']} onMouseMove={() => setActive(index)} onClick={() => choose(text)}>
+                        <span>{text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              {hints.length > 0 && (
+                // The mouse leaves the focus where it is: Enter in the field still confirms after a click on a button.
+                <div className={hintStyles['frequent']} role="group" aria-label={t('receipts.hint.frequent')} onMouseDown={(event) => event.preventDefault()}>
+                  {hints.slice(0, FREQUENT).map((text) => (
+                    <button key={text} type="button" className={hintStyles['hint']} title={text} aria-pressed={value.trim() === text} disabled={readOnly} onClick={() => choose(value.trim() === text ? '' : text)}>
+                      {text}
+                    </button>
                   ))}
-                </ul>
+                </div>
               )}
-            </div>
+            </>
           );
         }}
       </Field>
