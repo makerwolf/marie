@@ -596,7 +596,8 @@ function LineEditor({
           {codeMark === 'history' && <HistoryMark id={`${id}-code-mark`} />}
           {codeMark === 'category' && <ContentMark id={`${id}-code-mark`} source="category" />}
           {(codeMark === 'document' || codeMark === 'noTax' || codeMark === 'foreign') && <ContentMark id={`${id}-code-mark`} source={codeMark} />}
-          {error('taxCode') !== undefined && <div className="field-error">{error('taxCode')}</div>}
+          {/* The server's refusal of tax on an owed line says what OwedTax says beside it, with the button: once is enough. */}
+          {error('taxCode') !== undefined && !(owedCode !== undefined && lineTaxState(line, result) === 'nonzero') && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
           {taxCodes.find((code) => code.key === line.taxCodeKey)?.noInputDeduction === true && (
             <div className={styles['warn']} id={`${id}-code-hint`}>
@@ -809,7 +810,8 @@ function OwedTax({ id, line, result, code, currency, owed, disabled, onClear }: 
   const still = line.taxTyped && line.tax.trim() !== '' ? line.tax : result?.tax !== null && result?.tax !== undefined && result.tax !== 0 ? i18n.money(result.tax, currency) : `${line.rate} %`;
   return (
     <div className={styles['owed']} id={id} ref={box} tabIndex={-1} data-testid="owed-tax">
-      <p>{t(key, { rate: i18n.percentBp(code.rateBp), detail })}</p>
+      {/* With tax on the line it is open whether the invoice shows VAT: then only the question stands here. */}
+      {state !== 'nonzero' && <p>{t(key, { rate: i18n.percentBp(code.rateBp), detail })}</p>}
       {state === 'nonzero' && (
         <>
           <p className="field-error" id={`${id}-wrong`}>

@@ -1739,7 +1739,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   again (reversing alone is safe); a title added by "Titel nachholen" to an issued document is printed if that document is reopened and issued
   again.
 
+- No VAT on a document whose recipient owes it (built 2026-12-22, no migration, ADR-0057 "As built (2026-12-22, no VAT on a document whose
+  recipient owes it)"): with a reverse-charge or intra-Community code the review page fixes the tax of a line at 0 and shows a sentence in place
+  of rate and tax; marking ready, booking and the posting policy refuse such a line with tax (`line_tax_on_recipient_owed`,
+  `tax_on_recipient_owed`). The account mapping of the import still accepts such a code for a source rate of 20 % (the receipt stays in review);
+  one acquisition code at 20 % only (goods at 10, 13 or 4.9 % have none; asked, not decided); the deduction named follows the tax profile of
+  today; seen in e2e screenshots only (German, light); the sentences were not read by the owner. Three entries booked the wrong way in 2026
+  were reversed on 2026-12-22, the corrected ones wait for the owner's approval to be posted; years to 2024 were not searched. The test
+  "removes the partial file when the connection breaks off" of `backup-archive-service.test.ts` failed once in a full `pnpm check` that day.
+
 ## Waiting for the owner
+
+- No VAT with reverse charge and intra-Community acquisition (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. On a receipt in review choose "Innergemeinschaftlicher Erwerb": rate and tax give way to a sentence and
+  the amount stays. Read the sentences. Say whether codes for acquisitions at 10, 13 and 4.9 % should follow.
 
 - Hints as buttons (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Upload a
   receipt, press one of the buttons beside "Gleich lesen als:" (the reading starts at once); upload another and leave the field empty.
