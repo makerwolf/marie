@@ -24,6 +24,8 @@ import {
   type DirectIncomeRow,
   type EntrySourceType,
   type EntryStatus,
+  type MoneyFlowDay,
+  type MoneyFlowQuery,
   type NewAccount,
   type DebitTotal,
   type EntryFilter,
@@ -289,6 +291,26 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       }
     }
     return [...sums.values()];
+  }
+
+  async moneyFlowByDay(query: MoneyFlowQuery): Promise<readonly MoneyFlowDay[]> {
+    const money = new Set(query.moneyAccountIds);
+    const without = new Set(query.withoutAccountIds ?? []);
+    const days = new Map<string, { moneyIn: number; moneyOut: number }>();
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted' || entry.sourceType === 'opening') continue;
+      if ((query.from !== undefined && entry.entryDate < query.from) || (query.to !== undefined && entry.entryDate > query.to)) continue;
+      const lines = entry.lines.filter((line) => line.currency === query.currency);
+      if (!lines.some((line) => money.has(line.accountId))) continue;
+      const net = lines.filter((line) => money.has(line.accountId) || without.has(line.accountId)).reduce((sum, line) => sum + line.amount, 0);
+      if (net === 0) continue;
+      const day = days.get(entry.entryDate) ?? { moneyIn: 0, moneyOut: 0 };
+      const reversal = (entry.reversesEntryId ?? null) !== null;
+      if (net > 0 !== reversal) day.moneyIn += net;
+      else day.moneyOut -= net;
+      days.set(entry.entryDate, day);
+    }
+    return [...days].map(([date, day]) => ({ date, ...day })).sort((a, b) => (a.date < b.date ? -1 : 1));
   }
 
   async accountLines(accountIds: readonly string[], range: { readonly from: string; readonly to: string }): Promise<readonly AccountLine[]> {

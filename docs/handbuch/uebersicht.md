@@ -2,7 +2,7 @@
 
 Die Übersicht ist die erste Seite nach der Anmeldung. Sie zeigt auf einen Blick, was auf Sie wartet,
 was dem Finanzamt gehört, wer Ihnen Geld schuldet und wie das Jahr bisher läuft. Die Seite
-entsteht aus einer einzigen Abfrage und ändert nichts an den Büchern.
+ändert nichts an den Büchern.
 
 ## Wo Sie es finden
 
@@ -21,6 +21,8 @@ Von oben nach unten:
 |---|---|
 | **Einrichtung** | Die Einrichtungsliste, solange etwas offen ist (siehe unten). |
 | Hinweis zu den Steuerregeln | Wenn die Regeln des Landes bald enden: "Die Steuerregeln für Österreich reichen bis … Bitte MARIE vor dem Jahreswechsel aktualisieren." |
+| **Heute offen** | Belege in Prüfung und offene Rechnungen mit ihrem Betrag, Stand heute. |
+| **Geld rein, Geld raus** | Was in einem Zeitraum auf Ihre Konten kam und davon abging, als Zahlen und Diagramm. |
 | **Was zu tun ist** | Zähler dessen, was wartet, jeder mit einem Link auf die passende Liste. |
 | **Wiederkehrende Belege** | Hinweise zu Serien wiederkehrender Belege, nur wenn es etwas zu melden gibt. |
 | **Umsatzsteuer** | Der Stand der Umsatzsteuer und die Meldezeiträume, die noch nicht eingereicht sind. |
@@ -29,6 +31,42 @@ Von oben nach unten:
 
 Was Ihre Berechtigungen nicht erlauben, lässt MARIE weg: Fehlt das Recht für die Bank, fehlen die
 Bankzeilen; fehlt das Recht für Rechnungen, fehlt der Abschnitt **Offene Rechnungen**.
+
+## Heute offen
+
+Zwei Zahlen vom heutigen Tag. Der Zeitraum weiter unten ändert sie nicht.
+
+- **Belege in Prüfung**: Belege im Eingang und in Prüfung, darunter, wie viele bereit zum Buchen sind.
+- **Offene Rechnungen**: der offene Betrag, die Zahl der Rechnungen und wie viele davon überfällig sind.
+
+## Geld rein, Geld raus
+
+Der Abschnitt zeigt, was auf Bank und Kassa gebucht ist, samt Umsatzsteuer. **Das ist nicht der Gewinn**: Auch
+Privatentnahmen, Zahlungen ans Finanzamt und Anschaffungen gehen vom Konto. Den Gewinn zeigt **Jahr bisher**.
+
+Über dem Diagramm wählen Sie:
+
+- den **Zeitraum**, wie in den Listen: Monat, Quartal, Jahr, alles oder eigene Tage. Am Anfang steht dieses Jahr;
+- das **Konto**: alle, ein Bankkonto oder die Kassa;
+- **Ohne Privates**: Privatentnahmen, Privateinlagen und die Einkommensteuer zählen dann nicht mit.
+
+Darunter stehen **Reingekommen**, **Rausgegangen**, **Unterm Strich** und **Neue Belege**. Bei den Beträgen steht das Vorjahr:
+dieselben Tage ein Jahr davor, bei einem laufenden Zeitraum nur bis heute. **Neue Belege** zählt nach dem Tag, an dem ein
+Beleg in MARIE angekommen ist, nicht nach dem Belegdatum. Nach einem Import sind das alle übernommenen Belege auf einmal; die
+Zahl darunter sagt, wie viele aus dem alten System kamen.
+
+Im Diagramm steht nach oben, was hereinkam, und nach unten, was hinausging. Die Linie zeigt, was unterm Strich blieb. Zeigen
+Sie auf eine Säule, um ihre Beträge zu lesen. Ein Klick öffnet diesen Monat, ein Klick auf einen einzelnen Tag das
+[Journal](journal.md) dieses Tages; **Ganzes Jahr** führt zurück. Mit der Tastatur wechseln Sie mit den Pfeiltasten von Säule zu
+Säule. **Als Tabelle** zeigt alle Werte.
+
+Was nicht zählt:
+
+- Überträge zwischen Ihren eigenen Konten. Haben Sie ein einzelnes Konto gewählt, zählen sie mit, wie auf dem Kontoauszug.
+- Eröffnungssalden und Entwürfe.
+- Stornierte Buchungen: Das Storno wird auf derselben Seite abgezogen.
+- Kontobewegungen, die noch nicht gebucht sind. Gibt es welche, nennt ein Link ihre Zahl.
+- Beträge in einer anderen Währung als der Grundwährung.
 
 ## Was zu tun ist
 

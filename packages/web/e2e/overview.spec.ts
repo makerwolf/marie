@@ -5,7 +5,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, saveScreenshot, test } from './fixtures.ts';
 import { makePdf } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
@@ -102,6 +102,69 @@ test('a book with work: figures, counts and the links to the lists', async () =>
   await page.goto('/');
   await page.getByRole('link', { name: 'Umsatzsteuer öffnen' }).click();
   await expect(page).toHaveURL(/\/vat/u);
+});
+
+test('money in and out: the figures of a year, into a month by its column, back to the year, and the filters', async () => {
+  const accounts = await owner.command<{ accounts: { id: string; kind: string; systemRole: string | null }[] }>('account.list', { activeOnly: true });
+  const role = (name: string): string => (accounts.accounts.find((account) => account.systemRole === name) as { id: string }).id;
+  const kind = (name: string): string => (accounts.accounts.find((account) => account.kind === name && account.systemRole === null) as { id: string }).id;
+  const post = async (entryDate: string, lines: [string, number][]): Promise<void> => {
+    const draft = await owner.command<{ id: string }>('journal.draft.create', { entryDate, description: 'Buchung', lines: lines.map(([accountId, amount]) => ({ accountId, amount, currency: 'EUR' })) });
+    await owner.command('journal.post', { id: draft.id });
+  };
+  // Last year, so that the test does not depend on the day it runs: every month something came in and went out, in August more went out.
+  const [bank, cash, income, expense, privately] = [role('bank'), role('cash'), kind('income'), kind('expense'), role('private')];
+  const months: [number, number][] = [[3200, 1450], [2800, 1900], [4650, 2100], [3900, 1250], [5200, 2700], [4100, 1650], [2300, 1800], [900, 2950], [4800, 2050], [6100, 2400], [5500, 1700], [7250, 3300]];
+  for (const [index, [came, went]] of months.entries()) {
+    const month = `${YEAR - 1}-${String(index + 1).padStart(2, '0')}`;
+    await post(`${month}-12`, [[bank, came * 100], [income, -came * 100]]);
+    await post(`${month}-20`, [[bank, -went * 100], [expense, went * 100]]);
+  }
+  await post(`${YEAR - 1}-03-25`, [[bank, -50_000], [privately, 50_000]]);
+  await post(`${YEAR - 1}-03-26`, [[cash, 20_000], [bank, -20_000]]);
+  await post(`${YEAR - 2}-06-10`, [[bank, 4_000_000], [income, -4_000_000]]);
+
+  await page.goto('/');
+  await expect(page.getByTestId('tile-invoices')).toContainText(/1\.200,00\s€/u);
+  await expect(page.getByTestId('tile-review')).toContainText('1');
+  await page.getByLabel('Zeitraum', { exact: true }).selectOption('lastYear');
+  await expect(page).toHaveURL(/period=last-year/u);
+  await expect(page.getByRole('link', { name: 'Übersicht' })).toHaveAttribute('aria-current', 'page');
+  // 50 700 came in; 25 250 and the 500 withdrawn went out; the 200 put into the cash box are neither.
+  await expect(page.getByTestId('tile-in')).toContainText(/50\.700,00\s€/u);
+  await expect(page.getByTestId('tile-in')).toContainText(/Vorjahr: 40\.000,00\s€ \(\+27\s%\)/u);
+  await expect(page.getByTestId('tile-out')).toContainText(/25\.750,00\s€/u);
+  await captureScreen(page, '123-overview-money-year');
+
+  const columns = page.getByRole('group', { name: /Abschnitte des Zeitraums/u });
+  await columns.getByRole('link', { name: /^August/u }).hover();
+  await expect(page.getByTestId('money-tip')).toContainText(/-2\.050,00\s€/u);
+  await saveScreenshot(page, 'de-AT-light', '125-overview-money-hover', false);
+  // By keyboard: one tab stop, the arrows walk, Enter opens the month.
+  await columns.getByRole('link', { name: /^Jänner/u }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(columns.getByRole('link', { name: /^März/u })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`period=${YEAR - 1}-03`, 'u'));
+  await expect(page.getByTestId('tile-out')).toContainText(/2\.600,00\s€/u);
+  await expect(columns.getByRole('link')).toHaveCount(31);
+  await captureScreen(page, '126-overview-money-month');
+  await page.getByLabel('Ohne Privates').check();
+  await expect(page.getByTestId('tile-out')).toContainText(/2\.100,00\s€/u);
+  await page.getByLabel('Konto', { exact: true }).selectOption({ label: 'Kassa' });
+  await expect(page.getByTestId('tile-in')).toContainText(/200,00\s€/u);
+  await page.reload();
+  await expect(page.getByTestId('tile-in')).toContainText(/200,00\s€/u);
+  await page.getByRole('link', { name: `Ganzes Jahr ${YEAR - 1}` }).click();
+  await expect(columns.getByRole('link')).toHaveCount(12);
+
+  await page.goto('/?period=last-year');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(page.getByTestId('tile-in')).toContainText(/50\.700,00\s€/u);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page scrolls sideways').toBeLessThanOrEqual(0);
+  await captureScreen(page, '124-overview-money-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 test('keyboard: the shortcut g u and the palette lead here, and the page has no sideways scroll on a phone', async () => {

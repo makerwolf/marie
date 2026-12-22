@@ -37,6 +37,7 @@ import { JournalDetail } from '../features/journal/JournalDetail';
 import { JOURNAL_FILTER_OPTIONS } from '../features/journal/journalFilters';
 import { isImportStep, type ImportStep } from '../features/import/importModel';
 import { OverviewPage } from '../features/overview/OverviewPage';
+import { parseOverviewSearch, type OverviewSearch } from '../features/overview/moneyFlowModel';
 import { BANK_FILTER_OPTIONS, isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
 import { isKeyBackTarget, type KeyBackTarget } from '../features/bank/connectionModel';
 import { isReceiptTab, RECEIPT_FILTER_OPTIONS, SEARCH_MAX, type ReceiptTab } from '../features/receipts/receiptModel';
@@ -241,7 +242,14 @@ const appRoute = createRoute({
   notFoundComponent: NotFound,
 });
 
-const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: OverviewPage });
+const indexRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/',
+  validateSearch: (search: Record<string, unknown>): OverviewSearch => parseOverviewSearch(search),
+  component: function OverviewRoute() {
+    return <OverviewPage search={indexRoute.useSearch()} />;
+  },
+});
 
 const receiptsRoute = createRoute({
   getParentRoute: () => appRoute,
