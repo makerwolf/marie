@@ -7,7 +7,8 @@ export default defineConfig({
     projects: [
       // Everything but the web app runs in Node. The web package has its own project (jsdom, React Testing Library).
       // The global setup names and, at the end, drops the test databases of the run (packages/db/src/test-run.ts).
-      { test: { name: 'node', include: ['packages/*/src/**/*.test.ts'], exclude: ['packages/web/**', '**/node_modules/**'], globalSetup: ['packages/db/src/test-run.ts'] } },
+      // Before it, in both projects: one test run at a time on this machine (scripts/test-lock.mjs).
+      { test: { name: 'node', include: ['packages/*/src/**/*.test.ts'], exclude: ['packages/web/**', '**/node_modules/**'], globalSetup: ['scripts/test-lock.mjs', 'packages/db/src/test-run.ts'] } },
       'packages/web',
     ],
   },
