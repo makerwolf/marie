@@ -582,7 +582,7 @@ export const importDe = {
   'import.archive.button': 'Rechnungen nachholen',
   'import.archive.button.titles': 'Titel nachholen',
   'import.archive.button.both': 'Rechnungen und Titel nachholen',
-  'import.archive.irreversible': 'Eine Rechnung im Archiv lässt sich nicht mehr ändern oder löschen; nur ihr Titel.',
+  'import.archive.irreversible': 'Eine Rechnung im Archiv lässt sich nicht mehr löschen, und ändern lässt sich nur noch ihr Titel.',
   'import.archive.irreversible.titles': 'Die Titel lassen sich danach jederzeit ändern.',
   'import.archive.confirm': 'Jetzt ins Archiv legen',
   'import.archive.confirm.titles': 'Jetzt Titel übernehmen',
