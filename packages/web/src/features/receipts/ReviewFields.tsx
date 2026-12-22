@@ -30,11 +30,19 @@ import {
   type LineForm,
   type ReviewForm,
 } from './reviewForm';
+import { parsePercentText } from '../../lib/moneyInput';
 import { bookingEntryOf, useTaxCodes } from './taxCodes';
 import { useRememberAutoBooked } from '../bank/AutoBookedNotice';
 import { useDebounced } from './useDebounced';
 import { PaymentCard, usePaymentChoice } from './PaymentCard';
+import { differenceAllowed, newDifference } from './paymentDifferenceModel';
+import { PaymentDifference } from './PaymentDifference';
 import { useLineProposals } from './useLineProposals';
+
+function whollyPrivate(line: LineForm): boolean {
+  const share = line.privateShare === null ? undefined : parsePercentText(line.privateShare.percent);
+  return share?.ok === true && share.basisPoints === 10_000;
+}
 
 /** The text of a server check in the current language; a check this app has no sentence for shows the server's own. */
 export function checkMessage(i18n: Translator, check: Check): string {
@@ -49,7 +57,8 @@ function signatureOfLines(form: ReviewForm): string {
 
 /** A form-state signature that ignores the identity of rows: what the person would call "changed". */
 function signature(form: ReviewForm): string {
-  return JSON.stringify({ header: form.header, lines: form.lines.map(({ key: _key, ...rest }) => rest), override: form.override });
+  const difference = form.difference === null ? null : { ...form.difference, preselect: undefined };
+  return JSON.stringify({ header: form.header, lines: form.lines.map(({ key: _key, ...rest }) => rest), override: form.override, difference });
 }
 
 export interface ReviewApi {
@@ -62,6 +71,8 @@ export interface ReviewApi {
   readonly dirty: boolean;
   readonly canMarkReady: boolean;
   readonly canBook: boolean;
+  /** Opens the block of the payment difference with this amount (minor units) as what was paid; false where it is not allowed. */
+  readonly takeDifference: (paid: number) => boolean;
 }
 
 /**
@@ -75,7 +86,12 @@ export function ReviewFields({
   onBook,
   locked = false,
   externalErrors,
+  paidFromAddress,
+  onPaidTaken,
 }: {
+  /** `?paid=` of the address (minor units): the block of the payment difference opens with it, once. */
+  paidFromAddress?: number | undefined;
+  onPaidTaken?: () => void;
   /** Codes of refusals by field key from outside the form (the booking refused a private share, ADR-0051): worded here, in the current language. */
   externalErrors?: Readonly<Record<string, string>>;
   /** The person may not change receipts (read-only role). */
@@ -127,6 +143,9 @@ export function ReviewFields({
 
   const proposals = useLineProposals(receipt.id, !readOnly && receipt.series === null);
 
+  // The lines of the document: the payment difference is no line of it, and the form holds it apart.
+  const documentLines = useMemo(() => receipt.lines.filter((line) => !line.paymentDifference), [receipt.lines]);
+
   // --- the marks of a model's proposal (ADR-0030): only while the receipt holds the proposed value and the person has not changed it here
   const reference = useMemo(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, storedCurrency), baseAmount: (minor) => i18n.amount(minor, baseCurrency), percentBp: (bp) => i18n.percentBp(bp) }), [receipt, i18n, storedCurrency, baseCurrency]);
   const untouched = (name: FieldName): boolean => {
@@ -161,10 +180,10 @@ export function ReviewFields({
   };
   // The marks of the lines (ADR-0057 section 6): a category from the content of the document stands until the person changes it; the quiet mark of the supplier history
   // stands instead when the history proposes the same category. Both the marks and the note's count come from `marksOf` and `lineMarksOf` with this state.
-  const historyAgreement = useMemo(() => historyAgreementOf(receipt.lines, proposals.data), [receipt.lines, proposals.data]);
+  const historyAgreement = useMemo(() => historyAgreementOf(documentLines, proposals.data), [documentLines, proposals.data]);
   const lineState: LineState = {
     untouched: (position, field) => {
-      const index = receipt.lines.findIndex((line) => line.position === position);
+      const index = documentLines.findIndex((line) => line.position === position);
       const now = form.lines[index];
       const was = reference.lines[index];
       if (now === undefined || was === undefined) return false;
@@ -177,12 +196,12 @@ export function ReviewFields({
     const byKey = new Map<string, LineMark>();
     if (readOnly) return byKey;
     for (const [position, mark] of lineMarksOf(receipt.extraction, lineState)) {
-      const line = form.lines[receipt.lines.findIndex((candidate) => candidate.position === position)];
+      const line = form.lines[documentLines.findIndex((candidate) => candidate.position === position)];
       if (line !== undefined) byKey.set(line.key, mark);
     }
     return byKey;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lineState is rebuilt every render from the form and the history agreement
-  }, [readOnly, receipt.extraction, receipt.lines, form.lines, reference.lines, historyAgreement]);
+  }, [readOnly, receipt.extraction, documentLines, form.lines, reference.lines, historyAgreement]);
   const markOf = (name: FieldName): ReactNode => (marks[name] === undefined ? undefined : <FieldMark info={marks[name]} />);
   const statedTotals = statedTotalsOf(receipt);
 
@@ -222,7 +241,7 @@ export function ReviewFields({
     const stored = [...data.lines].sort((a, b) => a.position - b.position);
     const targets = form.lines.filter((line) => !isBlankLine(line));
     // the proposals are for the stored lines; the form is the stored receipt (nothing typed), so line n is line n
-    if (stored.length === 0 || stored.length !== targets.length || stored.length !== receipt.lines.length) return;
+    if (stored.length === 0 || stored.length !== targets.length || stored.length !== documentLines.length) return;
     applied.current = true;
     const marks = new Map<string, ProposedValues>();
     const changes = new Map<string, Partial<LineForm>>();
@@ -231,7 +250,8 @@ export function ReviewFields({
       const values: { accountId?: string; taxCodeKey?: string } = {};
       let change: Partial<LineForm> = {};
       let accountNow = line.accountId;
-      if (line.accountId === null && proposal.accountId !== null) {
+      // a wholly private line needs no category (ADR-0051), so none is proposed for it
+      if (line.accountId === null && proposal.accountId !== null && !whollyPrivate(line)) {
         const account = accounts.find((candidate) => candidate.id === proposal.accountId);
         if (account !== undefined) {
           accountNow = account.id;
@@ -256,15 +276,15 @@ export function ReviewFields({
     setForm(next);
     setProposed(marks);
     setProposedSignature(signature(next));
-  }, [proposals.data, readOnly, formIsStored, accountsQuery.data, taxCodeList.isPending, form, accounts, taxCodes, income, i18n, receipt.lines.length]);
+  }, [proposals.data, readOnly, formIsStored, accountsQuery.data, taxCodeList.isPending, form, accounts, taxCodes, income, i18n, documentLines.length]);
   // Earlier receipts of the supplier disagreed and nothing could be proposed: one sentence, while a line still lacks its category.
   const historyNote =
-    !readOnly && proposals.data?.mixed === true && proposals.data.lines.every((line) => line.accountId === null) && form.lines.some((line) => line.accountId === null)
+    !readOnly && proposals.data?.mixed === true && proposals.data.lines.every((line) => line.accountId === null) && form.lines.some((line) => line.accountId === null && !whollyPrivate(line))
       ? t('amounts.history.mixed', { supplier: receipt.supplierName ?? receipt.supplierVatId ?? '' })
       : undefined;
 
   // --- errors by field ---------------------------------------------------------------------------------------------
-  const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks), [dirty, receipt.checks]);
+  const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks, receipt.lines.findIndex((line) => line.paymentDifference) + 1), [dirty, receipt.checks, receipt.lines]);
   const errors: Record<string, string> = { ...Object.fromEntries(Object.entries(externalErrors ?? {}).map(([field, code]) => [field, i18n.has(`error.domain.${code}`) ? i18n.t(`error.domain.${code}` as 'error.domain.asset_on_credit_note') : code])), ...serverErrors };
   const warnings: Record<string, string> = {};
   // A total the lines do not add up to is said beside the stated total, where the document's value stands; elsewhere in the amount block.
@@ -299,6 +319,7 @@ export function ReviewFields({
         currency,
         paymentHints: receipt.paymentHints,
         offersStatedTax,
+        differenceName: t('payDiff.defaultName'),
         accountName: (id) => accounts.find((account) => account.id === id)?.name,
         ...(assetRules !== undefined && { assetClasses: assetRules.classes }),
       });
@@ -308,21 +329,34 @@ export function ReviewFields({
         setServerErrors(translated);
         throw new FormProblems();
       }
-      return callCommand('receipt.update', built.input);
+      const updated = await callCommand('receipt.update', built.input);
+      // An amount paid equal to the document's is no difference: the block closes.
+      if (form.difference !== null && built.input.lines?.some((line) => line.paymentDifference) !== true) {
+        const without = { ...form, difference: null };
+        setForm(without);
+        setBaseline(signature(without));
+      } else setBaseline(signature(form));
+      return updated;
     },
     onSuccess: async (updated) => {
       setServerErrors({});
-      setBaseline(signature(form));
       setProposedSignature(null);
       setSaved(true);
       void client.invalidateQueries({ queryKey: ['command', 'receipt.line_proposals'] });
+      void client.invalidateQueries({ queryKey: ['command', 'bank_transaction.suggest_for_receipt'] });
       client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
     },
     onError: (error) => {
       if (error instanceof FormProblems) return;
       if (error instanceof ApiError) {
-        const mapped = fieldOfValidationError(error);
+        if (error.code?.startsWith('payment_difference') === true) {
+          setServerErrors({ difference: describeError(error, i18n).message });
+          return;
+        }
+        let mapped = fieldOfValidationError(error);
+        // The payment difference is sent after the lines of the document.
+        if (mapped !== undefined && form.difference !== null && mapped.field.startsWith(`line.${form.lines.filter((line) => !isBlankLine(line)).length}.`)) mapped = { field: 'difference', message: mapped.message };
         const shareField = privateShareFieldOf(error);
         if (mapped !== undefined) setServerErrors({ [mapped.field]: mapped.message });
         else if (shareField !== undefined) setServerErrors({ [shareField]: describeError(error, i18n).message });
@@ -360,12 +394,35 @@ export function ReviewFields({
 
   const canMarkReady = !readOnly && (receipt.status === 'needs_review' || receipt.status === 'inbox' || (receipt.status === 'ready' && dirty));
   const canBook = !readOnly && receipt.status === 'ready' && !dirty;
-  const paymentChoice = usePaymentChoice(receipt, dirty, receipt.currency !== null && receipt.currency !== session.organization.baseCurrency, canMarkReady || canBook);
+  const paymentChoice = usePaymentChoice(receipt, dirty, receipt.currency !== null && receipt.currency !== session.organization.baseCurrency, canMarkReady || canBook, differenceAllowed(receipt, baseCurrency));
   const bookNow = () => (canMarkReady ? markReady.mutate(true) : onBook());
   const bookOther = () => (canMarkReady ? markReady.mutate('form') : onBook({ autoDraft: false }));
+  // --- the payment difference (no line of the document) --------------------------------------------------------------
+  const allowsDifference = !readOnly && differenceAllowed({ direction: receipt.direction, kind: form.header.kind, currency }, baseCurrency);
+  const [differenceFocus, setDifferenceFocus] = useState(0);
+  const setDifference = useCallback((difference: ReviewForm['difference']) => setForm((current) => ({ ...current, difference })), []);
+  const takeDifference = useCallback(
+    (paid: number): boolean => {
+      if (!allowsDifference) return false;
+      const text = i18n.amount(paid, currency);
+      setForm((current) => ({ ...current, difference: current.difference === null ? newDifference(text) : { ...current.difference, paid: text } }));
+      setDifferenceFocus((value) => value + 1);
+      return true;
+    },
+    [allowsDifference, i18n, currency],
+  );
+  // `?paid=`: once, only where allowed and no difference is stored; the parameter leaves the address either way.
+  const paidTaken = useRef(false);
   useEffect(() => {
-    onApi({ save: saveNow, markReady: () => markReady.mutate(false), readyAndBook: () => markReady.mutate(true), book: () => onBook(), dirty, canMarkReady, canBook });
-  }, [onApi, saveNow, markReady, onBook, dirty, canMarkReady, canBook]);
+    if (paidFromAddress === undefined || paidTaken.current) return;
+    paidTaken.current = true;
+    if (form.difference === null) takeDifference(paidFromAddress);
+    onPaidTaken?.();
+  }, [paidFromAddress, form.difference, takeDifference, onPaidTaken]);
+
+  useEffect(() => {
+    onApi({ save: saveNow, markReady: () => markReady.mutate(false), readyAndBook: () => markReady.mutate(true), book: () => onBook(), dirty, canMarkReady, canBook, takeDifference });
+  }, [onApi, saveNow, markReady, onBook, dirty, canMarkReady, canBook, takeDifference]);
 
   const setHeader = (change: Partial<ReviewForm['header']>): void => setForm((current) => ({ ...current, header: { ...current.header, ...change } }));
 
@@ -467,6 +524,23 @@ export function ReviewFields({
           showMissing={showMissing}
           privateShare={!income}
           descriptions
+          afterTotals={
+            <PaymentDifference
+              value={form.difference}
+              onChange={setDifference}
+              gross={derive.data?.totals?.gross ?? null}
+              accounts={accounts}
+              accountsLoading={accountsQuery.isPending}
+              taxCodes={taxCodes}
+              labelCodes={taxCodeList.labelCodes}
+              currency={currency}
+              readOnly={readOnly}
+              allowed={allowsDifference}
+              error={errors['difference']}
+              warning={warnings['difference']}
+              focusKey={differenceFocus}
+            />
+          }
           assets={
             assetRules === undefined || income
               ? undefined
@@ -485,7 +559,7 @@ export function ReviewFields({
                   totals: statedTotals,
                   marks: { net: statedTotals.net === undefined ? undefined : markOf('netTotal'), tax: statedTotals.tax === undefined ? undefined : markOf('taxTotal'), gross: statedTotals.gross === undefined ? undefined : markOf('grossTotal') },
                   differs: statedDiffers,
-                  hasLines: receipt.lines.length > 0,
+                  hasLines: documentLines.length > 0,
                 }
           }
         />
@@ -506,8 +580,8 @@ export function ReviewFields({
     </form>
       {!readOnly && (
         <div className={styles['dock']}>
-        {paymentChoice.chosen !== undefined && (
-          <PaymentCard choice={paymentChoice} busy={markReady.isPending || save.isPending} ready={!canMarkReady} onBook={bookNow} onOther={bookOther} />
+        {(paymentChoice.chosen !== undefined || paymentChoice.near !== undefined) && (
+          <PaymentCard choice={paymentChoice} busy={markReady.isPending || save.isPending} ready={!canMarkReady} onBook={bookNow} onOther={bookOther} onDifference={takeDifference} />
         )}
         <div className={styles['actions']} role="group" aria-label={t('review.actions')}>
           <div className={styles['actionsStatus']} role="status">

@@ -27,6 +27,7 @@ import { settingsHubEn } from './messages-settingsHub-en';
 import { privateEn } from './messages-private-en';
 import { yearEndEn } from './messages-yearEnd-en';
 import { privateShareEn } from './messages-privateShare-en';
+import { payDifferenceEn } from './messages-payDifference-en';
 import { zmEn } from './messages-zm-en';
 import { overviewEn } from './messages-overview-en';
 import { advanceEn } from './messages-advance-en';
@@ -66,6 +67,7 @@ export const en: Record<keyof typeof de, string> = {
   ...privateEn,
   ...yearEndEn,
   ...privateShareEn,
+  ...payDifferenceEn,
   ...zmEn,
   ...overviewEn,
   ...agentsEn,

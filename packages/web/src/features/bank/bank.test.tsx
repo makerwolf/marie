@@ -554,6 +554,23 @@ describe('matching', () => {
     expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toEqual({ id: 'tx-1', target: { receiptId: 'r-usd' } });
   });
 
+  it('offers no direct match for a receipt a few cents off, but the way to enter the difference on the receipt', async () => {
+    const NEAR = { kind: 'receipt', id: 'r-near', number: 'ER-9', name: 'Acme GmbH', openAmount: 10_000, currency: 'EUR', date: '2026-03-01', step: 6, strong: false, reasons: [{ code: 'amount_near', open: 10_000, remaining: 10_002, difference: 2 }] };
+    mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ amount: -10_002, openAmount: -10_002 }) }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: -10_002, suggestions: [NEAR] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+      }),
+    );
+    renderApp('/bank?tx=tx-1');
+    const suggestions = await screen.findByTestId('suggestions');
+    expect(within(suggestions).getByText(/0,02\s€ mehr abgebucht, als der Beleg ausweist/u)).toBeInTheDocument();
+    expect(within(suggestions).queryByRole('button')).toBeNull();
+    expect(within(suggestions).getByRole('link', { name: 'Differenz am Beleg eintragen' })).toHaveAttribute('href', '/receipts/r-near?paid=10002');
+  });
+
   it('sends a typed part amount with an invoice, refuses a wrong one, and sends nothing extra when the field is empty', async () => {
     const api = mockApi(
       bankRoutes({

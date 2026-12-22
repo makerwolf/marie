@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useCan, useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { parsePercentText } from '../../lib/moneyInput';
@@ -24,6 +24,8 @@ export interface PrivateShareFieldsProps {
   /** The name of the line's category (null: none chosen) and the default private share it brings (null: none). */
   readonly accountName?: string | null;
   readonly categoryDefault?: CategoryDefault | null;
+  /** The action that splits a private part off into a line of its own (`PrivateSplit`); absent where it is not offered. */
+  readonly splitAction?: ReactNode;
 }
 
 /**
@@ -32,7 +34,7 @@ export interface PrivateShareFieldsProps {
  * category fills `line.privateShare` when the category is chosen (`AmountBlock`); here a quiet hint says where a share comes from or that
  * the category has another one, and two actions save the share as the category's default or remove that default.
  */
-export function PrivateShareFields({ index, line, result, currency, disabled, error, onChange, accountName = null, categoryDefault = null }: PrivateShareFieldsProps) {
+export function PrivateShareFields({ index, line, result, currency, disabled, error, onChange, accountName = null, categoryDefault = null, splitAction }: PrivateShareFieldsProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const id = useId();
@@ -104,6 +106,14 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
               maxLength={200}
               name={`private-share-note-${index}`}
             />
+            {bp !== 10_000 && (
+              <div>
+                {/* A note that came with the default of the category describes the share of the default, not the whole line. */}
+                <button type="button" className="btn btn-sm" onClick={() => onChange({ privateShare: { percent: i18n.percentBp(10_000).replace(/\s*%/u, ''), note: share.fromDefault === undefined ? share.note : '' } })}>
+                  {t('privateShare.all')}
+                </button>
+              </div>
+            )}
           </fieldset>
           {split !== undefined && bp !== undefined && <PrivateShareEffect split={split} currency={currency} all={bp === 10_000} />}
           <p className="hint">{t('privateShare.effect.hint')}</p>
@@ -123,6 +133,8 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
       {line.accountId !== null && accountName !== null && (
         <CategoryDefaultActions accountId={line.accountId} accountName={accountName} line={line} bp={bp} categoryDefault={categoryDefault} />
       )}
+      {/* After the fields of the share: the keyboard goes from the switch straight to the percentage. */}
+      {splitAction !== undefined && <div>{splitAction}</div>}
     </div>
   );
 }

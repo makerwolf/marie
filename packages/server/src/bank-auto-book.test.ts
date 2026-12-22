@@ -152,6 +152,23 @@ describe('the clear proposals booked by themselves (in memory, Austrian module)'
     expect(await transactions()).toMatchObject([{ state: 'open' }]);
   });
 
+  it('books by itself neither a nearly equal amount, nor less because a nearly equal receipt stands beside a clear one', async () => {
+    await switchOn();
+    // 2 cents below the movement, named by its supplier: proposed to a person, never very likely
+    const near = await readyReceipt({ documentNumber: 'ER-2026-90', netTotal: 99_99, taxTotal: 19_99, grossTotal: 119_98, lines: [{ description: 'Papier', accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 99_99, tax: 19_99 }] });
+    // a cent above the near receipt, two below the clear one that comes later
+    await upload([['R1', -119_99, '2026-05-04', 'Papier']]);
+    const [first] = await transactions();
+    expect((await run(env, 'bank_transaction.suggest', { id: first?.['id'] }))['suggestions']).toMatchObject([{ id: near, step: 6, strong: false }]);
+    expect(first?.['state']).toBe('open');
+    expect((await run(env, 'bank_transaction.strong_proposals', {}))['proposals']).toEqual([]);
+    expect(await run(env, 'bank_transaction.book_clear_proposals', {})).toEqual({ booked: [], refused: [] });
+    // the same receipt as a step 6 beside a clear one does not keep that one from being booked
+    const clear = await readyReceipt();
+    const out = await upload([['R2', -120_00, '2026-05-05', 'Zahlung ER-2026-77']]);
+    expect(out).toMatchObject({ autoBooked: 1, autoBookings: [{ documentId: clear }] });
+  });
+
   it('does not take a movement that was linked before, also when the booking was reversed', async () => {
     const receiptId = await readyReceipt();
     const [t] = await seed([{ amount: -120_00, bookingDate: '2026-05-13', remittance: 'Zahlung ER-2026-77' }]);

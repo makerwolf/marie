@@ -4,7 +4,7 @@
  * not be made or would be nonsense); a `warning` is shown and never stops
  * anything, like the warnings of the posting policy: a person decides.
  */
-import type { ReceiptDetail } from './repository.js';
+import { documentLines, type ReceiptDetail } from './repository.js';
 import { BUYER_NOT_ORGANIZATION } from './structured.js';
 
 export interface ReceiptCheck {
@@ -22,8 +22,58 @@ export interface CheckContext {
   readonly accountKinds?: ReadonlyMap<string, string> | undefined;
   /** Tax code key to its direction, for the codes valid on the day of the receipt. Given for an income receipt: a code of the input direction is refused. A code not in the map is not judged here (the booking decides). */
   readonly taxDirections?: ReadonlyMap<string, 'input' | 'output' | 'both'> | undefined;
+  /**
+   * The tax codes that carry tax or make the recipient owe it, for the day of the receipt (`codesWithTax`). Given where a payment
+   * difference is judged and the country registry is at hand: the difference line takes none of them.
+   */
+  readonly taxedCodes?: ReadonlySet<string> | undefined;
   /** How many other receipts may be the same document in another file (`duplicates` of the detail output). A warning when above zero. */
   readonly possibleDuplicates?: number | undefined;
+}
+
+export interface DifferenceProblem {
+  readonly code:
+    | 'payment_difference_repeated'
+    | 'payment_difference_not_expense'
+    | 'payment_difference_foreign_currency'
+    | 'payment_difference_tax'
+    | 'payment_difference_tax_code'
+    | 'payment_difference_asset'
+    | 'payment_difference_private_share'
+    | 'payment_difference_zero';
+  readonly message: string;
+  readonly line: number;
+}
+
+/**
+ * What is wrong with the payment-difference lines of a receipt (the amount the payment differs from the document's total). One rule for
+ * the checks and for `receipt.update`. A missing category or tax code is a matter of the checks only, as for any line.
+ */
+export function paymentDifferenceProblems(
+  receipt: { readonly direction: string; readonly kind: string; readonly currency: string | null },
+  lines: ReadonlyArray<{ readonly paymentDifference: boolean; readonly taxCodeKey: string | null; readonly net: number; readonly tax: number; readonly asset: unknown; readonly privateShareBp: number }>,
+  baseCurrency: string,
+  taxedCodes?: ReadonlySet<string>,
+): DifferenceProblem[] {
+  const problems: DifferenceProblem[] = [];
+  let seen = 0;
+  lines.forEach((entry, index) => {
+    if (!entry.paymentDifference) return;
+    const line = index + 1;
+    const problem = (code: DifferenceProblem['code'], message: string) => problems.push({ code, message: `Line ${line}: ${message}`, line });
+    seen += 1;
+    if (seen > 1) problem('payment_difference_repeated', 'a receipt has at most one line for a payment difference.');
+    if (receipt.direction !== 'expense' || receipt.kind === 'credit_note') problem('payment_difference_not_expense', 'a payment difference is for an expense receipt that is not a credit note.');
+    if (receipt.currency !== null && receipt.currency !== baseCurrency) problem('payment_difference_foreign_currency', `a payment difference is for a receipt in ${baseCurrency} only.`);
+    if (entry.tax !== 0) problem('payment_difference_tax', 'a payment difference carries no tax.');
+    if (entry.taxCodeKey !== null && taxedCodes?.has(entry.taxCodeKey) === true) {
+      problem('payment_difference_tax_code', `tax code ${entry.taxCodeKey} carries tax or makes you owe it; a payment difference needs a code without tax.`);
+    }
+    if (entry.asset !== null) problem('payment_difference_asset', 'a payment difference cannot be capitalised.');
+    if (entry.privateShareBp !== 0) problem('payment_difference_private_share', 'a payment difference has no private share.');
+    if (entry.net === 0) problem('payment_difference_zero', 'the payment difference is zero; leave the line out.');
+  });
+  return problems;
 }
 
 /** A difference of one minor unit per line is rounding; more is reported (as in the posting policy). */
@@ -40,7 +90,8 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
   }
   const foreign = receipt.currency !== null && receipt.currency !== context.baseCurrency;
   const income = receipt.direction === 'income';
-  if (receipt.lines.length === 0) error('no_lines', 'The receipt has no lines: split the document into the parts that go to one category and one tax code each.');
+  const ofDocument = documentLines(receipt.lines);
+  if (ofDocument.length === 0) error('no_lines', 'The receipt has no lines: split the document into the parts that go to one category and one tax code each.');
 
   for (const line of receipt.lines) {
     // A capitalised line goes to the asset account, not to a category.
@@ -52,7 +103,7 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
       }
     }
     if (line.taxCodeKey === null) error('line_missing_tax_code', `Line ${line.position}: no tax code chosen.`, line.position);
-    if (line.net === 0) error('line_zero_net', `Line ${line.position}: the net amount is zero.`, line.position);
+    if (line.net === 0 && !line.paymentDifference) error('line_zero_net', `Line ${line.position}: the net amount is zero.`, line.position);
     if (income) {
       const accountKind = line.accountId === null ? undefined : context.accountKinds?.get(line.accountId);
       if (accountKind !== undefined && accountKind !== 'income') {
@@ -84,6 +135,8 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
     }
   }
 
+  for (const problem of paymentDifferenceProblems(receipt, receipt.lines, context.baseCurrency, context.taxedCodes)) error(problem.code, problem.message, problem.line);
+
   if (receipt.supplierName === null) warning('missing_supplier', 'The supplier is missing.');
   if (receipt.documentNumber === null && receipt.kind !== 'till_receipt') warning('missing_document_number', 'The document number is missing.');
   if (receipt.dueDate !== null && receipt.issueDate !== null && receipt.dueDate < receipt.issueDate) {
@@ -99,11 +152,12 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
     warning('possible_duplicate', 'Another receipt may be the same document (same supplier and number, or same date and amount); if it is, set this one aside.');
   }
 
-  const tolerance = Math.max(receipt.lines.length, 1) * TOLERANCE_PER_LINE;
-  const sum = (pick: (line: ReceiptDetail['lines'][number]) => number) => receipt.lines.reduce((total, line) => total + pick(line), 0);
+  // The sums compare the document with its lines: a payment difference is not part of it.
+  const tolerance = Math.max(ofDocument.length, 1) * TOLERANCE_PER_LINE;
+  const sum = (pick: (line: ReceiptDetail['lines'][number]) => number) => ofDocument.reduce((total, line) => total + pick(line), 0);
   const lineNet = sum((line) => line.net);
   const lineTax = sum((line) => line.tax);
-  if (receipt.lines.length > 0) {
+  if (ofDocument.length > 0) {
     if (receipt.netTotal !== null && Math.abs(receipt.netTotal - lineNet) > tolerance) {
       warning('net_total_differs', `The net total ${receipt.netTotal} differs from the sum of the lines ${lineNet} by more than ${tolerance} minor unit(s).`);
     }

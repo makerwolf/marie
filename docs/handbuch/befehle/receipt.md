@@ -71,6 +71,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -136,6 +137,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -287,6 +289,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -352,6 +355,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -504,6 +508,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -569,6 +574,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -731,6 +737,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    paidTotal: number | null;
     statedTaxBase: number | null;
     extractionHint: string | null;
     paymentHints: {
@@ -796,6 +803,7 @@ Eingabe:
       importedAsset: boolean;
       privateShareBp: number;
       privateShareNote: string | null;
+      paymentDifference: boolean;
     }[];
     entries: {
       id: string;
@@ -993,6 +1001,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    paidTotal: number | null;
     statedTaxBase: number | null;
     extractionHint: string | null;
     paymentHints: {
@@ -1058,6 +1067,7 @@ Eingabe:
       importedAsset: boolean;
       privateShareBp: number;
       privateShareNote: string | null;
+      paymentDifference: boolean;
     }[];
     entries: {
       id: string;
@@ -1293,6 +1303,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    paidTotal: number | null;
     statedTaxBase: number | null;
     extractionHint: string | null;
     paymentHints: {
@@ -1358,6 +1369,7 @@ Eingabe:
       importedAsset: boolean;
       privateShareBp: number;
       privateShareNote: string | null;
+      paymentDifference: boolean;
     }[];
     entries: {
       id: string;
@@ -1509,6 +1521,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -1574,6 +1587,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -1741,7 +1755,7 @@ Eingabe:
 
 ## receipt.get
 
-Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. duplicates lists other receipts that may be the same document in another file (a scan, a photo, a newly downloaded PDF), found from the values: reason same_number (same supplier and document number) or same_values (same date, gross amount and currency, supplier not different); empty for a rejected, duplicate or imported receipt; the check possible_duplicate (a warning, it never stops receipt.mark_ready) says so. If it is the same document, set this receipt aside with receipt.reject. extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning).
+Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). A line with paymentDifference is not part of the document: what the payment differs from grossTotal; paidTotal is what the payment moves (grossTotal plus that line), also in receipt.list. extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. duplicates lists other receipts that may be the same document in another file (a scan, a photo, a newly downloaded PDF), found from the values: reason same_number (same supplier and document number) or same_values (same date, gross amount and currency, supplier not different); empty for a rejected, duplicate or imported receipt; the check possible_duplicate (a warning, it never stops receipt.mark_ready) says so. If it is the same document, set this receipt aside with receipt.reject. extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1775,6 +1789,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -1840,6 +1855,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -2205,6 +2221,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    paidTotal: number | null;
     statedTaxBase: number | null;
     extractionHint: string | null;
     paymentHints: {
@@ -2282,6 +2299,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -2347,6 +2365,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -2504,6 +2523,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -2569,6 +2589,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -2717,6 +2738,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -2782,6 +2804,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -2929,6 +2952,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -2994,6 +3018,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;
@@ -3147,6 +3172,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    paidTotal: number | null;
     statedTaxBase: number | null;
     extractionHint: string | null;
     paymentHints: {
@@ -3212,6 +3238,7 @@ Eingabe:
       importedAsset: boolean;
       privateShareBp: number;
       privateShareNote: string | null;
+      paymentDifference: boolean;
     }[];
     entries: {
       id: string;
@@ -3331,7 +3358,7 @@ Eingabe:
 
 ## receipt.update
 
-Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. Booking an income receipt warns (stated_tax_differs) when the tax of MARIE's own conversion differs from it and books its own amount; an expense receipt ignores it. extractionHint: what the document is, in the person's words (at most 200 characters, null or empty clears it); the assigning step of a model reading uses it. It is not booked and changing only it does not move the receipt out of its status or start a reading; it is refused (series_receipt, structured_run) for a receipt of a series or one read from a structured e-invoice, which no model reads.
+Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). A line with paymentDifference: true is not part of the document: its net is what the payment differs from grossTotal (positive: more was paid), for example 2 cents a bank debited on top; it is booked with the other lines, so the bank account moves paidTotal and its tax code must carry no tax and must not be tax owed as the recipient (payment_difference_* codes say what is refused). statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. Booking an income receipt warns (stated_tax_differs) when the tax of MARIE's own conversion differs from it and books its own amount; an expense receipt ignores it. extractionHint: what the document is, in the person's words (at most 200 characters, null or empty clears it); the assigning step of a model reading uses it. It is not booked and changing only it does not move the receipt out of its status or start a reading; it is refused (series_receipt, structured_run) for a receipt of a series or one read from a structured e-invoice, which no model reads.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -3378,6 +3405,7 @@ Eingabe:
     } | null;
     privateShareBp?: number | null;
     privateShareNote?: string | null;
+    paymentDifference?: boolean;
   }[];
 }
 ```
@@ -3402,6 +3430,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  paidTotal: number | null;
   statedTaxBase: number | null;
   extractionHint: string | null;
   paymentHints: {
@@ -3467,6 +3496,7 @@ Eingabe:
     importedAsset: boolean;
     privateShareBp: number;
     privateShareNote: string | null;
+    paymentDifference: boolean;
   }[];
   entries: {
     id: string;

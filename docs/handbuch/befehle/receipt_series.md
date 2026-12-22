@@ -58,6 +58,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    paidTotal: number | null;
     statedTaxBase: number | null;
     extractionHint: string | null;
     paymentHints: {
@@ -123,6 +124,7 @@ Eingabe:
       importedAsset: boolean;
       privateShareBp: number;
       privateShareNote: string | null;
+      paymentDifference: boolean;
     }[];
     entries: {
       id: string;
@@ -415,6 +417,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    paidTotal: number | null;
     statedTaxBase: number | null;
     extractionHint: string | null;
     paymentHints: {
@@ -480,6 +483,7 @@ Eingabe:
       importedAsset: boolean;
       privateShareBp: number;
       privateShareNote: string | null;
+      paymentDifference: boolean;
     }[];
     entries: {
       id: string;

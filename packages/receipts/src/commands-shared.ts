@@ -114,6 +114,8 @@ export const lineOutput = z.object({
   privateShareBp: z.int().min(0).max(10000),
   /** How the share was found, for example "geschätzt"; null without a note. */
   privateShareNote: z.string().nullable(),
+  /** The line is not part of the document: it is what the payment differs from the document's gross total (positive: more was paid). */
+  paymentDifference: z.boolean(),
 });
 
 export const entryRefOutput = z.object({
@@ -145,6 +147,8 @@ export const receiptOutput = z.object({
   netTotal: minorUnits.nullable(),
   taxTotal: minorUnits.nullable(),
   grossTotal: minorUnits.nullable(),
+  /** What the payment of the document moves: grossTotal plus the payment-difference line, if there is one; null without a gross total. */
+  paidTotal: minorUnits.nullable(),
   /**
    * The tax the document states in the base currency (minor units), for a receipt in a foreign currency; null otherwise (ADR-0045, slice 3).
    * Booking an income receipt warns when MARIE's own conversion gives another amount and books its own; an expense receipt ignores it.
@@ -391,6 +395,12 @@ export const lineInput = z.object({
   privateShareBp: z.int().min(0).max(10000).nullable().optional(),
   /** How the share was found, for example "geschätzt" (at most 200 characters); only with a share above 0. Left out with a share left out: the note of the category's default. */
   privateShareNote: z.string().min(1).max(200).nullable().optional(),
+  /**
+   * The line is not part of the document: net is what the payment differs from the document's gross total (positive: more was paid,
+   * negative: less). At most one, on an expense receipt in the base currency that is not a credit note; tax 0, no asset, no private
+   * share; it needs a category and a tax code. The sums of the document leave it out. Left out: false.
+   */
+  paymentDifference: z.boolean().default(false),
 });
 
 const reasonCode = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'a reason is a code, not text');
@@ -763,12 +773,32 @@ export function repository(context: HandlerContext): ReceiptRepository {
 }
 
 /**
+ * The codes of a day that a payment difference cannot take: taxable above 0 %, or tax owed as the recipient. Outside the knowledge of the
+ * country module none is named: the code is not judged here.
+ */
+export async function codesWithTax(context: HandlerContext, countries: CountryRegistry, on: string): Promise<ReadonlySet<string>> {
+  const organization = await organizationOf(context);
+  const keys = new Set<string>();
+  try {
+    for (const code of countries.get(organization.country).tax.codes(on)) {
+      if (code.category === 'reverse_charge' || code.category === 'intra_community' || (code.category === 'taxable' && code.rate > 0)) keys.add(code.key);
+    }
+  } catch (error) {
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+  }
+  return keys;
+}
+
+/**
  * What the checks of a receipt need. An income receipt is also checked against the chart (its categories are income accounts) and, where the
  * country registry is at hand, against the tax codes (their direction is output or both); an expense receipt needs only the base currency.
  */
 export async function checkContextOf(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<CheckContext> {
   const organization = await organizationOf(context);
-  if (detail.direction !== 'income') return { baseCurrency: organization.baseCurrency };
+  if (detail.direction !== 'income') {
+    if (countries === undefined || !detail.lines.some((line) => line.paymentDifference)) return { baseCurrency: organization.baseCurrency };
+    return { baseCurrency: organization.baseCurrency, taxedCodes: await codesWithTax(context, countries, detail.serviceDateTo ?? detail.issueDate ?? today(context)) };
+  }
   const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
   const accountKinds = new Map(accounts.map((account) => [account.id, account.kind as string]));
   const taxDirections = new Map<string, 'input' | 'output' | 'both'>();
@@ -980,6 +1010,11 @@ export async function resolvePrivateShares(
   const resolved: ResolvedLine[] = [];
   for (const [index, line] of lines.entries()) {
     const { privateShareBp, privateShareNote, ...rest } = line;
+    // A payment difference never takes the category's default share; a share given for it is refused by the caller.
+    if (line.paymentDifference) {
+      resolved.push({ ...rest, privateShareBp: privateShareBp ?? 0, privateShareNote: privateShareNote ?? null });
+      continue;
+    }
     if (privateShareBp !== undefined) {
       // Explicit: null is "no share".
       resolved.push({ ...rest, privateShareBp: privateShareBp ?? 0, privateShareNote: privateShareNote ?? null });

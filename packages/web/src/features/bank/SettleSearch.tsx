@@ -56,7 +56,7 @@ export function SettleSearch({ transaction, taken, onAdd, inputRef }: { transact
         number: receipt.documentNumber,
         name: receipt.supplierName ?? '',
         date: receipt.issueDate,
-        amount: receipt.grossTotal,
+        amount: receipt.paidTotal ?? receipt.grossTotal,
         currency: receipt.currency ?? transaction.currency,
         income: receipt.direction === 'income',
         foreign: (receipt.currency ?? transaction.currency) !== transaction.currency,

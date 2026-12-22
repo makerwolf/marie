@@ -41,6 +41,7 @@ import { assetsDe } from './messages-assets-de';
 import { journalDe } from './messages-journal-de';
 import { yearEndDe } from './messages-yearEnd-de';
 import { privateShareDe } from './messages-privateShare-de';
+import { payDifferenceDe } from './messages-payDifference-de';
 import { zmDe } from './messages-zm-de';
 import { settleDe } from './messages-settle-de';
 import { filtersDe } from './messages-filters-de';
@@ -67,6 +68,7 @@ export const de = {
   ...privateDe,
   ...yearEndDe,
   ...privateShareDe,
+  ...payDifferenceDe,
   ...zmDe,
   ...overviewDe,
   ...agentsDe,
