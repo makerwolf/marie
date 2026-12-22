@@ -9,7 +9,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import styles from './Approvals.module.css';
-import { commandTitle, resultLink } from './model';
+import { agentReason, commandTitle, resultLink } from './model';
 import { PreviewView } from './PreviewView';
 
 export type ApprovalsTab = 'pending' | 'history';
@@ -22,6 +22,26 @@ function useAgentNames(): (grantId: string | null) => string {
   const grants = useQuery(commandQuery('agent.list_grants', { includeRevoked: true }, 60_000));
   const names = new Map(grants.data?.grants.map((grant) => [grant.id, grant.clientName]));
   return (grantId) => (grantId === null ? t('approvals.agent.unknown') : (names.get(grantId) ?? t('approvals.agent.unknown')));
+}
+
+/** Why the agent asks, in its own words and marked as such: MARIE does not check them, unlike the preview below. */
+function ReasonView({ command, input }: { command: string; input: unknown }) {
+  const { t } = useI18n();
+  const reason = agentReason(command, input);
+  if (reason === undefined) return null;
+  return (
+    <section className={styles['reason']} aria-label={t('approvals.reason.title')}>
+      <h3 className={styles['subhead']}>{t('approvals.reason.title')}</h3>
+      {reason.text === undefined ? (
+        <p className="muted">{t('approvals.reason.none')}</p>
+      ) : (
+        <>
+          <p className={styles['reasonText']}>{reason.text}</p>
+          <p className="muted">{t(`approvals.reason.use.${reason.command}`)}</p>
+        </>
+      )}
+    </section>
+  );
 }
 
 function InputDisclosure({ input }: { input: unknown }) {
@@ -97,6 +117,7 @@ function PendingCard({
           <span>{t('approvals.requestedAt', { time: dateTime(action.requestedAt) })}</span>
         </p>
       </header>
+      <ReasonView command={action.command} input={action.input} />
       <PreviewView command={action.command} input={action.input} preview={action.preview} />
       <InputDisclosure input={action.input} />
       {error !== undefined && (
@@ -299,6 +320,7 @@ function History() {
                         <summary aria-label={t('approvals.history.detailsLabel', { title })}>{title}</summary>
                         <div className="stack-sm">
                           <p className="muted">{t('approvals.requestedOn', { time: dateTime(action.requestedAt) })}</p>
+                          <ReasonView command={action.command} input={action.input} />
                           <PreviewView command={action.command} input={action.input} preview={action.preview} />
                           <InputDisclosure input={action.input} />
                         </div>

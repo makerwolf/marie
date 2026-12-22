@@ -187,7 +187,6 @@ export const reopenEn: Record<keyof typeof reopenDe, string> = {
   'approvals.reopen.revision': 'Current version',
   'approvals.reopen.policy': 'Policy in force',
   'approvals.reopen.left': 'Has left MARIE',
-  'approvals.reopen.reason': 'Reason',
   'approvals.reopen.total': 'Total',
   'approvals.reopen.recipient': 'Recipient',
   'approvals.reopen.note': 'The number stays, the earlier version stays stored, everything is logged.',
