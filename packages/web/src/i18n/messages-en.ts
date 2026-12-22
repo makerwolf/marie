@@ -99,6 +99,7 @@ export const en: Record<keyof typeof de, string> = {
   'action.copyFailed': 'Copying did not work. Select the text and copy it by hand.',
   'field.email': 'Email address',
   'field.password': 'Password',
+  'field.info': 'Explanation of:',
   'field.password.show': 'Show',
   'field.password.hide': 'Hide',
 

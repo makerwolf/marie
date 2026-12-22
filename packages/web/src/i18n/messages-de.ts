@@ -100,6 +100,7 @@ export const de = {
   'action.copyFailed': 'Das Kopieren war nicht möglich. Markieren Sie den Text und kopieren Sie ihn von Hand.',
   'field.email': 'E-Mail-Adresse',
   'field.password': 'Passwort',
+  'field.info': 'Erklärung zu:',
   'field.password.show': 'Anzeigen',
   'field.password.hide': 'Verbergen',
 

@@ -613,6 +613,14 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await expect(page.getByTestId('field-mark')).toHaveCount(6);
   await captureScreen(page, '34-review-model-marks');
 
+  // The reason stands behind the "i" beside the label, in sight only while it is open.
+  const why = form.getByRole('button', { name: 'Erklärung zu: UID-Nummer des Lieferanten' });
+  await why.click();
+  await expect(page.locator('.info-tip-bubble')).toContainText('Schreibweise ist nicht gültig');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.info-tip-bubble')).toHaveCount(0);
+  await expect(why).toBeFocused();
+
   // An edit takes the mark of that field away; restoring the text brings it back.
   await supplier.press('End');
   await supplier.pressSequentially('X');
@@ -625,6 +633,9 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(page.getByRole('tab', { name: 'Felder' })).toHaveAttribute('aria-selected', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await form.getByRole('button', { name: 'Erklärung zu: Leistungszeitraum bis' }).click();
+  await expect(page.locator('.info-tip-bubble')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
   // The sticky bar covers what scrolls under it, and a half-covered field fails the target-size check. Which field that
   // is depends on the height of everything above it (in some full runs it was the tax code of a line, 2026-12-10 to
   // 2026-12-19), so the window is made as tall as the form: the check is about the width of a phone.
