@@ -79,6 +79,8 @@ export interface AmountBlockProps {
   readonly descriptions?: boolean | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
+  /** Under the totals: the payment difference of a receipt, which is no line of the document. */
+  readonly afterTotals?: ReactNode;
 }
 
 /**
@@ -296,6 +298,7 @@ export function AmountBlock(props: AmountBlockProps) {
       </dl>
       <p className="hint">{t('amounts.totals.hint')}</p>
       {props.stated !== undefined && <StatedTotalsBlock stated={props.stated} currency={props.currency} />}
+      {props.afterTotals}
 
       {!disabled && props.hideOverride !== true && (
         <div className="stack-sm">

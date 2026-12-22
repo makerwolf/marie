@@ -93,7 +93,7 @@ function EntryList({ entries, testId = 'receipt-entries' }: { entries: readonly 
  * The review: the document on the left, fitted to the height of its pane; the fields on the right. On a phone the two are tabs.
  * Reading the document never leaves a copy behind and is in the access log; unsaved changes are never dropped silently.
  */
-export function ReviewPage({ receiptId }: { receiptId: string }) {
+export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: number | undefined }) {
   const i18n = useI18n();
   const { t } = i18n;
   const client = useQueryClient();
@@ -124,7 +124,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const recognition = useCommandQuery('extraction_settings.get', {}, { enabled: canWrite && isPicture && (receipt.data?.status === 'needs_review' || receipt.data?.status === 'inbox'), staleTime: 60_000 });
   const rulesCanRead = firstMime === 'application/pdf' || (isPicture && recognition.data?.textRecognition === true);
 
-  const blocker = useBlocker({ shouldBlockFn: () => dirtyRef.current, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
+  // Only leaving the page asks: a change of the address on the same page (`?paid=` taken away) keeps the form.
+  const blocker = useBlocker({ shouldBlockFn: ({ current, next: target }) => dirtyRef.current && current.pathname !== target.pathname, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
 
   // The form is made from the receipt once. A run that arrives later (a job ended) puts new values into the receipt: the form is made
   // again, unless the person has typed meanwhile (their text is not dropped; the marks then stay away from the fields they changed).
@@ -164,6 +165,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
     },
     [navigate, next.data, rememberJustBooked, receipt.data],
   );
+  const paidTaken = useCallback(() => void navigate({ to: '/receipts/$receiptId', params: { receiptId }, search: {}, replace: true }), [navigate, receiptId]);
+  const takeDifference = useCallback((amount: number) => void api.current?.takeDifference(amount), []);
   // Another receipt is another page: no dialog of the one before stays open over it.
   useEffect(() => setBookOpen(false), [receiptId]);
 
@@ -354,12 +357,12 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
           )}
           <UnreadPagesNote receipt={data} canWrite={canWrite} rulesCanRead={rulesCanRead} unsaved={dirty} />
           <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} unsaved={dirty} rulesCanRead={rulesCanRead} againElsewhere={showsUnreadPages(data)} />
-          <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} />
+          <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} paidFromAddress={paid} onPaidTaken={paidTaken} />
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>
       </section>
 
-      <BookDialog key={data.id} autoDraft={bookAutoDraft} onRefused={bookRefused} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
+      <BookDialog key={data.id} onTakeDifference={takeDifference} autoDraft={bookAutoDraft} onRefused={bookRefused} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
 
       <Dialog open={blocker.status === 'blocked'} onClose={() => blocker.reset?.()} labelledBy="leave-title">
         <div className="stack">

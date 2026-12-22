@@ -22,6 +22,11 @@ export interface CheckContext {
   readonly accountKinds?: ReadonlyMap<string, string> | undefined;
   /** Tax code key to its direction, for the codes valid on the day of the receipt. Given for an income receipt: a code of the input direction is refused. A code not in the map is not judged here (the booking decides). */
   readonly taxDirections?: ReadonlyMap<string, 'input' | 'output' | 'both'> | undefined;
+  /**
+   * The tax codes that carry tax or make the recipient owe it, for the day of the receipt (`codesWithTax`). Given where a payment
+   * difference is judged and the country registry is at hand: the difference line takes none of them.
+   */
+  readonly taxedCodes?: ReadonlySet<string> | undefined;
   /** How many other receipts may be the same document in another file (`duplicates` of the detail output). A warning when above zero. */
   readonly possibleDuplicates?: number | undefined;
 }
@@ -32,6 +37,7 @@ export interface DifferenceProblem {
     | 'payment_difference_not_expense'
     | 'payment_difference_foreign_currency'
     | 'payment_difference_tax'
+    | 'payment_difference_tax_code'
     | 'payment_difference_asset'
     | 'payment_difference_private_share'
     | 'payment_difference_zero';
@@ -45,8 +51,9 @@ export interface DifferenceProblem {
  */
 export function paymentDifferenceProblems(
   receipt: { readonly direction: string; readonly kind: string; readonly currency: string | null },
-  lines: ReadonlyArray<{ readonly paymentDifference: boolean; readonly net: number; readonly tax: number; readonly asset: unknown; readonly privateShareBp: number }>,
+  lines: ReadonlyArray<{ readonly paymentDifference: boolean; readonly taxCodeKey: string | null; readonly net: number; readonly tax: number; readonly asset: unknown; readonly privateShareBp: number }>,
   baseCurrency: string,
+  taxedCodes?: ReadonlySet<string>,
 ): DifferenceProblem[] {
   const problems: DifferenceProblem[] = [];
   let seen = 0;
@@ -59,6 +66,9 @@ export function paymentDifferenceProblems(
     if (receipt.direction !== 'expense' || receipt.kind === 'credit_note') problem('payment_difference_not_expense', 'a payment difference is for an expense receipt that is not a credit note.');
     if (receipt.currency !== null && receipt.currency !== baseCurrency) problem('payment_difference_foreign_currency', `a payment difference is for a receipt in ${baseCurrency} only.`);
     if (entry.tax !== 0) problem('payment_difference_tax', 'a payment difference carries no tax.');
+    if (entry.taxCodeKey !== null && taxedCodes?.has(entry.taxCodeKey) === true) {
+      problem('payment_difference_tax_code', `tax code ${entry.taxCodeKey} carries tax or makes you owe it; a payment difference needs a code without tax.`);
+    }
     if (entry.asset !== null) problem('payment_difference_asset', 'a payment difference cannot be capitalised.');
     if (entry.privateShareBp !== 0) problem('payment_difference_private_share', 'a payment difference has no private share.');
     if (entry.net === 0) problem('payment_difference_zero', 'the payment difference is zero; leave the line out.');
@@ -125,7 +135,7 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
     }
   }
 
-  for (const problem of paymentDifferenceProblems(receipt, receipt.lines, context.baseCurrency)) error(problem.code, problem.message, problem.line);
+  for (const problem of paymentDifferenceProblems(receipt, receipt.lines, context.baseCurrency, context.taxedCodes)) error(problem.code, problem.message, problem.line);
 
   if (receipt.supplierName === null) warning('missing_supplier', 'The supplier is missing.');
   if (receipt.documentNumber === null && receipt.kind !== 'till_receipt') warning('missing_document_number', 'The document number is missing.');
