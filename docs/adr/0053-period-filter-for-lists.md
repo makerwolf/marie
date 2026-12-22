@@ -210,8 +210,8 @@ of section 8; `direction` on `bank_transaction.list` (`in` | `out`) and
   and `private.list` filter on `abs(amount)`, the journal on its debit
   total; an index is not planned (the lists of a sole proprietor are
   small).
-- Open: a free-text search on receipts (supplier, number, with an amount
-  as in section 11), journal and "Privat".
+- Open: a free-text search on journal and "Privat". (The one on receipts
+  is built since 2026-12-22, ADR-0067 section 5.)
 
 ## As built (2026-12-13)
 

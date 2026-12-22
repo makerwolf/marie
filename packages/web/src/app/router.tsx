@@ -39,7 +39,7 @@ import { isImportStep, type ImportStep } from '../features/import/importModel';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { BANK_FILTER_OPTIONS, isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
 import { isKeyBackTarget, type KeyBackTarget } from '../features/bank/connectionModel';
-import { isInboxStatus, RECEIPT_FILTER_OPTIONS, type InboxStatus } from '../features/receipts/receiptModel';
+import { isReceiptTab, RECEIPT_FILTER_OPTIONS, SEARCH_MAX, type ReceiptTab } from '../features/receipts/receiptModel';
 import { listFiltersToSearch, parseListFilters, type ListFilterSearch } from '../features/filters/listFilters';
 import { ReceiptList } from '../features/receipts/ReceiptList';
 import { parseReceiptSort, receiptSortToSearch, type ReceiptSortDirection, type ReceiptSortKey } from '../features/receipts/receiptSort';
@@ -248,14 +248,15 @@ const receiptsRoute = createRoute({
   path: 'receipts',
   // The filters of the list (ADR-0053) stand next to the tab: period, date, direction (`dir`), amount, `missing`. The direction
   // was `direction` before the bar; an old link with it still works.
-  validateSearch: (search: Record<string, unknown>): { status?: InboxStatus; sort?: ReceiptSortKey; order?: ReceiptSortDirection } & ListFilterSearch => ({
-    ...(isInboxStatus(search['status']) && { status: search['status'] }),
+  validateSearch: (search: Record<string, unknown>): { status?: ReceiptTab; q?: string; sort?: ReceiptSortKey; order?: ReceiptSortDirection } & ListFilterSearch => ({
+    ...(isReceiptTab(search['status']) && { status: search['status'] }),
+    ...(typeof search['q'] === 'string' && search['q'].trim() !== '' && { q: search['q'].slice(0, SEARCH_MAX) }),
     ...receiptSortToSearch(parseReceiptSort(search)),
     ...listFiltersToSearch(parseListFilters({ ...search, dir: search['dir'] ?? search['direction'] }, RECEIPT_FILTER_OPTIONS), RECEIPT_FILTER_OPTIONS),
   }),
   component: function ReceiptsRoute() {
     const search = receiptsRoute.useSearch();
-    return <ReceiptList status={search.status ?? 'inbox'} filters={parseListFilters(search, RECEIPT_FILTER_OPTIONS)} sort={parseReceiptSort(search)} />;
+    return <ReceiptList status={search.status ?? 'inbox'} search={search.q ?? ''} filters={parseListFilters(search, RECEIPT_FILTER_OPTIONS)} sort={parseReceiptSort(search)} />;
   },
 });
 const SeriesPage = lazyRouteComponent(() => import('../features/receipts/SeriesPage'), 'SeriesPage');

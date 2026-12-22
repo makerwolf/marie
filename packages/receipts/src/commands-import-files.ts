@@ -280,7 +280,8 @@ export function registerReceiptImportAndFileCommands(
     defineCommand({
       name: 'receipt.list',
       description:
-        'List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). ' +
+        'List receipts, optionally by status, by direction (expense or income), by a period, by an amount and by a free-text search, or only the given ids (at most 500). ' +
+        'search: every word must occur in the supplier name, the document number or the description of a line, without regard to case and accents; a word that reads as an amount (49,90, 49.90, 1.234,56 or 120) also matches the gross total without its sign. It holds with every other filter, also in the two counts. ' +
         'The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; ' +
         'order newest: the exact reverse, receipts without the date first (they are unfinished work). ' +
         'sort (default date) chooses the key instead: name (the supplier name, without case and accents), number (the document number, without case) or amount (the signed gross total in the receipt\'s own currency, without conversion); ' +
@@ -297,6 +298,7 @@ export function registerReceiptImportAndFileCommands(
         status: status.optional(),
         direction: direction.optional(),
         ids: z.array(id).max(500).optional(),
+        search: z.string().trim().min(1).max(200).optional(),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest']).default('oldest'),
@@ -318,7 +320,7 @@ export function registerReceiptImportAndFileCommands(
       risk: 'read',
       handler: async (input, context) => {
         const repo = repository(context);
-        const filter = { limit: input.limit, status: input.status, direction: input.direction, ids: input.ids, afterId: input.afterId, order: input.order, sort: input.sort, dateField: input.dateField, from: input.from, to: input.to, amountFrom: input.amountFrom, amountTo: input.amountTo, missing: input.missing };
+        const filter = { limit: input.limit, status: input.status, direction: input.direction, ids: input.ids, search: input.search, afterId: input.afterId, order: input.order, sort: input.sort, dateField: input.dateField, from: input.from, to: input.to, amountFrom: input.amountFrom, amountTo: input.amountTo, missing: input.missing };
         const receipts = await repo.list(filter);
         const counts = input.missing === undefined ? await repo.countFiltered(filter) : { withoutDate: 0, withoutAmount: 0 };
         const listed = [];
