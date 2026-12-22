@@ -1,6 +1,6 @@
 # ADR-0068: A document has a title
 
-- Status: accepted (2026-12-22)
+- Status: accepted and built (2026-12-22)
 - Decided by: the owner asked for the titles of the old system, a way to
   change them, the title in the list of invoices below the customer, and a
   search that finds it (2026-12-22). Sections 2 and 3 are MARIE's choice.
@@ -59,3 +59,17 @@ second line below the customer. Every word of the search may also stand in the t
   rows; each would need an exception for a value that is meant to change.
 - **Use the introduction (`headerText`)**: it is a text, often the same on
   every invoice, and frozen with the document.
+
+## As built (2026-12-22)
+
+Migration 0112; commands `document.set_title`, `archived_invoice.set_title`,
+`import.titles_missing`, `import.set_titles`. `printedTitle` says what the
+issued PDF carries. Limits:
+
+- The recognition of the old heading was run over the real export (shares
+  only); no import and no catch-up ran with it. About one invoice in ten has
+  a heading of another shape, which is taken whole, mostly with its number.
+- Restoring a reopened invoice keeps a title changed meanwhile.
+- Titles are not in the handover package, on the contact's page, in the mail
+  text or in the bank matching.
+- A layout cannot place or hide the printed title.

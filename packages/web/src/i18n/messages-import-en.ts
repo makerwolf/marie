@@ -584,7 +584,7 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.archive.button': 'Add invoices',
   'import.archive.button.titles': 'Add titles',
   'import.archive.button.both': 'Add invoices and titles',
-  'import.archive.irreversible': 'An invoice in the archive cannot be changed or deleted; only its title.',
+  'import.archive.irreversible': 'An invoice in the archive cannot be deleted, and only its title can still be changed.',
   'import.archive.irreversible.titles': 'The titles can be changed at any time afterwards.',
   'import.archive.confirm': 'Put into the archive now',
   'import.archive.confirm.titles': 'Take over the titles now',
