@@ -2,7 +2,7 @@ import { defineCommand, type CommandRegistry, type CountryRegistry, type Handler
 import { OutsideKnowledgeError, type CountryModule } from '@marie/country-api';
 import { LEDGER_STORE, organizationOf, type Account } from '@marie/ledger';
 import { z } from 'zod';
-import { id, repository, requireReceipt, today } from './commands-shared.js';
+import { codesOwedByRecipient, id, repository, requireReceipt, today } from './commands-shared.js';
 import { documentLines, type ReceiptDirection } from './repository.js';
 import { proposeFromHistory, supplierKeyOf, type ProposalEnvironment } from './supplier-history.js';
 
@@ -41,7 +41,7 @@ export async function countryModuleOf(context: HandlerContext, countries: Countr
 }
 
 /** The checks of a proposal against the books: which categories may be proposed, their default tax codes, the rates of the codes. */
-export function proposalEnvironmentOf(accounts: ReadonlyMap<string, Account>, direction: ReceiptDirection, rates: ReadonlyMap<string, number>): ProposalEnvironment {
+export function proposalEnvironmentOf(accounts: ReadonlyMap<string, Account>, direction: ReceiptDirection, rates: ReadonlyMap<string, number>, owed: ReadonlySet<string>): ProposalEnvironment {
   const wantedKind = direction === 'income' ? 'income' : 'expense';
   return {
     categoryUsable: (accountId) => {
@@ -50,6 +50,7 @@ export function proposalEnvironmentOf(accounts: ReadonlyMap<string, Account>, di
     },
     defaultTaxCodeOf: (accountId) => accounts.get(accountId)?.defaultTaxCode ?? null,
     taxCodeRate: (key) => rates.get(key),
+    taxCodeOwed: (key) => owed.has(key),
   };
 }
 
@@ -88,7 +89,7 @@ export function registerReceiptProposalCommands(registry: CommandRegistry, count
         // the codes the receipt can carry on the date its booking takes them (service end or document date), as the tax code list for receipts offers them
         const on = receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
         const rates = await taxCodeRatesOf(context, countries, receipt.direction, on);
-        const proposals = proposeFromHistory(documentLines(receipt.lines), history, proposalEnvironmentOf(accounts, receipt.direction, rates));
+        const proposals = proposeFromHistory(documentLines(receipt.lines), history, proposalEnvironmentOf(accounts, receipt.direction, rates, await codesOwedByRecipient(context, countries, on)));
         return { source: 'history' as const, supplierReceipts: proposals.supplierReceipts, mixed: proposals.mixed, lines: [...proposals.lines] };
       },
     }),

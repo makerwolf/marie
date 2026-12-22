@@ -524,6 +524,7 @@ export function ReviewFields({
           showMissing={showMissing}
           privateShare={!income}
           descriptions
+          owed={{ baseCurrency: session.organization.baseCurrency, mayDeductInputVat: assetRules?.mayDeductInputVat ?? null }}
           afterTotals={
             <PaymentDifference
               value={form.difference}

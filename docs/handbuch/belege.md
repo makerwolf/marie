@@ -220,9 +220,16 @@ wie er auf dem Beleg steht.
 - **Steuercode**: Auswahl der Codes, die am Leistungsdatum (sonst am Belegdatum) gelten. Nimmt MARIE einen anderen
   Satz als den des Codes, steht ein Hinweis in der Zeile. Wechseln Sie den Code einer gespeicherten Zeile auf einen
   mit anderem Satz (zum Beispiel ohne Steuer), übernimmt MARIE dessen Satz und rechnet die Steuer neu; eine von Ihnen
-  getippte Steuer bleibt stehen. Bei Reverse Charge und innergemeinschaftlichem Erwerb
-  schulden Sie die Steuer selbst: Der Beleg weist richtig 0 % aus, und MARIE rechnet die Steuer beim Buchen aus dem
-  Satz des Codes. Einen Hinweis gibt es dort nur, wenn der Beleg doch Umsatzsteuer ausweist.
+  getippte Steuer bleibt stehen.
+- **Reverse Charge und innergemeinschaftlicher Erwerb**: Hier schulden Sie die Steuer selbst, die Rechnung enthält
+  keine Umsatzsteuer. Wählen Sie einen solchen Code, setzt MARIE die Steuer der Zeile auf 0, auch wenn vorher etwas
+  anderes dort stand. Betrag und Brutto oder Netto bleiben. Statt **Steuersatz in %**, **Steuer** und der Knöpfe steht
+  dort, was MARIE für die UVA rechnet (zum Beispiel 20 %) und ob sie als Vorsteuer wieder abgezogen wird; sonst zählt
+  sie als Kosten. Als üblicher Code einer Kategorie kommt ein solcher Code nur auf eine Zeile ohne Steuer.
+  Steht in einer gespeicherten Zeile mit einem solchen Code noch Steuer, ändert MARIE nichts von selbst. Vergleichen
+  Sie mit der Rechnung: Weist sie keine Umsatzsteuer aus, klicken Sie **Steuer auf 0 setzen**. Weist sie Umsatzsteuer
+  aus (zum Beispiel deutsche), ist sie keine österreichische Vorsteuer, und Sie wählen einen anderen Steuercode.
+  Solange die Zeile Steuer enthält, lässt sich der Beleg nicht als bereit markieren und nicht buchen.
 - **Belegdatum vor dem ersten bekannten Tag**: MARIE kennt Steuercodes erst ab einem bestimmten Tag (für Österreich
   der 1.1.2025). Liegt das Belegdatum davor (etwa ein Beleg aus dem alten System, der erst 2025 bezahlt wurde), steht
   über den Beträgen der Satz „Das Belegdatum liegt vor dem …“. Die Auswahl zeigt dann die Codes eines Ersatztages:

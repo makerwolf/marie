@@ -27,6 +27,8 @@ export interface CheckContext {
    * difference is judged and the country registry is at hand: the difference line takes none of them.
    */
   readonly taxedCodes?: ReadonlySet<string> | undefined;
+  /** The tax codes of the day of the receipt that make the recipient owe the tax: a line with one of them carries no tax. */
+  readonly owedTaxCodes?: ReadonlySet<string> | undefined;
   /** How many other receipts may be the same document in another file (`duplicates` of the detail output). A warning when above zero. */
   readonly possibleDuplicates?: number | undefined;
 }
@@ -103,6 +105,13 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
       }
     }
     if (line.taxCodeKey === null) error('line_missing_tax_code', `Line ${line.position}: no tax code chosen.`, line.position);
+    if (line.tax !== 0 && line.taxCodeKey !== null && !line.paymentDifference && context.owedTaxCodes?.has(line.taxCodeKey) === true) {
+      error(
+        'line_tax_on_recipient_owed',
+        `Line ${line.position}: with tax code ${line.taxCodeKey} the recipient owes the tax, but the line holds tax; if the document shows no VAT, set the tax to 0, and if it does show VAT, choose another tax code.`,
+        line.position,
+      );
+    }
     if (line.net === 0 && !line.paymentDifference) error('line_zero_net', `Line ${line.position}: the net amount is zero.`, line.position);
     if (income) {
       const accountKind = line.accountId === null ? undefined : context.accountKinds?.get(line.accountId);

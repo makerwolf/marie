@@ -85,3 +85,30 @@ export function rateFitsLine(rateBp: number, line: { readonly net: number | null
   const tax = Math.abs(line.tax);
   return ((tax - 1) * 10000) / net <= rateBp && rateBp <= ((tax + 1) * 10000) / net;
 }
+
+/**
+ * An "owed code": the recipient owes the VAT of the purchase (reverse charge, intra-Community acquisition). The document shows none, so a line
+ * carries tax 0; the booking computes the owed tax from the rate of the code.
+ */
+export function isOwedCode(code: Pick<TaxCodeInfo, 'category'> | undefined): boolean {
+  return code?.category === 'reverse_charge' || code?.category === 'intra_community';
+}
+
+/** The rate the document shows for a line with this code, basis points: 0 for an owed code, else the rate of the code. */
+export function documentRateBp(code: Pick<TaxCodeInfo, 'category' | 'rateBp'>): number {
+  return isOwedCode(code) ? 0 : code.rateBp;
+}
+
+/**
+ * What a line says about its tax as it stands: typed values first (the calculation may still be the old one), then the server's figure.
+ * `unknown`: neither.
+ */
+export function lineTaxState(
+  line: { readonly rate: string; readonly rateTyped: boolean; readonly tax: string; readonly taxTyped: boolean },
+  result: { readonly tax: number | null } | undefined,
+): 'zero' | 'nonzero' | 'unknown' {
+  const typed = line.taxTyped && line.tax.trim() !== '' ? line.tax : line.rateTyped && line.rate.trim() !== '' ? line.rate : null;
+  if (typed !== null) return /^0+$/u.test(typed.replace(/[\s.,%€+-]|EUR/giu, '')) ? 'zero' : 'nonzero';
+  if (result === undefined || result.tax === null) return 'unknown';
+  return result.tax === 0 ? 'zero' : 'nonzero';
+}
