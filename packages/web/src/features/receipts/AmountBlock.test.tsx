@@ -354,6 +354,7 @@ describe('a code whose tax the recipient owes', () => {
     const user = userEvent.setup();
     const changes = watch(stored());
     expect(firstLine().getByTestId('owed-tax')).toHaveTextContent(/In dieser Zeile steht noch Steuer: 20,00\./u);
+    expect(firstLine().getByTestId('owed-tax')).not.toHaveTextContent(/enthält keine Umsatzsteuer/u);
     expect(firstLine().getByText(/Weist sie keine Umsatzsteuer aus, setzen Sie die Steuer auf 0\. Weist sie Umsatzsteuer aus, wählen Sie einen anderen Steuercode\./u)).toBeInTheDocument();
     expect(screen.queryByTestId('amount-hints')).not.toBeInTheDocument();
     expect(changes).toHaveLength(0);

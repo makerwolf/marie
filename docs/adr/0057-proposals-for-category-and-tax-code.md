@@ -542,4 +542,4 @@ of the amount and the booked payment was too low.
 
 Limits: the sevdesk import's account mapping still accepts such a code for a source rate of 20 %; a receipt from such a row stays in review.
 Entries booked before are not searched or changed. The deduction named on the page follows the tax profile of today, not of the payment date.
-No e2e; not seen by eye or on a phone; the sentences were not read by the owner.
+Seen in e2e screenshots only (`e2e/owed-tax.spec.ts`: German, light, desktop and phone); the sentences were not read by the owner.
