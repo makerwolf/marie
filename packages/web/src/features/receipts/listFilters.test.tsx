@@ -201,3 +201,65 @@ describe('the receipt list loads its next receipts by itself', () => {
     expect(api.callsTo('POST /api/commands/receipt.list').map((call) => call.body.afterId)).toEqual([undefined, '1', '2']);
   });
 });
+
+describe('the receipt search and the tabs "Übernommen" and "Alle" (ADR-0067)', () => {
+  const lastBody = (api: ReturnType<typeof mockApi>) => api.callsTo('POST /api/commands/receipt.list').at(-1)?.body;
+  const box = () => screen.getByRole('searchbox', { name: 'Suchen' });
+
+  it('lists the imported receipts in their own tab, and every status with its name under "Alle"', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes((body) => (body.status === 'imported' ? page([receipt('1', { status: 'imported' })]) : page([receipt('1', { status: 'imported' }), receipt('2', { status: 'ready' })]))));
+    const { history } = renderApp('/receipts?status=imported');
+    await screen.findByText('Lieferant 1');
+    expect(lastBody(api)).toMatchObject({ status: 'imported' });
+    expect(screen.queryByTestId('status-marker')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Eingang', 'Zu prüfen', 'Bereit', 'Gebucht', 'Übernommen', 'Abgelehnt', 'Alle']);
+    await user.click(screen.getByRole('tab', { name: 'Alle' }));
+    await screen.findByText('Lieferant 2');
+    expect(history.location.search).toContain('status=all');
+    expect(lastBody(api).status).toBeUndefined();
+    expect(screen.getAllByTestId('status-marker').map((marker) => marker.textContent)).toEqual(['Übernommen', 'Bereit zum Buchen']);
+    screen.getByRole('tab', { name: 'Alle' }).focus();
+    await user.keyboard('{ArrowRight}');
+    await waitFor(() => expect(history.location.search).toContain('status=inbox'));
+  });
+
+  it('writes the search into the address, sends it, and keeps it when the tab changes', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes(() => page([receipt('1')])));
+    const { history } = renderApp('/receipts?status=booked&min=100');
+    await screen.findByText('Lieferant 1');
+    await user.type(box(), 'hofer 48');
+    await waitFor(() => expect(lastBody(api)).toMatchObject({ search: 'hofer 48', status: 'booked', amountFrom: 100 }));
+    expect(new URLSearchParams(history.location.search).get('q')).toBe('hofer 48');
+    await user.click(screen.getByRole('tab', { name: 'Übernommen' }));
+    await waitFor(() => expect(lastBody(api)).toMatchObject({ status: 'imported', search: 'hofer 48' }));
+    expect(box()).toHaveValue('hofer 48');
+    await user.clear(box());
+    await waitFor(() => expect(history.location.search).not.toContain('q='));
+    expect(history.location.search).toContain('status=imported');
+    expect(lastBody(api).search).toBeUndefined();
+  });
+
+  it('offers to search all receipts when a tab finds nothing, keeping search and filters', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes((body) => (body.status === undefined ? page([receipt('7', { status: 'imported' })]) : page([]))));
+    const { history } = renderApp('/receipts?status=booked&q=hofer&period=2026-03');
+    const link = await screen.findByTestId('search-all');
+    expect(box()).toHaveValue('hofer');
+    await user.click(link);
+    await screen.findByText('Lieferant 7');
+    expect(history.location.search).toContain('status=all');
+    expect(history.location.search).toContain('q=hofer');
+    expect(history.location.search).toContain('period=2026-03');
+    expect(lastBody(api)).toMatchObject({ search: 'hofer', from: '2026-03-01' });
+    expect(screen.queryByTestId('search-all')).not.toBeInTheDocument();
+  });
+
+  it('says that nothing was found, without the link, under "Alle"', async () => {
+    mockApi(routes(() => page([])));
+    renderApp('/receipts?status=all&q=nichts');
+    expect(await screen.findByTestId('receipts-search-empty')).toHaveTextContent('Keine Belege gefunden.');
+    expect(screen.queryByTestId('search-all')).not.toBeInTheDocument();
+  });
+});

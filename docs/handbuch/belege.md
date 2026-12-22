@@ -16,8 +16,9 @@ unverändert gespeichert; gebucht wird erst nach einer Vorschau.
 
 ## Stände eines Belegs
 
-Die Seite zeigt Reiter nach Stand, der neueste Beleg steht oben. Mit den Pfeiltasten wechseln Sie zwischen den
-Reitern, `Pos1` und `Ende` springen zum ersten und letzten.
+Die Seite zeigt Reiter nach Stand (**Eingang**, **Zu prüfen**, **Bereit**, **Gebucht**, **Übernommen**,
+**Abgelehnt**) und am Ende **Alle**, mit Belegen jedes Stands; dort steht der Stand in jeder Zeile. Der neueste Beleg
+steht oben. Mit den Pfeiltasten wechseln Sie zwischen den Reitern, `Pos1` und `Ende` springen zum ersten und letzten.
 
 | Stand | Bedeutung |
 |---|---|
@@ -26,7 +27,7 @@ Reitern, `Pos1` und `Ende` springen zum ersten und letzten.
 | **Bereit zum Buchen** | Der Beleg ist als bereit markiert und wartet auf die Buchung. Mit einem Buchungsentwurf bleibt er bereit, bis der Entwurf gebucht ist. |
 | **Gebucht** | Die Buchung steht im Journal. Der Beleg ist gesperrt. |
 | **Abgelehnt** | Mit Begründung aus dem Weg geräumt; lässt sich wieder öffnen. |
-| **Übernommen** | Aus dem alten System als bereits gebucht übernommen (Abschnitt unten). Hat keinen eigenen Reiter. |
+| **Übernommen** | Aus dem alten System als bereits gebucht übernommen (Abschnitt unten). Reiter **Übernommen**. |
 | **Doppelt** | Kommt in der Statusanzeige vor; MARIE setzt ihn heute von sich aus nicht. Gleiche Dateien erkennt MARIE beim Hochladen, dasselbe Dokument in einer anderen Datei beim Prüfen (siehe [Doppelte Belege](#doppelte-belege)). |
 
 Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferanten (ohne Lieferant den
@@ -36,6 +37,15 @@ Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, st
 steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist zunächst nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit (andere Ordnungen: siehe „Die Liste sortieren“). Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
 **Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege. Die Liste lädt je 25 Belege; wenn Sie ans Ende blättern, kommen die nächsten von selbst dazu (**Weitere laden** holt sie auch; so ist es in allen langen Listen).
 Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
+
+### Belege suchen
+
+Das Suchfeld über der Liste sucht im Lieferanten, in der Belegnummer und in den Beschreibungen der Positionen,
+ohne Rücksicht auf Groß- und Kleinschreibung und Akzente. Bei mehreren Wörtern muss jedes vorkommen. Ein Wort, das
+wie ein Betrag aussieht (`49,90`, `1.234,56`, `120`), findet auch Belege mit diesem Bruttobetrag, ohne Vorzeichen.
+Im Text eines PDFs oder im Dateinamen sucht es nicht. Die Suche gilt im offenen Reiter, zusammen mit den Filtern,
+steht in der Adresse (`q`) und bleibt beim Wechsel der Reiter erhalten. Findet sie in einem Reiter nichts, führt
+**In allen Belegen suchen** mit derselben Suche und denselben Filtern zum Reiter **Alle**.
 
 ### Die Liste sortieren
 
@@ -51,7 +61,7 @@ das Belegdatum, neueste oben) und bleibt beim Wechsel der Reiter und beim Filter
 
 ### Nach Zeitraum und Betrag filtern
 
-Über der Liste steht eine Zeile (ADR-0053, ADR-0055): links, wo es eine Suche gibt, das Suchfeld mit der Lupe, dann der **Zeitraum** (dieser und letzter Monat, dieses und letztes Quartal, dieses und letztes
+Über der Liste steht eine Zeile (ADR-0053, ADR-0055): links das Suchfeld mit der Lupe, dann der **Zeitraum** (dieser und letzter Monat, dieses und letztes Quartal, dieses und letztes
 Jahr, ein bestimmter Monat oder ein Quartal, **Alle Zeiträume** oder **Benutzerdefiniert** mit **Von** und **Bis**) und die Schaltfläche **Filter**, auf der die Zahl der gesetzten Filter steht („Filter · 2“). Sie öffnet ein Feld mit
 allem Weiteren: dem Datum, nach dem der Zeitraum zählt, der Richtung, dem **Betrag** (**Betrag von** und **Betrag bis**, ohne Vorzeichen, in Euro und Cent; für einen genauen Betrag tragen Sie ihn in beide Felder ein)
 und den Filtern der Seite selbst (hier **Mit offener Rückfrage**). Eine Eingabe gilt, sobald Sie das Feld verlassen; das Feld schließt mit **Fertig**, mit `Esc` (der Fokus geht zurück auf die Schaltfläche)
