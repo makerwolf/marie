@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { parseDateText, isoToInput } from '../lib/dateInput';
 import { useI18n } from '../i18n';
+import { FieldHead, isShown } from './FieldHead';
 
 /**
  * A date typed as text in the Austrian way (`15.3.2026`, `15.03.26`, `1503`), with the reading shown at once: "Sunday,
@@ -18,6 +19,7 @@ export function DateField({
   required = false,
   readOnly = false,
   mark,
+  info,
   min,
   max,
   name,
@@ -33,6 +35,8 @@ export function DateField({
   readOnly?: boolean;
   /** The mark of a proposal (ADR-0030): beside the label, part of the description of the input. */
   mark?: ReactNode;
+  /** An explanation behind an "i" beside the label (see `Field`). */
+  info?: ReactNode;
   /** ISO dates: the reading is refused outside them, with the range named. */
   min?: string;
   max?: string;
@@ -56,17 +60,10 @@ export function DateField({
   // The reading is shown only while the typed text is not yet the normal form (a short or ambiguous entry); the format lives in
   // the placeholder and in the help overlay, so a finished date carries no helper sentence.
   const showReading = parsed.ok && shownErrorless(error, problem) && text !== isoToInput(parsed.iso);
-  const describedBy = [mark === undefined ? undefined : `${id}-mark`, hint === undefined ? undefined : `${id}-hint`, showReading ? `${id}-reading` : undefined, shownError === undefined ? undefined : `${id}-error`].filter(Boolean).join(' ');
+  const describedBy = [isShown(mark) ? `${id}-mark` : undefined, isShown(info) ? `${id}-info` : undefined, hint === undefined ? undefined : `${id}-hint`, showReading ? `${id}-reading` : undefined, shownError === undefined ? undefined : `${id}-error`].filter(Boolean).join(' ');
   return (
     <div className="field">
-      {mark === undefined ? (
-        <label htmlFor={id}>{label}</label>
-      ) : (
-        <div className="field-head">
-          <label htmlFor={id}>{label}</label>
-          <span id={`${id}-mark`}>{mark}</span>
-        </div>
-      )}
+      <FieldHead htmlFor={id} label={label} info={info} infoId={`${id}-info`} mark={mark} markId={`${id}-mark`} />
       <input
         id={id}
         className="input"
