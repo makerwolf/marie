@@ -13,6 +13,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 ### Changed
 
 - The navigation follows the order of the work: estimates, invoices, receipts, bank, then the rest.
+- The field that asks what a receipt is for shows the four hints used most as buttons; its list opens only once something is typed, so it no
+  longer covers "Beleg lesen lassen".
 
 ### Fixed
 
