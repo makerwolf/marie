@@ -199,6 +199,13 @@ describe('proposeFromHistory', () => {
     expect(proposeFromHistory([line], history, environment()).lines[0]?.taxCodeKey).toBe('XX:fuel');
     expect(proposeFromHistory([line], history, environment({ taxCodeRate: () => undefined })).lines[0]?.taxCodeKey).toBeNull();
   });
+  it('never proposes a code whose tax the recipient owes for a line with tax, from the history or the category, and it is no vote', () => {
+    const owed = environment({ taxCodeRate: (key) => ({ 'XX:std': 2000, 'XX:owed': 2000 })[key], taxCodeOwed: (key) => key === 'XX:owed', defaultTaxCodeOf: () => 'XX:owed' });
+    const onlyOwed = [earlier('2026-03-01', [{ taxCodeKey: 'XX:owed' }])];
+    expect(proposeFromHistory([line], onlyOwed, owed).lines[0]).toEqual({ position: 1, accountId: fuel, taxCodeKey: null });
+    const both = [earlier('2026-03-02', [{ taxCodeKey: 'XX:owed' }]), earlier('2026-03-01', [{ taxCodeKey: 'XX:std' }])];
+    expect(proposeFromHistory([line], both, owed).lines[0]?.taxCodeKey).toBe('XX:std');
+  });
   it('proposes per line by position', () => {
     const history = [earlier('2026-03-01', [{ accountId: fuel, net: 100_00, tax: 20_00 }, { accountId: office, net: 100_00, tax: 10_00, taxCodeKey: 'XX:red' }])];
     const result = proposeFromHistory([{ position: 1, net: 50_00, tax: 10_00 }, { position: 2, net: 50_00, tax: 5_00 }], history, environment());

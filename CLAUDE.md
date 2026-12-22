@@ -1739,6 +1739,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   again (reversing alone is safe); a title added by "Titel nachholen" to an issued document is printed if that document is reopened and issued
   again.
 
+- No VAT on a document whose recipient owes it (built 2026-12-22, no migration, ADR-0057 "As built (2026-12-22, no VAT on a document whose
+  recipient owes it)"): with a reverse-charge or intra-Community code the review page fixes the tax of a line at 0 and shows a sentence in place
+  of rate and tax; marking ready, booking and the posting policy refuse such a line with tax (`line_tax_on_recipient_owed`,
+  `tax_on_recipient_owed`). The account mapping of the import still accepts such a code for a source rate of 20 % (the receipt stays in review);
+  one acquisition code at 20 % only (goods at 10, 13 or 4.9 % have none; asked, not decided); the deduction named follows the tax profile of
+  today; seen in e2e screenshots only (German, light); the sentences were not read by the owner. Three entries booked the wrong way in 2026
+  were reversed on 2026-12-22, the corrected ones wait for the owner's approval to be posted; years to 2024 were not searched. At a load
+  average of 30 to 89 (another session's e2e run) `backup-archive-service.test.ts`, `extraction-openai-job.test.ts` and
+  `extraction-settings.test.ts` hit their 5 s limit in full `pnpm check` runs of that day; all passed alone and in the next full run.
+
 - Reason of the agent on an approval (built 2026-12-22, web only, no migration): the card shows `description` of `journal.reverse` and `reason` of
   `invoice.cancel`, `invoice.reopen` and `vat_return.withdraw_external` first, as "Begründung des Agenten" (`agentReason` in
   `features/approvals/model.ts`: a new command with such a field must be added there). All other commands that wait (`journal.post`,
@@ -1746,6 +1756,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   field in every tool schema. The sentences were not read by the owner.
 
 ## Waiting for the owner
+
+- No VAT with reverse charge and intra-Community acquisition (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. On a receipt in review choose "Innergemeinschaftlicher Erwerb": rate and tax give way to a sentence and
+  the amount stays. Read the sentences. Say whether codes for acquisitions at 10, 13 and 4.9 % should follow.
 
 - Reason of the agent (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Let an agent
   propose a reversal and look at "Freigaben": its text should stand at the top of the card. Say whether every waiting action should carry a reason.

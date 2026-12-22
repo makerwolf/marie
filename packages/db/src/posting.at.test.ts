@@ -275,10 +275,8 @@ describe('cash_basis posting: rounding and warnings', () => {
     expect(result.warnings.map((w) => w.lineIndex)).toEqual([1]);
   });
 
-  it('reverse charge: a tax the document does show is ignored and compared with the computed one', () => {
-    const result = post(STANDARD, { supplyDate: '2026-02-10', lines: [line(ACCOUNTS.software, RC, 100_00, 5_00)] });
-    expect(result.warnings.map((w) => w.code)).toEqual(['tax_differs_from_rate']);
-    expect(result.lines[1]).toMatchObject({ accountId: ACCOUNTS.vatInput, amount: 20_00 });
+  it.each([RC, IC])('a line that gives tax with %s is refused: the recipient owes it, the document shows none', (code) => {
+    expect(errorOf(() => post(STANDARD, { supplyDate: '2026-02-10', lines: [line(ACCOUNTS.software, code, 100_00, 5_00)] }))).toBe('tax_on_recipient_owed');
   });
 });
 
@@ -347,7 +345,7 @@ describe('cash_basis posting: a document in a foreign currency (ADR-0026)', () =
   it.each<[string, () => unknown, PostingErrorCode]>([
     ['tax on the document', () => usd([line(ACCOUNTS.office, STD, 100_00, 20_00)]), 'foreign_currency_tax_on_document'],
     ['a taxable code without the tax shown', () => usd([line(ACCOUNTS.office, STD, 100_00, 0)]), 'foreign_currency_tax_on_document'],
-    ['tax shown on a reverse-charge line', () => usd([line(ACCOUNTS.software, RC, 100_00, 5_00)]), 'foreign_currency_tax_on_document'],
+    ['tax shown on a reverse-charge line', () => usd([line(ACCOUNTS.software, RC, 100_00, 5_00)]), 'tax_on_recipient_owed'],
     ['no conversion data', () => post(STANDARD, { currency: 'USD', lines: [line(ACCOUNTS.software, RC, 100_00, 0)] }), 'foreign_currency_unsupported'],
     ['income without conversion data', () => post(STANDARD, { kind: 'income_received', currency: 'USD', lines: [line(ACCOUNTS.revenue, OUT_OF_SCOPE, 100_00, 0)] }), 'foreign_currency_unsupported'],
     ['a zero amount that moved', () => usd([line(ACCOUNTS.software, RC, 100_00, 0)], { vatRate: '1.0850', paidBase: 0 }), 'invalid_amount'],
