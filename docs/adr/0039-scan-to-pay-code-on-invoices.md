@@ -97,3 +97,15 @@
 - Limits: never scanned with a real banking app; no e2e test; a reopened
   invoice takes the draft's choice and the current setting when it is
   issued again; the draft preview shows a hint, not the code.
+
+## As built (2026-12-22, bank details checked)
+
+- `organization_profile.set` refuses an IBAN with a wrong shape or wrong check digits (`iban_invalid`) and a BIC that
+  is not 8 or 11 characters with a country at places 5 and 6 (`bic_invalid`). Before, only the length was checked, so a
+  typing error reached every invoice and its code. Both are stored as typed.
+- The text of EPC069-12 version 3.0 was read (2026-12-22): the payload follows it; its own example writes `EUR12.3`,
+  and the BIC may be empty in version 002 within the EEA.
+- First scan with a banking app (George, 2026-12-22): an error without a reason, scanned with the very account that
+  receives the money. That this is the cause is likely, not proven: a scan with another account is open.
+- Limits: a wrong value stored before is not reported until the company data are saved again; nothing compares the BIC
+  with the IBAN; issued invoices keep their frozen bank details.

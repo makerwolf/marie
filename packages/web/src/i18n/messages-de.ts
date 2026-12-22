@@ -484,6 +484,8 @@ export const de = {
   'error.domain.file_kind_conflict': 'Diese Datei ist in MARIE bereits als andere Art von Dokument gespeichert (Beleg oder Kontoauszug). Sie kann nicht zweimal als verschiedene Art gespeichert werden.',
   'error.domain.invalid_input': 'Die Eingabe passt nicht.',
   'error.domain.scan_to_pay_needs_iban': 'Zahlen mit Code braucht eine IBAN in den Firmendaten.',
+  'error.domain.iban_invalid': 'Die IBAN ist ungültig (Aufbau oder Prüfziffer). Tragen Sie sie so ein, wie die Bank sie druckt.',
+  'error.domain.bic_invalid': 'Der BIC ist ungültig: Er hat 8 oder 11 Buchstaben und Ziffern, an fünfter und sechster Stelle das Land. Sie können ihn auch freilassen.',
   'error.domain.private_iban_invalid': 'Eine private IBAN ist ungültig (Aufbau oder Prüfziffer). Tragen Sie sie so ein, wie die Bank sie druckt.',
   'error.domain.series_amount_differs': 'Der Betrag der Zahlung weicht vom Beleg ab. Öffnen Sie den Beleg und buchen Sie von dort.',
   'error.domain.series_waits_for_document': 'Der Beleg dieses Zeitraums wartet noch auf seine Datei. Laden Sie sie zuerst im Beleg hoch.',
