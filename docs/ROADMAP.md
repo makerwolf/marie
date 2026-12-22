@@ -67,6 +67,10 @@ Built on 2026-12-05, before the owner's first real import:
   tabs and text search for receipts
   ([ADR-0067](adr/0067-documents-of-closed-years-can-be-found.md), "As
   built" has the limits). Never run with a real export
+- Money in and money out on the overview: figures and a chart over a period,
+  with filters and the year before
+  ([ADR-0069](adr/0069-money-in-and-out-on-the-overview.md), "As built" has
+  the limits). Never run with real books
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
