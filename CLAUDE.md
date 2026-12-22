@@ -1755,7 +1755,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `invoice.issue`, `document.send`, ...) have no field for a reason; one for every waiting command would need a column of `pending_action` and a
   field in every tool schema. The sentences were not read by the owner.
 
+- Explanations behind an "i" (built 2026-12-23, web only, no migration, `ui/FieldHead.tsx`, prop `info` of `Field`, `TextField` and `DateField`):
+  on the receipt review the help of a field and the reason of its mark stand behind an "i", the mark at the right edge of the label's row. Only the
+  part "Angaben auf dem Beleg": the marks and hints of the amounts, the series template and all other pages stand as before. Every "i" is one
+  more stop for Tab; a frozen receipt shows none; not tried on a real phone or with a screen reader; the sentences are the old ones.
+
 ## Waiting for the owner
+
+- Explanations behind an "i" (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open a
+  receipt with "Bitte prüfen", press the "i" with the mouse and on the phone. Say whether the hints and marks of the amounts should follow.
 
 - No VAT with reverse charge and intra-Community acquisition (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On a receipt in review choose "Innergemeinschaftlicher Erwerb": rate and tax give way to a sentence and

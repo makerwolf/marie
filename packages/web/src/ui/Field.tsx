@@ -1,5 +1,6 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { FieldHead, isShown } from './FieldHead';
 import { Icon } from './Icon';
 
 interface FieldFrameProps {
@@ -8,27 +9,22 @@ interface FieldFrameProps {
   readonly error?: string | undefined;
   /** Something that qualifies the value (the mark of a proposal): shown beside the label and part of the description of the control. */
   readonly mark?: ReactNode;
+  /** An explanation behind an "i" beside the label, for what nobody needs to read every time. `hint` stands under the control all the time. */
+  readonly info?: ReactNode;
   readonly children: (aria: { id: string; 'aria-describedby': string | undefined; 'aria-invalid': true | undefined }) => ReactNode;
 }
 
 /** Label, hint and error of one control, wired together: the label is a real `label`, hint and error are in `aria-describedby`. */
-export function Field({ label, hint, error, mark, children }: FieldFrameProps) {
+export function Field({ label, hint, error, mark, info, children }: FieldFrameProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const markId = `${id}-mark`;
-  const hasMark = mark !== undefined && mark !== null && mark !== false;
-  const describedBy = [hasMark ? markId : undefined, hint !== undefined && hint !== null ? hintId : undefined, error !== undefined ? errorId : undefined].filter(Boolean).join(' ');
+  const infoId = `${id}-info`;
+  const describedBy = [isShown(mark) ? markId : undefined, isShown(info) ? infoId : undefined, hint !== undefined && hint !== null ? hintId : undefined, error !== undefined ? errorId : undefined].filter(Boolean).join(' ');
   return (
     <div className="field">
-      {hasMark ? (
-        <div className="field-head">
-          <label htmlFor={id}>{label}</label>
-          <span id={markId}>{mark}</span>
-        </div>
-      ) : (
-        <label htmlFor={id}>{label}</label>
-      )}
+      <FieldHead htmlFor={id} label={label} info={info} infoId={infoId} mark={mark} markId={markId} />
       {children({ id, 'aria-describedby': describedBy === '' ? undefined : describedBy, 'aria-invalid': error === undefined ? undefined : true })}
       {hint !== undefined && hint !== null && (
         <div className="hint" id={hintId}>
@@ -49,11 +45,12 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'classN
   readonly hint?: ReactNode;
   readonly error?: string | undefined;
   readonly mark?: ReactNode;
+  readonly info?: ReactNode;
 };
 
-export function TextField({ label, hint, error, mark, ...input }: TextFieldProps) {
+export function TextField({ label, hint, error, mark, info, ...input }: TextFieldProps) {
   return (
-    <Field label={label} hint={hint} error={error} mark={mark}>
+    <Field label={label} hint={hint} error={error} mark={mark} info={info}>
       {(aria) => <input className="input" {...aria} {...input} />}
     </Field>
   );
