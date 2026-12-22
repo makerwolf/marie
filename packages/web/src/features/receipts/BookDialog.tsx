@@ -23,6 +23,7 @@ import { counterpartyLabel } from './MovementOption';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
 import { BOOKING_TEXT_MAX, bookingTextToSend, defaultBookingText } from './bookTextModel';
+import { differenceAllowed } from './paymentDifferenceModel';
 import { privateShareFieldOf } from './reviewForm';
 import type { ReceiptDetail } from './receiptModel';
 
@@ -60,7 +61,10 @@ export function BookDialog({
   nextAvailable,
   onRefused,
   autoDraft = true,
+  onTakeDifference,
 }: {
+  /** "Differenz übernehmen": the dialog closes and the review opens the payment difference with this amount as what was paid. */
+  onTakeDifference?: (paid: number) => void;
   /** The booking refused a field of the receipt (the private share of a line, by the code of the refusal): the review shows the sentence at the field. */
   onRefused?: (field: string, code: string) => void;
   /** The draft is made by itself when the rules choose one movement beforehand (default). False: the dialog opens at the form ("Andere Zahlung"). */
@@ -328,6 +332,14 @@ export function BookDialog({
     onClose();
   };
 
+  const takeDifference =
+    onTakeDifference !== undefined && differenceAllowed(receipt, baseCurrency)
+      ? (paid: number): void => {
+          close();
+          onTakeDifference(paid);
+        }
+      : undefined;
+
   // Leaving for the draft in the journal keeps it, whoever made it.
   const keepAndClose = (): void => {
     selfMadeId.current = undefined;
@@ -448,7 +460,7 @@ export function BookDialog({
           <form id="book-form" className="stack" onSubmit={submitForm} noValidate>
             {book.error !== null && <ErrorNotice error={book.error} />}
             <OpenInquiryHint subject={{ kind: 'receipt', id: receipt.id }} />
-            <BookPayment receipt={receipt} income={income} foreign={foreign} data={paymentData} choice={choice} paymentIso={payment.ok ? payment.iso : undefined} w={w} />
+            <BookPayment onTakeDifference={takeDifference} receipt={receipt} income={income} foreign={foreign} data={paymentData} choice={choice} paymentIso={payment.ok ? payment.iso : undefined} w={w} />
             {movementDate !== undefined ? (
               <div className="field" data-testid="book-movement-date">
                 <p>

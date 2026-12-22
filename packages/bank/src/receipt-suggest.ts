@@ -43,7 +43,7 @@ const output = z.object({
     z.object({
       transaction: movementOutput,
       /** 1 (number found, amount equal) to 5 (amount equal); lower comes first. */
-      step: z.int().min(1).max(5),
+      step: z.int().min(1).max(6),
       reasons: z.array(reasonOutput),
       /** A hint: very likely the payment of this receipt. At most the first suggestion; never together with a strong collective payment. */
       strong: z.boolean(),
@@ -86,7 +86,8 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
     defineCommand({
       name: 'bank_transaction.suggest_for_receipt',
       description:
-        'The open bank movements that may have paid a ready, not yet booked receipt: the other direction of bank_transaction.suggest, with the same rules, steps and reasons (1: its number is in the remittance and the amount is equal; 2: number, amount differs; 3: amount equal and IBAN known; 4: amount equal and name close; 5: amount equal). ' +
+        'The open bank movements that may have paid a ready, not yet booked receipt: the other direction of bank_transaction.suggest, with the same rules, steps and reasons (1: its number is in the remittance and the amount is equal; 2: number, amount differs; 3: amount equal and IBAN known; 4: amount equal and name close; 5: amount equal; 6: amount nearly equal, for an expense receipt that is no credit note: it differs by 1 to 10 minor units and the IBAN, the name or the date speaks for it, reason amount_near; never strong, and no rival of the other steps). ' +
+        'The amount compared is paidTotal of the receipt (grossTotal plus a payment-difference line). For a step 6 movement enter the difference on the receipt first (receipt.update, a line with paymentDifference). ' +
         'Movements are the open ones of all active bank accounts, in the direction of the receipt (an expense receipt: money paid out; an income receipt or credit note: money received), newest first, at most 2000 read (cut says more exist). Order: step, then how close the dates are, then the newer booking first. ' +
         'A receipt in a foreign currency is found by its number only. A receipt in review is looked at as if it were ready (the review page shows its payment before it is marked ready); anything but a ready or reviewed, unbooked receipt with a positive gross amount and a currency returns no suggestions (an unknown receipt is refused). ' +
         'The date distance is the shorter of the days to the receipt date and to its service period (date_distance with basis service). `strong` is a hint, at most the first suggestion: very likely the payment. It holds only when bank_transaction.suggest for that very movement also marks this receipt strong, and no other movement is a rival (step 1: no second movement at step 1; step 3 or 4: no other movement of step 3 or 4 at the same date distance; step 5: no other movement at the same date distance). ' +
@@ -108,7 +109,7 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
         const coverage = await store.coverage(active.map((account) => account.id), startDates);
         const accountsOut = active.map((account) => ({ bankAccountId: account.id, lastBookingDate: coverage.find((entry) => entry.bankAccountId === account.id)?.lastBookingDate ?? null }));
         const empty: Answer = { suggestions: [], collective: [], accounts: accountsOut, cut: false };
-        if ((receipt.status !== 'ready' && receipt.status !== 'needs_review') || receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0 || receipt.currency === null || active.length === 0) return empty;
+        if ((receipt.status !== 'ready' && receipt.status !== 'needs_review') || receipt.journalEntryId !== null || receipt.paidTotal === null || receipt.paidTotal <= 0 || receipt.currency === null || active.length === 0) return empty;
 
         const credit = receiptIsCredit(receipt);
         const activeIds = new Set(active.map((account) => account.id));
@@ -165,7 +166,7 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
         {
           const named = movements
             .filter((movement) => {
-              if (movement.currency !== receipt.currency || movement.remaining <= (receipt.grossTotal as number)) return false;
+              if (movement.currency !== receipt.currency || movement.remaining <= (receipt.paidTotal as number)) return false;
               if (findNumber(candidate.numbers, movement.remittances) !== undefined) return true;
               if (movement.counterpartyIban !== null && candidate.ibans.includes(movement.counterpartyIban.replace(/\s+/g, '').toUpperCase())) return true;
               const how = movement.counterpartyName !== null && receipt.supplierName !== null ? nameCloseness(movement.counterpartyName, receipt.supplierName) : null;

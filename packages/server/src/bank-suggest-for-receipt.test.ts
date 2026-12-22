@@ -117,6 +117,33 @@ describe('bank_transaction.suggest_for_receipt (in memory, Austrian module)', ()
     expect(one_.suggestions[0]?.strong).toBe(false);
   });
 
+  it('proposes a movement 2 cents off as step 6, and finds it as equal once the difference is on the receipt', async () => {
+    const receiptId = await readyReceipt();
+    const hit = await one({ amount: -120_02, bookingDate: '2026-05-05', counterpartyName: 'Papier Müller GmbH' });
+    const before = (await suggestFor(receiptId)) as Out;
+    expect(before.suggestions.map((s) => [s.transaction.id, s.step, s.strong])).toEqual([[hit.id, 6, false]]);
+    const forward = await run(env, 'bank_transaction.suggest', { id: hit.id });
+    expect(forward['suggestions']).toMatchObject([{ id: receiptId, step: 6, strong: false, openAmount: 120_00 }]);
+    expect(forward['suggestions'][0].reasons[0]).toEqual({ code: 'amount_near', open: 120_00, remaining: 120_02, difference: 2 });
+    expect((await run(env, 'bank_transaction.strong_proposals', {}))['proposals']).toEqual([]);
+
+    const category = (accounts['AT:ea.bank_fees'] as Account).id;
+    await run(env, 'receipt.update', {
+      id: receiptId,
+      lines: [
+        { description: 'Papier', accountId: category, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 },
+        { description: 'Differenz', accountId: category, taxCodeKey: 'AT:vat.input.none', net: 2, tax: 0, paymentDifference: true },
+      ],
+    });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    const after = (await suggestFor(receiptId)) as Out;
+    expect(after.suggestions.map((s) => [s.step, s.strong])).toEqual([[4, true]]);
+    expect((await run(env, 'bank_transaction.suggest', { id: hit.id }))['suggestions']).toMatchObject([{ id: receiptId, step: 4, strong: true, openAmount: 120_02 }]);
+    const matched = await match(hit.id, { receiptId });
+    expect((matched['entry'].lines as Array<{ amount: number }>).map((line) => line.amount).sort((a, b) => a - b)).toEqual([-120_02, 2, 20_00, 100_00]);
+    expect((await view(hit.id))['openAmount']).toBe(0);
+  });
+
   it('a monthly subscription of equal amounts picks the nearest date, and a rival at the same distance is no strong match', async () => {
     const receiptId = await readyReceipt({ documentNumber: 'ABO-1', supplierName: 'Abo GmbH' });
     const may = await one({ amount: -120_00, bookingDate: '2026-05-04', counterpartyName: 'Abo GmbH' });

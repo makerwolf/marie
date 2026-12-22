@@ -66,6 +66,7 @@ import {
   redactReceiptForAudit,
   repository,
   requireReceipt,
+  codesWithTax,
   retainUntil,
   retainUntilSafe,
   roleOfAddedFile,
@@ -78,6 +79,7 @@ import {
   resolvePrivateShares,
   type ResolvedLine,
 } from './commands-shared.js';
+import { paymentDifferenceProblems } from './checks.js';
 import { JOINT_RULES_REASONS, MODEL_FAILURE_CODES, problemOf, proposeFromPrediction, type DocumentNoteCode } from './extraction.js';
 import {
   EXTRACTION_OUTCOMES,
@@ -86,6 +88,7 @@ import {
   RECEIPT_FILE_ROLES,
   ReceiptError,
   defaultKindOf,
+  documentLines,
   kindFitsDirection,
   type FileSource,
   type NewReceiptLine,
@@ -727,6 +730,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         '(and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. ' +
         'The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. ' +
         'A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). ' +
+        'A line with paymentDifference: true is not part of the document: its net is what the payment differs from grossTotal (positive: more was paid), for example 2 cents a bank debited on top; it is booked with the other lines, so the bank account moves paidTotal and its tax code must carry no tax and must not be tax owed as the recipient (payment_difference_* codes say what is refused). ' +
         'statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. ' +
         'Booking an income receipt warns (stated_tax_differs) when the tax of MARIE\'s own conversion differs from it and books its own amount; an expense receipt ignores it. ' +
         'extractionHint: what the document is, in the person\'s words (at most 200 characters, null or empty clears it); the assigning step of a model reading uses it. It is not booked and changing only it ' +
@@ -803,12 +807,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         let lines: ResolvedLine[] | undefined;
         if (givenLines !== undefined) {
           const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+          const on = fields.serviceDateTo ?? fields.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
           lines = await resolvePrivateShares(context, countries, givenLines, {
             receipt,
             income: directionNow === 'income',
-            on: fields.serviceDateTo ?? fields.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context),
+            on,
             accounts,
           });
+          const [differenceProblem] = paymentDifferenceProblems({ direction: directionNow, kind: fields.kind ?? receipt.kind, currency: currencyNow }, lines, baseCurrency, lines.some((line) => line.paymentDifference) ? await codesWithTax(context, countries, on) : undefined);
+          if (differenceProblem !== undefined) throw new ReceiptError(differenceProblem.code, differenceProblem.message);
           lines.forEach((line, index) => {
             if (line.privateShareBp === 0 && line.privateShareNote !== null) throw new ReceiptError('invalid_input', `Line ${index + 1}: a note on the private share needs a share above 0.`);
             if (line.privateShareBp === 0) return;
@@ -841,11 +848,12 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         if (Object.values(patch).some((value) => value !== undefined)) await repo.updateHeader(receiptId, patch);
         if (directionChanges && lines === undefined) {
           // The categories and tax codes of the old direction do not fit the new one: the amounts stay, the person chooses again.
-          const kept: NewReceiptLine[] = receipt.lines.map((line) => ({ description: line.description, accountId: null, taxCodeKey: null, net: line.net, tax: line.tax, asset: null }));
+          // a payment difference belongs to an expense and is not part of the document: it goes
+          const kept: NewReceiptLine[] = documentLines(receipt.lines).map((line) => ({ description: line.description, accountId: null, taxCodeKey: null, net: line.net, tax: line.tax, asset: null }));
           await repo.replaceLines(receiptId, kept);
         }
         if (lines !== undefined) {
-          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: line.asset, privateShareBp: line.privateShareBp, privateShareNote: line.privateShareNote }));
+          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: line.asset, privateShareBp: line.privateShareBp, privateShareNote: line.privateShareNote, paymentDifference: line.paymentDifference }));
           await repo.replaceLines(receiptId, newLines);
         }
         // Data changed: whatever review there was no longer covers it.

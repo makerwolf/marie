@@ -1699,7 +1699,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   documents keep their frozen layout and do not change. A footer line cut off by the footer's room still counts as shown; `layouts.db.test.ts`
   was not run (Docker was not up); nothing seen by eye.
 
+- A payment a few cents off and a private part of a line (built 2026-12-22, migration 0110, ADR-0020 "As built
+  (2026-12-22)" and ADR-0051 "As built (2026-12-22)"; limits there): a receipt line `paymentDifference` outside the
+  document, `paidTotal`, step 6 `amount_near` (10 minor units, 3 days; never very likely, never booked by the rule), and
+  "Privaten Teil abspalten" / "Ganz privat" on the review page. Expense receipts in the base currency only; no e2e of the
+  difference; the settlement with such a receipt has no test of its own; a payment below the invoice is only warned about
+  (Q-83); not seen by eye, on a phone, in dark mode or in English; the sentences were not read by the owner. In the full
+  runs of that night the development PostgreSQL restarted once more at the end of `pnpm test:db` (all tests had passed)
+  and the e2e run that followed met the recovery; both passed in the next run.
+
 ## Waiting for the owner
+
+- Payment difference and private part (2026-12-22): `pnpm db:migrate` (migration 0110), `pnpm web:build`, restart the
+  server; the VM: `deploy/proxmox/ship.sh root@<vm>`. The receipt with 2 cents more debited: discard its booking draft,
+  open it; the card "Zahlung" should name the movement with "0,02 € mehr abgebucht"; "Differenz übernehmen", choose the
+  category, save and book. The fuel receipt with the bottle of water: "Privaten Teil abspalten" with the gross amount of
+  the water, then book and look at the preview. Read the sentences; say whether 10 cents and 3 days fit.
 
 - No duplicate ids in the information block (2026-12-21): restart the server (no migration, no `pnpm web:build`); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open the estimate draft and its preview: "UID" and "Steuernr." should stand only in the footer,

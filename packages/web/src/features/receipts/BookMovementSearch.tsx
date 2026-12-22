@@ -6,7 +6,8 @@ import type { MessageKey } from '../../i18n/translator';
 import { ErrorNotice } from '../../ui/Alert';
 import type { BankAccount } from '../bank/bankModel';
 import { MovementOption } from './MovementOption';
-import { movementFits, type Movement } from './bookPaymentModel';
+import { movementFits, type Movement, type Payable } from './bookPaymentModel';
+import { paidOf } from './paymentDifferenceModel';
 import { useDebounced } from './useDebounced';
 import styles from './Book.module.css';
 
@@ -25,7 +26,7 @@ export function BookMovementSearch({
   w,
 }: {
   credit: boolean;
-  receipt: { readonly grossTotal: number | null };
+  receipt: Payable;
   foreign: boolean;
   accounts: readonly BankAccount[];
   chosenId: string | undefined;
@@ -68,7 +69,7 @@ export function BookMovementSearch({
                 checked={chosenId === transaction.id}
                 value={`mov:${transaction.id}`}
                 onChoose={() => onPick(transaction)}
-                tooSmallFor={fits ? undefined : receipt.grossTotal}
+                tooSmallFor={fits ? undefined : paidOf(receipt)}
               />
             </li>
           );

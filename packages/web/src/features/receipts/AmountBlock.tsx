@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useI18n, type Translator } from '../../i18n';
 import { Combobox, type ComboOption } from '../../ui/Combobox';
 import { Icon } from '../../ui/Icon';
@@ -8,6 +8,9 @@ import { AssetFields, type AssetRules } from './AssetFields';
 import { ContentMark, HistoryMark } from './FieldMark';
 import type { LineMark } from './extractionModel';
 import { PrivateShareFields } from './PrivateShareFields';
+import { PrivateSplit, type PrivateSplitProps } from './PrivateSplitFields';
+import { splitPrivatePart } from './privateSplit';
+import { parsePercentText } from '../../lib/moneyInput';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
 import type { StatedTotals } from './extractionModel';
 import { chipRates, rateFitsLine, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
@@ -76,6 +79,8 @@ export interface AmountBlockProps {
   readonly descriptions?: boolean | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
+  /** Under the totals: the payment difference of a receipt, which is no line of the document. */
+  readonly afterTotals?: ReactNode;
 }
 
 /**
@@ -192,6 +197,23 @@ export function AmountBlock(props: AmountBlockProps) {
     update(index, { rate: rateText(i18n, bp), rateTyped: true, taxTyped: false, taxStored: false, tax: '', ...(!keep && line.taxCodeKey === null && matching !== undefined && { taxCodeKey: matching.key }) });
   };
 
+  // The line a split made: its description takes the focus once.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+
+  const split = (index: number, amount: string, description: string): ReturnType<PrivateSplitProps['onSplit']> => {
+    const made = splitPrivatePart(
+      lines,
+      index,
+      derived?.lines[index],
+      { amount, description, defaultDescription: t('privateShare.split.defaultName') },
+      { amount: (minor) => i18n.amount(minor, props.currency), percentBp: i18n.percentBp },
+    );
+    if (!made.ok) return made.problem;
+    setFocusKey(made.newKey);
+    props.onLines(made.lines);
+    return null;
+  };
+
   const totals = derived?.totals ?? null;
   const sums = derived?.sums ?? null;
   return (
@@ -220,6 +242,9 @@ export function AmountBlock(props: AmountBlockProps) {
             key={line.key}
             index={index}
             line={line}
+            onSplit={(amount, description) => split(index, amount, description)}
+            takeFocus={line.key === focusKey}
+            onFocused={() => setFocusKey(null)}
             result={derived?.lines[index]}
             pending={pending}
             disabled={disabled}
@@ -273,6 +298,7 @@ export function AmountBlock(props: AmountBlockProps) {
       </dl>
       <p className="hint">{t('amounts.totals.hint')}</p>
       {props.stated !== undefined && <StatedTotalsBlock stated={props.stated} currency={props.currency} />}
+      {props.afterTotals}
 
       {!disabled && props.hideOverride !== true && (
         <div className="stack-sm">
@@ -417,6 +443,9 @@ function LineEditor({
   categoryDefault,
   accountMark,
   codeMark,
+  onSplit,
+  takeFocus,
+  onFocused,
 }: {
   index: number;
   line: LineForm;
@@ -447,6 +476,9 @@ function LineEditor({
   /** The category / the tax code is a proposal nobody changed: from the supplier history (quiet), from the content of the document, or from the category's default. */
   accountMark: 'history' | 'content' | undefined;
   codeMark: 'history' | 'category' | 'document' | 'noTax' | 'foreign' | undefined;
+  onSplit: PrivateSplitProps['onSplit'];
+  takeFocus: boolean;
+  onFocused: () => void;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -468,6 +500,20 @@ function LineEditor({
   const shownTax = line.taxTyped ? line.tax : result?.tax === undefined || result?.tax === null ? '' : i18n.amount(result.tax, currency);
   const activeRate = result?.rateBp ?? null;
 
+  const share = line.privateShare === null ? undefined : parsePercentText(line.privateShare.percent);
+  const allPrivate = privateShare && share?.ok === true && share.basisPoints === 10_000;
+  // A wholly private line needs no category; one that is set, or an error on the field, keeps the field.
+  const noCategory = allPrivate && line.accountId === null && error('account') === undefined;
+  // Not on a line with an asset choice, a wholly private one, or one with a negative amount.
+  const offersSplit = !disabled && !allPrivate && line.asset === null && !(result?.complete === true && result.gross !== null && result.gross < 0);
+
+  const descriptionField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!takeFocus) return;
+    descriptionField.current?.focus();
+    onFocused();
+  }, [takeFocus, onFocused]);
+
   return (
     <li className={styles['line']} data-testid="amount-line">
       <div className={styles['lineHead']}>
@@ -481,17 +527,23 @@ function LineEditor({
 
       <div className={styles['lineGrid']}>
         <div>
-          <Combobox
-            label={t('amounts.category')}
-            options={accountOptions}
-            loading={accountsLoading}
-            value={line.accountId}
-            onChange={onAccount}
-            disabled={disabled}
-            placeholder={t('amounts.category.placeholder')}
-            error={error('account')}
-            {...(accountMark !== undefined && { describedBy: `${id}-account-mark` })}
-          />
+          {noCategory ? (
+            <p className="muted" data-testid="private-no-category">
+              {t('privateShare.noCategory')}
+            </p>
+          ) : (
+            <Combobox
+              label={t('amounts.category')}
+              options={accountOptions}
+              loading={accountsLoading}
+              value={line.accountId}
+              onChange={onAccount}
+              disabled={disabled}
+              placeholder={t('amounts.category.placeholder')}
+              error={error('account')}
+              {...(accountMark !== undefined && { describedBy: `${id}-account-mark` })}
+            />
+          )}
           {accountMark === 'history' && <HistoryMark id={`${id}-account-mark`} />}
           {accountMark === 'content' && <ContentMark id={`${id}-account-mark`} source="content" />}
         </div>
@@ -623,6 +675,7 @@ function LineEditor({
         <div className="field">
           <label htmlFor={`${id}-description`}>{t('amounts.description')}</label>
           <input
+            ref={descriptionField}
             id={`${id}-description`}
             className="input"
             autoComplete="off"
@@ -663,7 +716,7 @@ function LineEditor({
         />
       )}
 
-      {privateShare && <PrivateShareFields index={index} line={line} result={result} currency={currency} disabled={disabled} error={error} onChange={onChange} accountName={accountName} categoryDefault={categoryDefault} />}
+      {privateShare && <PrivateShareFields index={index} line={line} result={result} currency={currency} disabled={disabled} error={error} onChange={onChange} accountName={accountName} categoryDefault={categoryDefault} {...(offersSplit && { splitAction: <PrivateSplit number={ordinal} pending={pending} onSplit={onSplit} /> })} />}
 
       <p className={styles['result']} aria-live="polite" data-testid="line-result">
         {result !== undefined && result.complete && result.net !== null && result.tax !== null && result.gross !== null

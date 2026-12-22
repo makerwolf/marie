@@ -37,6 +37,8 @@ export const reasonOutput = z.discriminatedUnion('code', [
   z.object({ code: z.literal('number_in_remittance'), number: z.string() }),
   z.object({ code: z.literal('amount_equal'), amount: minor }),
   z.object({ code: z.literal('amount_differs'), open: minor, remaining: minor }),
+  /** Step 6, instead of amount_differs: difference is remaining minus open (positive: more was paid than the receipt states). */
+  z.object({ code: z.literal('amount_near'), open: minor, remaining: minor, difference: minor }),
   z.object({ code: z.literal('iban_known'), iban: z.string(), source: z.enum(['receipt_hint', 'earlier_payment']) }),
   z.object({ code: z.literal('name_close'), transactionName: z.string(), candidateName: z.string(), how: z.enum(['equal', 'contains', 'overlap']) }),
   z.object({ code: z.literal('date_distance'), days: z.int(), basis: z.enum(['service']).optional() }),
@@ -57,7 +59,7 @@ export const suggestionOutput = z.object({
   /** A receipt: the direction it has (an income receipt is money received, ADR-0045); absent for an invoice. */
   receiptDirection: z.enum(['expense', 'income']).optional(),
   /** 1 (number found, amount equal) to 5 (amount equal); lower comes first. */
-  step: z.int().min(1).max(5),
+  step: z.int().min(1).max(6),
   /** Stable codes with the values found, so a person or an agent sees why. */
   reasons: z.array(reasonOutput),
   /**
@@ -181,7 +183,10 @@ export function receiptToCandidate(receipt: Receipt): SuggestCandidate {
     id: receipt.id,
     number: receipt.documentNumber,
     name: receipt.supplierName,
-    openAmount: receipt.grossTotal as number,
+    // what the payment moves: the document's total plus a payment-difference line
+    openAmount: receipt.paidTotal as number,
+    // only such a receipt can take a difference line, so only it is proposed for a nearly equal amount
+    differenceAllowed: receipt.direction === 'expense' && receipt.kind !== 'credit_note',
     date: receipt.issueDate,
     ...servicePeriodOf(receipt),
     numbers: [receipt.documentNumber, hints.reference].filter((value): value is string => value !== null && value !== undefined && value !== ''),
@@ -220,7 +225,7 @@ async function loadReadyReceipts(context: HandlerContext): Promise<PooledReceipt
   for (let page = 0; page < 5; page += 1) {
     const batch = await receipts.list({ status: 'ready', limit: 200, afterId: afterReceipt, order: 'oldest' });
     for (const receipt of batch) {
-      if (receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0 || receipt.currency === null) continue;
+      if (receipt.journalEntryId !== null || receipt.paidTotal === null || receipt.paidTotal <= 0 || receipt.currency === null) continue;
       pooled.push({ credit: receiptIsCredit(receipt), currency: receipt.currency, candidate: receiptToCandidate(receipt) });
     }
     if (batch.length < 200) break;
@@ -1280,9 +1285,10 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'Order: first by step, then by how close the date (invoice due or issue date, receipt issue date) is to the booking date. ' +
         'Step 1: the invoice number, or the receipt\'s document number or payment reference, is found in the remittance text (also in a detail), and the amount is equal; ' +
         '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +
-        '4: the amount is equal and the name is close; 5: the amount is equal. A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
+        '4: the amount is equal and the name is close; 5: the amount is equal; 6: the amount is nearly equal. A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
         'Each candidate has its kind, id, number, name, open amount, date, step and reasons (stable codes with the values found). ' +
-        'A receipt with a service period counts the shorter of the days to its date and to that period (reason date_distance then has basis service). `strong` is a hint, at most one suggestion has it (the first): a very likely match. Step 1 is strong unless the second candidate is step 1 too; step 3, or step 4 with a name that is equal or contained, is strong when its date lies at most 60 days from the booking date and no other candidate of step 3 or 4 has the same date distance, and when there is no `taxOffice` or `privateProposal`; step 5, or step 4 with a name that only overlaps, is strong only when its date stands in the remittance (reason date_in_remittance), no other candidate of step 3 to 5 is dated on the same day or the booking date, and there is no such proposal; step 2 never. Nothing is matched by it. ' +
+        'A receipt with a service period counts the shorter of the days to its date and to that period (reason date_distance then has basis service). `strong` is a hint, at most one suggestion has it (the first): a very likely match. Step 1 is strong unless the second candidate is step 1 too; step 3, or step 4 with a name that is equal or contained, is strong when its date lies at most 60 days from the booking date and no other candidate of step 3 or 4 has the same date distance, and when there is no `taxOffice` or `privateProposal`; step 5, or step 4 with a name that only overlaps, is strong only when its date stands in the remittance (reason date_in_remittance), no other candidate of step 3 to 5 is dated on the same day or the booking date, and there is no such proposal; step 2 and step 6 never. Nothing is matched by it. ' +
+        'Step 6 (reason amount_near with difference = remaining minus open, instead of amount_differs): an expense receipt (no credit note, not an invoice) with no number hit whose amount differs from what is left of the transaction by 1 to 10 minor units, with one more sign (IBAN known, name close, its date in the remittance, or at most 3 days apart); it comes after every other step. To book it, first enter the difference on the receipt (receipt.update, a line with paymentDifference), then match. ' +
         'A transaction that is ignored, before the start date or covered has no candidates. Use bank_transaction.match with the chosen one. ' +
         '`taxOffice` is null unless the country module recognises the counterparty as the tax office (by name, or by an account number of the authority\'s list); then it proposes a booking of kind tax_office: ' +
         'its parts from the settlement code in the remittance (U: vat; E: income_tax; ZI: income_tax_charges; ST, SZA, SZB, SZC: part null, the person chooses the tax; several codes: several parts with no amounts; no or unknown code: no parts), ' +

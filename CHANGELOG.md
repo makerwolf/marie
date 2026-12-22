@@ -6,6 +6,12 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **A payment that differs from the receipt by a few cents** (ADR-0020, migration 0110): a receipt takes what was really
+  paid ("Abweichende Zahlung eintragen"); the difference is booked with the receipt on a category of its own, without
+  input tax, and the bank movement is found by the amount paid. A movement up to 0,10 off that fits otherwise is proposed
+  with "Differenz übernehmen"; it is never chosen or booked by itself.
+- **Split a private part off a receipt line** (web only): "Privaten Teil abspalten" turns a part of a line (a bottle of
+  water on a fuel receipt) into a line that is all private; "Ganz privat" sets a share to 100 %.
 - **Long lists load their next rows by themselves** (web only): near the end of the list of receipts, receipt series,
   invoices, estimates, bank transactions, journal entries, contacts, items, inquiries, the access log and the member
   activity the next rows arrive without a click; the button under the list stays for the keyboard.

@@ -8,6 +8,7 @@
  *   3  the amount is equal and the IBAN is known
  *   4  the amount is equal and the name is close
  *   5  the amount is equal
+ *   6  the amount is nearly equal (an expense receipt only) and something else speaks for it; never strong
  *
  * Within a step the candidate whose date lies closest to the booking date comes first. A card payment is booked a day or more
  * after the purchase and names the day of the purchase in its text ("POS 3,00 AT K2 21.01. 13:46"): a candidate whose date
@@ -38,6 +39,8 @@ export interface SuggestCandidate {
   readonly date: string | null;
   /** A receipt: the period of the service (parking, a rental) when it is known; the date counts as far as it is nearer than the issue date. */
   readonly servicePeriod?: { readonly from: string; readonly to: string } | undefined;
+  /** An expense receipt that is no credit note: it can take a payment-difference line, so a nearly equal amount proposes it (step 6). */
+  readonly differenceAllowed?: boolean | undefined;
   /** A receipt: its direction (ADR-0045). */
   readonly receiptDirection?: 'expense' | 'income' | undefined;
   /** What to look for in the remittance (invoice number; receipt document number and payment reference). */
@@ -59,15 +62,24 @@ export type SuggestReason =
   | { readonly code: 'number_in_remittance'; readonly number: string }
   | { readonly code: 'amount_equal'; readonly amount: number }
   | { readonly code: 'amount_differs'; readonly open: number; readonly remaining: number }
+  /** Step 6, instead of `amount_differs`; `difference` is remaining minus open (positive: more was paid than the receipt states). */
+  | { readonly code: 'amount_near'; readonly open: number; readonly remaining: number; readonly difference: number }
   | { readonly code: 'iban_known'; readonly iban: string; readonly source: 'receipt_hint' | 'earlier_payment' }
   | { readonly code: 'name_close'; readonly transactionName: string; readonly candidateName: string; readonly how: 'equal' | 'contains' | 'overlap' }
   | { readonly code: 'date_distance'; readonly days: number; readonly basis?: 'service' }
   /** The date of the candidate stands in the text of the transaction: for the order it counts as no distance. `date_distance` follows it and still says how far the booking date lies away. */
   | { readonly code: 'date_in_remittance'; readonly date: string };
 
+/** Step 6: the largest difference, in minor units, between what is paid and what a receipt states that is still proposed. */
+export const NEAR_AMOUNT_MAX_DIFFERENCE = 10;
+/** Step 6 by the date alone: the largest number of days between the booking date and the receipt. */
+export const NEAR_AMOUNT_MAX_DAYS = 3;
+
+export type SuggestStep = 1 | 2 | 3 | 4 | 5 | 6;
+
 export interface RankedCandidate {
   readonly candidate: SuggestCandidate;
-  readonly step: 1 | 2 | 3 | 4 | 5;
+  readonly step: SuggestStep;
   readonly reasons: readonly SuggestReason[];
 }
 
@@ -215,7 +227,7 @@ export function dateDistanceOf(transaction: Pick<SuggestTransaction, 'bookingDat
  */
 export function orderGroup(entry: { readonly step: number; readonly reasons: readonly SuggestReason[] }): 0 | 1 | 2 {
   if (entry.step === 1) return 0;
-  return entry.step >= 3 && entry.reasons.some((reason) => reason.code === 'date_in_remittance') ? 1 : 2;
+  return entry.step >= 3 && entry.step <= 5 && entry.reasons.some((reason) => reason.code === 'date_in_remittance') ? 1 : 2;
 }
 
 /** Ranks the candidates for one transaction; those that fit no step are left out. Ties keep the order the caller gave. */
@@ -226,13 +238,27 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
     const found = findNumber(candidate.numbers, transaction.remittances);
     const foreign = candidate.foreign === true;
     const equal = !foreign && candidate.openAmount === transaction.remaining;
+    const difference = transaction.remaining - candidate.openAmount;
+    const near =
+      !foreign && !equal && found === undefined && candidate.kind === 'receipt' && candidate.differenceAllowed === true && Math.abs(difference) <= NEAR_AMOUNT_MAX_DIFFERENCE;
     if (found !== undefined) reasons.push({ code: 'number_in_remittance', number: found });
     // Amounts in two currencies are not compared: a foreign-currency candidate carries no amount reason.
-    if (!foreign) reasons.push(equal ? { code: 'amount_equal', amount: candidate.openAmount } : { code: 'amount_differs', open: candidate.openAmount, remaining: transaction.remaining });
+    if (!foreign) {
+      reasons.push(
+        equal
+          ? { code: 'amount_equal', amount: candidate.openAmount }
+          : near
+            ? { code: 'amount_near', open: candidate.openAmount, remaining: transaction.remaining, difference }
+            : { code: 'amount_differs', open: candidate.openAmount, remaining: transaction.remaining },
+      );
+    }
 
-    let step: 1 | 2 | 3 | 4 | 5 | undefined;
+    const written = dateInRemittance(transaction.bookingDate, candidate.date, transaction.remittances);
+    const { days, basis } = candidateDayDistance(transaction.bookingDate, candidate);
+
+    let step: SuggestStep | undefined;
     if (found !== undefined) step = equal ? 1 : 2;
-    if (equal) {
+    if (equal || near) {
       const iban = transaction.counterpartyIban;
       let known: Extract<SuggestReason, { code: 'iban_known' }> | undefined;
       if (iban !== null) {
@@ -242,11 +268,12 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
       const how = transaction.counterpartyName !== null && candidate.name !== null ? nameCloseness(transaction.counterpartyName, candidate.name) : null;
       if (known !== undefined) reasons.push(known);
       if (how !== null) reasons.push({ code: 'name_close', transactionName: transaction.counterpartyName as string, candidateName: candidate.name as string, how });
-      if (step === undefined) step = known !== undefined ? 3 : how !== null ? 4 : 5;
+      // a nearly equal amount says little: one more sign is needed
+      if (near) {
+        if (known !== undefined || how !== null || written || days <= NEAR_AMOUNT_MAX_DAYS) step = 6;
+      } else if (step === undefined) step = known !== undefined ? 3 : how !== null ? 4 : 5;
     }
     if (step === undefined) return;
-    const written = dateInRemittance(transaction.bookingDate, candidate.date, transaction.remittances);
-    const { days, basis } = candidateDayDistance(transaction.bookingDate, candidate);
     const distance = written ? 0 : days;
     if (written) reasons.push({ code: 'date_in_remittance', date: candidate.date as string });
     if (days !== Number.MAX_SAFE_INTEGER) reasons.push(basis === 'service' ? { code: 'date_distance', days, basis } : { code: 'date_distance', days });
@@ -271,6 +298,7 @@ export const STRONG_MATCH_MAX_DAYS = 60;
  *           payment names the day of the purchase) and no other candidate of step 3 to 5 has the date distance 0; not strong when the
  *           transaction has a tax-office or private proposal
  *   step 2  never
+ *   step 6  never (and it is no rival of another candidate)
  *
  * Returns the index in `ranked` (0 or none).
  */
@@ -278,7 +306,7 @@ export function strongMatchIndex(ranked: readonly RankedCandidate[], options: { 
   const first = ranked[0];
   if (first === undefined) return null;
   const { step, candidate } = first;
-  if (candidate.foreign === true) return null;
+  if (candidate.foreign === true || step === 6) return null;
   if (step === 1) return ranked[1]?.step === 1 ? null : 0;
   const distanceOf = (entry: RankedCandidate): number | null => {
     if (entry.reasons.some((item) => item.code === 'date_in_remittance')) return 0;
@@ -291,7 +319,7 @@ export function strongMatchIndex(ranked: readonly RankedCandidate[], options: { 
   if (!known) {
     if (!first.reasons.some((item) => item.code === 'date_in_remittance')) return null;
     // Step 2 is no rival (another amount); a step 3 or 4 candidate (known IBAN or name) is, wherever its date lies.
-    return ranked.slice(1).some((other) => other.step >= 3 && (other.step < 5 || distanceOf(other) === 0)) ? null : 0;
+    return ranked.slice(1).some((other) => other.step >= 3 && other.step <= 5 && (other.step < 5 || distanceOf(other) === 0)) ? null : 0;
   }
   const distance = distanceOf(first);
   if (distance === null || distance > STRONG_MATCH_MAX_DAYS) return null;

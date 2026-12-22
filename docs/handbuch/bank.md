@@ -229,6 +229,10 @@ gebucht und nennt den Tag des Kaufs im Buchungstext ("21.01. 13:46"): Steht dort
 Belegs, gilt das wie derselbe Tag, und der Grund sagt es; der Abstand zum Buchungstag steht als weiterer Grund dabei. Bei einem Beleg mit Leistungszeitraum (etwa eine Parkabrechnung, die erst Wochen später ausgestellt wird) zählt der kürzere der beiden Abstände, zum Belegdatum oder zum Leistungszeitraum; der Grund nennt dann den Leistungszeitraum. Es gibt keine Bewertung durch ein Modell, nur feste Regeln.
 Nichts wird von selbst zugeordnet.
 
+Weicht der Betrag eines Ausgabenbelegs nur um bis zu 0,10 € ab, steht er zuletzt unter den Vorschlägen, ohne
+**Zuordnen**. Mit **Differenz am Beleg eintragen** kommen Sie zum Beleg und tragen dort ein, was abgebucht wurde
+(siehe [belege.md](belege.md#die-bank-hat-einen-anderen-betrag-abgebucht)).
+
 1. Prüfen Sie Vorschlag und Gründe.
 2. Nur bei einer Rechnung und einer Teilzahlung (selten): Öffnen Sie unter den Vorschlägen **Nur einen Teil
    zuordnen** und tragen Sie unter **Teilzahlung (optional)** den Betrag ein. Er gilt für die Vorschläge und die

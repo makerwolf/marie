@@ -3,7 +3,7 @@ import { OutsideKnowledgeError, type CountryModule } from '@marie/country-api';
 import { LEDGER_STORE, organizationOf, type Account } from '@marie/ledger';
 import { z } from 'zod';
 import { id, repository, requireReceipt, today } from './commands-shared.js';
-import type { ReceiptDirection } from './repository.js';
+import { documentLines, type ReceiptDirection } from './repository.js';
 import { proposeFromHistory, supplierKeyOf, type ProposalEnvironment } from './supplier-history.js';
 
 
@@ -88,7 +88,7 @@ export function registerReceiptProposalCommands(registry: CommandRegistry, count
         // the codes the receipt can carry on the date its booking takes them (service end or document date), as the tax code list for receipts offers them
         const on = receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
         const rates = await taxCodeRatesOf(context, countries, receipt.direction, on);
-        const proposals = proposeFromHistory(receipt.lines, history, proposalEnvironmentOf(accounts, receipt.direction, rates));
+        const proposals = proposeFromHistory(documentLines(receipt.lines), history, proposalEnvironmentOf(accounts, receipt.direction, rates));
         return { source: 'history' as const, supplierReceipts: proposals.supplierReceipts, mixed: proposals.mixed, lines: [...proposals.lines] };
       },
     }),

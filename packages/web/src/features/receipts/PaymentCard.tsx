@@ -16,13 +16,16 @@ const shortened = (text: string): string => {
 };
 
 /** The payment the booking will take, when there is one the rules choose beforehand (the same decision as the dialog's). */
-export function usePaymentChoice(receipt: ReceiptDetail, dirty: boolean, foreign: boolean, enabled: boolean) {
+export function usePaymentChoice(receipt: ReceiptDetail, dirty: boolean, foreign: boolean, enabled: boolean, allowsDifference = false) {
   const data = useBookPaymentData(receipt, enabled && !dirty);
   const hasPayment = enabled && !dirty && data.movements && !data.failed;
   const loading = hasPayment && (data.loading || data.answer === undefined);
   const chosen = hasPayment && !loading ? preselectedMovement(data, receipt, foreign, receipt.kind === 'till_receipt') : undefined;
   const suggestion = chosen === undefined ? undefined : data.answer?.suggestions.find((entry) => entry.transaction.id === chosen.id);
-  return { data, chosen, suggestion };
+  // A movement a few cents off (step 6) is never chosen: when it is the best there is, the card names it so that the difference can be entered.
+  const best = data.answer?.collective.length === 0 ? data.answer.suggestions[0] : undefined;
+  const near = chosen === undefined && hasPayment && !loading && allowsDifference && best?.step === 6 ? best : undefined;
+  return { data, chosen, suggestion, near };
 }
 
 export type PaymentChoice = ReturnType<typeof usePaymentChoice>;
@@ -37,6 +40,7 @@ export function PaymentCard({
   ready,
   onBook,
   onOther,
+  onDifference,
 }: {
   choice: PaymentChoice;
   busy: boolean;
@@ -44,10 +48,14 @@ export function PaymentCard({
   ready: boolean;
   onBook: () => void;
   onOther: () => void;
+  /** "Differenz übernehmen" for a movement a few cents off: what is open of it becomes what was paid. */
+  onDifference: (paid: number) => void;
 }) {
   const i18n = useI18n();
   const { t, money, date } = i18n;
-  const { data, chosen, suggestion } = choice;
+  const { data, near } = choice;
+  const chosen = choice.chosen ?? near?.transaction;
+  const suggestion = choice.suggestion ?? near;
   if (chosen === undefined) return null;
   const kbd = isMacKey() ? '⌘↵' : 'Ctrl ↵';
   const party = counterpartyLabel(chosen);
@@ -87,9 +95,15 @@ export function PaymentCard({
         <button type="button" className="btn btn-quiet btn-sm" onClick={onOther} disabled={busy} data-testid="payment-other">
           {t('review.payment.other')}
         </button>
-        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={onBook} data-testid={ready ? 'book' : 'ready-and-book'}>
-          {t('review.book')} <kbd>{kbd}</kbd>
-        </button>
+        {near !== undefined ? (
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onDifference(Math.abs(chosen.openAmount))} data-testid="payment-difference-take">
+            {t('payDiff.take')}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={onBook} data-testid={ready ? 'book' : 'ready-and-book'}>
+            {t('review.book')} <kbd>{kbd}</kbd>
+          </button>
+        )}
       </div>
     </section>
   );
