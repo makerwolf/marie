@@ -4,10 +4,11 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { domesticStandard } from '../samples/invoices.js';
 import { toPrintable } from '../samples/printable.js';
-import { MARIE_STANDARD_LAYOUT, renderInvoicePdf, type DocumentLayoutV1, type LayoutFrameReport, type PrintableInvoice, type PrintableLine } from './index.js';
+import { LEGACY_PAGE_LAYOUT, MARIE_STANDARD_LAYOUT, renderInvoicePdf, withCurrentColumns, type DocumentLayoutV1, type LayoutFrameReport, type PrintableInvoice, type PrintableLine } from './index.js';
 
 const options = { createdAt: new Date('2026-11-25T12:00:00Z'), producer: 'MARIE richline test' };
 const base = toPrintable(domesticStandard);
+const regularName: DocumentLayoutV1 = { ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, nameBold: false } };
 const first = base.lines[0] as PrintableLine;
 const withLines = (lines: readonly PrintableLine[]): PrintableInvoice => ({ ...base, lines });
 const render = (printable: PrintableInvoice, layout?: DocumentLayoutV1, report?: LayoutFrameReport): Promise<Uint8Array> =>
@@ -40,7 +41,7 @@ const named = (name: string, richDescription: RichText | null, extra: Partial<Pr
 describe('a line of the new model without a description', () => {
   it.each([
     ['without a layout', undefined],
-    ['with the standard layout', MARIE_STANDARD_LAYOUT],
+    ['with a layout that prints the name regular', regularName],
   ])('is drawn byte for byte as a legacy line with the same text (%s)', async (_, layout) => {
     for (const extra of [{}, { discountText: '-10 %' }]) {
       const legacy = await render(withLines([{ ...first, ...extra }]), layout);
@@ -53,12 +54,20 @@ describe('a line of the new model without a description', () => {
 
   it('is drawn in bold when the layout asks for it, and only then', async () => {
     const line = { ...first, name: first.description, richDescription: null };
-    const plain = await render(withLines([line]), MARIE_STANDARD_LAYOUT);
-    const bold = await render(withLines([line]), { ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, nameBold: true } });
+    const plain = await render(withLines([line]), regularName);
+    const bold = await render(withLines([line]), MARIE_STANDARD_LAYOUT);
     expect(Buffer.from(bold).equals(Buffer.from(plain))).toBe(false);
     // A legacy line is not touched by the setting.
-    const legacy = await render(withLines([first]), { ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, nameBold: true } });
-    expect(Buffer.from(legacy).equals(Buffer.from(await render(withLines([first]), MARIE_STANDARD_LAYOUT)))).toBe(true);
+    const legacy = await render(withLines([first]), MARIE_STANDARD_LAYOUT);
+    expect(Buffer.from(legacy).equals(Buffer.from(await render(withLines([first]), regularName)))).toBe(true);
+  });
+
+  it('is bold in the standard layout and in a stored layout that says nothing, not on the page of an old document', () => {
+    const { nameBold: _drop, ...type } = MARIE_STANDARD_LAYOUT.type;
+    expect(MARIE_STANDARD_LAYOUT.type.nameBold).toBe(true);
+    expect(LEGACY_PAGE_LAYOUT.type.nameBold).toBeUndefined();
+    expect(withCurrentColumns({ ...MARIE_STANDARD_LAYOUT, type }).type).toEqual({ ...type, nameBold: true });
+    expect(withCurrentColumns(regularName).type.nameBold).toBe(false);
   });
 });
 

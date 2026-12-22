@@ -92,7 +92,7 @@ describe('a layout as a file (in memory, real renderer)', () => {
     const result = await imported(b, file.contentBase64);
     expect(result).toMatchObject({ created: true, replacedFonts: ['Hausschrift'], layout: { name: 'Reich', versionNo: 1, isStandard: false } });
     const made = await run(b, 'layout.get', { id: result.layout?.id });
-    expect(made['layout']).toEqual({ ...layout, type: { baseSizePt: layout.type.baseSizePt, accentColor: layout.type.accentColor, baseFont: 'inter', headingFont: 'lora' } });
+    expect(made['layout']).toEqual({ ...layout, type: { baseSizePt: layout.type.baseSizePt, accentColor: layout.type.accentColor, baseFont: 'inter', headingFont: 'lora', nameBold: true } });
     expect(made['versions']).toHaveLength(1);
 
     // the same image bytes, and a preview that renders
