@@ -368,6 +368,8 @@ export interface ReceiptTable {
   reviewed_by_actor_type: string | null;
   reviewed_by_actor_id: string | null;
   journal_entry_id: string | null;
+  /** The posted entry of the tax the recipient owes, booked before the payment (0113). */
+  owed_tax_entry_id: Generated<string | null>;
   /** The receipt series the receipt belongs to (0068); set once. */
   series_id: string | null;
   /** The period (a date of the series' grid) and the template version a receipt of a series was made for (0069); set at insert only. */

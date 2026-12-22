@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 301 Befehle in 52 Gruppen.
+Stand: 303 Befehle in 52 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -69,7 +69,7 @@ Stand: 301 Befehle in 52 Gruppen.
 | [`overview.*`](overview.md) | 2 | [Übersicht](../uebersicht.md) |
 | [`private.*`](private.md) | 1 | [Privat](../privat.md) |
 | [`recapitulative_statement.*`](recapitulative_statement.md) | 3 | – |
-| [`receipt.*`](receipt.md) | 22 | [Belege](../belege.md) |
+| [`receipt.*`](receipt.md) | 24 | [Belege](../belege.md) |
 | [`receipt_series.*`](receipt_series.md) | 12 | [Wiederkehrende Belege](../wiederkehrende-belege.md) |
 | [`setup.*`](setup.md) | 3 | [Erste Schritte](../erste-schritte.md) |
 | [`tax_account.*`](tax_account.md) | 1 | [Steuerkonto](../steuerkonto.md) |
@@ -113,14 +113,14 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `invoices:write` | 17 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
-| `ledger:post` | 12 | ja | ja | – | ja |
+| `ledger:post` | 13 | ja | ja | – | ja |
 | `ledger:read` | 39 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
 | `members:read` | 2 | ja | – | – | – |
 | `members:write` | 5 | ja | – | – | – |
-| `receipts:read` | 9 | ja | ja | ja | ja |
+| `receipts:read` | 10 | ja | ja | ja | ja |
 | `receipts:write` | 20 | ja | ja | – | ja |
 | `setup:write` | 2 | ja | ja | – | – |
 
@@ -387,6 +387,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`receipt.arrange_files`](receipt.md#receiptarrange_files) | `receipts:write` | `draft` |
 | [`receipt.attach_file`](receipt.md#receiptattach_file) | `receipts:write` | `draft` |
 | [`receipt.book`](receipt.md#receiptbook) | `receipts:write` | `draft` |
+| [`receipt.book_owed_tax`](receipt.md#receiptbook_owed_tax) | `ledger:post` | `book` |
 | [`receipt.capture`](receipt.md#receiptcapture) | `receipts:write` | `draft` |
 | [`receipt.derive_amounts`](receipt.md#receiptderive_amounts) | `receipts:read` | `read` |
 | [`receipt.detach_file`](receipt.md#receiptdetach_file) | `receipts:write` | `draft` |
@@ -401,6 +402,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`receipt.list`](receipt.md#receiptlist) | `receipts:read` | `read` |
 | [`receipt.mark_ready`](receipt.md#receiptmark_ready) | `receipts:write` | `draft` |
 | [`receipt.merge`](receipt.md#receiptmerge) | `receipts:write` | `draft` |
+| [`receipt.owed_tax_open`](receipt.md#receiptowed_tax_open) | `receipts:read` | `read` |
 | [`receipt.reject`](receipt.md#receiptreject) | `receipts:write` | `draft` |
 | [`receipt.reopen`](receipt.md#receiptreopen) | `receipts:write` | `draft` |
 | [`receipt.split`](receipt.md#receiptsplit) | `receipts:write` | `draft` |

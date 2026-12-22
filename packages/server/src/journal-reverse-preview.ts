@@ -30,6 +30,7 @@ const BLOCKER_CODES = [
   'settled_by_final_invoice',
   'refund_of_cancelled_invoice',
   'advance_credit_held',
+  'owed_tax_in_use',
 ] as const;
 
 const blockerOutput = z.object({
@@ -242,7 +243,14 @@ async function preview(entryId: string, context: HandlerContext): Promise<z.inpu
     for (const line of entry.lines) if (line.receiptId !== undefined) receiptIds.add(line.receiptId);
     for (const receiptId of receiptIds) {
       const receipt = await context.tx.get(RECEIPT_STORE).get(receiptId);
-      if (receipt === undefined || receipt.status !== 'booked' || receipt.journalEntryId !== entry.id) continue;
+      if (receipt === undefined) continue;
+      // The entry of a tax booked before the payment (ADR-0070): the receipt is released, unless its payment is booked on top of it.
+      const owed = receipt.owedTaxEntryId === entry.id;
+      if (owed && receipt.journalEntryId !== null) {
+        blockers.push(blocker('owed_tax_in_use'));
+        continue;
+      }
+      if (!owed && (receipt.status !== 'booked' || receipt.journalEntryId !== entry.id)) continue;
       const label = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' · ');
       receipts.push({ id: receipt.id, label: label === '' ? null : label });
     }
@@ -305,10 +313,10 @@ export function registerJournalReversePreviewCommands(registry: CommandRegistry)
       description:
         'What journal.reverse would do with a posted entry, and what stops it. Changes nothing. The server stays the one that decides: blockers repeat the rules of the database, in the codes journal.reverse refuses with. ' +
         'entry and mirroredLines: the original and the lines of the reversal (signs turned); entryDate: the date the reversal gets (the original\'s). ' +
-        'blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice, advance_credit_held) ' +
+        'blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice, advance_credit_held, owed_tax_in_use) ' +
         'and the details of that code (reversesEntryId; reversedByEntryId; year and imported; filingId with periodKind, periodFrom, periodTo, origin, submittedOn; assetId, designation, depreciationEntryIds; documentId), the other fields null or empty. ' +
         'ownRoute: null, or what to use instead of a reversal: asset_undo_disposal (the entry belongs to a disposal), asset_remove_taken_over (the opening entry of a taken-over asset), opening (an opening balance or VAT carry-over entry: opening.set_balance, opening.set_vat_carry_over). ' +
-        'effects: receipts that become ready again, assets that become void, invoice payments that are retired (kind payment or refund, the invoice status afterwards), bank transactions that are open again, and depreciation (when the entry is a depreciation entry in force; laterYearStands: a later year of the asset stands). ' +
+        'effects: receipts that become ready again (or, for the entry of a tax booked before the payment, can be changed again), assets that become void, invoice payments that are retired (kind payment or refund, the invoice status afterwards), bank transactions that are open again, and depreciation (when the entry is a depreciation entry in force; laterYearStands: a later year of the asset stands). ' +
         'A list of effects is null when the caller lacks its scope (receipts:read, invoices:read, bank:read). notes: untaxed_in_filed_period (no tax line, but the entry date lies in a submitted VAT period: allowed, the filed return stays as it is).',
       input: z.object({ id }),
       output: previewOutput,

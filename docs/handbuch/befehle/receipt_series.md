@@ -79,6 +79,7 @@ Eingabe:
       id: string;
     };
     journalEntryId: string | null;
+    owedTaxEntryId: string | null;
     fx: {
       vatRate: string;
       vatRateDate: string;
@@ -132,6 +133,7 @@ Eingabe:
       status: "draft" | "posted";
       sequenceNo: number | null;
       reversesEntryId: string | null;
+      owedTax: boolean;
     }[];
     extraction: ({
       method: "structured";
@@ -438,6 +440,7 @@ Eingabe:
       id: string;
     };
     journalEntryId: string | null;
+    owedTaxEntryId: string | null;
     fx: {
       vatRate: string;
       vatRateDate: string;
@@ -491,6 +494,7 @@ Eingabe:
       status: "draft" | "posted";
       sequenceNo: number | null;
       reversesEntryId: string | null;
+      owedTax: boolean;
     }[];
     extraction: ({
       method: "structured";

@@ -14,7 +14,7 @@ import { defineCommand, type CommandRegistry, type CountryRegistry, type Handler
 import { NotSupportedYetError, OutsideKnowledgeError } from '@marie/country-api';
 import { z } from 'zod';
 import { entryOutput } from './commands.js';
-import { PostingError, postCashBasis, type BookingEvent, type BookingKind, type PostingResult } from './posting.js';
+import { PostingError, postCashBasis, postOwedTax, type BookingEvent, type BookingKind, type OwedTaxEvent, type OwedTaxPosting, type PostingContext, type PostingResult } from './posting.js';
 import { resolveBankAccount } from './bank-account.js';
 import { LEDGER_STORE, TAX_PROFILE_STORE } from './repository.js';
 import { organizationOf } from './tax-profile.js';
@@ -155,6 +155,61 @@ export async function planBooking(
     throw error;
   }
   return { result, warnings: [...result.warnings, ...rateWarnings] };
+}
+
+/** The later of the dates of a document; it stands for the payment an unpaid purchase has not had (ADR-0070). */
+export function unpaidPaymentDate(dates: { readonly supplyDate?: string | undefined; readonly invoiceDate?: string | undefined }): string | undefined {
+  const { supplyDate, invoiceDate } = dates;
+  if (supplyDate === undefined) return invoiceDate;
+  return invoiceDate !== undefined && invoiceDate > supplyDate ? invoiceDate : supplyDate;
+}
+
+/**
+ * The posting context of the tax of an unpaid purchase (ADR-0070): the codes of the date the module's rate rule names for the
+ * supply, and the tax profile period valid on `on`.
+ */
+export async function owedTaxContext(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  dates: { readonly supplyDate?: string | undefined; readonly invoiceDate?: string | undefined },
+  on: string,
+): Promise<PostingContext> {
+  const paymentDate = unpaidPaymentDate(dates);
+  if (paymentDate === undefined) throw new PostingError('owed_tax_nothing_to_book', 'The document has neither a date of the supply nor an issue date, so its tax point is not known.');
+  const organization = await organizationOf(context);
+  const module = countries.get(organization.country);
+  const profile = await context.tx.get(TAX_PROFILE_STORE).at(on);
+  if (profile === undefined) throw new PostingError('no_tax_profile', `No tax profile period covers ${on}; set one with tax_profile.set.`);
+  if (profile.profitMethod !== 'cash_basis') throw new PostingError('unsupported_profit_method', `Profit method ${profile.profitMethod} is not supported yet.`);
+  const scheme = module.taxProfile.schemes().find((candidate) => candidate.key === profile.vatScheme);
+  if (scheme === undefined) throw new PostingError('unknown_scheme', `Scheme ${profile.vatScheme} of the tax profile is not offered by the country module.`);
+  const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+  try {
+    const taxCodes = module.tax.codes(module.tax.rateDate({ paymentDate, ...(dates.supplyDate !== undefined && { supplyDate: dates.supplyDate }) }).date);
+    return { baseCurrency: organization.baseCurrency, accounts, scheme, vatBasis: profile.vatBasis, taxCodes, taxPointDate: (point) => module.tax.taxPointDate(point) };
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) throw new PostingError('outside_knowledge', error.message);
+    throw error;
+  }
+}
+
+/** The entry of the tax of an unpaid purchase, by the tax profile period valid on its tax point. Stores nothing. */
+export async function planOwedTax(context: HandlerContext, countries: CountryRegistry, given: Omit<OwedTaxEvent, 'paymentDate'>): Promise<OwedTaxPosting> {
+  const paymentDate = unpaidPaymentDate(given) ?? '';
+  const event: OwedTaxEvent = { ...given, paymentDate };
+  const run = async (on: string): Promise<OwedTaxPosting> => {
+    const posting = await owedTaxContext(context, countries, given, on);
+    try {
+      return postOwedTax(event, posting);
+    } catch (error) {
+      if (error instanceof OutsideKnowledgeError) throw new PostingError('outside_knowledge', error.message);
+      if (error instanceof NotSupportedYetError) throw new PostingError('not_supported_yet', error.message);
+      throw error;
+    }
+  };
+  // The tax point follows from the dates; the scheme is the one valid on it.
+  const first = await run(paymentDate);
+  return first.entryDate === paymentDate ? first : run(first.entryDate);
 }
 
 function registerBooking(registry: CommandRegistry, countries: CountryRegistry, kind: BookingKind, name: string, description: string, paymentNote: string): void {
