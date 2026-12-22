@@ -455,6 +455,8 @@ export const de = {
   'error.domain.import_foreign_currency_choice_missing': 'Der Export enthält Belege in fremder Währung aus offenen Jahren. Wählen Sie zuerst, wie sie umgerechnet werden: im Schritt "Jahre" oder auf der Seite "Nicht übernommene Belege".',
   'error.domain.import_decision_waiting_for_foreign_currency': 'Mindestens ein Beleg wartet noch auf die Wahl, wie Belege in fremder Währung umgerechnet werden, für ihn lässt sich noch nichts entscheiden. Nichts wurde gespeichert.',
   'error.domain.import_run_undecided': 'Für einige Belege, die nicht importiert werden, fehlt noch eine Entscheidung. Entscheiden Sie zuerst über jeden einzelnen.',
+  'error.domain.import_archive_needs_run': 'Es gibt noch keinen abgeschlossenen Import. Das Rechnungsarchiv entsteht beim Import selbst.',
+  'error.domain.import_archive_scope_differs': 'Der Stichtag oder das letzte abgeschlossene Jahr passen nicht zum durchgeführten Import. Stellen Sie beides wie damals ein.',
   'error.domain.import_run_closed_year_differs': 'Das bestätigte Jahr ist nicht das letzte abgeschlossene Jahr des Entwurfs. Sehen Sie sich den Entwurf noch einmal an.',
   'error.domain.import_run_busy': 'Ein Import läuft bereits. Warten Sie, bis er fertig ist.',
   'error.domain.import_run_needs_person': 'Der Import läuft als Person; diese Anmeldung gehört zu keiner.',

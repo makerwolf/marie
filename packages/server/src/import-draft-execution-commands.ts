@@ -17,6 +17,7 @@ import {
 import { IMPORT_DRAFT_STORE, IMPORT_STORE, organizationOf, TAX_PROFILE_STORE, type NewImportDecision } from '@marie/ledger';
 import { z } from 'zod';
 import { ExternalCallError, externalCalls } from './external-calls.js';
+import { registerImportDraftArchiveCommands } from './import-draft-archive.js';
 import type { ImportFetchJob, TokenBox } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { ImportDraftError, type ImportDraftService } from './import-draft-service.js';
@@ -179,6 +180,8 @@ export function registerImportDraftExecutionCommands(
     }),
   );
 
+  registerImportDraftArchiveCommands(registry, importer, job);
+
   // -- the run -----------------------------------------------------------------------------------------------------------------------
   const runStateSchema = z.enum(['idle', 'running', 'finished', 'failed', 'unknown_after_restart']);
   const appliedReportSchema = reportSchema.extend({ applied: z.record(z.string(), z.unknown()).optional() });
@@ -264,6 +267,8 @@ export function registerImportDraftExecutionCommands(
       input: z.object({}),
       output: z.object({
         state: runStateSchema,
+        /** What the run shown does: the import, or the invoice archive alone (`import_draft.archive_invoices`; kept in memory only). */
+        task: z.enum(['import', 'invoice_archive']),
         /** `memory`: this process ran it; `database`: answered from the newest import run; `none`: nothing was run. */
         origin: z.enum(['memory', 'database', 'none']),
         startedAt: z.string().nullable(),
@@ -282,11 +287,11 @@ export function registerImportDraftExecutionCommands(
         const run = newest === undefined ? null : { id: newest.id, status: newest.status, cutoverDate: newest.cutoverDate, closedThroughYear: newest.closedThroughYear, startedAt: newest.startedAt, finishedAt: newest.finishedAt, counts: plain({ ...newest.counts }) };
         const memory = job?.status(context.organizationId);
         if (memory !== undefined) {
-          return { state: memory.state, origin: 'memory' as const, startedAt: memory.startedAt, finishedAt: memory.finishedAt, progress: [...memory.progress], report: memory.report === null ? null : plain(memory.report), failure: memory.failure === null ? null : { ...memory.failure }, run };
+          return { state: memory.state, task: memory.task, origin: 'memory' as const, startedAt: memory.startedAt, finishedAt: memory.finishedAt, progress: [...memory.progress], report: memory.report === null ? null : plain(memory.report), failure: memory.failure === null ? null : { ...memory.failure }, run };
         }
-        if (newest === undefined) return { state: 'idle' as const, origin: 'none' as const, startedAt: null, finishedAt: null, progress: [], report: null, failure: null, run };
+        if (newest === undefined) return { state: 'idle' as const, task: 'import' as const, origin: 'none' as const, startedAt: null, finishedAt: null, progress: [], report: null, failure: null, run };
         const state = newest.status === 'running' ? ('unknown_after_restart' as const) : newest.status === 'completed' ? ('finished' as const) : ('failed' as const);
-        return { state, origin: 'database' as const, startedAt: newest.startedAt, finishedAt: newest.finishedAt, progress: [], report: null, failure: null, run };
+        return { state, task: 'import' as const, origin: 'database' as const, startedAt: newest.startedAt, finishedAt: newest.finishedAt, progress: [], report: null, failure: null, run };
       },
     }),
   );

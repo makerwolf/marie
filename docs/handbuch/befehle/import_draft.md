@@ -9,6 +9,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Umstieg von sevdesk](../imp
 | [`import_draft.account_mapping`](#import_draftaccount_mapping) | `import:read` | `read` |
 | [`import_draft.account_mapping_context`](#import_draftaccount_mapping_context) | `import:read` | `read` |
 | [`import_draft.account_mapping_positions`](#import_draftaccount_mapping_positions) | `import:read` | `read` |
+| [`import_draft.archive_invoices`](#import_draftarchive_invoices) | `import:write` | `irreversible` |
 | [`import_draft.bank_mapping`](#import_draftbank_mapping) | `import:read` | `read` |
 | [`import_draft.cancel_fetch`](#import_draftcancel_fetch) | `import:write` | `draft` |
 | [`import_draft.company_proposal`](#import_draftcompany_proposal) | `import:read` | `read` |
@@ -211,6 +212,32 @@ Eingabe:
       hasFile: boolean;
     } | null;
   }[];
+}
+```
+
+</details>
+
+## import_draft.archive_invoices
+
+Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries: no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `import:write` | `irreversible` (nicht umkehrbar) | – |
+
+Eingabe:
+
+```ts
+{
+  allowUnsealed?: boolean;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  started: true;
 }
 ```
 
@@ -482,7 +509,7 @@ Record<string, unknown>
 
 ## import_draft.get
 
-The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. Read-only.
+The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone. Read-only.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -558,6 +585,11 @@ Eingabe:
     stored: number;
     stale: number | null;
     unknown: number | null;
+  };
+  invoiceArchive: {
+    planned: number | null;
+    archived: number;
+    available: boolean;
   };
 }
 ```
@@ -1006,6 +1038,7 @@ Record<string, unknown>
 ```ts
 {
   state: "idle" | "running" | "finished" | "failed" | "unknown_after_restart";
+  task: "import" | "invoice_archive";
   origin: "memory" | "database" | "none";
   startedAt: string | null;
   finishedAt: string | null;

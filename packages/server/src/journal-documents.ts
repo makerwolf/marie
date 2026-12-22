@@ -13,7 +13,7 @@
  */
 import { BANK_STATEMENT_STORE } from '@marie/bank';
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
-import { CONTACT_STORE, DOCUMENT_STORE } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, CONTACT_STORE, DOCUMENT_STORE } from '@marie/invoicing';
 import { BANK_ACCOUNT_STORE, LEDGER_STORE, LedgerError } from '@marie/ledger';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { z } from 'zod';
@@ -29,6 +29,8 @@ const documentsOutput = z.object({
   invoices: z
     .array(z.object({ id, number: z.string().nullable(), contactName: z.string().nullable(), kind: z.enum(['payment', 'refund']), amount: minor }))
     .nullable(),
+  /** The invoices of the invoice archive (ADR-0067) this entry is a payment of; null without invoices:read. `invoices` does not name them. */
+  archivedInvoices: z.array(z.object({ id, number: z.string().nullable(), customerName: z.string().nullable(), grossTotal: minor.nullable(), currency: z.string().nullable() })).nullable(),
   /** The receipts that point at this entry; null without receipts:read. */
   receipts: z.array(z.object({ id, documentNumber: z.string().nullable(), supplierName: z.string().nullable(), grossTotal: minor.nullable(), direction: z.enum(['expense', 'income']) })).nullable(),
   /** The bank transactions linked to the entry; null without bank:read. `linkedAmount` is what the link covers (signed like the transaction). */
@@ -63,6 +65,8 @@ async function documentsOf(entryId: string, context: HandlerContext): Promise<z.
     invoices.push({ id: documentId, number: document.number, contactName, kind: total < 0 ? 'refund' : 'payment', amount: Math.abs(total) });
   }
 
+  const archivedInvoices = (await context.tx.get(ARCHIVED_INVOICE_STORE).byEntry(entry.id)).map((row) => ({ id: row.id, number: row.number, customerName: row.contactName ?? row.customerName, grossTotal: row.grossTotal, currency: row.currency }));
+
   const receipts: NonNullable<z.input<typeof documentsOutput>['receipts']> = [];
   for (const receiptId of receiptIds) {
     const receipt = await context.tx.get(RECEIPT_STORE).get(receiptId);
@@ -90,6 +94,7 @@ async function documentsOf(entryId: string, context: HandlerContext): Promise<z.
     entryId: entry.id,
     settlement: count > 1 || (count === 1 && movements.length > 0),
     invoices: scopes.has('invoices:read') ? invoices : null,
+    archivedInvoices: scopes.has('invoices:read') ? archivedInvoices : null,
     receipts: scopes.has('receipts:read') ? receipts : null,
     bankTransactions: scopes.has('bank:read')
       ? links.map((link) => ({ id: link.transaction.id, bankAccountId: link.transaction.bankAccountId, bookingDate: link.transaction.bookingDate, amount: link.transaction.amount, currency: link.transaction.currency, linkedAmount: link.amount }))
@@ -108,7 +113,8 @@ export function registerJournalDocumentsCommands(registry: CommandRegistry): voi
         'receipts those that point at this entry ({id, documentNumber, supplierName, grossTotal, direction: expense | income}), bankTransactions the linked ones as journal.reverse_preview shows them ({id, bankAccountId, bookingDate, amount, currency, linkedAmount}). ' +
         'movements: the lines that carry no document and are not on the bank account of a linked transaction, added up per account ({accountId, amount}, signed, debit positive): the fee, its expense account and tax lines of a settlement (bank_transaction.settle, ADR-0025). ' +
         'settlement is true when the entry has more than one document, or one document and at least one movement; a plain payment, a booked receipt, a plain booking and a transfer are not. ' +
-        'invoices, receipts and bankTransactions are null when the caller lacks invoices:read, receipts:read or bank:read; settlement and movements do not depend on those scopes.',
+        'archivedInvoices: the invoices of the invoice archive (imported closed years) this entry is a payment of ({id, number, customerName, grossTotal, currency}). ' +
+        'invoices, archivedInvoices, receipts and bankTransactions are null when the caller lacks invoices:read, receipts:read or bank:read; settlement and movements do not depend on those scopes.',
       input: z.object({ id }),
       output: documentsOutput,
       scope: 'ledger:read',

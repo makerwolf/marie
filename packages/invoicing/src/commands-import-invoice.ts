@@ -31,7 +31,7 @@ import { documentOutput, id, isoDate, lineName } from './schemas.js';
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
 
 /** The original file: the bytes as they are, a PDF only, retention as for an issued invoice (the date of the record, else the day of the import). */
-async function storeOriginalPdf(
+export async function storeOriginalPdf(
   context: HandlerContext,
   module: ReturnType<CountryRegistry['get']>,
   args: { readonly pdfBase64: string | undefined; readonly relatesTo: string; readonly fileName: string; readonly maxFileBytes: number; readonly label?: string },

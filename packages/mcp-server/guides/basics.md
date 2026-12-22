@@ -62,6 +62,7 @@ Every booked line has a tax point date; the VAT return counts by it, not by the 
 
 - **Receipt** (Beleg, a document of another party): `inbox` → `needs_review` → `ready` → `booked`; also `rejected`, `duplicate`, `imported`. Direction `expense` or `income`. Booking makes a journal draft; the receipt is `booked` once that is posted.
 - **Estimate and invoice** (own documents): draft → issued (legal gapless number, PDF with EN 16931 data, write-once) → partly paid → paid; cancelled by a cancellation document; reopened only under the invoice policy. Kinds: regular, advance, final. A payment is a journal entry (cash basis: income counts when paid).
+- **Invoice archive**: invoices of closed imported years are no documents; find them with `archived_invoice.list` (not in `invoice.list`), read with `archived_invoice.get` and `archived_invoice.get_file`.
 - **Bank transaction** (from camt.053, CSV or the YAXI fetch): `open` → `drafted` (an entry is a draft) → `matched` (every entry posted); or `ignored`, `before_start`.
 - **Journal entry**: draft (no number, counts nowhere) → posted (gapless number, never changes) → reversed by a mirrored entry in the original period. Amounts are signed integer cents, debit positive, sum zero per currency.
 - **VAT period**: computed → prepared → submitted (marked by a person; MARIE does not transmit) → locked until a correction is started. A **fiscal year** closed with `fiscal_year.close` never opens again.

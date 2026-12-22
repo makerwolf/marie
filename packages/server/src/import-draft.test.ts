@@ -33,6 +33,7 @@ describe('the commands of the import draft', () => {
       'import_draft.set_source': ['import:write', 'draft', 'import_draft.set_source'],
       'import_draft.set_scope': ['import:write', 'draft', 'import_draft.set_scope'],
       'import_draft.set_foreign_currency': ['import:write', 'draft', 'import_draft.set_foreign_currency'],
+      'import_draft.archive_invoices': ['import:write', 'irreversible', null],
       'import_draft.bank_mapping': ['import:read', 'read', null],
       'import_draft.set_bank_mapping': ['import:write', 'draft', 'import_draft.set_bank_mapping'],
       'import_draft.account_mapping': ['import:read', 'read', null],

@@ -11,6 +11,7 @@
 import { CommandExecutor, DomainError } from '@marie/core';
 import {
   RunnerError,
+  applyInvoiceArchiveOnly,
   applyPlan,
   buildReport,
   readTransactionFile,
@@ -34,8 +35,12 @@ export interface RunFailure {
   readonly message: string | null;
 }
 
+/** What a run does: the import, or the invoice archive alone (ADR-0067). */
+export type RunTask = 'import' | 'invoice_archive';
+
 export interface RunStatus {
   readonly state: RunState;
+  readonly task: RunTask;
   readonly startedAt: string | null;
   readonly finishedAt: string | null;
   /** The last progress lines of the runner (at most 200): counts and year labels only. */
@@ -58,6 +63,8 @@ export interface RunRequest {
   readonly baseCurrency?: string;
   /** Added to the problems of the report, as the dry run adds them (`manifest_missing`, `bank_mapping_missing`). */
   readonly extraProblems: readonly ProblemCount[];
+  /** Default `import`. */
+  readonly task?: RunTask;
 }
 
 type Apply = (plan: ImportPlan, ports: RunnerPorts, options?: RunnerOptions) => Promise<AppliedSummary>;
@@ -77,8 +84,8 @@ const MAX_PROGRESS = 200;
  * The exact scopes required by the commands `applyPlan` invokes:
  * - `bank:read`: `bank_account.list`, `import.find_bank_transaction`
  * - `bank:write`: `bank_account.update`, `bank_statement.upload`, `bank_statement.import`, `bank_transaction.match`, `bank_transaction.settle`
- * - `import:write`: `import.start_run`, `import.account`, `import.bank_account`, `import.entry`, `import.bank_match`, `import.finish_run`, `contact.import`, `receipt.import`, `receipt.import_open`, `invoice.import_issued`, `invoice.import_cancellation`, `estimate.import_issued`, `estimate.import_link`, `receipt_series.import`, `receipt_series.import_link`
- * - `invoices:read`: `invoice.find_by_number`, `invoice.find_cancellation_by_number`, `invoice.get`, `number_sequence.list`
+ * - `import:write`: `archived_invoice.import`, `import.start_run`, `import.account`, `import.bank_account`, `import.entry`, `import.bank_match`, `import.finish_run`, `contact.import`, `receipt.import`, `receipt.import_open`, `invoice.import_issued`, `invoice.import_cancellation`, `estimate.import_issued`, `estimate.import_link`, `receipt_series.import`, `receipt_series.import_link`
+ * - `invoices:read`: `archived_invoice.get`, `invoice.find_by_number`, `invoice.find_cancellation_by_number`, `invoice.get`, `number_sequence.list`
  * - `invoices:issue`: `number_sequence.set`
  * - `estimates:read`: `estimate.find_by_number`, `estimate.get`
  * - `ledger:read`: `tax_profile.list`, `import.list_refs`, `account.list`, `fiscal_year.list`
@@ -103,6 +110,7 @@ export const IMPORT_RUN_SCOPES: ReadonlySet<string> = new Set([
 
 interface Memory {
   state: RunState;
+  task: RunTask;
   startedAt: string | null;
   finishedAt: string | null;
   progress: string[];
@@ -165,7 +173,7 @@ export class ImportRunJob {
   /** The state in memory; `undefined` when this process has not seen a run of the organization. */
   status(organizationId: string): RunStatus | undefined {
     const memory = this.#memory.get(organizationId);
-    return memory === undefined ? undefined : { state: memory.state, startedAt: memory.startedAt, finishedAt: memory.finishedAt, progress: [...memory.progress], report: memory.report, failure: memory.failure };
+    return memory === undefined ? undefined : { state: memory.state, task: memory.task, startedAt: memory.startedAt, finishedAt: memory.finishedAt, progress: [...memory.progress], report: memory.report, failure: memory.failure };
   }
 
   isRunning(organizationId: string): boolean {
@@ -173,9 +181,9 @@ export class ImportRunJob {
   }
 
   /** Takes the place of the one run of the organization; false when a run is working. Synchronous, so two commands cannot both get it. */
-  reserve(organizationId: string): boolean {
+  reserve(organizationId: string, task: RunTask = 'import'): boolean {
     if (this.#stopped || this.isRunning(organizationId)) return false;
-    this.#memory.set(organizationId, { state: 'running', startedAt: this.#now(), finishedAt: null, progress: [], report: null, failure: null });
+    this.#memory.set(organizationId, { state: 'running', task, startedAt: this.#now(), finishedAt: null, progress: [], report: null, failure: null });
     return true;
   }
 
@@ -219,7 +227,7 @@ export class ImportRunJob {
     if (executor === undefined) throw new RunnerError('The import job has no executor.');
     const exportDir = await this.#options.importDraft.exportDirectory(request.organizationId, request.exportName);
     const actor = { type: 'user' as const, id: request.userId, scopes: this.#scopes };
-    const apply: Apply = this.#options.apply ?? applyPlan;
+    const apply: Apply = request.task === 'invoice_archive' ? applyInvoiceArchiveOnly : (this.#options.apply ?? applyPlan);
     const applied = await apply(
       request.plan,
       {
