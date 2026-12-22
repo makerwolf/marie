@@ -28,6 +28,8 @@ export interface Header {
   dueSource: 'date' | 'stored';
   language: 'de-AT' | 'en';
   priceMode: 'net' | 'gross';
+  /** The title (ADR-0068): one line; empty is none. */
+  title: string;
   headerText: string;
   footerText: string;
   paymentTerms: string;
@@ -58,6 +60,7 @@ export function headerOf(doc: Doc, locale: Locale): Header {
     dueSource: 'stored',
     language: doc.language,
     priceMode: doc.priceMode,
+    title: doc.title ?? '',
     headerText: doc.headerText ?? '',
     footerText: doc.footerText ?? '',
     paymentTerms: doc.paymentTerms ?? '',

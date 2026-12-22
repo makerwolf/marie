@@ -8,7 +8,7 @@ let firstPageShown = false;
  * screen reader reads the new page from its start and a keyboard user continues from there (a single-page app has no
  * page load to do this).
  */
-export function PageHeader({ title, lead, mark, actions, titleSuffix, compact = false }: { title: string; lead?: ReactNode; /** A short status beside the title. */ mark?: ReactNode; actions?: ReactNode; titleSuffix?: string; compact?: boolean }) {
+export function PageHeader({ title, lead, mark, actions, titleSuffix, below, compact = false }: { title: string; lead?: ReactNode; /** A short status beside the title. */ mark?: ReactNode; actions?: ReactNode; titleSuffix?: string; /** More below the lead, for what does not fit into a paragraph (a small form). */ below?: ReactNode; compact?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     document.title = `${titleSuffix === undefined ? title : `${title} ${titleSuffix}`} – MARIE`;
@@ -27,6 +27,7 @@ export function PageHeader({ title, lead, mark, actions, titleSuffix, compact = 
           {mark}
         </div>
         {lead !== undefined && <p className="muted">{lead}</p>}
+        {below}
       </div>
       {actions !== undefined && <div className="cluster">{actions}</div>}
     </header>

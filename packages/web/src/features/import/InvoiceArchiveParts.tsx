@@ -22,18 +22,26 @@ export function ArchiveOffer({ draft, unsealed, onStarted }: { draft: Draft; uns
       await onStarted();
     },
   });
-  const { available, planned, archived } = draft.invoiceArchive;
-  if (!available || planned === null || planned <= archived) return null;
+  const { available, planned, archived, titlesMissing } = draft.invoiceArchive;
+  if (!available || planned === null) return null;
+  const missing = Math.max(planned - archived, 0);
+  const titles = titlesMissing ?? 0;
+  if (missing === 0 && titles === 0) return null;
+  // The texts name what is missing: invoices, titles (ADR-0068), or both.
+  const part = missing === 0 ? '.titles' : titles > 0 ? '.both' : '';
+  const onlyTitles = missing === 0 ? '.titles' : '';
   return (
     <section className="card stack" aria-labelledby="import-archive" data-testid="import-archive-offer">
       <h3 id="import-archive" className="h4">
-        {t('import.archive.title')}
+        {t(`import.archive.title${part}`)}
       </h3>
-      <p>{t('import.archive.body')}</p>
-      <p className="muted">{t('import.archive.count', { missing: number(planned - archived), planned: number(planned) })}</p>
+      {missing > 0 && <p>{t('import.archive.body')}</p>}
+      {titles > 0 && <p>{t('import.archive.body.titles')}</p>}
+      {missing > 0 && <p className="muted">{t('import.archive.count', { missing: number(missing), planned: number(planned) })}</p>}
+      {titles > 0 && <p className="muted">{t('import.archive.count.titles', { count: titles })}</p>}
       <div>
         <button type="button" className="btn" onClick={() => setAsking(true)} data-testid="import-archive-start">
-          {t('import.archive.button')}
+          {t(`import.archive.button${part}`)}
         </button>
       </div>
       {asking && (
@@ -44,7 +52,7 @@ export function ArchiveOffer({ draft, unsealed, onStarted }: { draft: Draft; uns
           footer={
             <div className="cluster">
               <button type="button" className="btn btn-primary" disabled={start.isPending || (unsealed && !allowUnsealed)} onClick={() => start.mutate(unsealed ? { allowUnsealed: true } : {})} data-testid="import-archive-confirm">
-                {t('import.archive.confirm')}
+                {t(`import.archive.confirm${onlyTitles}`)}
               </button>
               <button type="button" className="btn" onClick={() => setAsking(false)}>
                 {t('common.cancel')}
@@ -53,8 +61,8 @@ export function ArchiveOffer({ draft, unsealed, onStarted }: { draft: Draft; uns
           }
         >
           <div className="stack">
-            <h2 id={`${titleId}-dialog`}>{t('import.archive.title')}</h2>
-            <p>{t('import.archive.irreversible')}</p>
+            <h2 id={`${titleId}-dialog`}>{t(`import.archive.title${part}`)}</h2>
+            <p>{t(`import.archive.irreversible${onlyTitles}`)}</p>
             {unsealed && (
               <label className="check">
                 <input type="checkbox" checked={allowUnsealed} onChange={(event) => setAllowUnsealed(event.target.checked)} />
@@ -86,19 +94,26 @@ export function ArchiveOutcome({ status }: { status: RunStatus }) {
   }
   const applied = rec((status.report as { applied?: Record<string, unknown> } | null)?.applied?.['invoiceArchive']);
   const refused = Object.values(rec(applied?.['refused']) ?? {}).reduce<number>((sum, value) => sum + (num(value) ?? 0), 0);
+  const titles = num(rec(rec((status.report as { applied?: Record<string, unknown> } | null)?.applied)?.['titles'])?.['added']);
+  const created = num(applied?.['created']) ?? 0;
+  const invoices = created + (num(applied?.['existing']) ?? 0);
+  const onlyTitles = created === 0 && (titles ?? 0) > 0;
   const rows: readonly (readonly [string, number | undefined])[] = [
     [t('import.archive.result.created'), num(applied?.['created'])],
     [t('import.archive.result.existing'), num(applied?.['existing'])],
     [t('import.archive.result.withFile'), num(applied?.['withFile'])],
     [t('import.archive.result.refused'), refused > 0 ? refused : undefined],
+    [t('import.archive.result.titles'), titles],
   ];
   return (
     <div className="stack" data-testid="import-archive-result">
-      <Alert kind="ok" title={t('import.archive.finished.title')}>
+      <Alert kind="ok" title={t(onlyTitles ? 'import.archive.finished.title.titles' : 'import.archive.finished.title')}>
         {status.finishedAt !== null && <span>{t('import.run.finished.when', { when: dateTime(status.finishedAt) })}</span>}
-        <Link to="/invoices" search={{ tab: 'archive' }}>
-          {t('import.archive.finished.link')}
-        </Link>
+        {invoices > 0 && (
+          <Link to="/invoices" search={{ tab: 'archive' }}>
+            {t('import.archive.finished.link')}
+          </Link>
+        )}
       </Alert>
       <dl className={styles['facts']}>
         {rows.map(([label, value]) =>

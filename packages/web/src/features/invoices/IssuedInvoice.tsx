@@ -32,6 +32,7 @@ import { SendAction } from '../mail/SendDialog';
 import { IssuedLines } from './IssuedLines';
 import { ReopenAction, ReopenWhy, useDownloadHint, type Detail } from './reopen';
 import { RevisionHistory } from './RevisionHistory';
+import { TitleEditor } from './TitleEditor';
 import { useIssuedPdfShown } from './useIssuedPdfShown';
 import styles from './Invoices.module.css';
 
@@ -352,6 +353,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
         ...(keepLayout !== null && { layoutRef: keepLayout }),
         language: doc.language,
         priceMode: doc.priceMode,
+        ...(doc.title != null && { title: doc.title }),
         ...(doc.discount !== null && { discount: doc.discount }),
         ...(doc.headerText !== null && { headerText: doc.headerText }),
         ...(doc.footerText !== null && { footerText: doc.footerText }),
@@ -397,6 +399,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
     <>
       <PageHeader
         title={doc.number ?? t('invoice.view.title')}
+        below={<TitleEditor id={doc.id} kind="invoice" title={doc.title} {...(!imported && { printedTitle: doc.printedTitle })} />}
         lead={
           <>
             <StatusWord doc={doc} />

@@ -185,6 +185,7 @@ function AppliedView({ applied }: { applied: Record<string, unknown> }) {
     const existing = num(entry?.['existing']);
     return made === undefined || existing === undefined ? undefined : t('import.report.applied.created', { created: number(made), existing: number(existing) });
   };
+  const titles = num(rec(applied['titles'])?.['added']);
   const years = (key: string): string => {
     const value = Array.isArray(applied[key]) ? (applied[key] as unknown[]).map(String) : [];
     return value.length === 0 ? t('import.report.none') : value.join(', ');
@@ -199,6 +200,7 @@ function AppliedView({ applied }: { applied: Record<string, unknown> }) {
     [t('import.report.applied.items'), created('items')],
     [t('import.report.applied.drafts'), created('drafts')],
     [t('import.report.applied.invoiceArchive'), created('invoiceArchive')],
+    [t('import.report.applied.titles'), titles === undefined ? undefined : number(titles)],
     [t('import.report.applied.yearsClosed'), years('yearsClosed')],
     [t('import.report.applied.yearsLeftOpen'), years('yearsLeftOpen')],
   ];
