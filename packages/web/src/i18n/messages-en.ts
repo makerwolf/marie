@@ -483,6 +483,8 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.file_kind_conflict': 'This file is already stored in MARIE as another kind of document (a receipt or a bank statement). It cannot be stored twice as different kinds.',
   'error.domain.invalid_input': 'The input does not fit.',
   'error.domain.scan_to_pay_needs_iban': 'Scan to pay needs an IBAN in the company data.',
+  'error.domain.iban_invalid': 'The IBAN is not valid (shape or check digits). Enter it as the bank prints it.',
+  'error.domain.bic_invalid': 'The BIC is not valid: it has 8 or 11 letters and digits, with the country at places 5 and 6. You can also leave it empty.',
   'error.domain.private_iban_invalid': 'A private IBAN is not valid (shape or check digits). Enter it as the bank prints it.',
   'error.domain.series_amount_differs': 'The amount of the payment differs from the receipt. Open the receipt and book it from there.',
   'error.domain.series_waits_for_document': 'The receipt of this period still waits for its file. Upload it in the receipt first.',

@@ -51,7 +51,7 @@ describe('the company proposal from the old system', () => {
       const before = await env.repository.find();
       const answer = await env.run('import_draft.company_proposal');
       expect(answer).toMatchObject({ available: true, code: null, exportName: 'with-company' });
-      expect(answer['proposal']).toMatchObject({ legalName: 'Zzyzx Beispiel Werkstatt', iban: 'AT000000000000000000', defaultPaymentDays: 14 });
+      expect(answer['proposal']).toMatchObject({ legalName: 'Zzyzx Beispiel Werkstatt', iban: 'AT611904300234573201', defaultPaymentDays: 14 });
       expect(answer['notTaken']).toContainEqual({ field: 'country', code: 'country_reference_unresolved' });
       expect(await env.repository.find()).toEqual(before);
       expect(env.audit.events(ORG).filter((event) => event.command.includes('company'))).toEqual([]); // a read is not in the bookkeeping audit chain

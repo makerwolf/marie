@@ -621,8 +621,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   written for people calling the API too; the skill `marie-import` was
   never run by an agent; never tried with a real MCP client or export.
 
-- Zahlen mit Code (ADR-0039, built 2026-12-07): never scanned with a real
-  banking app; no e2e test; the draft preview shows a hint, not the code.
+- Zahlen mit Code (ADR-0039, built 2026-12-07; IBAN and BIC of the
+  profile checked since 2026-12-22): scanned once with George, from the
+  receiving account itself, which gave an error; not yet from another account; no e2e test; the draft preview shows a hint, not the code.
 - Private and income tax targets in the import (ADR-0040 slice 1, built
   2026-12-07): no e2e test and not tried with the real export; a revenue
   voucher (deposit, refund of income tax) is kept as a candidate only on
