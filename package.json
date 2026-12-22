@@ -1,7 +1,7 @@
 {
   "name": "marie",
   "private": true,
-  "version": "2026.12.0-alpha.5",
+  "version": "2026.12.0-alpha.6",
   "license": "EUPL-1.2",
   "type": "module",
   "description": "MARIE – Money, Accounting, Receipts, Invoices, Estimates",

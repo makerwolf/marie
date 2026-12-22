@@ -1727,7 +1727,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Money in and out on the overview (ADR-0069, built 2026-12-22, no migration, `overview.money_flow`, limits in its "As built"): posted
   movements of bank and cash only; open invoices and receipts in review stand twice on the page (tiles and the older tables); the tables
   were kept because the owner did not ask to remove them; seen in e2e screenshots with invented bookings (German light, English dark, phone),
-  not with real books; not yet in `CHANGELOG.md` (its release section of alpha.6 lay uncommitted in the main checkout that day).
+  not with real books. Found in its full runs: `BackupArchiveService.#acceptUpload` can leave an empty `.partial` file after a refused upload
+  (`rm` may run before `createWriteStream` has made the file; seen once under load, not fixed).
+- Review before 2026.12.0-alpha.6 (2026-12-22, two read-only passes over the changes since alpha.5): one fault fixed before the release: the rule
+  that books by itself took a payment reference in the text for the number of the document (a reference is often the same every month); it now
+  wants the receipt's own number (`documentNumberInText`). Open, read from the code only: who removes the link of an entry the rule booked
+  (`bank_transaction.unmatch`) and then reverses the entry leaves a movement without any link, so the next fetch may book the same pair
+  again (reversing alone is safe); a title added by "Titel nachholen" to an issued document is printed if that document is reopened and issued
+  again.
 
 ## Waiting for the owner
 
