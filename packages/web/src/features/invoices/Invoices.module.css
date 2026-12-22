@@ -48,7 +48,8 @@
 
 .titleForm {
   /* Wide enough for the field and both buttons in one row where the page allows it. */
-  width: min(38rem, 100%);
+  width: 38rem;
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
