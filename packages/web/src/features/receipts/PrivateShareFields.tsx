@@ -74,7 +74,6 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
         />
         <span>{t('privateShare.toggle')}</span>
       </label>
-      {splitAction !== undefined && <div>{splitAction}</div>}
       <p className="hint" id={`${id}-hint`}>
         {hasAsset && share === null ? t('privateShare.blockedByAsset') : t('privateShare.toggle.hint')}
       </p>
@@ -98,14 +97,6 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
               name={`private-share-percent-${index}`}
               style={{ maxWidth: '10rem' }}
             />
-            {bp !== 10_000 && (
-              <div>
-                {/* A note that came with the default of the category describes the share of the default, not the whole line. */}
-                <button type="button" className="btn btn-sm" onClick={() => onChange({ privateShare: { percent: i18n.percentBp(10_000).replace(/\s*%/u, ''), note: share.fromDefault === undefined ? share.note : '' } })}>
-                  {t('privateShare.all')}
-                </button>
-              </div>
-            )}
             <TextField
               label={t('privateShare.note')}
               value={share.note}
@@ -115,6 +106,14 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
               maxLength={200}
               name={`private-share-note-${index}`}
             />
+            {bp !== 10_000 && (
+              <div>
+                {/* A note that came with the default of the category describes the share of the default, not the whole line. */}
+                <button type="button" className="btn btn-sm" onClick={() => onChange({ privateShare: { percent: i18n.percentBp(10_000).replace(/\s*%/u, ''), note: share.fromDefault === undefined ? share.note : '' } })}>
+                  {t('privateShare.all')}
+                </button>
+              </div>
+            )}
           </fieldset>
           {split !== undefined && bp !== undefined && <PrivateShareEffect split={split} currency={currency} all={bp === 10_000} />}
           <p className="hint">{t('privateShare.effect.hint')}</p>
@@ -134,6 +133,8 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
       {line.accountId !== null && accountName !== null && (
         <CategoryDefaultActions accountId={line.accountId} accountName={accountName} line={line} bp={bp} categoryDefault={categoryDefault} />
       )}
+      {/* After the fields of the share: the keyboard goes from the switch straight to the percentage. */}
+      {splitAction !== undefined && <div>{splitAction}</div>}
     </div>
   );
 }
