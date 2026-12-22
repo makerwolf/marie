@@ -979,6 +979,8 @@ Eingabe:
   id: string;
   /** A receipt in a foreign currency only: units of the receipt currency for 1 unit of the base currency, instead of the stored or fetched rate of the supply day. */
   vatRate?: string;
+  /** The text of the entry, in the language of the books; default an English one with supplier and number. */
+  description?: string;
 }
 ```
 

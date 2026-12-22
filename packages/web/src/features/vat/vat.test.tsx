@@ -650,7 +650,8 @@ describe('VAT period: unpaid purchases whose tax is due (ADR-0070)', () => {
       'POST /api/commands/vat_return.compute': () => ok(COMPUTED({ warnings: [WARNING] })),
       'POST /api/commands/receipt.owed_tax_open': () => ok({ receipts: [item('a', 'ready'), item('b', 'ready', { assumed: true }), item('c', 'needs_review', { base: null, tax: null })], cut: false }),
       'POST /api/commands/receipt.book_owed_tax': ({ body }) => {
-        const { id } = body as { id: string };
+        const { id, description } = body as { id: string; description: string };
+        expect(description).toBe(`Umsatzsteuer vor der Zahlung: Lieferant ${id} · R-1`);
         booked.push(id);
         return id === 'b' ? fail(409, 'period_filed', 'filed') : ok({});
       },

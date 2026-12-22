@@ -108,6 +108,8 @@ export const vatEn: Record<keyof typeof vatDe, string> = {
   'vat.problem.owed_tax_not_booked': 'The tax of unpaid purchases of this period is not booked yet.',
   'vat.owed.title': 'Not paid yet, but the tax is already due',
   'vat.owed.lead': 'On these purchases you owe the VAT yourself. It belongs to this period even though you have not paid yet.',
+  'vat.owed.paid': 'If you have paid one of them already, book it with its payment as usual instead.',
+  'vat.owed.entry': 'VAT before the payment: {name}',
   'vat.owed.submitted': 'This period is submitted and this tax is missing from it. A correction is needed first.',
   'vat.owed.amounts': 'Net {base}, tax {tax}',
   'vat.owed.noRate': 'The exchange rate is missing, the amount is still open',

@@ -110,6 +110,8 @@ export const vatDe = {
   'vat.problem.owed_tax_not_booked': 'Für unbezahlte Einkäufe ist die Steuer dieses Zeitraums noch nicht gebucht.',
   'vat.owed.title': 'Noch nicht bezahlt, Steuer aber schon fällig',
   'vat.owed.lead': 'Bei diesen Einkäufen schulden Sie die Umsatzsteuer selbst. Sie gehört in diesen Zeitraum, auch wenn Sie noch nicht bezahlt haben.',
+  'vat.owed.paid': 'Haben Sie einen davon schon bezahlt, buchen Sie ihn stattdessen wie gewohnt mit der Zahlung.',
+  'vat.owed.entry': 'Umsatzsteuer vor der Zahlung: {name}',
   'vat.owed.submitted': 'Dieser Zeitraum ist eingereicht, und diese Steuer fehlt darin. Sie brauchen zuerst eine Berichtigung.',
   'vat.owed.amounts': 'Netto {base}, Steuer {tax}',
   'vat.owed.noRate': 'Der Umrechnungskurs fehlt, der Betrag ist noch offen',

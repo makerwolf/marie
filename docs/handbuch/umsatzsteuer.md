@@ -87,6 +87,8 @@ erfasste Belege mit einem solchen Steuercode.
 - **Steuer jetzt buchen** bucht für jeden Beleg, der bereit ist, nur die Steuer (und die Vorsteuer, wenn Sie
   abziehen dürfen) mit dem Datum des Steuerzeitpunkts, nacheinander. Die Zahlung buchen Sie später wie gewohnt;
   dann wird nur noch der Nettobetrag bewegt.
+- Haben Sie einen der Belege schon bezahlt und nur noch nicht gebucht, buchen Sie ihn stattdessen wie gewohnt mit
+  der Zahlung. Dann kommen Ausgabe und Steuer in einer Buchung.
 - Ein Beleg, der noch zu prüfen ist, steht mit Link in der Liste: Prüfen Sie ihn zuerst.
 - Steht **Datum angenommen** dabei, fehlt am Beleg ein Datum. Ergänzen Sie es vor dem Buchen.
 - Ist der Zeitraum schon eingereicht, gibt es keinen Knopf: Beginnen Sie zuerst eine

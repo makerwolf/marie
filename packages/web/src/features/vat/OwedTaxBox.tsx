@@ -25,7 +25,7 @@ export function OwedTaxBox({ open, submitted, onDone }: { open: OwedTaxOpen; sub
       const failed: Array<{ item: Item; message: string }> = [];
       for (const item of items) {
         try {
-          await callCommand('receipt.book_owed_tax', { id: item.receiptId });
+          await callCommand('receipt.book_owed_tax', { id: item.receiptId, description: t('vat.owed.entry', { name: name(item) }).slice(0, 500) });
         } catch (error) {
           failed.push({ item, message: describeError(error, i18n).message });
         }
@@ -43,6 +43,7 @@ export function OwedTaxBox({ open, submitted, onDone }: { open: OwedTaxOpen; sub
         {t('vat.owed.title')}
       </h2>
       <p>{t('vat.owed.lead')}</p>
+      {!submitted && <p className="muted">{t('vat.owed.paid')}</p>}
       {submitted && <p data-testid="vat-owed-submitted">{t('vat.owed.submitted')}</p>}
       <ul className="stack-sm">
         {open.receipts.map((item) => {
