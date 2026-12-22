@@ -9,6 +9,7 @@ import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { archiveAmount, archiveTypeWord } from './archiveModel';
+import { TitleEditor } from './TitleEditor';
 import { useIssuedPdfShown } from './useIssuedPdfShown';
 import styles from './Invoices.module.css';
 
@@ -21,7 +22,7 @@ function Back() {
   );
 }
 
-/** One invoice of the old system (ADR-0067): what it said, its PDF and the entries of its payments. Nothing on this page changes anything. */
+/** One invoice of the old system (ADR-0067): what it said, its PDF and the entries of its payments. Nothing on this page changes the record; only its title, beside it (ADR-0068). */
 export function ArchivedInvoicePage({ archivedId }: { archivedId: string }) {
   const i18n = useI18n();
   const { t, money, date, percentBp } = i18n;
@@ -69,6 +70,7 @@ export function ArchivedInvoicePage({ archivedId }: { archivedId: string }) {
     <>
       <PageHeader
         title={invoice.number ?? t('archive.page.titleNoNumber')}
+        below={<TitleEditor id={invoice.id} kind="archived_invoice" title={invoice.title} />}
         lead={
           <>
             <span className="status status-draft">{t('archive.tag')}</span>

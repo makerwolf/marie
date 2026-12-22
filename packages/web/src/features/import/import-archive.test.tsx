@@ -59,6 +59,42 @@ describe('the offer to add the invoices of closed years to the archive', () => {
     expect(screen.queryByText('Was der Import gemacht hat')).not.toBeInTheDocument();
   });
 
+  it('offers the titles alone when only titles are missing, and counts them afterwards (ADR-0068)', async () => {
+    let state = RUN({});
+    mockApi(
+      routes(
+        { planned: 3, archived: 3, titlesMissing: 2, available: true },
+        {
+          'POST /api/commands/import_draft.run_status': () => ok(state),
+          'POST /api/commands/import_draft.archive_invoices': () => {
+            state = RUN({ state: 'finished', task: 'invoice_archive', origin: 'memory', finishedAt: '2026-12-22T10:00:00.000Z', report: { applied: { invoiceArchive: { planned: 3, created: 0, existing: 3, withFile: 0, skipped: 0, refused: {} }, titles: { added: 2, existing: 0 } } } });
+            return ok({ started: true });
+          },
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=run');
+    const offer = await screen.findByTestId('import-archive-offer');
+    expect(offer).toHaveTextContent('Titel aus dem alten System nachholen');
+    expect(offer).toHaveTextContent('Bei 2 Rechnungen und Angeboten fehlt der Titel noch.');
+    expect(offer).not.toHaveTextContent('Noch nicht im Archiv');
+    await user.click(within(offer).getByRole('button', { name: 'Titel nachholen' }));
+    await user.click(screen.getByTestId('import-archive-confirm'));
+    const result = await screen.findByTestId('import-archive-result');
+    expect(result).toHaveTextContent('Die Titel sind nachgeholt');
+    expect(result).toHaveTextContent('Nachgeholte Titel2');
+  });
+
+  it('names both when invoices and titles are missing', async () => {
+    mockApi(routes({ planned: 3, archived: 1, titlesMissing: 1, available: true }));
+    renderApp('/settings/import?step=run');
+    const offer = await screen.findByTestId('import-archive-offer');
+    expect(offer).toHaveTextContent('Noch nicht im Archiv: 2 von 3 Rechnungen.');
+    expect(offer).toHaveTextContent('Bei 1 Rechnung oder Angebot fehlt der Titel noch.');
+    expect(within(offer).getByRole('button', { name: 'Rechnungen und Titel nachholen' })).toBeInTheDocument();
+  });
+
   it.each([
     ['nothing is missing', { planned: 3, archived: 3, available: true }],
     ['no import was completed', { planned: 3, archived: 0, available: false }],

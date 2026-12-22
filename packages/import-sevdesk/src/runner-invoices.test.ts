@@ -56,6 +56,7 @@ import { applyDecisions } from './decisions.js';
 import { discountedSums } from './estimates.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
+import { applyInvoiceArchiveOnly } from './runner-archive.js';
 import { applyPlan, type RunnerPorts } from './runner.js';
 import { planSettlements } from './settlements.js';
 import { BANK_IBAN, FIXTURE_SECRETS, addSettlements, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
@@ -2241,4 +2242,56 @@ describe('HTML in the text of a position (ADR-0054 section 9)', () => {
     const plan = planOf(exportOf((b) => b.invoice({ id: 8101, date: '2026-05-01', status: '200', number: 'RE-2026-0101', positions: [{ rate: 20, net: 10000, text: HTML_TEXT }] })));
     expect(plan.problems.some((problem) => problem.reason === 'position_text_formatting_dropped')).toBe(false);
   });
+});
+
+describe('the titles of the old system (ADR-0068)', () => {
+  const titled = () =>
+    exportOf((b) => {
+      b.invoice({ id: 8100, date: '2026-05-20', status: '200', number: 'RE-2026-0100', positions: [ONE], extra: { header: 'Rechnung Nr. RE-2026-0100 - Fotos Sommerfest' } });
+      b.invoice({ id: 8101, date: '2025-03-01', number: 'RE-2025-0101', positions: [ONE], extra: { header: 'Relaunch der Website' } });
+      b.estimate({ id: 9100, date: '2026-02-01', status: '200', number: 'AN-2026-0100', positions: [ONE], extra: { header: 'Angebot Nr. AN-2026-0100: Messestand' } });
+      b.invoice({ id: 8102, date: '2026-05-21', status: '200', number: 'RE-2026-0102', positions: [ONE], extra: { header: 'Rechnung Nr. RE-2026-0102' } });
+    });
+  const titlesOf = async (env: Env) => {
+    const rows = [...(await documentsOf(env)), ...((await call(env, 'estimate.list', { limit: 200 }))['documents'] as Array<Record<string, any>>), ...((await call(env, 'archived_invoice.list', { limit: 200 }))['invoices'] as Array<Record<string, any>>)];
+    return Object.fromEntries(rows.filter((row) => row['title'] !== null).map((row) => [row['number'], row['title']]));
+  };
+  const EXPECTED = { 'RE-2026-0100': 'Fotos Sommerfest', 'RE-2025-0101': 'Relaunch der Website', 'AN-2026-0100': 'Messestand' };
+
+  it('come with the records of a run', async () => {
+    const env = await setup();
+    const exported = titled();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(await titlesOf(env)).toEqual(EXPECTED);
+    expect(applied.titles).toBeUndefined();
+  });
+
+  /** An import from before titles: the plan carried none. */
+  const without = (plan: ImportPlan): ImportPlan => ({
+    ...plan,
+    openInvoices: plan.openInvoices.map((entry) => ({ ...entry, title: null })),
+    estimates: plan.estimates.map((entry) => ({ ...entry, title: null })),
+    archivedInvoices: plan.archivedInvoices.map((entry) => ({ ...entry, title: null })),
+  });
+
+  for (const [name, again] of [['a second run', applyPlan], ['the archive run', applyInvoiceArchiveOnly]] as const) {
+    it(`are added by ${name}, never over a title that is there or was removed`, async () => {
+      const env = await setup();
+      const exported = titled();
+      const plan = planOf(exported);
+      await applyPlan(without(plan), portsOf(env, exported));
+      expect(await titlesOf(env)).toEqual({});
+      const documents = await documentsOf(env);
+      await call(env, 'document.set_title', { id: byNumber(documents, 'RE-2026-0100')['id'], title: null });
+      const added = await again(plan, portsOf(env, exported));
+      expect(added.titles).toEqual({ added: 2, existing: 1 });
+      expect(await titlesOf(env)).toEqual({ 'RE-2025-0101': 'Relaunch der Website', 'AN-2026-0100': 'Messestand' });
+      const calls: string[] = [];
+      const third = await again(plan, portsOf(env, exported, { wrap: (name, _input, next) => (calls.push(name), next()) }));
+      expect(third.titles).toEqual({ added: 0, existing: 3 });
+      // nothing is missing, so no title is written and the audit log gets no line for one
+      expect(calls).toContain('import.titles_missing');
+      expect(calls).not.toContain('import.set_titles');
+    });
+  }
 });

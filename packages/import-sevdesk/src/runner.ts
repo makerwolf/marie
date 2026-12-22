@@ -18,6 +18,7 @@ import type { ExecutionResult } from '@marie/core';
 import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { applyInvoiceArchive, entryRefKey } from './runner-archive.js';
+import { fillTitles } from './runner-titles.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
 import { applyDraftVouchers } from './runner-drafts.js';
 import { Refused, beginOpenReceipts } from './runner-open.js';
@@ -549,6 +550,9 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     const openInvoices = await openInvoicesStage.finish();
 
     // the invoices of closed years that are no documents (ADR-0067): last, so that every document and receipt above has its file first
+    const archivedIds = await refsOf('archived_invoice');
+    // records an earlier run made get the titles they lack (ADR-0068); what this run made has its title already
+    const titles = await fillTitles(plan, call, { invoices: known.get('invoice') as Map<string, string>, estimates: known.get('estimate') as Map<string, string>, archived: archivedIds });
     const invoiceArchive = await applyInvoiceArchive(
       plan,
       { call, readFile: (name) => ports.readFile(name) },
@@ -558,7 +562,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         contactIds,
         entryIds: new Map([...entryIds].map(([entry, id]) => [entryRefKey(entry), id])),
         documentSourceIds: new Set((await refsOf('invoice')).keys()),
-        archivedIds: await refsOf('archived_invoice'),
+        archivedIds,
         log,
       },
     );
@@ -583,6 +587,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       ...(settlements !== undefined && { settlements }),
       ...(taxOffice !== undefined && { taxOffice }),
       ...(invoiceArchive !== undefined && { invoiceArchive }),
+      ...(titles !== undefined && { titles }),
       ...(taxTreatments.length > 0 && { taxTreatments }),
       problems: problems.list(),
     };
@@ -623,6 +628,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     ...(summary.settlements !== undefined && { settlements: summary.settlements }),
     ...(summary.taxOffice !== undefined && { taxOffice: summary.taxOffice }),
     ...(summary.invoiceArchive !== undefined && { invoiceArchive: summary.invoiceArchive }),
+    ...(summary.titles !== undefined && { titles: summary.titles }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
   };
 }

@@ -63,7 +63,7 @@ import {
   type OrganizationSnapshot,
 } from './repository.js';
 import { deliveriesOf } from './commands-mail.js';
-import { deliveryOutput, documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, totalsOutput } from './schemas.js';
+import { deliveryOutput, documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, titleInput, titleValue, totalsOutput } from './schemas.js';
 import { discountOf } from './totals.js';
 import { printsScanToPay, type LayoutFrameReport } from '@marie/einvoice';
 import { advanceFinalOf, en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
@@ -359,7 +359,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       contact: args.contact,
       taxProfile: { scheme: environment.scheme.key, vatBasis: environment.taxPeriod.vatBasis },
       legalNotes: args.notes,
-      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }), ...(scanToPay && { scanToPay }), ...(layoutFrozen !== null && { layout: layoutFrozen }) },
+      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }), ...(scanToPay && { scanToPay }), ...(printable.subject !== undefined && { title: printable.subject }), ...(layoutFrozen !== null && { layout: layoutFrozen }) },
       acknowledgedWarnings: [...args.acknowledged],
       pdf: {
         sha256: blob.sha256,
@@ -444,6 +444,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           headerText: input.headerText ?? null,
           footerText: input.footerText ?? null,
           paymentTerms: input.paymentTerms ?? null,
+          title: titleValue(input.title) ?? null,
           discount,
           scanToPay: input.scanToPay ?? null,
           layoutRef: input.layoutRef ?? null,
@@ -520,7 +521,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
         };
-        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), ...(input.layoutRef !== undefined && { layoutRef: input.layoutRef }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds, advanceDeductions });
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), ...(input.layoutRef !== undefined && { layoutRef: input.layoutRef }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds, advanceDeductions, ...(input.title !== undefined && { title: titleValue(input.title) }) });
         return toDocumentOutput(context, updated);
       },
     }),
@@ -543,6 +544,26 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         requireDraft(draft);
         await context.tx.get(DOCUMENT_STORE).discardDraft(draft.id);
         return { id: draft.id };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'document.set_title',
+      description:
+        'Set, change or remove (null or empty) the title of an invoice, cancellation document or estimate, in any state, also issued and imported (ADR-0068): one line, at most 200 characters, to find it by. ' +
+        'An issued PDF never changes: a title changed after the issue is shown in MARIE only (see printedTitle). Drafts also take title in invoice.draft.* and estimate.draft.*.',
+      input: z.object({ id, title: titleInput }),
+      output: z.object({ id, title: z.string().nullable() }),
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'document.set_title',
+      handler: async (input, context) => {
+        const document = await requireDocument(context, input.id, { forUpdate: true });
+        const title = titleValue(input.title);
+        await context.tx.get(DOCUMENT_STORE).setTitle(document.id, title);
+        return { id: document.id, title };
       },
     }),
   );
@@ -613,7 +634,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       name: 'invoice.list',
       description:
         'List invoices and cancellation documents (estimates have estimate.list), newest first by the chosen date (then id), with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), ' +
-        'kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the order date descending, id descending).',
+        'kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name, the title or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the order date descending, id descending).',
       input: z.object({
         status: z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'settled', 'overdue']).optional(),
         type: z.enum(['invoice', 'cancellation']).optional(),
@@ -803,7 +824,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
         const contactSnapshot = { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent };
-        if (draft.status === 'reopened' && (await context.tx.get(DOCUMENT_STORE).sameAsCurrentRevision(draft.id))) {
+        // the title is printed but is no part of the revision (ADR-0068): a changed one is a change
+        if (draft.status === 'reopened' && (draft.title ?? undefined) === draft.rendering?.title && (await context.tx.get(DOCUMENT_STORE).sameAsCurrentRevision(draft.id))) {
           // Header and lines are those of the revision; the profile, the contact and the notes decide whether anything else changed.
           // A layout chosen for the new revision is a change as far as this shortcut goes; the rendered page decides (below, the same hash check).
           const same =

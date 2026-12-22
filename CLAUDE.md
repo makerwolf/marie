@@ -1718,7 +1718,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   not in the handover package, on the contact's page or in the bank matching; the receipt tabs were not looked at by eye or on a phone, no English
   screen was; the sentences were not read by the owner.
 
+- Title of a document (ADR-0068, built 2026-12-22, migration 0112, limits in its "As built"): beside the document, changed at any time, printed
+  below the heading at the issue, in the lists and the search, taken from the old system's `header` (the import had never read it). The catch-up
+  "Titel nachholen" never ran with the real export; the estimate and archive pages, the import card with titles only, English and dark mode were
+  not looked at by eye; the sentences were not read by the owner. In the full e2e run `receipt-files.spec.ts` "the second page is taken over ..."
+  failed once (PageDown did not move to page 2) and passed three times alone.
+
 ## Waiting for the owner
+
+- Titles of invoices (ADR-0068, 2026-12-22): `pnpm db:migrate` (migration 0112), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Import aus dem alten System", step "Import starten", press "Titel nachholen" (or
+  "Rechnungen und Titel nachholen"; the export must still be there). Then look at the list of invoices, search a word of a title, change one on an
+  issued invoice, and look at the preview of a draft with a title. Say whether the title should be printed, and read the sentences.
 
 - Documents of closed years (ADR-0067, 2026-12-22): `pnpm db:migrate` (migration 0111), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Import aus dem alten System", step "Import starten", press "Rechnungen nachholen" (the

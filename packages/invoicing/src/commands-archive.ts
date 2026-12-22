@@ -10,7 +10,7 @@ import { ARCHIVED_INVOICE_SOURCE_KIND, ARCHIVED_INVOICE_STORE, type ArchivedInvo
 import { storeOriginalPdf, type InvoiceImportOptions } from './commands-import-invoice.js';
 import { requireContact } from './engine.js';
 import { InvoicingError } from './errors.js';
-import { id, isoDate } from './schemas.js';
+import { id, isoDate, titleInput, titleValue } from './schemas.js';
 
 const sourceSystem = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
 const amount = z.int().nullable();
@@ -30,6 +30,8 @@ const rowSchema = z.object({
   taxTotal: amount,
   grossTotal: amount,
   fileId: id.nullable(),
+  /** The title (ADR-0068), changeable with archived_invoice.set_title. */
+  title: z.string().nullable(),
 });
 
 const invoiceSchema = rowSchema.extend({
@@ -43,7 +45,7 @@ const invoiceSchema = rowSchema.extend({
 
 const rowOf = (row: ArchivedInvoice): z.input<typeof rowSchema> => ({
   id: row.id, number: row.number, sourceType: row.sourceType, contactId: row.contactId, contactName: row.contactName, customerName: row.customerName,
-  issueDate: row.issueDate, dueDate: row.dueDate, currency: row.currency, netTotal: row.netTotal, taxTotal: row.taxTotal, grossTotal: row.grossTotal, fileId: row.fileId,
+  issueDate: row.issueDate, dueDate: row.dueDate, currency: row.currency, netTotal: row.netTotal, taxTotal: row.taxTotal, grossTotal: row.grossTotal, fileId: row.fileId, title: row.title,
 });
 
 const notFound = (invoiceId: string): InvoicingError => new InvoicingError('not_found', `No archived invoice ${invoiceId}.`);
@@ -57,7 +59,7 @@ export function registerArchiveCommands(registry: CommandRegistry, countries: Co
       description:
         'Put an invoice of another system into the invoice archive (ADR-0067): an invoice that is NOT a document of MARIE, kept so that it can be found and opened. ' +
         'It takes what the other system said (number, type, contact, printed address, dates, totals in any currency and also negative or absent, texts, lines, the original PDF) ' +
-        'and the journal entries of its payments. It posts nothing, gives out no number and has no status. It is never changed or deleted. ' +
+        'and the journal entries of its payments. It posts nothing, gives out no number and has no status. The record is never changed or deleted (only its title, beside it: archived_invoice.set_title). ' +
         'A second call for the same source record only adds entry links that are missing. When the bytes of the PDF belong to another file already, the record has no file (fileShared).',
       input: z.object({
         runId: id.optional(),
@@ -79,6 +81,8 @@ export function registerArchiveCommands(registry: CommandRegistry, countries: Co
         headerText: z.string().trim().min(1).max(2000).nullable(),
         footerText: z.string().trim().min(1).max(2000).nullable(),
         lines: z.array(lineSchema).max(500),
+        /** The title the other system had (ADR-0068). */
+        title: titleInput.optional(),
         /** Posted journal entries of the payments of this invoice. */
         entryIds: z.array(id).max(500),
         /** The date the record relates to, for the retention period: the latest of the invoice date and its payments. */
@@ -124,8 +128,8 @@ export function registerArchiveCommands(registry: CommandRegistry, countries: Co
           fileName: `${input.number ?? `invoice-${input.sourceId}`}.pdf`,
           maxFileBytes,
         });
-        const { runId, sourceSystem: _system, sourceId: _source, entryIds, relatesTo: _relatesTo, pdfBase64: _pdf, ...fields } = input;
-        const made = await archive.create({ ...fields, pdf: stored.pdf });
+        const { runId, sourceSystem: _system, sourceId: _source, entryIds, relatesTo: _relatesTo, pdfBase64: _pdf, title, ...fields } = input;
+        const made = await archive.create({ ...fields, pdf: stored.pdf, title: titleValue(title) ?? null });
         const entriesAdded = await archive.addEntries(made.id, entryIds);
         await imports.addReference({ ...reference, sourceNumber: input.number, sourceFingerprint: null, targetType: 'archived_invoice', targetId: made.id, importRunId: runId ?? null });
         return { id: made.id, created: true, entriesAdded, fileStored: made.fileStored, fileShared: made.fileShared, retentionBasis: stored.retentionBasis, retentionExpired: stored.retentionExpired };
@@ -138,7 +142,7 @@ export function registerArchiveCommands(registry: CommandRegistry, countries: Co
       name: 'archived_invoice.list',
       description:
         'The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). Filter by contact, period of the issue date (`from`, `to`, inclusive) ' +
-        'and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, customer name, contact name, address or the text of a line; ' +
+        'and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, title, customer name, contact name, address or the text of a line; ' +
         'a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. ' +
         'Page with afterId.',
       input: z.object({
@@ -187,6 +191,25 @@ export function registerArchiveCommands(registry: CommandRegistry, countries: Co
           invoice: { ...rowOf(row), serviceFrom: row.serviceFrom, serviceTo: row.serviceTo, buyerAddress: row.buyerAddress, headerText: row.headerText, footerText: row.footerText, lines: row.lines.map((line) => ({ ...line })) },
           entries,
         };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'archived_invoice.set_title',
+      description: 'Set, change or remove (null or empty) the title of an archived invoice (ADR-0068): one line, at most 200 characters, to find it by. The archived record itself does not change. A removed title is not filled again by the import.',
+      input: z.object({ id, title: titleInput }),
+      output: z.object({ id, title: z.string().nullable() }),
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'archived_invoice.set_title',
+      handler: async (input, context) => {
+        const archive = context.tx.get(ARCHIVED_INVOICE_STORE);
+        if ((await archive.get(input.id)) === undefined) throw notFound(input.id);
+        const title = titleValue(input.title);
+        await archive.setTitle(input.id, title);
+        return { id: input.id, title };
       },
     }),
   );

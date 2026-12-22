@@ -22,11 +22,12 @@ import { DEFAULT_MAX_FILE_BYTES, FILE_STORE, base64Length, checkUpload, decodeBa
 import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { richTextInput } from '@marie/richtext';
 import { z } from 'zod';
+import { ARCHIVED_INVOICE_STORE } from './archive.js';
 import { requireContact, requireDocument, toDocumentOutput, todayOf } from './engine.js';
 import { spreadDiscountAndTax } from './totals.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_STORE, ITEM_STORE, UNITS, type DocumentLineRecord, type DocumentTotals, type ImportedInvoiceInput, type NewDocumentLine } from './repository.js';
-import { documentOutput, id, isoDate, lineName } from './schemas.js';
+import { documentOutput, id, isoDate, lineName, titleInput, titleValue } from './schemas.js';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
 
@@ -176,8 +177,57 @@ async function prepareImportedLines(
   return { lines, totals: { net, tax, gross: net + tax, byRate: [...groups.values()] } };
 }
 
+const titleList = z.array(z.object({ id, title: titleInput })).max(500).default([]);
+
+/** The titles of records that were imported before (ADR-0068, section 4): which have none yet, and filling those. A title that is there or was removed is never touched. */
+function registerImportTitleCommands(registry: CommandRegistry): void {
+  registry.register(
+    defineCommand({
+      name: 'import.titles_missing',
+      description: 'Of the given documents and archived invoices, those that have no title and never had one removed (ADR-0068): what an import may still fill with import.set_titles.',
+      input: z.object({ documentIds: z.array(id).max(1000).default([]), archivedIds: z.array(id).max(1000).default([]) }),
+      output: z.object({ documentIds: z.array(id), archivedIds: z.array(id) }),
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const documents = await context.tx.get(DOCUMENT_STORE).titledIds(input.documentIds);
+        const archived = await context.tx.get(ARCHIVED_INVOICE_STORE).titledIds(input.archivedIds);
+        return { documentIds: input.documentIds.filter((entry) => !documents.has(entry)), archivedIds: input.archivedIds.filter((entry) => !archived.has(entry)) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import.set_titles',
+      description:
+        'Fill the titles (ADR-0068) of imported documents and archived invoices with what the old system said, only where there is none: a title that a record has, or had removed by a person, stays as it is. ' +
+        'At most 500 of each per call.',
+      input: z.object({ documents: titleList, archived: titleList }),
+      output: z.object({ added: z.int() }),
+      scope: 'import:write',
+      risk: 'irreversible',
+      handler: async (input, context) => {
+        let added = 0;
+        for (const [store, entries] of [
+          [context.tx.get(DOCUMENT_STORE), input.documents],
+          [context.tx.get(ARCHIVED_INVOICE_STORE), input.archived],
+        ] as const) {
+          for (const entry of entries) {
+            const title = titleValue(entry.title);
+            if (title !== null && (await store.setTitle(entry.id, title, { onlyIfNone: true }))) added += 1;
+          }
+        }
+        return { added };
+      },
+    }),
+  );
+}
+
 export function registerInvoiceImportCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceImportOptions = {}): void {
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+
+  registerImportTitleCommands(registry);
 
   registry.register(
     defineCommand({
@@ -222,6 +272,8 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         relatesTo: isoDate,
         /** The original PDF, base64. */
         pdfBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
+        /** The title the other system had (ADR-0068). */
+        title: titleInput.optional(),
         /** `advance_invoice` when the other system issued it as an advance invoice (it comes in with kind advance); absent for an ordinary invoice. */
         importedAs: z.enum(['advance_invoice']).optional(),
         /**
@@ -292,6 +344,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           discount,
           lines,
           pdf,
+          title: titleValue(input.title) ?? null,
         });
         await imports.addReference({
           sourceSystem: input.sourceSystem,
@@ -487,6 +540,8 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         discount: z.object({ amount: z.int().min(1) }).strict().nullable().optional(),
         /** The original PDF, base64. */
         pdfBase64: z.string().min(1).max(base64Length(maxFileBytes)).optional(),
+        /** The title the other system had (ADR-0068). */
+        title: titleInput.optional(),
         /** The date whose tax codes the lines are checked against, instead of the estimate date (old estimates lie before what the country module knows): the cut-over date. */
         rateDate: isoDate.optional(),
       }),
@@ -553,6 +608,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           discount,
           lines,
           pdf,
+          title: titleValue(input.title) ?? null,
         });
         await imports.addReference({
           sourceSystem: input.sourceSystem,

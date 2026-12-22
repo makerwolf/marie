@@ -73,7 +73,7 @@ describe.skipIf(!databaseTestsEnabled)('the invoice archive written after a fini
     await writeExport(
       join(work, org.id, 'open-year'),
       openYearExport((b) => {
-        b.invoice({ id: 9001, date: '2025-03-01', status: '200', positions: [{ rate: 20, net: 10000 }] });
+        b.invoice({ id: 9001, date: '2025-03-01', status: '200', positions: [{ rate: 20, net: 10000 }], extra: { header: 'Sommerfest' } });
         b.transaction(9101, 201, '2025-03-10', { amount: 12000 }).link({ object: 'Invoice', documentId: 9001, transaction: 9101, amount: 12000, date: '2025-03-10' });
         b.invoice({ id: 9002, date: '2024-04-01', status: '200', positions: [{ rate: 20, net: 2000 }] });
       }),
@@ -132,6 +132,14 @@ describe.skipIf(!databaseTestsEnabled)('the invoice archive written after a fini
     await run('import_draft.archive_invoices');
     expect(await finish()).toMatchObject({ state: 'finished', report: { applied: { invoiceArchive: { created: 0, existing: state.planned } } } });
     expect(await rowCount()).toBe(written);
+    // a record imported before titles existed (ADR-0068): counted as missing, and filled by the same command
+    expect((await run('import_draft.get'))['invoiceArchive']).toMatchObject({ titlesMissing: 0 });
+    await rows(`DELETE FROM document_title WHERE organization_id = $1`, [org.id]);
+    const missing = (await run('import_draft.get'))['invoiceArchive'].titlesMissing;
+    expect(missing).toBeGreaterThan(0);
+    await run('import_draft.archive_invoices');
+    expect(await finish()).toMatchObject({ state: 'finished', report: { applied: { titles: { added: missing } } } });
+    expect((await run('import_draft.get'))['invoiceArchive']).toMatchObject({ titlesMissing: 0 });
     expect(await run('audit.verify')).toMatchObject({ intact: true });
   });
 });

@@ -7,6 +7,7 @@ import { plainTextFromHtml } from '@marie/richtext/html';
 import { calendarDate, cleanText, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import type { PlannedDraftVoucher, PlannedEntry } from './plan.js';
 import { addressBlockOf, multilineText } from './open-invoices.js';
+import { titleOf } from './titles.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -35,6 +36,7 @@ export interface PlannedArchivedInvoice {
   readonly grossTotal: number | null;
   readonly headerText: string | null;
   readonly footerText: string | null;
+  readonly title: string | null;
   readonly lines: readonly PlannedArchivedLine[];
   /** The payment entries of this invoice in the closed years. */
   readonly entries: readonly Pick<PlannedEntry, 'sourceKind' | 'sourceId'>[];
@@ -116,6 +118,7 @@ export function archivedInvoiceOf(input: ArchiveInput): Omit<PlannedArchivedInvo
     grossTotal: header.grossTotal,
     headerText: clip(multilineText(row['headText']), 2000),
     footerText: clip(multilineText(row['footText']), 2000),
+    title: titleOf(row['header'], cleanText(row['invoiceNumber'])),
     lines: linesOf(input.positions, currency !== null && currency !== input.baseCurrency),
     entries: input.entries.map((entry) => ({ sourceKind: entry.sourceKind, sourceId: entry.sourceId })),
     relatesTo: input.entries.reduce((latest, entry) => (entry.entryDate > latest ? entry.entryDate : latest), issueDate),

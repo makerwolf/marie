@@ -219,6 +219,12 @@ export interface AppliedInvoiceArchive {
   readonly refused: Readonly<Record<string, number>>;
 }
 
+/** The titles of records that were there before the run (ADR-0068): filled now, or left as they are (one is there or was removed). */
+export interface AppliedTitles {
+  readonly added: number;
+  readonly existing: number;
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -243,6 +249,8 @@ export interface AppliedSummary {
   readonly estimates?: AppliedEstimates;
   /** Only when the plan has invoices for the invoice archive (ADR-0067). */
   readonly invoiceArchive?: AppliedInvoiceArchive;
+  /** Only when a planned title belongs to a record of an earlier run. */
+  readonly titles?: AppliedTitles;
   /** Only when the plan has receipt series. */
   readonly receiptSeries?: AppliedReceiptSeries;
   /** Only when the plan has settlements that can be applied. */

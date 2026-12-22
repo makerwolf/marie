@@ -17,7 +17,7 @@ export const estimatesDe = {
   'estimates.tab.expired': 'Abgelaufen',
   'estimates.filter.dateLabel': 'Angebotsdatum',
   'estimates.search': 'Suchen',
-  'estimates.search.placeholder': 'Nummer, Kunde oder Betrag',
+  'estimates.search.placeholder': 'Nummer, Kunde, Titel oder Betrag',
   'estimates.col.number': 'Nummer',
   'estimates.col.customer': 'Kunde',
   'estimates.col.date': 'Datum',

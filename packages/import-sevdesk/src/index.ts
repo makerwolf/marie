@@ -28,6 +28,8 @@ export { accountMappingContext, accountMappingPositions, invoiceMappingContext, 
 export * from './number-series.js';
 export * from './open-invoices.js';
 export * from './plan.js';
+export * from './runner-titles.js';
+export * from './titles.js';
 export * from './provenance.js';
 export * from './receipt-series.js';
 export * from './reasons.js';

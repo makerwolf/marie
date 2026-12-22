@@ -13,6 +13,7 @@ import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import { ArchiveHits, ArchiveList } from './ArchiveList';
 import { onRowKeys } from './rowKeys';
+import { RowTitle } from './RowTitle';
 import styles from './Invoices.module.css';
 import { MoreButton } from '../../ui/MoreButton';
 
@@ -47,7 +48,7 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
   const tabs = INVOICE_TABS.filter((value) => value !== 'archive' || archive || archiveTotal > 0);
   const canWrite = useCan('invoices:write');
   const [query, setQuery] = useState(search);
-  // The server searches the number, the contact name and the text of the lines; the request follows the typing after a short pause.
+  // The server searches the number, the contact name, the title and the text of the lines; the request follows the typing after a short pause.
   const [searched, setSearched] = useState(query.trim());
   useEffect(() => {
     const timer = setTimeout(() => setSearched(query.trim()), 250);
@@ -225,7 +226,10 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
                           </span>
                         )}
                       </th>
-                      <td>{row.contactName}</td>
+                      <td>
+                        {row.contactName}
+                        <RowTitle title={row.title} />
+                      </td>
                       <td>{date(row.issueDate)}</td>
                       <td>{row.dueDate === null ? '–' : date(row.dueDate)}</td>
                       <td className="num">{money(row.totals.gross, row.currency)}</td>

@@ -22,8 +22,9 @@ Die Liste zeigt die Angebote nach Stand, jeweils ein Reiter:
 | **Abgelehnt** | als abgelehnt markiert |
 | **Abgelaufen** | offen, aber das Datum bei **Gültig bis** liegt vor heute |
 
-Spalten: **Nummer**, **Kunde**, **Datum**, **Gültig bis**, **Brutto**. Das Feld **Suchen** (Platzhalter
-„Nummer, Kunde oder Betrag“) sucht in Nummer, Kunde und Betrag („49,90“ findet auch das Angebot über diesen Betrag). Die Zeile aus Suche, Zeitraum und **Filter** grenzt nach **Angebotsdatum** und **Betrag** (brutto) ein
+Spalten: **Nummer**, **Kunde**, **Datum**, **Gültig bis**, **Brutto**. Hat ein Angebot einen Titel, steht er in
+zweiter Zeile unter dem Kunden. Das Feld **Suchen** (Platzhalter
+„Nummer, Kunde, Titel oder Betrag“) sucht in Nummer, Kunde, Titel und Betrag („49,90“ findet auch das Angebot über diesen Betrag). Die Zeile aus Suche, Zeitraum und **Filter** grenzt nach **Angebotsdatum** und **Betrag** (brutto) ein
 (Bedienung: [Belege, Nach Zeitraum und Betrag filtern](belege.md)); die Filter stehen in der Adresse, bleiben beim Wechsel der Reiter und gelten zusammen mit der Suche.
 Die Liste ist nach dem Angebotsdatum geordnet, das neueste oben. **Weitere laden** holt die nächsten Zeilen; am Ende der Liste kommen sie auch von selbst. Ein offenes
 Angebot, dessen Gültigkeit vorbei ist, trägt den Zusatz „abgelaufen“. „Abgelaufen“ wird nicht gespeichert,
@@ -35,7 +36,8 @@ sondern aus dem Datum **Gültig bis** und dem heutigen Tag errechnet; ein Angebo
    aus beginnen.) Danach legt MARIE den Entwurf an („Der Entwurf wird angelegt …“). Mit
    **Anderen Kunden wählen** gehen Sie einen Schritt zurück.
 2. Im Kopf stellen Sie ein: **Angebotsdatum**, **Gültig bis**, **Sprache des Angebots** (**Deutsch** oder
-   **Englisch**; sie gilt für das gedruckte Dokument, nicht für die Oberfläche) und den **Einleitungstext**.
+   **Englisch**; sie gilt für das gedruckte Dokument, nicht für die Oberfläche). Darunter stehen der **Titel**
+   (eine Zeile, freiwillig; beim Fertigstellen unter die Überschrift gedruckt) und der **Einleitungstext**.
    Die **Angebotsnummer** bleibt leer („wird beim Fertigstellen vergeben“).
 3. **Gültig bis** ist beim Anlegen das Angebotsdatum plus 30 Tage. Mit **Ohne Ablaufdatum** lassen Sie das
    Feld leer; das Angebot gilt dann ohne zeitliche Grenze. Das Datum darf nicht vor dem Angebotsdatum liegen.
@@ -100,6 +102,12 @@ dann die Positionen (**Menge** mit Einheit, **Einzelpreis**, **Gesamtpreis**) mi
 Die drei Stände offen, angenommen und abgelehnt lassen sich beliebig hin und her schalten, damit ein Fehlklick
 korrigierbar bleibt. Sonst ändert sich am Angebot nichts; jeder Wechsel wird im Änderungsprotokoll festgehalten.
 Wer Angebote nur lesen darf, sieht diese Schaltflächen nicht.
+
+### Der Titel
+
+Den **Titel** eines fertigen Angebots ändern Sie jederzeit unter der Überschrift mit **Titel ändern** oder **Titel
+hinzufügen**; dafür brauchen Sie das Recht, Rechnungen zu schreiben. Das PDF bleibt, wie es ist, und die Seite sagt,
+wenn der Titel davon abweicht. **In Rechnung umwandeln** und **Duplizieren** nehmen den Titel mit.
 
 ### In Rechnung umwandeln
 

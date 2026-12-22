@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "9aff3ac2df366416";
+export const GENERATED_COMMANDS_VERSION = "416cb2138f5ddd57";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -336,6 +336,7 @@ export interface CommandTypes {
         taxTotal: number | null;
         grossTotal: number | null;
         fileId: string | null;
+        title: string | null;
         serviceFrom: string | null;
         serviceTo: string | null;
         buyerAddress: string | null;
@@ -370,7 +371,7 @@ export interface CommandTypes {
       contentBase64: string;
     };
   };
-  /** Put an invoice of another system into the invoice archive (ADR-0067): an invoice that is NOT a document of MARIE, kept so that it can be found and opened. It takes what the other system said (number, type, contact, printed address, dates, totals in any currency and also negative or absent, texts, lines, the original PDF) and the journal entries of its payments. It posts nothing, gives out no number and has no status. It is never changed or deleted. A second call for the same source record only adds entry links that are missing. When the bytes of the PDF belong to another file already, the record has no file (fileShared). */
+  /** Put an invoice of another system into the invoice archive (ADR-0067): an invoice that is NOT a document of MARIE, kept so that it can be found and opened. It takes what the other system said (number, type, contact, printed address, dates, totals in any currency and also negative or absent, texts, lines, the original PDF) and the journal entries of its payments. It posts nothing, gives out no number and has no status. The record is never changed or deleted (only its title, beside it: archived_invoice.set_title). A second call for the same source record only adds entry links that are missing. When the bytes of the PDF belong to another file already, the record has no file (fileShared). */
   "archived_invoice.import": {
     input: {
       runId?: string;
@@ -397,6 +398,7 @@ export interface CommandTypes {
         tax: number | null;
         rateBp: number | null;
       }[];
+      title?: string | null;
       entryIds: string[];
       relatesTo: string;
       pdfBase64?: string;
@@ -411,7 +413,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId. */
+  /** The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, title, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId. */
   "archived_invoice.list": {
     input: {
       contactId?: string;
@@ -438,9 +440,21 @@ export interface CommandTypes {
         taxTotal: number | null;
         grossTotal: number | null;
         fileId: string | null;
+        title: string | null;
       }[];
       total: number;
       nextAfterId: string | null;
+    };
+  };
+  /** Set, change or remove (null or empty) the title of an archived invoice (ADR-0068): one line, at most 200 characters, to find it by. The archived record itself does not change. A removed title is not filled again by the import. */
+  "archived_invoice.set_title": {
+    input: {
+      id: string;
+      title: string | null;
+    };
+    output: {
+      id: string;
+      title: string | null;
     };
   };
   /** The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. `neverAssetCategoryKeys` are template keys of expense categories whose receipts buy no asset (a help for screens, nothing is refused because of it). `mayDeductInputVat` says whether the VAT scheme of the tax profile valid on the date asked may deduct input tax (null without a profile). The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules. */
@@ -3709,6 +3723,17 @@ export interface CommandTypes {
       mailConfigured: boolean;
     };
   };
+  /** Set, change or remove (null or empty) the title of an invoice, cancellation document or estimate, in any state, also issued and imported (ADR-0068): one line, at most 200 characters, to find it by. An issued PDF never changes: a title changed after the issue is shown in MARIE only (see printedTitle). Drafts also take title in invoice.draft.* and estimate.draft.*. */
+  "document.set_title": {
+    input: {
+      id: string;
+      title: string | null;
+    };
+    output: {
+      id: string;
+      title: string | null;
+    };
+  };
   /** Make an invoice draft from an issued or accepted estimate: same contact, language, price mode, texts and lines (the same accounts and tax codes, amounts computed again for the invoice date), the due date from the usual defaults, a link estimate to invoice. An issued estimate becomes accepted. Can be called again for another invoice draft (e.g. a part). Discarding the invoice draft removes the link. Returns the new invoice draft and the estimate. */
   "estimate.convert": {
     input: {
@@ -3780,6 +3805,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -3995,6 +4022,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -4159,6 +4188,7 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      title?: string | null;
       discount?: ({
         percentBp: number;
       } | {
@@ -4266,6 +4296,8 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      title: string | null;
+      printedTitle: string | null;
       discount: ({
         percentBp: number;
       } | {
@@ -4438,6 +4470,7 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      title?: string | null;
       discount?: ({
         percentBp: number;
       } | {
@@ -4546,6 +4579,8 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      title: string | null;
+      printedTitle: string | null;
       discount: ({
         percentBp: number;
       } | {
@@ -4767,6 +4802,8 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      title: string | null;
+      printedTitle: string | null;
       discount: ({
         percentBp: number;
       } | {
@@ -5007,6 +5044,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -5252,6 +5291,7 @@ export interface CommandTypes {
         amount: number;
       } | null;
       pdfBase64?: string;
+      title?: string | null;
       rateDate?: string;
     };
     output: {
@@ -5348,6 +5388,8 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      title: string | null;
+      printedTitle: string | null;
       discount: ({
         percentBp: number;
       } | {
@@ -5500,7 +5542,7 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List estimates, newest first by estimate date (then id), with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate's own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId (the next page continues after that estimate in the order date descending, id descending). */
+  /** List estimates, newest first by estimate date (then id), with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate's own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name, the title or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId (the next page continues after that estimate in the order date descending, id descending). */
   "estimate.list": {
     input: {
       status?: "draft" | "issued" | "accepted" | "declined" | "expired";
@@ -5579,6 +5621,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -5692,6 +5736,8 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      title: string | null;
+      printedTitle: string | null;
       discount: ({
         percentBp: number;
       } | {
@@ -6494,6 +6540,22 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** Fill the titles (ADR-0068) of imported documents and archived invoices with what the old system said, only where there is none: a title that a record has, or had removed by a person, stays as it is. At most 500 of each per call. */
+  "import.set_titles": {
+    input: {
+      documents?: {
+        id: string;
+        title: string | null;
+      }[];
+      archived?: {
+        id: string;
+        title: string | null;
+      }[];
+    };
+    output: {
+      added: number;
+    };
+  };
   /** Record the start of an import from another system: source system, cut-over date (records before it are imported), who and when. Earlier runs of the same system that never finished are marked abandoned. manifestSha256 is the SHA-256 of the manifest that sealed the export; it is kept with the run and never changes. closedThroughYear is the last year the run imports as closed (null: none); it is kept with the run and never changes. */
   "import.start_run": {
     input: {
@@ -6518,6 +6580,17 @@ export interface CommandTypes {
       };
       manifestSha256: string | null;
       closedThroughYear: number | null;
+    };
+  };
+  /** Of the given documents and archived invoices, those that have no title and never had one removed (ADR-0068): what an import may still fill with import.set_titles. */
+  "import.titles_missing": {
+    input: {
+      documentIds?: string[];
+      archivedIds?: string[];
+    };
+    output: {
+      documentIds: string[];
+      archivedIds: string[];
     };
   };
   /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate, direction) that the vouchers of open years use, with what is saved for it (a row of a revenue voucher has direction "income": it comes in as an income receipt, with an income category, an output tax code and the targets "receipt" or "not_an_expense", or as the refund of an expense with the target "expense_refund" (a credit note of a supplier: an expense category and an input tax code, listed in refundCategories and refundTaxCodes of the row); target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). `vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. Only the categories (a row with direction "income": income categories) valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
@@ -6651,7 +6724,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries: no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing. */
+  /** Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries and missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing. */
   "import_draft.archive_invoices": {
     input: {
       allowUnsealed?: boolean;
@@ -6805,7 +6878,7 @@ export interface CommandTypes {
       exportName: string | null;
     };
   };
-  /** The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone. Read-only. */
+  /** The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone; `titlesMissing`: how many imported records lack the title that command would add. Read-only. */
   "import_draft.get": {
     input: {
       checkSeal?: boolean;
@@ -6873,6 +6946,7 @@ export interface CommandTypes {
       invoiceArchive: {
         planned: number | null;
         archived: number;
+        titlesMissing: number | null;
         available: boolean;
       };
     };
@@ -7711,6 +7785,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -7926,6 +8002,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -8093,6 +8171,7 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      title?: string | null;
       discount?: ({
         percentBp: number;
       } | {
@@ -8213,6 +8292,8 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      title: string | null;
+      printedTitle: string | null;
       discount: ({
         percentBp: number;
       } | {
@@ -8388,6 +8469,7 @@ export interface CommandTypes {
       headerText?: string | null;
       footerText?: string | null;
       paymentTerms?: string | null;
+      title?: string | null;
       discount?: ({
         percentBp: number;
       } | {
@@ -8509,6 +8591,8 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      title: string | null;
+      printedTitle: string | null;
       discount: ({
         percentBp: number;
       } | {
@@ -8767,6 +8851,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -9173,6 +9259,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -9388,6 +9476,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -9609,6 +9699,7 @@ export interface CommandTypes {
       } | null;
       relatesTo: string;
       pdfBase64?: string;
+      title?: string | null;
       importedAs?: "advance_invoice";
       rateDate?: string;
     };
@@ -9693,6 +9784,8 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       paymentTerms: string | null;
+      title: string | null;
+      printedTitle: string | null;
       discount: ({
         percentBp: number;
       } | {
@@ -9853,7 +9946,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** List invoices and cancellation documents (estimates have estimate.list), newest first by the chosen date (then id), with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the order date descending, id descending). */
+  /** List invoices and cancellation documents (estimates have estimate.list), newest first by the chosen date (then id), with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name, the title or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the order date descending, id descending). */
   "invoice.list": {
     input: {
       status?: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "settled" | "overdue";
@@ -9935,6 +10028,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -10069,6 +10164,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -10353,6 +10450,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -10630,6 +10729,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -10877,6 +10978,8 @@ export interface CommandTypes {
         headerText: string | null;
         footerText: string | null;
         paymentTerms: string | null;
+        title: string | null;
+        printedTitle: string | null;
         discount: ({
           percentBp: number;
         } | {
@@ -18546,6 +18649,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "archived_invoice.get_file": { scope: "files:read", risk: "read", inverse: null },
   "archived_invoice.import": { scope: "import:write", risk: "irreversible", inverse: null },
   "archived_invoice.list": { scope: "invoices:read", risk: "read", inverse: null },
+  "archived_invoice.set_title": { scope: "invoices:write", risk: "draft", inverse: "archived_invoice.set_title" },
   "asset.classes": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.dismiss_candidate": { scope: "ledger:post", risk: "draft", inverse: "asset.undo_dismiss_candidate" },
   "asset.dispose": { scope: "ledger:post", risk: "book", inverse: "asset.undo_disposal" },
@@ -18611,6 +18715,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "contact.update": { scope: "contacts:write", risk: "draft", inverse: "contact.update" },
   "document.send": { scope: "documents:send", risk: "irreversible", inverse: null },
   "document.send.defaults": { scope: "invoices:read", risk: "read", inverse: null },
+  "document.set_title": { scope: "invoices:write", risk: "draft", inverse: "document.set_title" },
   "estimate.convert": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.discard" },
   "estimate.draft.create": { scope: "estimates:write", risk: "draft", inverse: "estimate.draft.discard" },
   "estimate.draft.discard": { scope: "estimates:write", risk: "draft", inverse: "estimate.draft.create" },
@@ -18651,7 +18756,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.finish_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.list_refs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.list_runs": { scope: "ledger:read", risk: "read", inverse: null },
+  "import.set_titles": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
+  "import.titles_missing": { scope: "ledger:read", risk: "read", inverse: null },
   "import_draft.account_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.account_mapping_context": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.account_mapping_positions": { scope: "import:read", risk: "read", inverse: null },

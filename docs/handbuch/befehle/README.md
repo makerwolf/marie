@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 296 Befehle in 52 Gruppen.
+Stand: 300 Befehle in 52 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -28,7 +28,7 @@ Stand: 296 Befehle in 52 Gruppen.
 | [`account.*`](account.md) | 5 | [Journal und Kontenplan](../journal.md) |
 | [`agent.*`](agent.md) | 3 | [Agenten](../agenten.md) |
 | [`annual_report.*`](annual_report.md) | 3 | – |
-| [`archived_invoice.*`](archived_invoice.md) | 4 | – |
+| [`archived_invoice.*`](archived_invoice.md) | 5 | – |
 | [`asset.*`](asset.md) | 13 | [Anlagen](../anlagen.md) |
 | [`audit.*`](audit.md) | 1 | [Journal und Kontenplan](../journal.md) |
 | [`bank_account.*`](bank_account.md) | 3 | [Bank](../bank.md) |
@@ -40,7 +40,7 @@ Stand: 296 Befehle in 52 Gruppen.
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
-| [`document.*`](document.md) | 2 | [Versand per E-Mail](../versand-per-e-mail.md) |
+| [`document.*`](document.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`estimate.*`](estimate.md) | 13 | [Angebote](../angebote.md) |
 | [`extraction_consent.*`](extraction_consent.md) | 2 | – |
 | [`extraction_settings.*`](extraction_settings.md) | 3 | – |
@@ -51,7 +51,7 @@ Stand: 296 Befehle in 52 Gruppen.
 | [`fx_rate.*`](fx_rate.md) | 3 | [Fremdwährung](../fremdwaehrung.md) |
 | [`handover.*`](handover.md) | 1 | – |
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
-| [`import.*`](import.md) | 9 | [Umstieg von sevdesk](../import-sevdesk.md) |
+| [`import.*`](import.md) | 11 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`import_draft.*`](import_draft.md) | 28 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`inquiry.*`](inquiry.md) | 13 | – |
 | [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
@@ -105,16 +105,16 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `filings:write` | 7 | ja | ja | – | ja |
 | `handover:export` | 1 | ja | ja | ja | ja |
 | `import:read` | 13 | ja | ja | ja | ja |
-| `import:write` | 32 | ja | ja | – | – |
+| `import:write` | 33 | ja | ja | – | – |
 | `inquiries:read` | 6 | ja | ja | ja | ja |
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
 | `invoices:read` | 22 | ja | ja | ja | ja |
-| `invoices:write` | 15 | ja | ja | – | – |
+| `invoices:write` | 17 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 12 | ja | ja | – | ja |
-| `ledger:read` | 37 | ja | ja | ja | ja |
+| `ledger:read` | 38 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
@@ -143,6 +143,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`archived_invoice.get_file`](archived_invoice.md#archived_invoiceget_file) | `files:read` | `read` |
 | [`archived_invoice.import`](archived_invoice.md#archived_invoiceimport) | `import:write` | `irreversible` |
 | [`archived_invoice.list`](archived_invoice.md#archived_invoicelist) | `invoices:read` | `read` |
+| [`archived_invoice.set_title`](archived_invoice.md#archived_invoiceset_title) | `invoices:write` | `draft` |
 | [`asset.classes`](asset.md#assetclasses) | `ledger:read` | `read` |
 | [`asset.dismiss_candidate`](asset.md#assetdismiss_candidate) | `ledger:post` | `draft` |
 | [`asset.dispose`](asset.md#assetdispose) | `ledger:post` | `book` |
@@ -208,6 +209,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`contact.update`](contact.md#contactupdate) | `contacts:write` | `draft` |
 | [`document.send`](document.md#documentsend) | `documents:send` | `irreversible` |
 | [`document.send.defaults`](document.md#documentsenddefaults) | `invoices:read` | `read` |
+| [`document.set_title`](document.md#documentset_title) | `invoices:write` | `draft` |
 | [`estimate.convert`](estimate.md#estimateconvert) | `invoices:write` | `draft` |
 | [`estimate.draft.create`](estimate.md#estimatedraftcreate) | `estimates:write` | `draft` |
 | [`estimate.draft.discard`](estimate.md#estimatedraftdiscard) | `estimates:write` | `draft` |
@@ -276,7 +278,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`import.finish_run`](import.md#importfinish_run) | `import:write` | `irreversible` |
 | [`import.list_refs`](import.md#importlist_refs) | `ledger:read` | `read` |
 | [`import.list_runs`](import.md#importlist_runs) | `ledger:read` | `read` |
+| [`import.set_titles`](import.md#importset_titles) | `import:write` | `irreversible` |
 | [`import.start_run`](import.md#importstart_run) | `import:write` | `irreversible` |
+| [`import.titles_missing`](import.md#importtitles_missing) | `ledger:read` | `read` |
 | [`inquiry.ask`](inquiry.md#inquiryask) | `inquiries:write` | `draft` |
 | [`inquiry.counts`](inquiry.md#inquirycounts) | `inquiries:read` | `read` |
 | [`inquiry.discard_draft`](inquiry.md#inquirydiscard_draft) | `inquiries:write` | `draft` |

@@ -662,6 +662,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   frame('title', LEFT, y, WIDTH, titleHeight);
   // A title with a size of its own may need two lines; without one the distance is the one it always was.
   y += layout?.type.sizes?.title === undefined ? 26 * k.title : Math.max(26 * k.title, titleHeight + 4 * k.title);
+  // ADR-0068: the title of the document, close below the heading.
+  if (invoice.subject !== undefined && invoice.subject !== '') y += text(invoice.subject, LEFT, y - 4 * k.title, { k: k.title, font: 'heading', size: 11 }) + 2 * k.title;
   const introTop = y;
   if (invoice.reference !== undefined) y += text(invoice.reference, LEFT, y, { k: k.text, size: 9, color: GRAY }) + 4 * k.text;
   if (invoice.headerText !== undefined && invoice.headerText !== '') y += text(invoice.headerText, LEFT, y, { k: k.text, size: 9.5 }) + 8 * k.text;

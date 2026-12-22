@@ -18,6 +18,7 @@ import { answers, type OpenYearCountry } from './account-mapping.js';
 import { invoiceCombinationKey } from './combination-key.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import { addressBlockOf, buildInvoiceLines, clipText, multilineText, withPlannedNumbers, type InvoiceNumberFormat, type OpenInvoiceLine, type OpenInvoiceUnit } from './open-invoices.js';
+import { titleOf } from './titles.js';
 import type { InvoiceMapping } from './invoice-mapping.js';
 import type { Problems, ReasonCode } from './reasons.js';
 import { reconcileSums } from './sums-rounding.js';
@@ -60,6 +61,7 @@ export interface EstimateCandidate {
   readonly addressBlock: string | null;
   readonly headerText: string | null;
   readonly footerText: string | null;
+  readonly title: string | null;
   readonly currency: string | null;
   /** What the old status becomes; `null`: not a status of the old system (hold `estimate_status_unknown`). */
   readonly status: EstimateStatus | null;
@@ -122,6 +124,7 @@ export interface PlannedEstimate {
   readonly addressBlock: string | null;
   readonly headerText: string | null;
   readonly footerText: string | null;
+  readonly title: string | null;
   readonly currency: string;
   readonly status: EstimateStatus;
   readonly lines: readonly PlannedEstimateLine[];
@@ -401,6 +404,7 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
       addressBlock: clipText(addressBlock, 1000),
       headerText: clipText(headerText, 2000),
       footerText: clipText(footerText, 2000),
+      title: titleOf(row['header'], number),
       currency,
       status: mapped ?? null,
       taxType: scalarText(row['taxType']) ?? 'unspecified',
@@ -489,6 +493,7 @@ export function planEstimates(
       addressBlock: candidate.addressBlock,
       headerText: candidate.headerText,
       footerText: candidate.footerText,
+      title: candidate.title,
       currency: candidate.currency as string,
       status,
       lines,
