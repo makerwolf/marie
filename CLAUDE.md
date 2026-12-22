@@ -1729,7 +1729,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Titles of invoices (ADR-0068, 2026-12-22): `pnpm db:migrate` (migration 0112), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Import aus dem alten System", step "Import starten", press "Titel nachholen" (or
   "Rechnungen und Titel nachholen"; the export must still be there). Then look at the list of invoices, search a word of a title, change one on an
-  issued invoice, and look at the preview of a draft with a title. Say whether the title should be printed, and read the sentences.
+  issued invoice, and look at the preview of a draft with a title. Read the sentences. (That the title is printed: the owner, 2026-12-22.)
 
 - Documents of closed years (ADR-0067, 2026-12-22): `pnpm db:migrate` (migration 0111), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Import aus dem alten System", step "Import starten", press "Rechnungen nachholen" (the
