@@ -241,4 +241,31 @@ describe.skipIf(!databaseTestsEnabled)('receipt.list by date and amount on Postg
     // a cursor the filter does not show is no cursor
     expect(await ids({ ids: only, sort: 'name', amountFrom: 300_00, afterId: r5 })).toEqual([]);
   });
+
+  it('searches supplier, number and line descriptions on every word, without case and accents, with sort and paging (ADR-0067)', async () => {
+    const described = async (header: Record<string, unknown>, description: string, gross: number) => {
+      const id = await make(header);
+      await run('receipt.update', { id, netTotal: gross, taxTotal: 0, grossTotal: gross, lines: [{ description, accountId: categoryId, taxCodeKey: STD, net: gross, tax: 0 }] });
+      return id;
+    };
+    const a = await described({ supplierName: 'Zqx Émile', documentNumber: 'RE-100%', issueDate: '2026-04-01' }, 'Büromaterial Straße', 49_90);
+    const b = await described({ supplierName: 'Zqx Alpha', documentNumber: 'RE-1005', issueDate: '2026-04-02' }, 'Toner\\Kit', 120_00);
+    const c = await make({ supplierName: null, documentNumber: 'zqx_7' });
+    const found = async (search: string, extra: Record<string, unknown> = {}) => ids({ search, ...extra });
+    expect([...(await found('ZQX'))].sort()).toEqual([a, b, c].sort());
+    expect(await found('zqx emile buromaterial')).toEqual([a]);
+    expect(await found('zqx strasse')).toEqual([a]);
+    expect(await found('emile toner')).toEqual([]);
+    expect(await found('zqx 100%')).toEqual([a]);
+    expect(await found('zqx_7')).toEqual([c]);
+    expect(await found('toner\\kit')).toEqual([b]);
+    expect(await found('zqx 49,90')).toEqual([a]);
+    expect(await found('zqx 120')).toEqual([b]);
+    expect(await found('zqx', { sort: 'name', limit: 1 })).toEqual([b]);
+    expect(await found('zqx', { sort: 'name', limit: 5, afterId: b })).toEqual([a, c]);
+    expect(await found('zqx', { dateField: 'issue', order: 'newest', limit: 5, afterId: c })).toEqual([b, a]);
+    expect(await found('zqx', { sort: 'amount', order: 'newest', status: 'needs_review' })).toEqual([b, a, c]);
+    expect(await listed({ search: 'zqx', from: '2026-04-01' })).toMatchObject({ withoutDate: 1 });
+    expect(await listed({ search: 'zqx', amountFrom: 1 })).toMatchObject({ withoutAmount: 1 });
+  });
 });

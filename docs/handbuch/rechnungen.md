@@ -18,7 +18,8 @@ Buchung erst mit der Zahlung, nicht mit dem Ausstellen.
 
 ## Die Liste
 
-Reiter nach Stand (geöffnet wird **Offen**; der letzte Reiter **Alle** zeigt alles zusammen):
+Reiter nach Stand (geöffnet wird **Offen**; der Reiter **Alle** zeigt alles zusammen). Gibt es Rechnungen aus dem
+alten System im Archiv, steht dahinter noch der Reiter **Archiv** ([unten](#das-archiv-rechnungen-abgeschlossener-jahre)):
 
 | Reiter | Inhalt |
 |---|---|
@@ -29,7 +30,8 @@ Reiter nach Stand (geöffnet wird **Offen**; der letzte Reiter **Alle** zeigt al
 | **Abgerechnet** | Anzahlungsrechnungen, die eine Schlussrechnung abgerechnet hat |
 | **Storniert** | durch einen Stornobeleg aufgehoben |
 | **Überfällig** | ausgestellt oder teilweise bezahlt, **Fällig** liegt vor heute |
-| **Alle** | jede Rechnung, Entwürfe eingeschlossen; jede Zeile nennt ihren Stand |
+| **Alle** | jede Rechnung von MARIE, Entwürfe eingeschlossen; jede Zeile nennt ihren Stand |
+| **Archiv** | Rechnungen des alten Systems aus abgeschlossenen Jahren, nur zum Nachschlagen |
 
 „Überfällig“ ist kein gespeicherter Stand, sondern ergibt sich aus Fälligkeit und heutigem Tag; eine überfällige
 Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, **Kunde**, **Datum**, **Fällig**,
@@ -46,6 +48,27 @@ Beträge. Weitere Bedienung:
 - Zeilen tragen Marker: „Wieder geöffnet“, „Fassung 2“ (bei mehreren Fassungen) und „übernommen“ (aus dem alten
   System).
 - Stornobelege stehen nicht in der Liste; Sie erreichen sie von der stornierten Rechnung aus.
+
+## Das Archiv: Rechnungen abgeschlossener Jahre
+
+Die ausgestellten Rechnungen der Jahre, die der Import abgeschlossen hat, sind in MARIE keine Rechnungen: Sie haben
+keinen Stand, zählen nicht zu offenen Posten und lassen sich nicht ändern. Sie liegen mit ihrem PDF im **Archiv**
+([ADR-0067](../adr/0067-documents-of-closed-years-can-be-found.md)).
+
+- Der Reiter **Archiv** zeigt **Nummer** (oder „ohne Nummer“), **Kunde**, **Datum** und **Brutto** in der Währung der
+  Rechnung. Hinter der Nummer steht, wenn es keine gewöhnliche Rechnung ist: **Anzahlungsrechnung**,
+  **Teilrechnung**, **Schlussrechnung**, **Stornorechnung** oder das Kürzel des alten Systems. Die neueste steht oben.
+- **Suchen** findet Nummer, Kunde, Anschrift, Text der Positionen und den Betrag. Eingrenzen lässt sich nach dem
+  Rechnungsdatum und dem Betrag; die anderen Filter gibt es hier nicht.
+- Suchen Sie in einem anderen Reiter und hat das Archiv Treffer, steht über der Liste **N Treffer im Archiv der
+  abgeschlossenen Jahre**. Der Link öffnet das Archiv mit derselben Suche, demselben Zeitraum und Betrag (im Archiv
+  zählt der Zeitraum nach dem Rechnungsdatum).
+- Die Seite einer Rechnung zeigt die Angaben, die Anschrift wie gedruckt, die Positionen, die Summen, die Buchungen
+  ihrer Zahlungen mit Link ins [Journal](journal.md) und das PDF des alten Systems mit **PDF herunterladen**. Fehlt
+  das PDF, steht das dort. Jeder Abruf des PDFs steht im Zugriffsprotokoll.
+
+Fehlen die Rechnungen nach einem früheren Import, holen Sie sie nach: [Import aus sevdesk, Rechnungen abgeschlossener
+Jahre nachholen](import-sevdesk.md#rechnungen-abgeschlossener-jahre-nachholen).
 
 ## Rechnung schreiben
 
@@ -305,6 +328,8 @@ Rechte: `invoices:read`, `invoices:write`, `invoices:issue`, `ledger:write` (Zah
 - `number_sequence.list`, `number_sequence.preview`, `number_sequence.set`: Nummernkreise.
 - `invoice.advance_candidates`: Anzahlungsrechnungen für eine Schlussrechnung oder für eine gewöhnliche Rechnung, die davon abzieht.
 - `invoice.import_issued`, `invoice.import_cancellation`: Übernahme aus dem alten System.
+- `archived_invoice.list`, `archived_invoice.get`, `archived_invoice.get_file`: das Archiv der abgeschlossenen Jahre
+  lesen ([befehle/archived_invoice.md](befehle/archived_invoice.md)).
 
 ## Grenzen
 

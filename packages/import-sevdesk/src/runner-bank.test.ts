@@ -38,7 +38,7 @@ import {
   registerTaxProfileCommands,
   registerVatReturnCommands,
 } from '@marie/ledger';
-import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, createInMemoryArchive, registerArchiveCommands, CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
 import { applyBankMapping, buildBankMappingTemplate, checkAccountsUsedBy, parseBankMapping, summarizeCheckAccounts } from './bank-mapping.js';
@@ -85,7 +85,7 @@ const toy: CountryModule = {
   conformance: { fixtures: () => [] },
 };
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write', 'bank:read', 'bank:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'import:write', 'receipts:read', 'receipts:write', 'files:read', 'audit:read', 'filings:write', 'bank:read', 'bank:write', 'invoices:read']);
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const context = (): CommandContext => ({ actor: user, channel: 'job', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') });
 
@@ -94,6 +94,7 @@ async function setup() {
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
+  const archive = createInMemoryArchive();
   const contacts = inMemoryContactStore();
   const files = new InMemoryFileStore();
   const audit = new InMemoryAuditLog();
@@ -132,6 +133,7 @@ async function setup() {
           [CONTACT_STORE, contacts],
           [BANK_ACCOUNT_STORE, banks],
           [BANK_STATEMENT_STORE, statements],
+          [ARCHIVED_INVOICE_STORE, archive],
           [FILE_STORE, files],
           [FILE_ACCESS_LOG, new InMemoryFileAccessLog(ORG)],
           [FILE_LOCATOR, { locate: async (fileId: string) => statements.locateFile(fileId) }],
@@ -150,6 +152,7 @@ async function setup() {
   registerBankAccountCommands(registry);
   registerBankStatementCommands(registry, countries);
   registerImportCommands(registry);
+  registerArchiveCommands(registry, countries);
   registerContactImportCommands(registry, countries);
   registerBankImportCommands(registry);
   const executor = new CommandExecutor({ registry, unitOfWork });

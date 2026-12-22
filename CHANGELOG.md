@@ -6,6 +6,12 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **Invoices of closed imported years can be found** (ADR-0067, migration 0111): they lie in an archive with number,
+  customer, lines and original PDF (tab "Archiv" under "Rechnungen"); a search on another tab says when the archive has
+  hits. An import writes the archive; for one that is done, "Rechnungen nachholen" in the last step of the import (or
+  `--only-invoice-archive`) adds it without any booking.
+- **Receipts: search and two more tabs** (ADR-0067): supplier, number, line text or amount; "Übernommen" shows the
+  receipts of closed imported years, "Alle" every receipt.
 - **The IBAN and BIC of the company data are checked** (no migration): `organization_profile.set` refuses an IBAN with wrong
   check digits and a BIC of the wrong shape (`iban_invalid`, `bic_invalid`). They stand on every invoice and in its payment
   code. A wrong value stored before stays until the company data are saved again, which is then refused until it is corrected.

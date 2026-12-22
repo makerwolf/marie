@@ -18,7 +18,7 @@ import {
 } from '@marie/core';
 import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore } from '@marie/files';
-import { CONTACT_STORE, registerContactImportCommands, registerMasterDataCommands } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, createInMemoryArchive, registerArchiveCommands, CONTACT_STORE, registerContactImportCommands, registerMasterDataCommands } from '@marie/invoicing';
 import {
   FILING_STORE,
   InMemoryFilingRepository,
@@ -84,6 +84,7 @@ function setup() {
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
+  const archive = createInMemoryArchive();
   const contacts = inMemoryContactStore();
   const audit = new InMemoryAuditLog();
   const unitOfWork: UnitOfWork = {
@@ -99,6 +100,7 @@ function setup() {
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
           [CONTACT_STORE, contacts],
+          [ARCHIVED_INVOICE_STORE, archive],
           [FILE_STORE, new InMemoryFileStore()],
           [FILE_ACCESS_LOG, new InMemoryFileAccessLog()],
         ]),
@@ -114,6 +116,7 @@ function setup() {
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries);
   registerImportCommands(registry);
+  registerArchiveCommands(registry, countries);
   registerMasterDataCommands(registry, countries);
   registerContactImportCommands(registry, countries);
   const executor = new CommandExecutor({ registry, unitOfWork });

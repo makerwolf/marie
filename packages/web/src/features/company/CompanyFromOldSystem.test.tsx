@@ -28,6 +28,7 @@ const DRAFT = (exportName: string | null) => ({
   plan: { state: 'source_missing', code: null },
   mappings: { bank: { state: 'unchecked', problems: [], rows: null }, account: { state: 'unchecked', problems: [], rows: null }, invoice: { state: 'unchecked', problems: [], rows: null } },
   undecided: null,
+  invoiceArchive: { planned: null, archived: 0, available: false },
   decisions: { stored: 0, stale: null, unknown: null },
 });
 

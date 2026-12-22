@@ -198,6 +198,7 @@ function AppliedView({ applied }: { applied: Record<string, unknown> }) {
     [t('import.report.applied.contacts'), created('contacts')],
     [t('import.report.applied.items'), created('items')],
     [t('import.report.applied.drafts'), created('drafts')],
+    [t('import.report.applied.invoiceArchive'), created('invoiceArchive')],
     [t('import.report.applied.yearsClosed'), years('yearsClosed')],
     [t('import.report.applied.yearsLeftOpen'), years('yearsLeftOpen')],
   ];

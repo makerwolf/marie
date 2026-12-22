@@ -657,7 +657,7 @@ export interface ExternalReferenceTable {
   source_id: string;
   source_number: string | null;
   source_fingerprint: string | null;
-  target_type: 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact' | 'document' | 'item' | 'receipt_series';
+  target_type: 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact' | 'document' | 'item' | 'receipt_series' | 'archived_invoice';
   target_id: string;
   import_run_id: string | null;
   created_at: Created;
@@ -1188,6 +1188,38 @@ export interface MailSettingsTable {
   updated_by_actor_id: Generated<string>;
 }
 
+export interface ArchivedInvoiceTable {
+  id: Generated<string>;
+  organization_id: string;
+  number: string | null;
+  source_type: string;
+  contact_id: string | null;
+  customer_name: string | null;
+  buyer_address: string | null;
+  issue_date: ColumnType<string, string, never>;
+  service_from: ColumnType<string | null, string | null, never>;
+  service_to: ColumnType<string | null, string | null, never>;
+  due_date: ColumnType<string | null, string | null, never>;
+  currency: string | null;
+  net_total: ColumnType<number | null, number | null, never>;
+  tax_total: ColumnType<number | null, number | null, never>;
+  gross_total: ColumnType<number | null, number | null, never>;
+  header_text: string | null;
+  footer_text: string | null;
+  lines: ColumnType<unknown, string, never>;
+  file_id: string | null;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
+export interface ArchivedInvoiceEntryTable {
+  organization_id: string;
+  archived_invoice_id: string;
+  journal_entry_id: string;
+  created_at: Created;
+}
+
 export interface FileAccessLogTable {
   id: Generated<string>;
   organization_id: string;
@@ -1203,6 +1235,7 @@ export interface FileAccessLogTable {
   kind: Generated<'view' | 'download' | 'agent' | 'export' | 'send' | 'import_context'>;
   bank_statement_id: string | null;
   receipt_series_id: string | null;
+  archived_invoice_id: string | null;
 }
 
 /** Definer-only sign-in & OAuth tables (0009, 0010); `marie_app` accesses them through `SECURITY DEFINER` functions only. */
@@ -1331,6 +1364,8 @@ export interface SchemaMigrationTable {
 }
 
 export interface Database {
+  archived_invoice: ArchivedInvoiceTable;
+  archived_invoice_entry: ArchivedInvoiceEntryTable;
   organization: OrganizationTable;
   organization_profile: OrganizationProfileTable;
   app_user: AppUserTable;

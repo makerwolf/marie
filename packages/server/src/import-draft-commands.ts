@@ -62,6 +62,7 @@ import {
   withSavedState,
   type CompanyFetchOptions,
 } from './import-draft-schemas.js';
+import { invoiceArchiveOf, invoiceArchiveSchema } from './import-draft-archive.js';
 
 export type { CompanyFetchOptions };
 
@@ -82,7 +83,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       description:
         'The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings ' +
         '(bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). ' +
-        '`configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. Read-only.',
+        '`configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone. Read-only.',
       input: z.object({ checkSeal: z.boolean().default(false) }),
       output: z.object({
         configured: z.boolean(),
@@ -104,6 +105,8 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         mappings: mappingsSchema,
         undecided: z.int().nullable(),
         decisions: z.object({ stored: z.int(), stale: z.int().nullable(), unknown: z.int().nullable() }),
+        /** The invoice archive (ADR-0067). */
+        invoiceArchive: invoiceArchiveSchema,
       }),
       scope: 'import:read',
       risk: 'read',
@@ -137,6 +140,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           mappings: plainMappings(withSavedState(draft, mappingsOf(outcome), outcome)),
           undecided: built === undefined ? null : undecidedOf(built),
           decisions: { stored: decisions.length, stale: built?.stale ?? null, unknown: built?.unknown ?? null },
+          invoiceArchive: await invoiceArchiveOf(context, draft, built?.plan),
         };
       },
     }),

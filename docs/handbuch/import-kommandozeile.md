@@ -112,6 +112,14 @@ Alle Kontakte des Exports werden unabhängig von Jahren und Zuordnungen geplant 
 gewöhnliche Kontakte angelegt; ein Kontakt, den ein früherer Lauf anlegte, wird nie verändert. Jedes Teil
 des Exports wird zu einem Artikel des Katalogs (der Lagerbestand wird nicht übernommen).
 
+## Nur das Rechnungsarchiv schreiben
+
+`--only-invoice-archive` schreibt für einen abgeschlossenen Import nur das Archiv der Ausgangsrechnungen
+abgeschlossener Jahre ([rechnungen.md](rechnungen.md#das-archiv-rechnungen-abgeschlossener-jahre)): keine Buchung,
+kein Konto, kein Kontakt, und kein Jahr ändert sich. `--until` und `--closed-through` müssen dieselben sein wie beim
+Import; Zuordnungen, Entscheidungen und Steuerprofil braucht es nicht. Dazu kommen wie bei jedem echten Lauf
+`--organization-id`, `--user-id` und `--database-url`. Ein zweiter Aufruf ergänzt nur, was fehlt.
+
 ## Der Dialog zum Ausfüllen der Kontenzuordnung
 
 `--fill-account-mapping <Datei>` fragt Zeile für Zeile nach jeder noch offenen (oder ungültig entschiedenen)

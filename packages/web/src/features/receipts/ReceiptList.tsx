@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
@@ -15,7 +15,7 @@ import { todayIso } from '../../i18n/format';
 import { ExtractionListHint } from '../extraction/ExtractionHint';
 import { DirectionChoice } from './DirectionChoice';
 import { ExtractionHintField } from './ExtractionHintField';
-import { INBOX_STATUSES, RECEIPT_FILTER_OPTIONS, fileMarkOf, missingOf, type InboxStatus, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
+import { RECEIPT_FILTER_OPTIONS, RECEIPT_TABS, SEARCH_MAX, fileMarkOf, missingOf, type ReceiptTab, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
 import { clickSort, receiptSortParams, receiptSortToSearch, type ReceiptSort, type ReceiptSortKey } from './receiptSort';
@@ -32,7 +32,7 @@ function hasFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files');
 }
 
-function Row({ receipt, tabIndex, onFocusRow, marks, bySupply }: { receipt: ReceiptListItem; tabIndex: 0 | -1; onFocusRow: () => void; marks: ReadonlyMap<string, number>; bySupply: boolean }) {
+function Row({ receipt, tabIndex, onFocusRow, marks, bySupply, withStatus }: { receipt: ReceiptListItem; tabIndex: 0 | -1; onFocusRow: () => void; marks: ReadonlyMap<string, number>; bySupply: boolean; withStatus: boolean }) {
   const { t, money, date } = useI18n();
   const mark = fileMarkOf(receipt.fileMimeType);
   const missing = missingOf(receipt);
@@ -50,6 +50,11 @@ function Row({ receipt, tabIndex, onFocusRow, marks, bySupply }: { receipt: Rece
         <span className={styles['rowMain']}>
           <strong>{title}</strong>
           <MarkOf marks={marks} id={receipt.id} />
+          {withStatus && (
+            <span className={`status status-r-${receipt.status}`} data-testid="status-marker" data-status={receipt.status}>
+              {t(`receipts.status.${receipt.status}`)}
+            </span>
+          )}
           <span className="muted">{receipt.documentNumber ?? '–'}</span>
           {receipt.direction === 'income' && (
             <span className={styles['incomeMark']} data-testid="income-mark">
@@ -118,19 +123,21 @@ function SortBar({ sort, onSort, dateLabel }: { sort: ReceiptSort; onSort: (next
   );
 }
 
-/** The receipts of one status, newest first, with the keyboard: arrows move, Home and End jump, Enter opens (it is a link). */
-function Items({ status, filters, sort, onSort, offered, withInquiry, onChange }: { status: InboxStatus; filters: ListFilters; sort: ReceiptSort; onSort: (next: ReceiptSort) => void; offered: readonly SecondDate[] | undefined; withInquiry: boolean; onChange: (next: ListFilters) => void }) {
+/** The receipts of one tab, newest first, with the keyboard: arrows move, Home and End jump, Enter opens (it is a link). */
+function Items({ status, search, searchAll, filters, sort, onSort, offered, withInquiry, onChange }: { status: ReceiptTab; search: string; searchAll: Record<string, unknown>; filters: ListFilters; sort: ReceiptSort; onSort: (next: ReceiptSort) => void; offered: readonly SecondDate[] | undefined; withInquiry: boolean; onChange: (next: ListFilters) => void }) {
   const { t } = useI18n();
   const params = filterParams(filters, offered);
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('receipt', withInquiry);
   const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
-    queryKey: ['command', 'receipt.list', 'pages', status, filters.direction ?? 'all', params, sort, ids ?? null],
+    queryKey: ['command', 'receipt.list', 'pages', status, filters.direction ?? 'all', params, sort, ids ?? null, search],
+    // While a search is typed the rows stay until the next answer is there (each tab is its own component, see `key`).
+    placeholderData: keepPreviousData,
     enabled: !withInquiry || ids !== undefined,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('receipt.list', { status, ...receiptSortParams(sort), limit: PAGE_SIZE, ...params, ...(filters.direction === 'expense' || filters.direction === 'income' ? { direction: filters.direction } : {}), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('receipt.list', { ...(status !== 'all' && { status }), ...(search !== '' && { search }), ...receiptSortParams(sort), limit: PAGE_SIZE, ...params, ...(filters.direction === 'expense' || filters.direction === 'income' ? { direction: filters.direction } : {}), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -171,12 +178,32 @@ function Items({ status, filters, sort, onSort, offered, withInquiry, onChange }
       <DroppedNotice count={first?.withoutAmount ?? 0} kind="amount" onShow={() => showMissing('amount')} />
     </>
   );
+  // A search that finds nothing in one tab offers the same search and filters over all receipts (ADR-0067 section 5).
+  const inAll =
+    search !== '' && status !== 'all' ? (
+      <p>
+        <Link to="/receipts" search={searchAll} data-testid="search-all">
+          {t('receipts.search.all')}
+        </Link>
+      </p>
+    ) : null;
   if (receipts.length === 0 && filtered) {
     return (
       <div className="stack">
         {notices}
         <FilteredEmpty onClear={() => onChange(emptyListFilters())} />
+        {inAll}
       </div>
+    );
+  }
+  if (receipts.length === 0 && search !== '') {
+    return (
+      <section className="card stack" aria-labelledby="receipts-empty" data-testid="receipts-search-empty">
+        <h2 id="receipts-empty" className="h3">
+          {status === 'all' ? t('receipts.search.none') : t('receipts.search.noneInTab', { tab: t(`receipts.tab.${status}`) })}
+        </h2>
+        {inAll}
+      </section>
     );
   }
   if (receipts.length === 0) {
@@ -204,7 +231,7 @@ function Items({ status, filters, sort, onSort, offered, withInquiry, onChange }
         <SortBar sort={sort} onSort={onSort} dateLabel={t(params.dateField === undefined ? 'receipts.filter.dateLabel' : `filters.date.${params.dateField}`)} />
         <ul ref={list} className={styles['list']} aria-label={t(`receipts.tab.${status}`)} onKeyDown={move}>
           {receipts.map((receipt, index) => (
-            <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} bySupply={params.dateField === 'supply'} />
+            <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} bySupply={params.dateField === 'supply'} withStatus={status === 'all'} />
           ))}
         </ul>
       </div>
@@ -226,7 +253,7 @@ function Items({ status, filters, sort, onSort, offered, withInquiry, onChange }
 }
 
 /** The inbox: upload by button or by dropping files anywhere on the page, and the receipts by status. */
-export function ReceiptList({ status, filters, sort }: { status: InboxStatus; filters: ListFilters; sort: ReceiptSort }) {
+export function ReceiptList({ status, search, filters, sort }: { status: ReceiptTab; search: string; filters: ListFilters; sort: ReceiptSort }) {
   const { t } = useI18n();
   const changeFilters = useRouteFilterChange('/receipts');
   const offered = useVatDateChoices(periodRange(filters.period, todayIso()));
@@ -238,7 +265,33 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
     allDirectionsLabel: t('receipts.filter.all'),
   };
   const navigate = useNavigate();
-  const filterSearch = { ...listFiltersToSearch(filters), ...receiptSortToSearch(sort) };
+  // The search text stands in the address (`q`), written a short pause after the typing; the list searches what the address holds.
+  const [typed, setTyped] = useState(search);
+  const written = useRef(search);
+  useEffect(() => {
+    // The address changed from outside (back, a link): the field follows.
+    if (search === written.current) return;
+    written.current = search;
+    setTyped(search);
+  }, [search]);
+  useEffect(() => {
+    const next = typed.trim();
+    if (next === written.current.trim()) return;
+    const timer = setTimeout(() => {
+      written.current = next;
+      void navigate({
+        to: '/receipts',
+        replace: true,
+        search: ((previous: Record<string, unknown>) => {
+          const rest: Record<string, unknown> = { ...previous };
+          delete rest['q'];
+          return { ...rest, ...(next !== '' && { q: next }) };
+        }) as never,
+      } as never);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [typed, navigate]);
+  const filterSearch = { ...(typed.trim() !== '' && { q: typed.trim() }), ...listFiltersToSearch(filters), ...receiptSortToSearch(sort) };
   const onSort = (next: ReceiptSort): void => {
     void navigate({
       to: '/receipts',
@@ -325,13 +378,13 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
   // Tabs: arrows move between them and open the tab (automatic activation: the list is only a query away).
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     const focused = (event.target as HTMLElement).id.replace('receipts-tab-', '');
-    const index = Math.max(INBOX_STATUSES.indexOf(focused as InboxStatus), 0);
+    const index = Math.max(RECEIPT_TABS.indexOf(focused as ReceiptTab), 0);
     const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (delta === 0 && event.key !== 'Home' && event.key !== 'End') return;
     event.preventDefault();
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? INBOX_STATUSES.length - 1 : (index + delta + INBOX_STATUSES.length) % INBOX_STATUSES.length;
-    void navigate({ to: '/receipts', search: { status: INBOX_STATUSES[next] as InboxStatus, ...filterSearch } }).then(() => {
-      document.getElementById(`receipts-tab-${INBOX_STATUSES[next]}`)?.focus();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? RECEIPT_TABS.length - 1 : (index + delta + RECEIPT_TABS.length) % RECEIPT_TABS.length;
+    void navigate({ to: '/receipts', search: { status: RECEIPT_TABS[next] as ReceiptTab, ...filterSearch } }).then(() => {
+      document.getElementById(`receipts-tab-${RECEIPT_TABS[next]}`)?.focus();
     });
   };
 
@@ -388,7 +441,7 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
         <ExtractionListHint />
         <UploadPanel items={queue.items} onDismiss={queue.dismiss} onClear={queue.clearFinished} onAnswer={queue.setAnswer} onRead={queue.read} />
         <div role="tablist" aria-label={t('receipts.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
-          {INBOX_STATUSES.map((value) => (
+          {RECEIPT_TABS.map((value) => (
             <Link
               key={value}
               id={`receipts-tab-${value}`}
@@ -405,9 +458,9 @@ export function ReceiptList({ status, filters, sort }: { status: InboxStatus; fi
             </Link>
           ))}
         </div>
-        <ListToolbar filters={{ value: filters, onChange: changeFilters, options: barOptions, secondDates: offered }} extras={[inquiryFilter]} />
+        <ListToolbar search={{ id: 'receipt-search', label: t('receipts.search'), placeholder: t('receipts.search.placeholder'), value: typed, onChange: (text) => setTyped(text.slice(0, SEARCH_MAX)) }} filters={{ value: filters, onChange: changeFilters, options: barOptions, secondDates: offered }} extras={[inquiryFilter]} />
         <div id="receipts-panel" role="tabpanel" aria-labelledby={`receipts-tab-${status}`}>
-          <Items status={status} filters={filters} sort={sort} onSort={onSort} offered={offered} withInquiry={withInquiry} onChange={changeFilters} />
+          <Items key={status} status={status} search={search.trim()} searchAll={{ status: 'all', ...filterSearch }} filters={filters} sort={sort} onSort={onSort} offered={offered} withInquiry={withInquiry} onChange={changeFilters} />
         </div>
         <p>
           <Link to="/receipts/series" data-testid="series-link">
