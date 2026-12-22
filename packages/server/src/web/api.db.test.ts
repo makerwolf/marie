@@ -1236,6 +1236,31 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(xmlReply.headers['x-content-type-options']).toBe('nosniff');
     });
 
+    it('serves the PDF of an archived invoice, logs the read against it and names it in the access log', async () => {
+      const original = Buffer.from(samplePdf('archived'));
+      const written = await client.post('/api/commands/archived_invoice.import', {
+        sourceSystem: 'sevdesk', sourceId: '4711', number: 'RE-2019-0007', sourceType: 'RE', contactId: null, customerName: 'Alt Kunde GmbH', buyerAddress: null,
+        issueDate: '2025-03-01', serviceFrom: null, serviceTo: null, dueDate: null, currency: 'EUR', netTotal: 10_000, taxTotal: 2000, grossTotal: 12_000,
+        headerText: null, footerText: null, lines: [], entryIds: [], relatesTo: '2025-03-01', pdfBase64: original.toString('base64'),
+      });
+      expect(written.status).toBe(200);
+      const archivedId = written.json().id as string;
+      const file = (await client.post('/api/commands/archived_invoice.get', { id: archivedId })).json().invoice.fileId as string;
+
+      const viewed = await client.get(`/api/files/${file}`);
+      expect([viewed.status, viewed.headers['content-type'], viewed.body.equals(original)]).toEqual([200, 'application/pdf', true]);
+      const downloaded = await client.get(`/api/files/${file}?download=1`);
+      expect(String(downloaded.headers['content-disposition'])).toMatch(/^attachment; filename="RE-2019-0007\.pdf"/u);
+
+      const listed = (await client.post('/api/commands/file_access.list', { subject: 'archived_invoice' })).json().entries as Record<string, unknown>[];
+      expect(listed.map((entry) => [entry['kind'], entry['archivedInvoiceId'], entry['documentNumber'], entry['documentId'], entry['receiptId']])).toEqual([
+        ['download', archivedId, 'RE-2019-0007', null, null],
+        ['view', archivedId, 'RE-2019-0007', null, null],
+      ]);
+      expect((await client.post('/api/commands/file_access.list', { archivedInvoiceId: archivedId })).json().entries).toHaveLength(2);
+      expect((await client.post('/api/commands/file_access.list', { subject: 'document' })).json().entries).toEqual([]);
+    });
+
     it('uploads a bank statement as the raw body: its own route, the statement owns the file, reads are logged against it, nothing lands in the receipt inbox', async () => {
       await client.post('/api/commands/chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-01-01'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
       const account = (await client.post('/api/commands/bank_account.create', { name: 'Girokonto', iban: 'AT611904300234573201', startDate: '2026-01-01' })).json().bankAccount.id as string;

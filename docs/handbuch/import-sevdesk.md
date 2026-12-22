@@ -40,7 +40,9 @@ Links in der Seitenleiste führen durch die Schritte; unter jedem Schrittnamen s
   "imported" in keine Meldung. Das Jahr ist danach gesperrt und lässt sich **nie wieder öffnen**. Jedes spätere Jahr
   bis zum Umstiegsdatum bleibt **offen**: Es wird zum gewöhnlichen MARIE-Jahr, mit Belegen und Rechnungen, die Sie
   weiterbearbeiten und mit Banktransaktionen bezahlen. Die Rechtsgrundlage dafür steht in
-  [ADR-0022](../adr/0022-open-years-from-another-system.md).
+  [ADR-0022](../adr/0022-open-years-from-another-system.md). Die ausgestellten Rechnungen dieser Jahre kommen mit
+  ihrem PDF ins **Archiv** unter **Rechnungen** ([rechnungen.md](rechnungen.md#das-archiv-rechnungen-abgeschlossener-jahre)),
+  Belege dieser Jahre stehen unter **Belege** bei **Übernommen** und **Alle** ([belege.md](belege.md)).
 - **Das Umstiegsdatum** ist der erste Tag, an dem Sie nur noch in MARIE arbeiten. Belege ab diesem Tag werden nicht
   übernommen.
 - **Der versiegelte Export.** Beim Abholen schreibt MARIE ein Manifest mit Prüfsummen aller Dateien. Der Export
@@ -374,11 +376,24 @@ zeigen** blendet die Originaldatei aus dem Export ein (nur ansehen; XML wird zum
 Danach gehen Sie mit dem Übertrag weiter: Eröffnungssalden, Umsatzsteuer der alten Zeit und Anlagen
 ([eroeffnung.md](eroeffnung.md)).
 
+## Rechnungen abgeschlossener Jahre nachholen
+
+Haben Sie importiert, bevor es das Archiv gab, oder fehlen dort Rechnungen, zeigt Schritt 9 die Karte
+**Rechnungen abgeschlossener Jahre nachholen**. **Rechnungen nachholen** fragt noch einmal und legt dann die
+ausgestellten Rechnungen abgeschlossener Jahre mit ihren PDFs ins Archiv. Es entsteht keine Buchung, kein Konto und
+kein Kontakt, und an keinem Jahr ändert sich etwas. Was schon im Archiv ist, bleibt; ein zweiter Lauf ergänzt nur,
+was fehlt. Eine Rechnung im Archiv lässt sich nicht mehr ändern oder löschen.
+
+Die Karte erscheint nur, wenn ein Import abgeschlossen ist, Umstiegsdatum und letztes abgeschlossenes Jahr des
+Entwurfs noch dieselben sind wie beim Import und noch nicht alle Rechnungen im Archiv liegen. Der Export muss
+gewählt und unverändert sein.
+
 ## Was herüberkommt und wie
 
 | Was | Wie |
 |---|---|
 | Geschlossene Jahre | Konten mit alten Namen (archiviert), Belege eingefroren, Buchungen je Zahlung, Jahr gesperrt |
+| Geschlossene Jahre: Ausgangsrechnungen | ins **Archiv** unter **Rechnungen**, mit Angaben, Positionen und Original-PDF, auch unbezahlte und stornierte; keine Rechnungen von MARIE. Entwürfe nicht |
 | Offene Jahre: Ausgabenbelege | als gewöhnliche Belege mit Original, bereit oder in Prüfung; bezahlte über ihre gespeicherte Banktransaktion gebucht (Kassa: auf dem Kassakonto) |
 | Offene Jahre: Einnahmebelege (Belege anderer über Geld, das Sie erhalten haben) | als **Einnahmebelege** (Art „Sonstiges“) mit Original; bezahlte über ihre Banktransaktion als erhaltene Einnahme gebucht und abgeglichen, unbezahlte bereit oder in Prüfung; Kategorie (Einnahmenkonto) und Steuercode wählen Sie in Schritt 5 |
 | Offene Jahre: Ausgangsrechnungen | als **ausgestellte** Rechnungen mit ihrer Nummer und dem **Original-PDF** (MARIE rendert nicht neu); Zahlungen gebucht; der Nummernkreis von MARIE läuft hinter der höchsten alten Nummer weiter, wenn er das Format hat |

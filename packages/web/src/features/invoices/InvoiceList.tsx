@@ -1,19 +1,22 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
-import { useCan } from '../../api/hooks';
+import { useCan, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
 import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ExtraFilter, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
+import { without } from '../filters/FilterFields';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
+import { ArchiveHits, ArchiveList } from './ArchiveList';
+import { onRowKeys } from './rowKeys';
 import styles from './Invoices.module.css';
 import { MoreButton } from '../../ui/MoreButton';
 
-export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue', 'all'] as const;
+export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue', 'all', 'archive'] as const;
 export type InvoiceTab = (typeof INVOICE_TABS)[number];
 export const isInvoiceTab = (value: unknown): value is InvoiceTab => typeof value === 'string' && (INVOICE_TABS as readonly string[]).includes(value);
 export type InvoiceKindFilter = 'advance' | 'final' | 'regular';
@@ -35,10 +38,15 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
   const offered = useVatDateChoices(periodRange(filters.period, todayIso()));
   const params = filterParams(filters, offered);
   const filterSearch = listFiltersToSearch(filters);
-  const barOptions: ListFilterBarOptions = { ...INVOICE_FILTER_OPTIONS, dateLabel: t('invoices.filter.dateLabel') };
+  // The archive (ADR-0067) knows the issue date and the amount only: no other date, no kind, no inquiries.
+  const archive = tab === 'archive';
+  const barOptions: ListFilterBarOptions = { ...(archive ? { amount: true } : INVOICE_FILTER_OPTIONS), dateLabel: t('invoices.filter.dateLabel') };
+  const archiveParams = filterParams(filters, []);
+  // The tab is there when there is something in the archive, or when a person is on it already.
+  const archiveTotal = useCommandQuery('archived_invoice.list', { limit: 1 }, { staleTime: 60_000 }).data?.total ?? 0;
+  const tabs = INVOICE_TABS.filter((value) => value !== 'archive' || archive || archiveTotal > 0);
   const canWrite = useCan('invoices:write');
   const [query, setQuery] = useState(search);
-  const body = useRef<HTMLTableSectionElement>(null);
   // The server searches the number, the contact name and the text of the lines; the request follows the typing after a short pause.
   const [searched, setSearched] = useState(query.trim());
   useEffect(() => {
@@ -72,11 +80,11 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
   const open = useOpenInquiryIds('invoice', withInquiry);
   const ids = withInquiry ? open.data?.ids : undefined;
   const list = useInfiniteQuery({
-    enabled: !withInquiry || ids !== undefined,
+    enabled: !archive && (!withInquiry || ids !== undefined),
     queryKey: ['command', 'invoice.list', 'pages', tab, searched, kind ?? 'all', params, ids ?? null],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { ...(tab !== 'all' && { status: tab }), type: 'invoice', limit: 100, ...params, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { ...(tab !== 'all' && tab !== 'archive' && { status: tab }), type: 'invoice', limit: 100, ...params, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -88,24 +96,13 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
   for (const row of rows) if (row.status === 'issued' || row.status === 'partly_paid') openByCurrency.set(row.currency, (openByCurrency.get(row.currency) ?? 0) + row.openAmount);
 
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const current = INVOICE_TABS.indexOf((event.target as HTMLElement).id.replace('invoices-tab-', '') as InvoiceTab);
+    const current = tabs.indexOf((event.target as HTMLElement).id.replace('invoices-tab-', '') as InvoiceTab);
     const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (delta === 0 && event.key !== 'Home' && event.key !== 'End') return;
     event.preventDefault();
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? INVOICE_TABS.length - 1 : (Math.max(current, 0) + delta + INVOICE_TABS.length) % INVOICE_TABS.length;
-    const value = INVOICE_TABS[next] as InvoiceTab;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (Math.max(current, 0) + delta + tabs.length) % tabs.length;
+    const value = tabs[next] as InvoiceTab;
     void navigate({ to: '/invoices', search: { ...(value !== 'issued' && { tab: value }), ...(kind !== undefined && { kind }), ...(search !== '' && { q: search }), ...filterSearch } }).then(() => document.getElementById(`invoices-tab-${value}`)?.focus());
-  };
-
-  // Arrows move between the invoices, as in the receipt list; Enter opens (they are links).
-  const onRowKey = (event: KeyboardEvent<HTMLTableSectionElement>): void => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
-    const links = [...(body.current?.querySelectorAll<HTMLAnchorElement>('a[data-invoice-link]') ?? [])];
-    if (links.length === 0) return;
-    const index = links.findIndex((link) => link === document.activeElement);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? links.length - 1 : Math.min(Math.max(index + (event.key === 'ArrowDown' ? 1 : -1), 0), links.length - 1);
-    event.preventDefault();
-    links[next]?.focus();
   };
 
   return (
@@ -123,7 +120,7 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
       />
       <div className="stack">
         <div role="tablist" aria-label={t('invoices.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
-          {INVOICE_TABS.map((value) => (
+          {tabs.map((value) => (
             <Link
               key={value}
               id={`invoices-tab-${value}`}
@@ -143,11 +140,11 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
         <div id="invoices-panel" role="tabpanel" aria-labelledby={`invoices-tab-${tab}`} className="stack">
           <ListToolbar
             search={{ id: 'invoice-search', label: t('invoices.search'), placeholder: t('invoices.search.placeholder'), value: query, onChange: setQuery }}
-            filters={{ value: filters, onChange: changeFilters, options: barOptions, secondDates: offered }}
-            extras={[kindFilter, inquiryFilter]}
+            filters={archive ? { value: without(filters, 'dateField'), onChange: changeFilters, options: barOptions } : { value: filters, onChange: changeFilters, options: barOptions, secondDates: offered }}
+            extras={archive ? [] : [kindFilter, inquiryFilter]}
             onClearAll={() => void navigate({ to: '/invoices', search: { ...(tab !== 'issued' && { tab }), ...(query.trim() !== '' && { q: query.trim() }) } }).then(() => setWithInquiry(false))}
           />
-          {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && rows.some((row) => row.currency !== 'EUR') && <FilterCurrencyNote />}
+          {!archive && (filters.amountFrom !== undefined || filters.amountTo !== undefined) && rows.some((row) => row.currency !== 'EUR') && <FilterCurrencyNote />}
           {open.isError && <ErrorNotice error={open.error} />}
           {list.isError && <ErrorNotice error={list.error} />}
           {withInquiry && open.data?.capped === true && (
@@ -155,7 +152,10 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
               {t('inq.filter.capped')}
             </p>
           )}
-          {list.data === undefined && !list.isError ? (
+          {!archive && archiveTotal > 0 && searched !== '' && !withInquiry && <ArchiveHits search={searched} params={archiveParams} filterSearch={filterSearch} />}
+          {archive ? (
+            <ArchiveList search={searched} params={archiveParams} filtered={activeFilterCount(filters, { }) > 0} amountFiltered={filters.amountFrom !== undefined || filters.amountTo !== undefined} onClearFilters={() => changeFilters(emptyListFilters())} />
+          ) : list.data === undefined && !list.isError ? (
             <p role="status" className="muted">
               {t('common.loading')}
             </p>
@@ -186,7 +186,7 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
                     </th>
                   </tr>
                 </thead>
-                <tbody ref={body} onKeyDown={onRowKey}>
+                <tbody onKeyDown={onRowKeys}>
                   {rows.map((row) => (
                     <tr key={row.id} className={styles['row']} data-invoice-id={row.id}>
                       <th scope="row">

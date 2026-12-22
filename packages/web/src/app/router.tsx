@@ -276,6 +276,7 @@ const ExtractionPage = lazyRouteComponent(() => import('../features/extraction/E
 const BackupPage = lazyRouteComponent(() => import('../features/settings/BackupPage'), 'BackupPage');
 const UpdatePage = lazyRouteComponent(() => import('../features/settings/UpdatePage'), 'UpdatePage');
 const InvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'InvoicePage');
+const ArchivedInvoicePage = lazyRouteComponent(() => import('../features/invoices/ArchivedInvoicePage'), 'ArchivedInvoicePage');
 const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'NewInvoicePage');
 const EstimatePage = lazyRouteComponent(() => import('../features/estimates/EstimatePage'), 'EstimatePage');
 const NewEstimatePage = lazyRouteComponent(() => import('../features/estimates/EstimatePage'), 'NewEstimatePage');
@@ -324,6 +325,14 @@ const invoiceRoute = createRoute({
     const { invoiceId } = invoiceRoute.useParams();
     const { fromTx } = invoiceRoute.useSearch();
     return <InvoicePage invoiceId={invoiceId} fromTransaction={fromTx} />;
+  },
+});
+const archivedInvoiceRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'invoices/archive/$archivedId',
+  component: function ArchivedInvoiceRoute() {
+    const { archivedId } = archivedInvoiceRoute.useParams();
+    return <ArchivedInvoicePage archivedId={archivedId} />;
   },
 });
 const estimatesRoute = createRoute({
@@ -671,7 +680,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   invitationRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, categoriesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, yearEndCloseRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, zmRoute, zmPeriodRoute, settingsRoute, accountRoute, appearanceRoute, securityRoute, sessionsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, extractionRoute, backupRoute, updateRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, archivedInvoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, categoriesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, yearEndCloseRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, zmRoute, zmPeriodRoute, settingsRoute, accountRoute, appearanceRoute, securityRoute, sessionsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, extractionRoute, backupRoute, updateRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

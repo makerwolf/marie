@@ -76,4 +76,20 @@ describe('the access log agent filter', () => {
     await screen.findByTestId('access-filters');
     expect(screen.queryByLabelText('Agent')).not.toBeInTheDocument();
   });
+
+  it('names and links a read of an archived invoice and offers it as a subject', async () => {
+    const entry = { id: 'f-1', occurredAt: '2026-12-22T10:00:00.000Z', actorName: 'Maria Muster', documentNumber: 'RE-2019-0007', documentRevision: null, receiptLabel: null, bankStatementLabel: null, actorType: 'user', actorId: 'u-1', onBehalfOfUserId: null, grantId: null, channel: 'ui', fileId: 'file-1', kind: 'view', receiptId: null, documentId: null, bankStatementId: null, receiptSeriesId: null, archivedInvoiceId: 'ar-1' };
+    const api = mockApi(
+      signedInRoutes({
+        'GET /api/auth/session': () => ok(sessionView({ scopes: ['file_access:read'] })),
+        'POST /api/commands/file_access.list': () => ok({ entries: [entry], nextBeforeId: null }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/access-log');
+    expect(await screen.findByRole('link', { name: 'Rechnung aus dem Archiv RE-2019-0007' })).toHaveAttribute('href', '/invoices/archive/ar-1');
+    await user.selectOptions(screen.getByLabelText('Worauf'), 'Nur Rechnungen aus dem Archiv');
+    await user.click(screen.getByTestId('access-apply'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/file_access.list').some((call) => (call.body as { subject?: string } | undefined)?.subject === 'archived_invoice')).toBe(true));
+  });
 });

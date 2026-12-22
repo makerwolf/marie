@@ -16,6 +16,7 @@ const DRAFT = (overrides: Record<string, unknown> = {}) => ({
   plan: { state: 'source_missing', code: null },
   mappings: { bank: MAPPING(), account: MAPPING(), invoice: MAPPING() },
   undecided: null,
+  invoiceArchive: { planned: null, archived: 0, available: false },
   decisions: { stored: 0, stale: null, unknown: null },
   ...overrides,
 });

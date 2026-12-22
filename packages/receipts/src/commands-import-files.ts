@@ -469,7 +469,7 @@ export function registerReceiptImportAndFileCommands(
     defineCommand({
       name: 'file_access.list',
       description:
-        'The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. ' +
+        'The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, archived invoice, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. ' +
         'Reading the log is not itself logged.',
       input: z.object({
         limit: z.int().min(1).max(200).default(50),
@@ -479,10 +479,12 @@ export function registerReceiptImportAndFileCommands(
         receiptId: id.optional(),
         bankStatementId: id.optional(),
         receiptSeriesId: id.optional(),
+        /** Only the reads of the PDF of one invoice of the invoice archive. */
+        archivedInvoiceId: id.optional(),
         /** Only one kind of read: view, download, agent, export, send or import_context. */
         kind: z.enum(FILE_ACCESS_KINDS).optional(),
-        /** Only the reads of issued documents (`document`), of receipts (`receipt`), of bank statement files (`bank_statement`) or of the documents of receipt series (`receipt_series`). */
-        subject: z.enum(['document', 'receipt', 'bank_statement', 'receipt_series']).optional(),
+        /** Only the reads of issued documents (`document`), of receipts (`receipt`), of bank statement files (`bank_statement`), of the documents of receipt series (`receipt_series`) or of invoices of the invoice archive (`archived_invoice`). */
+        subject: z.enum(['document', 'receipt', 'bank_statement', 'receipt_series', 'archived_invoice']).optional(),
         /** Only the reads by one person or agent (the actor id of an entry). */
         actorId: z.string().min(1).max(100).optional(),
         /** Only the reads made through one agent grant (the id from agent.list_grants). */
@@ -498,7 +500,7 @@ export function registerReceiptImportAndFileCommands(
             occurredAt: z.string(),
             /** For display: the person's name, or the client name of the agent's grant; null when unknown. */
             actorName: z.string().nullable(),
-            /** For display: the number of the issued document the file belongs to, and the revision whose PDF it is. */
+            /** For display: the number of the issued document or archived invoice the file belongs to, and the revision whose PDF it is (documents only). */
             documentNumber: z.string().nullable(),
             documentRevision: z.int().nullable(),
             /** For display: the supplier or the number of the receipt the file belongs to, or the name of the receipt series. */
@@ -514,11 +516,12 @@ export function registerReceiptImportAndFileCommands(
             fileId: id.nullable(),
             /** How the bytes were read; everything but `view` means the file left MARIE. */
             kind: z.enum(FILE_ACCESS_KINDS),
-            /** The file belongs to a receipt, an issued document, a bank statement or a receipt series: exactly one of the four is set. */
+            /** The file belongs to a receipt, an issued document, a bank statement, a receipt series or an invoice of the archive: exactly one of the five is set. */
             receiptId: id.nullable(),
             documentId: id.nullable(),
             bankStatementId: id.nullable(),
             receiptSeriesId: id.nullable(),
+            archivedInvoiceId: id.nullable(),
           }),
         ),
         nextBeforeId: id.nullable(),
@@ -527,7 +530,7 @@ export function registerReceiptImportAndFileCommands(
       scope: 'file_access:read',
       risk: 'read',
       handler: async (input, context) => {
-        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, bankStatementId: input.bankStatementId, receiptSeriesId: input.receiptSeriesId, kind: input.kind, subject: input.subject, actorId: input.actorId, grantId: input.grantId, from: input.from, to: input.to });
+        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, bankStatementId: input.bankStatementId, receiptSeriesId: input.receiptSeriesId, archivedInvoiceId: input.archivedInvoiceId, kind: input.kind, subject: input.subject, actorId: input.actorId, grantId: input.grantId, from: input.from, to: input.to });
         return {
           entries: records.map((record) => ({
             id: record.id,
@@ -548,6 +551,7 @@ export function registerReceiptImportAndFileCommands(
             documentId: record.documentId ?? null,
             bankStatementId: record.bankStatementId ?? null,
             receiptSeriesId: record.receiptSeriesId ?? null,
+            archivedInvoiceId: record.archivedInvoiceId ?? null,
           })),
           nextBeforeId: records.length === input.limit ? (records.at(-1)?.id ?? null) : null,
         };
