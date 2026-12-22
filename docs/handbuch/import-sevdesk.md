@@ -382,10 +382,17 @@ Haben Sie importiert, bevor es das Archiv gab, oder fehlen dort Rechnungen, zeig
 **Rechnungen abgeschlossener Jahre nachholen**. **Rechnungen nachholen** fragt noch einmal und legt dann die
 ausgestellten Rechnungen abgeschlossener Jahre mit ihren PDFs ins Archiv. Es entsteht keine Buchung, kein Konto und
 kein Kontakt, und an keinem Jahr ändert sich etwas. Was schon im Archiv ist, bleibt; ein zweiter Lauf ergänzt nur,
-was fehlt. Eine Rechnung im Archiv lässt sich nicht mehr ändern oder löschen.
+was fehlt. Eine Rechnung im Archiv lässt sich nicht mehr ändern oder löschen, nur ihr Titel.
+
+### Titel aus dem alten System
+
+Aus der Überschrift im alten System wird der [Titel](rechnungen.md#der-titel): ohne den Anfang „Rechnung Nr. …“.
+Bleibt nichts übrig, gibt es keinen Titel. Das gilt für Rechnungen, Angebote und das Archiv. Fehlen Titel bei schon
+importierten Datensätzen, holt dieselbe Karte sie nach (**Titel nachholen**, oder **Rechnungen und Titel
+nachholen**). Ein Titel, der schon da ist oder den Sie entfernt haben, bleibt, wie er ist.
 
 Die Karte erscheint nur, wenn ein Import abgeschlossen ist, Umstiegsdatum und letztes abgeschlossenes Jahr des
-Entwurfs noch dieselben sind wie beim Import und noch nicht alle Rechnungen im Archiv liegen. Der Export muss
+Entwurfs noch dieselben sind wie beim Import und noch Rechnungen im Archiv oder Titel fehlen. Der Export muss
 gewählt und unverändert sein.
 
 ## Was herüberkommt und wie

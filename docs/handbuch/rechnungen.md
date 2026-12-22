@@ -36,9 +36,10 @@ alten System im Archiv, steht dahinter noch der Reiter **Archiv** ([unten](#das-
 „Überfällig“ ist kein gespeicherter Stand, sondern ergibt sich aus Fälligkeit und heutigem Tag; eine überfällige
 Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, **Kunde**, **Datum**, **Fällig**,
 **Brutto**, **Offen**. Unter der Tabelle steht **Offen in dieser Ansicht**, die Summe der angezeigten offenen
-Beträge. Weitere Bedienung:
+Beträge. Hat eine Rechnung einen [Titel](#der-titel), steht er in zweiter Zeile unter dem Kunden, auch im Archiv.
+Weitere Bedienung:
 
-- **Suchen** (das Feld mit der Lupe, Platzhalter „Nummer, Kunde oder Betrag“; ein Wort wie „49,90“ findet auch die Rechnung über diesen Betrag) und hinter der Schaltfläche **Filter** die Auswahl **Art** (**Alle**, **Rechnung**,
+- **Suchen** (das Feld mit der Lupe, Platzhalter „Nummer, Kunde, Titel oder Betrag“; ein Wort wie „49,90“ findet auch die Rechnung über diesen Betrag) und hinter der Schaltfläche **Filter** die Auswahl **Art** (**Alle**, **Rechnung**,
   **Anzahlungsrechnung**, **Schlussrechnung**; gesetzt steht sie als Kennzeichen „Art: …“ unter der Zeile). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
   (Abschnitt **Anzahlung abziehen**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md)).
 - Die Zeile über der Tabelle (ADR-0055) grenzt nach **Rechnungsdatum** und **Betrag** (brutto) ein. Neben dem Zeitraum bietet sie das zweite Datum an, das die Umsatzsteuer entscheidet:
@@ -58,7 +59,7 @@ keinen Stand, zählen nicht zu offenen Posten und lassen sich nicht ändern. Sie
 - Der Reiter **Archiv** zeigt **Nummer** (oder „ohne Nummer“), **Kunde**, **Datum** und **Brutto** in der Währung der
   Rechnung. Hinter der Nummer steht, wenn es keine gewöhnliche Rechnung ist: **Anzahlungsrechnung**,
   **Teilrechnung**, **Schlussrechnung**, **Stornorechnung** oder das Kürzel des alten Systems. Die neueste steht oben.
-- **Suchen** findet Nummer, Kunde, Anschrift, Text der Positionen und den Betrag. Eingrenzen lässt sich nach dem
+- **Suchen** findet Nummer, Kunde, Titel, Anschrift, Text der Positionen und den Betrag. Eingrenzen lässt sich nach dem
   Rechnungsdatum und dem Betrag; die anderen Filter gibt es hier nicht.
 - Suchen Sie in einem anderen Reiter und hat das Archiv Treffer, steht über der Liste **N Treffer im Archiv der
   abgeschlossenen Jahre**. Der Link öffnet das Archiv mit derselben Suche, demselben Zeitraum und Betrag (im Archiv
@@ -95,12 +96,24 @@ Jahre nachholen](import-sevdesk.md#rechnungen-abgeschlossener-jahre-nachholen).
 | **Fällig am** und **Zahlungsziel in Tagen** | das Zahlungsziel ändert das Fälligkeitsdatum und umgekehrt |
 | **Sprache der Rechnung** | **Deutsch** oder **Englisch**, gilt für das gedruckte Dokument, nicht für die Oberfläche |
 | **Preise eingeben als** | **Netto (ohne Umsatzsteuer)** oder **Brutto (mit Umsatzsteuer)**; bei Brutto rechnet der Server auf Nettopreise um, die Summe kann deshalb um einige Cent von Menge mal Preis abweichen |
+| **Titel** | eine Zeile (höchstens 200 Zeichen), worum es geht, siehe [Der Titel](#der-titel) |
 | **Einleitungstext**, **Schlusstext**, **Zahlungsbedingungen** | frei, die ersten stehen über, der Schlusstext unter den Positionen |
 | **Zahlen mit Code** | siehe unten |
 | **Layout** | wie der Beleg gezeichnet wird; erscheint nur, wenn Sie mindestens ein eigenes Layout haben, siehe [Layouts](layouts.md). **Standard (Name)** nimmt das Standard-Layout, dazu **MARIE Standard** und Ihre Layouts. Bei einer zur Korrektur geöffneten Rechnung heißt die erste Wahl **Wie ausgestellt (Name)**: das Layout vom Tag der Ausstellung. Wurde das gewählte Layout inzwischen gelöscht, steht der Standard da, mit einem Hinweis. Eine Kopie einer ausgestellten Rechnung übernimmt deren Layout, solange es besteht. |
 | Art des Dokuments | **Rechnung**, **Anzahlungsrechnung** oder **Schlussrechnung**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md) |
 
 Rechnungen in Fremdwährung gibt es noch nicht; der Server meldet das beim Speichern.
+
+### Der Titel
+
+Der **Titel** sagt kurz, worum es geht (zum Beispiel „Fotoshooting Sommerfest“). Er ist freiwillig. Beim
+Ausstellen wird er als Zeile unter die Überschrift gedruckt. Er steht in den Listen unter dem Kunden, und die Suche
+findet ihn.
+
+Ändern lässt er sich jederzeit, auch bei ausgestellten, stornierten und übernommenen Rechnungen und im Archiv: auf
+der Seite der Rechnung unter der Überschrift mit **Titel ändern** oder **Titel hinzufügen** (`Enter` speichert, `Esc`
+bricht ab). Dafür brauchen Sie das Recht, Rechnungen zu schreiben. Das ausgestellte PDF bleibt dabei, wie es ist;
+weicht der Titel davon ab, sagt die Seite das. Eine Kopie einer Rechnung übernimmt den Titel.
 
 ### Positionen
 
