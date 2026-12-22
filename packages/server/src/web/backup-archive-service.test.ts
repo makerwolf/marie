@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { PassThrough, Readable } from 'node:stream';
 import type { UnitOfWork } from '@marie/core';
 import type { PgBackupKeyStore } from '@marie/db';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARCHIVE_NAME, dirs, ensureDirs, writeJsonAtomic } from '../backup-files.js';
 import { openRestoreKeys } from '../backup-restore-keys.js';
 import type { SignedInContext } from './auth-service.js';
@@ -218,6 +219,21 @@ describe('BackupArchiveService', () => {
       }
       expect(await names()).toEqual([]);
       expect(audits).toEqual([]);
+    });
+
+    it('leaves nothing either when the file is still being opened at the refusal', async () => {
+      await heartbeat();
+      // A busy machine: the write stream's file opens only after the refusal is known.
+      const realOpen = fs.open;
+      const slow = vi.spyOn(fs, 'open').mockImplementation(((...args: Parameters<typeof realOpen>) => void setTimeout(() => realOpen(...args), 50)) as typeof realOpen);
+      try {
+        expect(await code(service().upload(context(OWNER), bodyOf('plain tar content'), undefined, undefined))).toBe('400 not_a_backup');
+        expect(slow).toHaveBeenCalledOnce();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      } finally {
+        slow.mockRestore();
+      }
+      expect(await names()).toEqual([]);
     });
 
     it('refuses an archive above the limit, declared or not, and removes the partial file', async () => {
