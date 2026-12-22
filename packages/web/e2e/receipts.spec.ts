@@ -126,6 +126,15 @@ test('inbox keyboard: arrows move between receipts, Enter opens one, tabs switch
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(/status=ready/u);
   await expect(page.getByTestId('receipts-empty')).toContainText('Nichts bereit zum Buchen');
+  // The search (ADR-0067): nothing in this tab, so the page offers all receipts, where each row names its status.
+  await page.getByRole('searchbox', { name: 'Suchen' }).fill('rechnung-gibt-es-nicht');
+  await expect(page.getByTestId('receipts-search-empty')).toBeVisible();
+  await page.getByTestId('search-all').click();
+  await expect(page).toHaveURL(/status=all/u);
+  await expect(page).toHaveURL(/q=rechnung-gibt-es-nicht/u);
+  await page.getByRole('searchbox', { name: 'Suchen' }).fill('');
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId('status-marker')).toHaveCount(3);
   await page.getByRole('tab', { name: 'Eingang' }).click();
   await rows.nth(1).focus();
   await page.keyboard.press('Enter');
