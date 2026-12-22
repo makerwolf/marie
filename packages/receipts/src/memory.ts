@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { searchAmountOf } from '@marie/core';
 import { DUPLICATE_CANDIDATE_LIMIT, normalizeDocumentNumber, type DuplicateCandidate, type DuplicateSubject } from './duplicates.js';
-import type { InMemoryLedgerRepository } from '@marie/ledger';
+import { LedgerError, type InMemoryLedgerRepository } from '@marie/ledger';
 import {
   ReceiptError,
   type ActorRef,
@@ -125,11 +125,23 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
 
   constructor(ledger?: InMemoryLedgerRepository) {
     this.#ledger = ledger;
+    // the twin of the trigger of migration 0113
+    ledger?.addReversalGuard(async (entry) => {
+      for (const stored of this.#receipts) {
+        if (stored.record.owedTaxEntryId !== entry.id) continue;
+        await this.#sync(stored);
+        if (stored.record.journalEntryId !== null) {
+          throw new LedgerError('owed_tax_in_use', 'The receipt of this tax has a booking of its payment; reverse or discard that one first.');
+        }
+      }
+    });
   }
 
   async #sync(stored: Stored): Promise<void> {
     const record = stored.record;
-    if (this.#ledger === undefined || record.journalEntryId === null) return;
+    if (this.#ledger === undefined) return;
+    if (record.owedTaxEntryId !== null && (await this.#reversed(record.owedTaxEntryId))) record.owedTaxEntryId = null;
+    if (record.journalEntryId === null) return;
     const entry = await this.#ledger.getEntry(record.journalEntryId);
     if (entry === undefined) {
       record.journalEntryId = null; // the draft was discarded
@@ -137,15 +149,18 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       return;
     }
     if (entry.status !== 'posted') return;
-    const entries = await this.#ledger.listEntries({ limit: Number.MAX_SAFE_INTEGER });
-    const reversed = entries.some((other) => other.reversesEntryId === entry.id && other.status === 'posted');
-    if (reversed) {
+    if (await this.#reversed(entry.id)) {
       record.status = 'ready';
       record.journalEntryId = null;
       record.fx = null;
     } else {
       record.status = 'booked';
     }
+  }
+
+  async #reversed(entryId: string): Promise<boolean> {
+    const entries = await (this.#ledger as InMemoryLedgerRepository).listEntries({ limit: Number.MAX_SAFE_INTEGER });
+    return entries.some((other) => other.reversesEntryId === entryId && other.status === 'posted');
   }
 
   async #find(id: string): Promise<Stored | undefined> {
@@ -157,10 +172,11 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   async #entriesOf(id: string): Promise<ReceiptEntryRef[]> {
     if (this.#ledger === undefined) return [];
     const result: ReceiptEntryRef[] = [];
+    const payable = new Set((await this.#ledger.listAccounts({ activeOnly: false })).filter((account) => account.systemRole === 'vat_payable').map((account) => account.id));
     for (const summary of await this.#ledger.listEntries({ limit: Number.MAX_SAFE_INTEGER })) {
       const entry = await this.#ledger.getEntry(summary.id);
       if (entry?.lines.some((line) => line.receiptId === id)) {
-        result.push({ id: entry.id, entryDate: entry.entryDate, status: entry.status, sequenceNo: entry.sequenceNo, reversesEntryId: entry.reversesEntryId });
+        result.push({ id: entry.id, entryDate: entry.entryDate, status: entry.status, sequenceNo: entry.sequenceNo, reversesEntryId: entry.reversesEntryId, owedTax: entry.sourceType === 'receipt' && entry.lines.some((line) => line.tax !== undefined && payable.has(line.accountId)) });
       }
     }
     return result;
@@ -192,8 +208,8 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
 
   #assertNotFrozen(stored: Stored): void {
     if (stored.record.status === 'imported') throw new ReceiptError('frozen', 'An imported receipt cannot be changed.');
-    if (stored.record.status === 'booked' || stored.record.journalEntryId !== null) {
-      throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
+    if (stored.record.status === 'booked' || stored.record.journalEntryId !== null || stored.record.owedTaxEntryId !== null) {
+      throw new ReceiptError('frozen', 'The receipt is booked, has a booking draft or has its tax booked; discard the draft (or reverse the entry) before changing it.');
     }
   }
 
@@ -245,6 +261,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         createdAt: new Date().toISOString(),
         createdBy: this.actor,
         journalEntryId: null,
+        owedTaxEntryId: null,
         fx: null,
         series: null,
       },
@@ -312,6 +329,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         createdAt: new Date().toISOString(),
         createdBy: this.actor,
         journalEntryId: null,
+        owedTaxEntryId: null,
         fx: null,
         series: null,
       },
@@ -586,8 +604,8 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const stored = this.#require(await this.#find(id), id);
     // A receipt with a booking draft stays `ready`; only its entry moves it on.
     if (stored.record.status === 'imported') throw new ReceiptError('frozen', 'An imported receipt cannot be changed.');
-    if (stored.record.status === 'booked' || stored.record.journalEntryId !== null) {
-      throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
+    if (stored.record.status === 'booked' || stored.record.journalEntryId !== null || stored.record.owedTaxEntryId !== null) {
+      throw new ReceiptError('frozen', 'The receipt is booked, has a booking draft or has its tax booked; discard the draft (or reverse the entry) before changing it.');
     }
     if (stored.mergedIntoId !== undefined && change.status !== 'rejected') throw new ReceiptError('merged_receipt', 'A merged receipt cannot be reopened; split a file off the receipt that took them instead.');
     if (stored.record.status === 'rejected' && change.status !== 'rejected' && stored.seriesPeriod !== undefined && this.#holdsPeriod(stored)) {
@@ -601,16 +619,38 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
 
   async snapshotRates(id: string, rates: readonly number[]): Promise<void> {
     const stored = this.#require(await this.#find(id), id);
-    this.#assertNotFrozen(stored);
+    // The rate is the one thing a receipt with its tax booked still takes: with the booking of its payment.
+    if (stored.record.status === 'booked' || stored.record.status === 'imported' || stored.record.journalEntryId !== null) this.#assertNotFrozen(stored);
     stored.lines = stored.lines.map((line, index) => ({ ...line, rateBpSnapshot: rates[index] ?? null }));
   }
 
   async linkEntry(id: string, entryId: string, fx?: ReceiptFxSnapshot): Promise<void> {
     const stored = this.#require(await this.#find(id), id);
-    this.#assertNotFrozen(stored);
+    if (stored.record.status === 'booked' || stored.record.journalEntryId !== null) this.#assertNotFrozen(stored);
     if (stored.record.status !== 'ready') throw new ReceiptError('wrong_status', 'Only a ready receipt can be linked to an entry.');
     stored.record.journalEntryId = entryId;
     stored.record.fx = fx ?? null;
+  }
+
+  async setOwedTaxEntry(id: string, entryId: string): Promise<void> {
+    const stored = this.#require(await this.#find(id), id);
+    this.#assertNotFrozen(stored);
+    if (stored.record.status !== 'ready') throw new ReceiptError('wrong_status', 'Only a ready receipt has its tax booked.');
+    stored.record.owedTaxEntryId = entryId;
+  }
+
+  async listOwedTaxCandidates(taxCodeKeys: readonly string[]): Promise<readonly string[]> {
+    for (const stored of this.#receipts) await this.#sync(stored);
+    return this.#receipts
+      .filter(
+        ({ record, lines }) =>
+          record.direction === 'expense' &&
+          (record.status === 'needs_review' || record.status === 'ready') &&
+          record.journalEntryId === null &&
+          record.owedTaxEntryId === null &&
+          lines.some((line) => line.taxCodeKey !== null && taxCodeKeys.includes(line.taxCodeKey)),
+      )
+      .map(({ record }) => record.id);
   }
 
   async getFile(receiptId: string, fileId?: string): Promise<FileRecord | undefined> {
@@ -892,7 +932,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   }
 
   #isFrozen(stored: Stored): boolean {
-    return stored.record.status === 'booked' || stored.record.status === 'imported' || stored.record.journalEntryId !== null;
+    return stored.record.status === 'booked' || stored.record.status === 'imported' || stored.record.journalEntryId !== null || stored.record.owedTaxEntryId !== null;
   }
 
   async attachFile(receiptId: string, file: NewFileRecord, role: ReceiptFileRole = 'page'): Promise<void> {
@@ -1014,7 +1054,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const stored = this.#require(await this.#find(input.receiptId), input.receiptId);
     const series = this.#requireSeries(input.seriesId);
     if (stored.record.series !== null || stored.seriesPeriod !== undefined) throw new ReceiptError('invalid_input', 'The receipt belongs to a series already.');
-    if (stored.record.status === 'booked' || stored.record.status === 'imported' || stored.record.status === 'rejected' || stored.record.journalEntryId !== null || stored.fileIds.length === 0) {
+    if (stored.record.status === 'booked' || stored.record.status === 'imported' || stored.record.status === 'rejected' || stored.record.journalEntryId !== null || stored.record.owedTaxEntryId !== null || stored.fileIds.length === 0) {
       throw new ReceiptError('frozen', 'Only a receipt with a file that is not booked, rejected or imported takes a period of a series.');
     }
     if (!series.versions.some((version) => version.id === input.versionId)) throw new ReceiptError('invalid_input', 'The template version belongs to another series.');
@@ -1077,6 +1117,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         createdAt: new Date().toISOString(),
         createdBy: this.actor,
         journalEntryId: null,
+        owedTaxEntryId: null,
         fx: null,
         series: { id: series.record.id, name: series.record.name },
         seriesPeriod: input.period,

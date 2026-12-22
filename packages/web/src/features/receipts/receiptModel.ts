@@ -72,12 +72,13 @@ export function fileMarkOf(mimeType: string | null): FileMark {
   }
 }
 
-/** A receipt whose data cannot be changed: it has a booking draft, is booked, or was imported. The reason decides the sentence shown. */
-export type FrozenReason = 'booked' | 'draft' | 'imported';
+/** A receipt whose data cannot be changed: it has a booking draft, is booked, was imported, or its owed tax is booked (ADR-0070; its payment can still be booked). The reason decides the sentence shown. */
+export type FrozenReason = 'booked' | 'draft' | 'imported' | 'owedTax';
 
-export function frozenReason(receipt: Pick<ReceiptDetail, 'status' | 'journalEntryId'>): FrozenReason | undefined {
+export function frozenReason(receipt: Pick<ReceiptDetail, 'status' | 'journalEntryId'> & Partial<Pick<ReceiptDetail, 'owedTaxEntryId'>>): FrozenReason | undefined {
   if (receipt.status === 'imported') return 'imported';
   if (receipt.status === 'booked') return 'booked';
   if (receipt.journalEntryId !== null) return 'draft';
+  if ((receipt.owedTaxEntryId ?? null) !== null) return 'owedTax';
   return undefined;
 }

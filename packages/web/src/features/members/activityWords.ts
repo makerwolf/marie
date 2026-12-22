@@ -14,6 +14,7 @@ export const WORDED_COMMANDS = [
   'receipt.update',
   'receipt.mark_ready',
   'receipt.book',
+  'receipt.book_owed_tax',
   'receipt.reject',
   'receipt.reopen',
   'bank_statement.upload',

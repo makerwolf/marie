@@ -153,6 +153,7 @@ function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null, differences:
     createdAt: row.created_at.toISOString(),
     createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
     journalEntryId: row.journal_entry_id,
+    owedTaxEntryId: row.owed_tax_entry_id,
     fx:
       row.fx_vat_rate === null || row.fx_vat_rate_date === null || row.fx_vat_rate_source === null || row.fx_paid_base_amount === null
         ? null
@@ -420,6 +421,11 @@ export class PgReceiptRepository implements ReceiptRepository {
     const entries = await this.#db
       .selectFrom('journal_entry as e')
       .select(['e.id', 'e.entry_date', 'e.status', 'e.sequence_no', 'e.reverses_entry_id'])
+      // Tax fields on the tax owed stand only on the entry of the tax of an unpaid purchase (ADR-0070) and on its reversal.
+      .select(
+        sql<boolean>`e.source_type = 'receipt' AND EXISTS (SELECT 1 FROM journal_line t JOIN account a ON a.organization_id = t.organization_id AND a.id = t.account_id
+          WHERE t.organization_id = e.organization_id AND t.entry_id = e.id AND t.tax_code IS NOT NULL AND a.system_role = 'vat_payable')`.as('owed_tax'),
+      )
       .where((eb) => eb.exists(eb.selectFrom('journal_line as l').select('l.id').whereRef('l.entry_id', '=', 'e.id').where('l.receipt_id', '=', id)))
       .orderBy('e.id')
       .execute();
@@ -429,6 +435,7 @@ export class PgReceiptRepository implements ReceiptRepository {
       status: entry.status,
       sequenceNo: entry.sequence_no,
       reversesEntryId: entry.reverses_entry_id,
+      owedTax: entry.owed_tax,
     }));
     const run = await this.#db
       .selectFrom('extraction_run')
@@ -896,6 +903,32 @@ export class PgReceiptRepository implements ReceiptRepository {
     } catch (error) {
       throw translateReceiptDbError(error);
     }
+  }
+
+  async setOwedTaxEntry(id: string, entryId: string): Promise<void> {
+    try {
+      const result = await this.#db.updateTable('receipt').set({ owed_tax_entry_id: entryId }).where('id', '=', id).executeTakeFirst();
+      if (result.numUpdatedRows === 0n) throw new ReceiptError('not_found', `No receipt ${id}.`);
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async listOwedTaxCandidates(taxCodeKeys: readonly string[]): Promise<readonly string[]> {
+    if (taxCodeKeys.length === 0) return [];
+    const rows = await this.#db
+      .selectFrom('receipt')
+      .select('receipt.id')
+      .where('receipt.direction', '=', 'expense')
+      .where('receipt.status', 'in', ['needs_review', 'ready'])
+      .where('receipt.journal_entry_id', 'is', null)
+      .where('receipt.owed_tax_entry_id', 'is', null)
+      .where((eb) =>
+        eb.exists(eb.selectFrom('receipt_line as l').select('l.receipt_id').whereRef('l.receipt_id', '=', 'receipt.id').where('l.tax_code', 'in', [...taxCodeKeys])),
+      )
+      .orderBy('receipt.id')
+      .execute();
+    return rows.map((row) => row.id);
   }
 
   async linkEntry(id: string, entryId: string, fx?: ReceiptFxSnapshot): Promise<void> {

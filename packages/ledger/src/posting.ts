@@ -53,6 +53,16 @@
  * the tax owed is that of the whole supply while the tax fields of the category line would carry the business part only, so the VAT return
  * and the VAT accounts would disagree.
  *
+ * Tax owed as the recipient of a purchase that is not paid yet (ADR-0070) is booked on its own, at the tax point (`postOwedTax`):
+ *
+ * | Case                      | Lines                                                  |
+ * |---------------------------|--------------------------------------------------------|
+ * | owed tax, deductible      | C vat_payable tax (tax fields), D vat_input tax        |
+ * | owed tax, not deductible  | C vat_payable tax (tax fields), D category tax         |
+ *
+ * The payment booking of such a line (`BookingLine.owedTaxBooked`) then carries the net on the category and the payment only,
+ * without tax fields: the figures of the return come from the first entry alone.
+ *
  * Deductible means: the scheme may deduct input VAT and the tax code is
  * input-deductible. The deductibility cap of an account (`deductibleBp`, for
  * example meals) is a matter of the profit report and does not change a posting.
@@ -82,6 +92,11 @@ export interface BookingLine {
   readonly capitalise?: boolean | undefined;
   /** The private part of the line in basis points, 0 to 10000 (ADR-0051); default 0. Expenses only; see the policy above. */
   readonly privateShareBp?: number | undefined;
+  /**
+   * The tax of this purchase was booked already (ADR-0070): the category gets the net that was paid, without tax fields and without
+   * VAT lines. Only for a code under which the recipient owes the tax.
+   */
+  readonly owedTaxBooked?: boolean | undefined;
 }
 
 export interface BookingEvent {
@@ -148,6 +163,10 @@ export interface PostingResult {
     readonly lineIndex: number | undefined;
     /** Index in `lines` of the private-share line of this booking line; undefined without a private part. */
     readonly privateLineIndex: number | undefined;
+    /** The rate of the tax code of the line, basis points. */
+    readonly rateBp: number;
+    /** The tax point the booking gives the line (also where its tax was booked before and the line carries no tax fields). */
+    readonly taxPointDate: string;
   }>;
   readonly warnings: readonly PostingWarning[];
 }
@@ -167,6 +186,9 @@ export type PostingErrorCode =
   | 'tax_not_allowed'
   | 'reverse_charge_on_income'
   | 'tax_on_recipient_owed'
+  | 'owed_tax_not_owed_code'
+  | 'owed_tax_on_asset_without_deduction'
+  | 'owed_tax_nothing_to_book'
   | 'private_share_on_income'
   | 'private_share_not_supported_for_asset'
   | 'private_share_not_supported_for_tax_code'
@@ -189,6 +211,139 @@ export class PostingError extends DomainError<PostingErrorCode> {
 const TAX_TOLERANCE = 1;
 
 const isReverse = (code: TaxCode): boolean => code.category === 'reverse_charge' || code.category === 'intra_community';
+
+/** Whether the recipient owes the tax of a purchase under this code (reverse charge, intra-community acquisition). */
+export const isOwedTaxCode = isReverse;
+
+const mayDeduct = (scheme: VatScheme, code: TaxCode): boolean => scheme.mayDeductInputVat && (code.inputDeductible ?? true);
+
+interface TaxPointSource {
+  readonly paymentDate: string;
+  readonly supplyDate?: string | undefined;
+  readonly invoiceDate?: string | undefined;
+}
+
+function taxPointOf(
+  taxPointDate: PostingContext['taxPointDate'],
+  dates: TaxPointSource,
+  code: TaxCode,
+  side: 'input' | 'output',
+  vatBasis: VatBasis,
+  net: number,
+): TaxPointResult {
+  return taxPointDate({
+    category: code.category,
+    vatBasis,
+    side,
+    paymentDate: dates.paymentDate,
+    ...(dates.supplyDate !== undefined && { supplyDate: dates.supplyDate }),
+    ...(dates.invoiceDate !== undefined && { invoiceDate: dates.invoiceDate }),
+    ...(net < 0 && { considerationChange: true }),
+  });
+}
+
+function assumedPointWarning(point: TaxPointResult, index: number): PostingWarning {
+  const names = (point.missing ?? []).map((m) => (m === 'supply_date' ? 'the date of the supply' : 'the date of the invoice'));
+  const need = names.length > 0 ? names.join(' and ') : 'the dates of the document';
+  return { code: 'tax_point_assumed', lineIndex: index, message: `Line ${index + 1}: the tax point is assumed to be ${point.date}; give ${need} to get it right.` };
+}
+
+export interface OwedTaxFigures {
+  /** The net of the line in the base currency: the tax base. */
+  readonly base: number;
+  readonly tax: number;
+  readonly point: TaxPointResult;
+}
+
+/**
+ * What an unpaid purchase owes for one line with an owed code. `vatRate` converts a document in a foreign currency (units of its
+ * currency for 1 unit of the base currency). `paymentDate` stands for the payment that has not happened: give the later of the date
+ * of the supply and of the invoice.
+ */
+export function owedTaxOfLine(
+  line: Pick<BookingLine, 'net'>,
+  code: TaxCode,
+  document: TaxPointSource & { readonly currency: string; readonly vatRate?: string | undefined },
+  context: Pick<PostingContext, 'baseCurrency' | 'vatBasis' | 'taxPointDate'>,
+): OwedTaxFigures {
+  const base = document.currency === context.baseCurrency ? line.net : convertToBase(line.net, document.currency, context.baseCurrency, document.vatRate ?? '');
+  return { base, tax: applyBasisPoints(base, code.rate), point: taxPointOf(context.taxPointDate, document, code, 'input', context.vatBasis, line.net) };
+}
+
+export interface OwedTaxEvent extends TaxPointSource {
+  readonly currency: string;
+  /** Required for a foreign currency, refused otherwise. */
+  readonly vatRate?: string | undefined;
+  readonly description: string;
+  /** The lines of the document; only those with an owed code are booked. */
+  readonly lines: readonly BookingLine[];
+}
+
+export interface OwedTaxPosting {
+  /** The tax point (the latest, if the lines have several). */
+  readonly entryDate: string;
+  readonly description: string;
+  readonly lines: readonly JournalLine[];
+  readonly warnings: readonly PostingWarning[];
+}
+
+/** The entry that books the tax an unpaid purchase owes (ADR-0070): no expense of the net, no payment. */
+export function postOwedTax(event: OwedTaxEvent, context: PostingContext): OwedTaxPosting {
+  const base = context.baseCurrency;
+  const foreign = event.currency !== base;
+  if (foreign !== (event.vatRate !== undefined)) {
+    throw new PostingError('invalid_amount', `A rate is needed exactly for a document in a foreign currency (${event.currency}, the organization books in ${base}).`);
+  }
+  const role = (name: string): Account => {
+    const account = context.accounts.find((candidate) => candidate.systemRole === name);
+    if (account === undefined) throw new PostingError('missing_system_account', `The organization has no account with the system role "${name}".`);
+    return account;
+  };
+  const lines: JournalLine[] = [];
+  const expenseLines: JournalLine[] = [];
+  const warnings: PostingWarning[] = [];
+  let inputVat = 0;
+  let entryDate: string | undefined;
+  event.lines.forEach((line, index) => {
+    const at = `Line ${index + 1}`;
+    const code = context.taxCodes.find((candidate) => candidate.key === line.taxCodeKey);
+    if (code === undefined) throw new PostingError('tax_code_not_valid', `${at}: tax code ${line.taxCodeKey} is not valid on the date of this booking.`);
+    if (!isReverse(code)) return;
+    if (code.direction !== 'both' && code.direction !== 'input') throw new PostingError('wrong_direction', `${at}: tax code ${code.key} is for ${code.direction} tax and does not fit an expense.`);
+    if (!Number.isSafeInteger(line.net) || line.net === 0) throw new PostingError('invalid_amount', `${at}: net must be a non-zero integer, in minor units.`);
+    if (line.tax !== 0) throw new PostingError('tax_on_recipient_owed', `${at}: with tax code ${code.key} the recipient owes the tax, so the line must give tax 0.`);
+    if ((line.privateShareBp ?? 0) > 0) throw new PostingError('private_share_not_supported_for_tax_code', `${at}: a private share on tax code ${code.key} is not supported.`);
+    const deductible = mayDeduct(context.scheme, code);
+    if (line.capitalise === true && !deductible) {
+      throw new PostingError('owed_tax_on_asset_without_deduction', `${at}: the tax of an asset without input-tax deduction belongs to its cost; book the receipt when it is paid.`);
+    }
+    const figures = owedTaxOfLine(line, code, event, context);
+    // A tax that rounds to 0 has no amount to hang its figures on (a journal line cannot be 0).
+    if (figures.tax === 0) return;
+    if (figures.point.assumed) warnings.push(assumedPointWarning(figures.point, index));
+    if (entryDate === undefined || figures.point.date > entryDate) entryDate = figures.point.date;
+    lines.push({
+      accountId: role('vat_payable').id,
+      amount: -figures.tax,
+      currency: base,
+      tax: { code: code.key, rateBp: code.rate, baseAmount: figures.base, amount: figures.tax, pointDate: figures.point.date },
+      ...(foreign && { original: { amount: line.net, currency: event.currency } }),
+    });
+    if (deductible) {
+      inputVat += figures.tax;
+    } else {
+      const account = context.accounts.find((candidate) => candidate.id === line.accountId);
+      if (account === undefined) throw new PostingError('unknown_account', `${at}: no account ${line.accountId}.`);
+      if (account.kind !== 'expense') throw new PostingError('wrong_category_kind', `${at}: account ${account.key} is ${account.kind}, expected expense.`);
+      expenseLines.push({ accountId: account.id, amount: figures.tax, currency: base });
+    }
+  });
+  if (entryDate === undefined) throw new PostingError('owed_tax_nothing_to_book', 'No line of this document owes a tax that could be booked.');
+  if (inputVat !== 0) lines.push({ accountId: role('vat_input').id, amount: inputVat, currency: base });
+  lines.push(...expenseLines);
+  if (!balancedPerCurrency(lines)) throw new Error('Posting policy produced an unbalanced entry; this is a bug.');
+  return { entryDate, description: event.description, lines, warnings };
+}
 
 export function postCashBasis(event: BookingEvent, context: PostingContext): PostingResult {
   const foreign = event.currency !== context.baseCurrency;
@@ -258,7 +413,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
   const warnings: PostingWarning[] = [];
   const categoryLines: JournalLine[] = [];
   const privateLines: JournalLine[] = [];
-  const categories: Array<{ inputTaxDeductible: boolean; cost: number; categoryIndex: number | undefined; privateIndex: number | undefined }> = [];
+  const categories: Array<{ rateBp: number; taxPointDate: string; inputTaxDeductible: boolean; cost: number; categoryIndex: number | undefined; privateIndex: number | undefined }> = [];
   let inputVat = 0;
   let owedVat = 0;
   let paid = 0;
@@ -294,6 +449,8 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
       throw new PostingError('wrong_direction', `${at}: tax code ${code.key} is for ${code.direction} tax and does not fit ${expense ? 'an expense' : 'income'}.`);
     }
     const reverse = isReverse(code);
+    const booked = line.owedTaxBooked === true;
+    if (booked && !reverse) throw new PostingError('owed_tax_not_owed_code', `${at}: the tax of this line was booked before, but tax code ${code.key} is not one under which the recipient owes it.`);
     if (share > 0 && reverse) {
       throw new PostingError(
         'private_share_not_supported_for_tax_code',
@@ -342,26 +499,14 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
       });
     }
 
-    const point = context.taxPointDate({
-      category: code.category,
-      vatBasis: context.vatBasis,
-      side: expense ? 'input' : 'output',
-      paymentDate: event.paymentDate,
-      ...(event.supplyDate !== undefined && { supplyDate: event.supplyDate }),
-      ...(event.invoiceDate !== undefined && { invoiceDate: event.invoiceDate }),
-      ...(line.net < 0 && { considerationChange: true }),
-    });
-    if (point.assumed) {
-      const names = (point.missing ?? []).map((m) => (m === 'supply_date' ? 'the date of the supply' : 'the date of the invoice'));
-      const need = names.length > 0 ? names.join(' and ') : 'the dates of the document';
-      warnings.push({
-        code: 'tax_point_assumed',
-        lineIndex: index,
-        message: `${at}: the tax point is assumed to be ${point.date}; give ${need} to get it right.`,
-      });
-    }
+    const point = taxPointOf(context.taxPointDate, event, code, expense ? 'input' : 'output', context.vatBasis, line.net);
+    // Where the tax was booked before, its tax point was said then.
+    if (point.assumed && !booked) warnings.push(assumedPointWarning(point, index));
 
-    const deductible = expense && context.scheme.mayDeductInputVat && (code.inputDeductible ?? true);
+    const deductible = expense && mayDeduct(context.scheme, code);
+    if (booked && line.capitalise === true && !deductible) {
+      throw new PostingError('owed_tax_on_asset_without_deduction', `${at}: the tax of an asset without input-tax deduction belongs to its cost; reverse the entry of the tax first.`);
+    }
     const sign = expense ? 1 : -1;
     // The business part of the line (ADR-0051): everything below works on it; the rest goes to the private account.
     const keep = 10_000 - share;
@@ -371,7 +516,8 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     const privateAmount = money + tax - (moneyB + taxB);
     let categoryIndex: number | undefined;
     let privateIndex: number | undefined;
-    const categoryAmount = sign * (expense && !deductible ? moneyB + taxB : moneyB);
+    // Booked before: the tax (and where it is not deductible, its expense) is in the entry of the tax; here only what was paid.
+    const categoryAmount = sign * (expense && !deductible && !booked ? moneyB + taxB : moneyB);
     if (categoryAmount === 0 && taxB !== 0) {
       throw new PostingError('invalid_amount', `${at}: the business part of the line is too small to split (its tax would have no amount to hang on).`);
     }
@@ -384,7 +530,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
         accountId: (account as Account).id,
         amount: categoryAmount,
         currency: base,
-        tax: { code: code.key, rateBp: code.rate, baseAmount: part(vatBase), amount: taxB, pointDate: point.date },
+        ...(!booked && { tax: { code: code.key, rateBp: code.rate, baseAmount: part(vatBase), amount: taxB, pointDate: point.date } }),
         ...(foreign && { original: { amount: part(line.net), currency: event.currency } }),
       });
     }
@@ -392,10 +538,10 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
       privateIndex = privateLines.length;
       privateLines.push({ accountId: role('private').id, amount: privateAmount, currency: base, purpose: 'private_share' });
     }
-    categories.push({ inputTaxDeductible: deductible, cost: expense && !deductible ? money + tax : money, categoryIndex, privateIndex });
+    categories.push({ rateBp: code.rate, taxPointDate: point.date, inputTaxDeductible: deductible, cost: expense && !deductible ? money + tax : money, categoryIndex, privateIndex });
     if (expense) {
-      if (deductible) inputVat += taxB;
-      if (reverse) owedVat += tax;
+      if (deductible && !booked) inputVat += taxB;
+      if (reverse && !booked) owedVat += tax;
       paid += reverse ? money : money + tax;
     } else {
       owedVat += tax;
@@ -421,6 +567,8 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     categories: categories.map((category) => ({
       inputTaxDeductible: category.inputTaxDeductible,
       cost: category.cost,
+      rateBp: category.rateBp,
+      taxPointDate: category.taxPointDate,
       lineIndex: category.categoryIndex,
       privateLineIndex: category.privateIndex === undefined ? undefined : privateStart + category.privateIndex,
     })),
