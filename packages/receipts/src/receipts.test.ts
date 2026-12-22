@@ -1744,3 +1744,91 @@ describe('receipt.list by date and amount (ADR-0053)', () => {
     expect((await listed({ status: 'ready', direction: 'income', from: '2026-03-01' }))['receipts']).toEqual([]);
   });
 });
+
+describe('payment difference line of a receipt', () => {
+  let env: Env;
+  const accounts: Record<string, Account> = {};
+  const id = (key: string) => (accounts[key] as Account).id;
+
+  beforeEach(async () => {
+    env = setup();
+    for (const [key, kind, systemRole] of [
+      ['cost', 'expense', undefined],
+      ['fees', 'expense', undefined],
+      ['sales', 'income', undefined],
+      ['bank', 'asset', 'bank'],
+      ['vat_input', 'asset', 'vat_input'],
+      ['vat_payable', 'liability', 'vat_payable'],
+      ['private', 'equity', 'private'],
+    ] as const) {
+      accounts[key] = await env.ledger.createAccount({ key, name: key, kind, ...(systemRole !== undefined && { systemRole }) });
+    }
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+  });
+
+  const goods = () => ({ description: 'Paper', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 });
+  const extra = (net: number, more: Record<string, unknown> = {}) => ({ description: 'Payment difference', accountId: id('fees'), taxCodeKey: 'XX:vat.std', net, tax: 0, paymentDifference: true, ...more });
+  const header = { supplierName: 'Paper Ltd', documentNumber: 'R-1', issueDate: '2026-03-10', currency: 'EUR', netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00 };
+  const blank = async (more: Record<string, unknown> = {}) => (await capture(env, samplePdf(`p${Math.random()}`), more))['receipt'].id as string;
+  async function withLines(lines: unknown[], more: Record<string, unknown> = {}) {
+    const receiptId = await blank();
+    await run(env, 'receipt.update', { id: receiptId, ...header, ...more, lines });
+    return receiptId;
+  }
+  const get = (receiptId: string) => run(env, 'receipt.get', { id: receiptId });
+
+  it.each([2, -2])('books a difference of %i with the document: the bank moves what was paid, and no sum differs', async (difference) => {
+    const receiptId = await withLines([goods(), extra(difference)]);
+    const stored = await get(receiptId);
+    expect(stored).toMatchObject({ grossTotal: 110_00, paidTotal: 110_00 + difference, checks: [] });
+    expect(stored['lines'].map((line: { paymentDifference: boolean }) => line.paymentDifference)).toEqual([false, true]);
+    expect((await run(env, 'receipt.list', {}))['receipts'][0]).toMatchObject({ grossTotal: 110_00, paidTotal: 110_00 + difference });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    const booked = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+    expect((booked['entry'].lines as Array<{ accountId: string; amount: number }>).map((line) => [line.accountId, line.amount])).toEqual([
+      [id('cost'), 100_00],
+      [id('fees'), difference],
+      [id('vat_input'), 10_00],
+      [id('bank'), -(110_00 + difference)],
+    ]);
+  });
+
+  it('a line without the flag is an ordinary line; paidTotal is the gross total, and null without one', async () => {
+    expect(await get(await withLines([goods()]))).toMatchObject({ paidTotal: 110_00, lines: [{ paymentDifference: false }] });
+    expect(await get(await blank())).toMatchObject({ grossTotal: null, paidTotal: null });
+  });
+
+  it('receipt.update refuses every case the line is not made for', async () => {
+    const receiptId = await withLines([goods()]);
+    const refusedWith = async (lines: unknown[], more: Record<string, unknown> = {}) => (await refused(env, 'receipt.update', { id: receiptId, ...more, lines }))['code'];
+    expect(await refusedWith([goods(), extra(2), extra(1)])).toBe('payment_difference_repeated');
+    expect(await refusedWith([goods(), extra(2, { tax: 1 })])).toBe('payment_difference_tax');
+    expect(await refusedWith([goods(), extra(0)])).toBe('payment_difference_zero');
+    expect(await refusedWith([goods(), extra(2, { privateShareBp: 100 })])).toBe('payment_difference_private_share');
+    expect(await refusedWith([goods(), extra(2, { asset: { designation: 'x', assetClass: 'x', inServiceDate: '2026-03-10', usefulLifeYears: 3 } })])).toBe('payment_difference_asset');
+    expect(await refusedWith([goods(), extra(2)], { kind: 'credit_note' })).toBe('payment_difference_not_expense');
+    expect(await refusedWith([goods(), extra(2)], { currency: 'USD' })).toBe('payment_difference_foreign_currency');
+    const income = await blank({ direction: 'income' });
+    expect(await refused(env, 'receipt.update', { id: income, lines: [extra(2, { accountId: id('sales'), taxCodeKey: 'XX:vat.out' })] })).toMatchObject({ code: 'payment_difference_not_expense' });
+  });
+
+  it('the checks say it too when the header changes under the line, and want category, tax code and a line of the document', async () => {
+    const codes = async (receiptId: string) => ((await get(receiptId))['checks'] as Array<{ code: string; severity: string }>).filter((check) => check.severity === 'error').map((check) => check.code);
+    const receiptId = await withLines([goods(), extra(2)]);
+    await run(env, 'receipt.update', { id: receiptId, currency: 'USD' });
+    expect(await codes(receiptId)).toContain('payment_difference_foreign_currency');
+    await run(env, 'receipt.update', { id: receiptId, currency: 'EUR', kind: 'credit_note' });
+    expect(await codes(receiptId)).toEqual(['payment_difference_not_expense']);
+    expect(await codes(await withLines([goods(), extra(2, { accountId: null, taxCodeKey: null })]))).toEqual(['line_missing_account', 'line_missing_tax_code']);
+    expect(await codes(await withLines([extra(2)]))).toContain('no_lines');
+  });
+
+  it('takes no default private share of its category, and a change of the direction drops it', async () => {
+    await run(env, 'account.set_private_share_default', { accountId: id('fees'), shareBp: 3000 });
+    const receiptId = await withLines([goods(), extra(2)]);
+    expect((await get(receiptId))['lines'][1]).toMatchObject({ privateShareBp: 0 });
+    const changed = await run(env, 'receipt.update', { id: receiptId, direction: 'income' });
+    expect(changed['lines']).toHaveLength(1);
+    expect(changed).toMatchObject({ paidTotal: 110_00 });
+  });
+});

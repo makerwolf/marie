@@ -138,3 +138,18 @@ describe('service period', () => {
     expect(isStrongForReceipt(ranked, true)).toBe(true);
   });
 });
+
+describe('a nearly equal amount (step 6)', () => {
+  it('is found for a receipt that takes a difference line, never very likely, and no rival', () => {
+    const c = receipt({ kind: 'receipt', receiptDirection: 'expense', differenceAllowed: true, numbers: [], name: 'Muster Handels', contactId: undefined });
+    const near = rankMovementsForReceipt(c, 'EUR', [movement('near', { remaining: 120_02, counterpartyName: 'Muster Handels' })]);
+    expect(near.map((entry) => entry.step)).toEqual([6]);
+    expect(isStrongForReceipt(near, true)).toBe(false);
+    const both = rankMovementsForReceipt(c, 'EUR', [movement('near', { remaining: 120_02, counterpartyName: 'Muster Handels' }), movement('equal', { counterpartyName: 'Muster Handels' })]);
+    expect(both.map((entry) => [entry.movement.id, entry.step])).toEqual([
+      ['equal', 4],
+      ['near', 6],
+    ]);
+    expect(isStrongForReceipt(both, true)).toBe(true);
+  });
+});
