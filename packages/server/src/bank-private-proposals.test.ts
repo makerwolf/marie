@@ -52,6 +52,16 @@ describe('private IBANs and private proposals', () => {
     expect(((await run(env, 'organization_profile.set', PROFILE))['profile'] as Record<string, unknown>)['privateIbans']).toEqual([]);
   });
 
+  it('refuses a wrong IBAN or BIC of the organization itself, and stores right ones as typed (ADR-0039)', async () => {
+    expect(await refused(env, 'organization_profile.set', { ...PROFILE, iban: 'AT61 1904 3002 3457 3210' })).toMatchObject({ code: 'iban_invalid' });
+    for (const bic of ['BKAUATWWX', 'BKAU1TWW', 'BKAU ATWW']) {
+      expect(await refused(env, 'organization_profile.set', { ...PROFILE, bic })).toMatchObject({ code: 'bic_invalid' });
+    }
+    const set = await run(env, 'organization_profile.set', { ...PROFILE, iban: 'AT61 1904 3002 3457 3201', bic: 'bkauatwwxxx' });
+    expect(set['profile']).toMatchObject({ iban: 'AT61 1904 3002 3457 3201', bic: 'bkauatwwxxx' });
+    expect((await run(env, 'organization_profile.set', { ...PROFILE, iban: null, bic: null }))['profile']).toMatchObject({ iban: null, bic: null });
+  });
+
   it('proposes a withdrawal or a deposit for the private IBAN only, and never books by itself', async () => {
     await setIbans([PRIVATE_IBAN]);
     const [out, inn, stranger, noIban, spaced] = await seed([

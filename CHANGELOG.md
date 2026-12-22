@@ -6,6 +6,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **The IBAN and BIC of the company data are checked** (no migration): `organization_profile.set` refuses an IBAN with wrong
+  check digits and a BIC of the wrong shape (`iban_invalid`, `bic_invalid`). They stand on every invoice and in its payment
+  code. A wrong value stored before stays until the company data are saved again, which is then refused until it is corrected.
 - **The name of a line is printed bold** (ADR-0054): invoices and estimates print the name of a line in bold above its
   description, also with a layout stored before; "Bezeichnung einer Position fett drucken" in the layout switches it off.
   Issued documents do not change.

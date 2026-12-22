@@ -95,7 +95,7 @@ Eingabe:
 
 ## organization_profile.set
 
-Set the organization's data as printed on invoices. The previous version is kept as history; invoices already issued keep their own snapshot and never change. Give every field you want to keep. Identifier formats are checked as hints (hints in the result).
+Set the organization's data as printed on invoices. The previous version is kept as history; invoices already issued keep their own snapshot and never change. Give every field you want to keep. An invalid IBAN or BIC is refused (iban_invalid, bic_invalid); other identifier formats are checked as hints (hints in the result).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|

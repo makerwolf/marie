@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "de06bead8fa32230";
+export const GENERATED_COMMANDS_VERSION = "8edd972a625842be";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -12833,7 +12833,7 @@ export interface CommandTypes {
       missing: string[];
     };
   };
-  /** Set the organization's data as printed on invoices. The previous version is kept as history; invoices already issued keep their own snapshot and never change. Give every field you want to keep. Identifier formats are checked as hints (hints in the result). */
+  /** Set the organization's data as printed on invoices. The previous version is kept as history; invoices already issued keep their own snapshot and never change. Give every field you want to keep. An invalid IBAN or BIC is refused (iban_invalid, bic_invalid); other identifier formats are checked as hints (hints in the result). */
   "organization_profile.set": {
     input: {
       legalName: string;
