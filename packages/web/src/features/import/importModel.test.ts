@@ -10,6 +10,7 @@ const draft = (scope: Partial<Draft['scope']> = {}, undecided: number | null = 0
   mappings: { bank: { state: 'ok', problems: [], rows: 1 }, account: { state: 'ok', problems: [], rows: 1 }, invoice: { state: 'ok', problems: [], rows: 0 } },
   undecided,
   decisions: { stored: 0, stale: 0, unknown: 0 },
+  invoiceArchive: { planned: 0, archived: 0, available: false },
 });
 
 describe('the missing foreign-currency choice', () => {

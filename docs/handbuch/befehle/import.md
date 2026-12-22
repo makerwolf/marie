@@ -273,7 +273,7 @@ Eingabe:
     sourceId: string;
     sourceNumber: string | null;
     sourceFingerprint: string | null;
-    targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series";
+    targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series" | "archived_invoice";
     targetId: string;
   }[];
   nextAfterId: string | null;

@@ -25,12 +25,14 @@ export interface FileAccessEntry {
   readonly channel: Channel;
   /** Absent for the kind `import_context` only. */
   readonly fileId?: string | undefined;
-  /** The record the file belongs to: exactly one of the four is set. */
+  /** The record the file belongs to: exactly one of the five is set. */
   readonly receiptId?: string | undefined;
   readonly documentId?: string | undefined;
   readonly bankStatementId?: string | undefined;
   /** The document of a receipt series (a contract). */
   readonly receiptSeriesId?: string | undefined;
+  /** The PDF of an invoice in the invoice archive (ADR-0067). */
+  readonly archivedInvoiceId?: string | undefined;
 }
 
 export interface FileAccessRecord extends FileAccessEntry {

@@ -21,7 +21,7 @@ import {
 import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, BANK_SETTING_STORE, documentAvailableHook, InMemoryBankSettingRepository, registerBankAutoBookCommands, registerBankSettingsCommands, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankReceiptSuggestCommands, registerBankEntrySuggestCommands, registerBankStrongProposalCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment, type LinkDocument, type LinkableDocument } from '@marie/bank';
 import { austria, vehicleCostBand } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, FONT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type InvoiceRenderer, type MailMessage, type MailSender, type PaymentState } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, isImportedDocument, CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, FONT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type InvoiceRenderer, type MailMessage, type MailSender, type PaymentState } from '@marie/invoicing';
 import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
@@ -119,7 +119,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     const hit = accessLog.entries.find((entry) => entry.fileId === fileId && (entry.kind !== 'view' || entry.actorType === 'agent'));
     return hit === undefined ? null : { at: hit.occurredAt, kind: hit.actorType === 'agent' ? 'agent' : hit.kind };
   };
-  const stores = createInMemoryInvoicing({ entryState, constraints: austria.invoiceRules.numbering(), leftMarie });
+  const stores = createInMemoryInvoicing({ entryState, constraints: austria.invoiceRules.numbering(), leftMarie, archivedIsDocument: (archivedInvoiceId) => isImportedDocument(imports)(archivedInvoiceId) });
   ledger.setReversalGuard(async (entry) => {
     const blocked = await stores.paymentReversalBlocker(entry.id);
     if (blocked !== undefined) throw new LedgerError(blocked.code, blocked.message);
@@ -229,6 +229,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     [FONT_STORE, stores.fonts],
     [DOCUMENT_STORE, stores.documents],
     [MAIL_SETTINGS_STORE, stores.mailSettings],
+    [ARCHIVED_INVOICE_STORE, stores.archive],
     [MEMBER_STORE, members],
     [INQUIRY_STORE, inquiries],
     [FILE_STORE, files],
@@ -243,6 +244,8 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
               if (file?.id === fileId) return { ...file, owner: { kind: 'document' as const, id: document.id } };
             }
           }
+          const archived = stores.archive.locate(fileId);
+          if (archived !== undefined) return { ...archived.file, owner: { kind: 'archived_invoice' as const, id: archived.archivedInvoiceId } };
           // the file of an uploaded bank statement
           return statements.locateFile(fileId);
         },

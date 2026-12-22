@@ -85,6 +85,8 @@ export type ImportDraftErrorCode =
   | 'import_run_mapping_not_ready'
   | 'import_run_blocking_resources'
   | 'import_run_undecided'
+  | 'import_archive_needs_run'
+  | 'import_archive_scope_differs'
   | 'import_foreign_currency_choice_missing'
   | 'import_run_closed_year_differs'
   | 'import_run_busy'
