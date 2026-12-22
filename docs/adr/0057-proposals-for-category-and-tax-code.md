@@ -301,7 +301,9 @@ Innergemeinschaftliche Lieferung - Artikel 138 Richtlinie 2006/112/EC" on a
 **Limits.** Only PDFs with a text layer (no scan, no photo; OCR is not
 built). It needs the model run, so nothing happens with the extraction off.
 Austria has one acquisition code, at 20 %: goods at a reduced rate get the
-wrong code until the person changes it. A structured e-invoice gets none
+wrong code until the person changes it (since 2026-12-23 there is one per
+rate, [ADR-0070](0070-tax-owed-by-the-recipient-is-booked-when-it-arises.md);
+the proposal still takes the highest). A structured e-invoice gets none
 (its category code is not read into a tax code). Other notes (reverse
 charge, export, small business) are not read. The phrases were tried on the
 text of one real invoice (German); not run against a real model; the sentence was not read by the owner.

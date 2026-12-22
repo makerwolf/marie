@@ -52,9 +52,9 @@ const source: SourceRef = { citation: 'toy', url: 'https://example.test', checke
 const code = (key: string, extra: Partial<TaxCode> = {}): TaxCode => ({ key, direction: 'both', category: 'taxable', rate: 1000, validFrom: '2026-01-01', source, ...extra });
 const toy: CountryModule = {
   meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2030-12-31' },
-  taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
+  taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }, { key: 'XX:small', chargesVat: false, mayDeductInputVat: false, source }] },
   tax: {
-    codes: () => [code('XX:vat.std'), code('XX:vat.in', { direction: 'input' }), code('XX:vat.ic', { direction: 'input', category: 'intra_community', rate: 1000 }), code('XX:vat.foreign', { direction: 'input', category: 'reverse_charge', rate: 2000 }), code('XX:vat.none', { direction: 'input', category: 'exempt', rate: 0 })],
+    codes: () => [code('XX:vat.std'), code('XX:vat.in', { direction: 'input' }), code('XX:vat.ic', { direction: 'input', category: 'intra_community', rate: 1000 }), code('XX:vat.foreign', { direction: 'input', category: 'reverse_charge', rate: 2000 }), code('XX:vat.none', { direction: 'input', category: 'exempt', rate: 0 }), code('XX:vat.excl', { direction: 'input', inputDeductible: false }), code('XX:vat.ic_low', { direction: 'input', category: 'intra_community', rate: 500 }), code('XX:vat.ic_excl', { direction: 'input', category: 'intra_community', rate: 1000, inputDeductible: false }), code('XX:vat.foreign_excl', { direction: 'input', category: 'reverse_charge', rate: 2000, inputDeductible: false })],
     taxPointDate: (input) => ({ date: input.paymentDate, assumed: false, source }),
     resolve: NO_INVOICING.resolve,
     rateDate: (input) => ({ date: input.supplyDate ?? input.paymentDate, assumed: false, source }),
@@ -483,6 +483,79 @@ describe('a note on the document', () => {
     const got = await run(env, 'receipt.get', { id: receipt['id'] });
     expect(got['lines']).toEqual([expect.objectContaining({ net: 10000, tax: 0, taxCodeKey: 'XX:vat.ic' })]);
     expect((got['extraction'].fields as { name: string; reasons: string[] }[]).find((entry) => entry.name === 'lineTaxCodes')).toMatchObject({ reasons: ['from_document_note'] });
+  });
+});
+
+describe('the owed code of a proposal and the category (ADR-0070)', () => {
+  const zero = (taxNote: string) =>
+    reading({
+      supplierVatId: { value: 'DE123456789', confidence: 0.95, reasons: ['grounded'] },
+      net: { value: 10000, confidence: 0.9, reasons: ['grounded', 'zero_tax_stated'] },
+      tax: { value: 0, confidence: 0.9, reasons: ['grounded', 'zero_tax_stated'] },
+      gross: { value: 10000, confidence: 0.9, reasons: ['grounded', 'zero_tax_stated'] },
+      taxBreakdown: { value: [{ rateBp: 0, base: 10000, tax: 0 }], confidence: 0.9, reasons: ['grounded', 'arithmetic_ok', 'zero_tax_stated'] },
+      taxNote: { value: taxNote as 'intra_community_supply', confidence: 1, reasons: ['grounded'] },
+    });
+
+  const proposedWith = async (history: { category: 'car' | 'other' | null; taxCodeKey: string | null }[], note = 'intra_community_supply') => {
+    const env = setup();
+    const accounts = {
+      car: await env.ledger.createAccount({ key: 'car', name: 'car', kind: 'expense', defaultTaxCode: 'XX:vat.excl' }),
+      other: await env.ledger.createAccount({ key: 'other', name: 'other', kind: 'expense', defaultTaxCode: 'XX:vat.in' }),
+    };
+    env.receipts.supplierHistory = async () =>
+      history.map((entry, index) => ({
+        id: `h${index}`,
+        issueDate: '2026-10-20',
+        createdAt: '2026-10-21T10:00:00Z',
+        supplierName: null,
+        supplierVatId: 'DE123456789',
+        lines: [{ position: 1, accountId: entry.category === null ? null : accounts[entry.category].id, taxCodeKey: entry.taxCodeKey, net: 5000, tax: 0, description: null }],
+      }));
+    const receipt = (await capture(env, samplePdf('adr70')))['receipt'];
+    await storeRules(env, receipt, zero(note));
+    const got = await run(env, 'receipt.get', { id: receipt['id'] });
+    const field = (got['extraction'].fields as { name: string; reasons: string[] }[]).find((entry) => entry.name === 'lineTaxCodes');
+    return { key: got['lines'][0].taxCodeKey as string, reasons: field?.reasons };
+  };
+
+  it('takes the deductible acquisition code with the highest rate without history', async () => {
+    expect(await proposedWith([])).toEqual({ key: 'XX:vat.ic', reasons: ['from_document_note'] });
+  });
+
+  it('takes the one acquisition code the earlier receipts agree on', async () => {
+    expect(await proposedWith([{ category: null, taxCodeKey: 'XX:vat.ic_low' }])).toEqual({ key: 'XX:vat.ic_low', reasons: ['from_history'] });
+    expect(await proposedWith([{ category: null, taxCodeKey: 'XX:vat.ic_low' }, { category: null, taxCodeKey: 'XX:vat.ic' }])).toEqual({ key: 'XX:vat.ic', reasons: ['from_document_note'] });
+    // a code of another kind is no acquisition code
+    expect((await proposedWith([{ category: null, taxCodeKey: 'XX:vat.none' }])).key).toBe('XX:vat.ic');
+  });
+
+  it('takes the sibling without deduction where the category excludes it', async () => {
+    expect((await proposedWith([{ category: 'car', taxCodeKey: null }])).key).toBe('XX:vat.ic_excl');
+    expect((await proposedWith([{ category: 'other', taxCodeKey: null }])).key).toBe('XX:vat.ic');
+    expect((await proposedWith([{ category: 'car', taxCodeKey: null }], 'third_country_without_tax')).key).toBe('XX:vat.foreign_excl');
+    // no sibling at this rate: the code stays (and the check says so)
+    expect((await proposedWith([{ category: 'car', taxCodeKey: 'XX:vat.ic_low' }])).key).toBe('XX:vat.ic_low');
+  });
+
+  it('warns when a person keeps the deductible code on such a category, not for a small business', async () => {
+    const warned = async (scheme: string, taxCodeKey: string, category: 'car' | 'other') => {
+      const env = setup();
+      const accounts = {
+        car: await env.ledger.createAccount({ key: 'car', name: 'car', kind: 'expense', defaultTaxCode: 'XX:vat.excl' }),
+        other: await env.ledger.createAccount({ key: 'other', name: 'other', kind: 'expense', defaultTaxCode: 'XX:vat.in' }),
+      };
+      await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: scheme, vatBasis: 'cash', vatFilingFrequency: scheme === 'XX:small' ? 'none' : 'quarterly', profitVatTreatment: 'net' });
+      const id = (await capture(env, samplePdf('warn')))['receipt']['id'] as string;
+      await run(env, 'receipt.update', { id, issueDate: '2026-03-10', currency: 'EUR', lines: [{ description: 'Lease', accountId: accounts[category].id, taxCodeKey, net: 4000, tax: 0 }] });
+      const got = await run(env, 'receipt.get', { id });
+      return (got['checks'] as { code: string; severity: string }[]).filter((check) => check.code === 'owed_tax_deducted_on_excluded_category').map((check) => check.severity);
+    };
+    expect(await warned('XX:standard', 'XX:vat.ic', 'car')).toEqual(['warning']);
+    expect(await warned('XX:standard', 'XX:vat.foreign', 'car')).toEqual(['warning']);
+    expect(await warned('XX:standard', 'XX:vat.ic_excl', 'car')).toEqual([]);
+    expect(await warned('XX:standard', 'XX:vat.ic', 'other')).toEqual([]);
+    expect(await warned('XX:small', 'XX:vat.ic', 'car')).toEqual([]);
   });
 });
 

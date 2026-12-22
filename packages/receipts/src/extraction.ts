@@ -67,6 +67,8 @@ export interface DocumentNoteCode {
   readonly taxCodeKey: string;
   /** The earlier receipts of the supplier gave this code, not the note by itself. */
   readonly fromHistory?: boolean;
+  /** The code for a line with this category, where it is another one than `taxCodeKey`: the sibling without input tax deduction (ADR-0070). */
+  readonly codeFor?: (accountId: string | null) => string;
 }
 
 /** The longest description a line holds. */
@@ -383,18 +385,21 @@ const reasonsOfCodes = (codes: readonly { source: LineTaxCodeSource }[]): string
  * history or the category default proposed there. Lines with tax keep their rules. The amounts of the line stay as read. Recorded in `lineTaxCodes`
  * with the source `document_note` (`no_tax_shown` for a parking ticket, `foreign_supplier` or `history` for a supplier outside the EU); the field stands also when no category was assigned.
  */
-function applyDocumentNote(lines: NewReceiptLine[], { note, taxCodeKey, fromHistory }: DocumentNoteCode, fields: StoredExtractionField[]): void {
+function applyDocumentNote(lines: NewReceiptLine[], { note, taxCodeKey, fromHistory, codeFor }: DocumentNoteCode, fields: StoredExtractionField[]): void {
   const source: LineTaxCodeSource = fromHistory === true ? 'history' : note === 'parking_without_tax' ? 'no_tax_shown' : note === 'third_country_without_tax' ? 'foreign_supplier' : 'document_note';
   const noted: number[] = [];
+  const keys = new Map<number, string>();
   lines.forEach((line, index) => {
     if (line.tax !== 0 || line.net === 0) return;
-    lines[index] = { ...line, taxCodeKey };
+    const key = codeFor?.(line.accountId) ?? taxCodeKey;
+    lines[index] = { ...line, taxCodeKey: key };
     noted.push(index + 1);
+    keys.set(index + 1, key);
   });
   if (noted.length === 0) return;
   const at = fields.findIndex((field) => field.name === 'lineTaxCodes');
   const before = at >= 0 && Array.isArray(fields[at]?.value) ? (fields[at]?.value as { position: number; taxCodeKey: string; source: LineTaxCodeSource }[]) : [];
-  const codes = [...before.filter((entry) => !noted.includes(entry.position)), ...noted.map((position) => ({ position, taxCodeKey, source }))].sort((a, b) => a.position - b.position);
+  const codes = [...before.filter((entry) => !noted.includes(entry.position)), ...noted.map((position) => ({ position, taxCodeKey: keys.get(position) as string, source }))].sort((a, b) => a.position - b.position);
   const field: StoredExtractionField = { name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) };
   if (at >= 0) fields[at] = field;
   else fields.push(field);
