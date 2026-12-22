@@ -62,6 +62,11 @@ Built on 2026-12-05, before the owner's first real import:
   into receipts that share the file
   ([ADR-0066](adr/0066-one-file-with-several-documents.md), "As built" has
   the limits). Never tried through the server with a real file
+- Documents of closed imported years can be found: an archive of issued
+  invoices with their original PDF, filled by the import or afterwards;
+  tabs and text search for receipts
+  ([ADR-0067](adr/0067-documents-of-closed-years-can-be-found.md), "As
+  built" has the limits). Never run with a real export
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

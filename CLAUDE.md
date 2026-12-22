@@ -1712,7 +1712,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - The name of a line is bold by default (built 2026-12-22, no migration, ADR-0054 last "As built"): for all kinds of
   documents; a layout with an explicit `nameBold: false` stays regular; issued documents keep their frozen layout.
 
+- Documents of closed imported years (ADR-0067, built 2026-12-22, migration 0111, limits in its "As built"): issued invoices of closed years lie in
+  a table of their own (`archived_invoice`), tab "Archiv" under "Rechnungen", a notice on the other tabs while searching; filled by the import or
+  afterwards by `import_draft.archive_invoices`; receipts have the tabs "Übernommen" and "Alle" and a text search. Never run with the real export;
+  not in the handover package, on the contact's page or in the bank matching; the receipt tabs were not looked at by eye or on a phone, no English
+  screen was; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Documents of closed years (ADR-0067, 2026-12-22): `pnpm db:migrate` (migration 0111), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Import aus dem alten System", step "Import starten", press "Rechnungen nachholen" (the
+  export must still be there with all PDFs, else fetch it again; cut-over date and last closed year as in the import). Then search an old invoice
+  under "Rechnungen", open it with its PDF, and look at "Belege, Übernommen" and "Alle" with a search. Say whether the archive belongs in the
+  handover package and on the contact's page.
 
 - Bold name of a line (2026-12-22): restart the server (no migration, no `pnpm web:build`); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open the preview of an invoice draft: the name should be bold. If not, look at the

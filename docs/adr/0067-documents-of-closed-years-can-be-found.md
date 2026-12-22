@@ -1,6 +1,6 @@
 # ADR-0067: Documents of closed years can be found
 
-- Status: accepted (2026-12-22)
+- Status: accepted and built (2026-12-22)
 - Decided by: the owner reported that invoices of the closed imported years
   cannot be found and chose to have both parts built (2026-12-22).
 - Changes: ADR-0017 point 5 (now also true for issued invoices), spike 0017
@@ -48,7 +48,8 @@ run, the list hides the archived copy.
 
 ### 3. Filled by the import, and afterwards
 
-The import run writes the archive after the contacts. For an import that is
+The import run writes the archive at its end, so that every document and
+receipt gets its file first. For an import that is
 done, `import_draft.archive_invoices` writes the archive only, from the export
 of the import draft, after checking its seal. It creates no entry, no account
 and no contact, changes no year, and running it again adds only what is
@@ -78,3 +79,22 @@ missing. Repeating the whole import for this would touch open years.
 - **Income receipts of status `imported`**: no new table, but an issued
   invoice is no receipt, and it would stand under "Belege".
 - **Search the journal text**: finds the number only, no customer and no PDF.
+
+## As built (2026-12-22)
+
+Migration 0111; commands `archived_invoice.import | list | get | get_file`,
+`import_draft.archive_invoices`, `--only-invoice-archive` on the command
+line; the archive-only run records no import run (its state lives in the
+server's memory). Limits:
+
+- Never run with a real export. Without the PDFs in the export
+  (`--all-files`) the archived invoice has no file.
+- An invoice without a readable date is not archived, only counted.
+- A PDF whose bytes belong to another file is not stored a second time; the
+  archived invoice then has no file.
+- An archived invoice is never corrected or removed; a contact that is
+  linked later does not reach it.
+- Not in the handover package, not on the contact's page, not in the
+  matching of the bank page.
+- The offer in the import step stays when the archive refuses an invoice.
+- A receipt of status `duplicate` shows in the tab "Alle" only.
