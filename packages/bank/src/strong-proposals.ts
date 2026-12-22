@@ -116,6 +116,7 @@ export async function computeStrongProposals(
         clear: isClearProposal({
           winner,
           step,
+          documentNumberInText: candidate.number !== null && findNumber([candidate.number], remittancesOf(transaction)) !== undefined,
           candidateCount: forward.ranked.filter((entry) => entry.step !== 6).length,
           transactionCurrency: transaction.currency,
           documentCurrency: candidate.currency,
