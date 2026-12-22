@@ -1756,14 +1756,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   field in every tool schema. The sentences were not read by the owner.
 
 - Explanations behind an "i" (built 2026-12-23, web only, no migration, `ui/FieldHead.tsx`, prop `info` of `Field`, `TextField` and `DateField`):
-  on the receipt review the help of a field and the reason of its mark stand behind an "i", the mark at the right edge of the label's row. Only the
-  part "Angaben auf dem Beleg": the marks and hints of the amounts, the series template and all other pages stand as before. Every "i" is one
-  more stop for Tab; a frozen receipt shows none; not tried on a real phone or with a screen reader; the sentences are the old ones.
+  on the receipt review the help of a field and the reason of its mark stand behind an "i", the mark at the right edge of the label's row; since the
+  same day in the amounts too (`AmountBlock`, so also for bank bookings without a receipt and series templates), with "Wie bisher" for a proposal
+  from the supplier history and the reason of the lines' mark behind the "i" of "Beträge". In sight stay errors, warnings, why a switch is blocked,
+  hints with a link and the useful life without a source. Every "i" is one more stop for Tab (about four per line, more with a private share or
+  an asset); a frozen receipt shows none;
+  the booking dialog and other pages stand as before; not tried on a real phone or with a screen reader; the new short sentences were not read
+  by the owner.
 
 ## Waiting for the owner
 
 - Explanations behind an "i" (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open a
-  receipt with "Bitte prüfen", press the "i" with the mouse and on the phone. Say whether the hints and marks of the amounts should follow.
+  receipt with "Bitte prüfen", press the "i" with the mouse and on the phone. Look at the amounts too: a category from earlier receipts says "Wie bisher".
 
 - No VAT with reverse charge and intra-Community acquisition (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On a receipt in review choose "Innergemeinschaftlicher Erwerb": rate and tax give way to a sentence and

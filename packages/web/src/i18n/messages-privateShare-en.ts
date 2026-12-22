@@ -49,6 +49,7 @@ export const privateShareEn = {
   'privateShare.default.other': 'The category "{category}" has {percent} as its default private share. This line has another share.',
   'privateShare.default.save': 'Save as the default for this category',
   'privateShare.default.remove': 'Remove the default',
+  'privateShare.default.about': 'Default of the category',
   'privateShare.default.help': 'The default of the category "{category}" applies to future receipts once you choose this category. It changes no receipt that exists.',
   'privateShare.default.saved': 'Default for "{category}" saved.',
   'privateShare.default.removed': 'Default for "{category}" removed.',

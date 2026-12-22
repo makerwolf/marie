@@ -199,6 +199,7 @@ Hat der Beleg mehrere Dateien, zeigt die Leiste über dem Dokument sie alle ([Me
 Ein **i** neben dem Namen eines Feldes öffnet eine kurze Erklärung; Escape, ein Klick daneben oder Scrollen schließt sie
 wieder. Hat MARIE den Wert vorgeschlagen, steht rechts in derselben Zeile, wie sicher er ist (**Im Dokument gefunden**,
 **Bitte prüfen**, **Unsicher**); den Grund für „Bitte prüfen“ und „Unsicher“ nennt das **i**.
+Der Block **Beträge** hält es ebenso.
 
 | Feld | Hinweis |
 |---|---|
@@ -275,7 +276,7 @@ auf dem Beleg die UID-Nummer oder der Name des Lieferanten steht.
   sind; sonst der übliche Code der Kategorie, wenn sein Satz zur Zeile passt. Bei einer Zeile ohne Steuer (0 %)
   schlägt MARIE nie einen Code vor, und aus dem Satz allein leitet es keinen ab.
 - Die Vorschläge stehen nur in **leeren** Feldern und nie über einem Wert, den Sie oder das Auslesen gesetzt haben.
-  Jedes vorgeschlagene Feld trägt den Hinweis **Wie bei früheren Belegen dieses Lieferanten**; er verschwindet, sobald
+  Jedes vorgeschlagene Feld trägt rechts neben seinem Namen den Hinweis **Wie bisher**; er verschwindet, sobald
   Sie das Feld ändern. Eine vorgeschlagene Kategorie bringt ihren Privatanteil mit, wie eine gewählte.
 - Die Vorschläge sind noch nicht gespeichert. **Speichern** und **Als bereit markieren** speichern sie wie Ihre eigenen
   Eingaben. Eine Seite, die nur Vorschläge enthält, fragt beim Verlassen nicht nach ungespeicherten Änderungen; die
@@ -287,12 +288,12 @@ auf dem Beleg die UID-Nummer oder der Name des Lieferanten steht.
 
 Liest ein lokales Modell den Beleg ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)), schlägt es auch vor,
 **was gekauft wurde**, und MARIE ordnet das einer **Kategorie** zu: Eine Zeile „Diesel“ kommt mit der Kategorie
-„Kfz-Kosten“ und deren üblichem **Steuercode** an. Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs
-vorgeschlagen, bitte prüfen**, ein Steuercode aus der Kategorie den Hinweis **Aus der Kategorie vorgeschlagen, bitte
-prüfen**; beide zählen im Kasten oben (**Bitte prüfen Sie # Felder.**). Haben frühere Belege desselben Lieferanten
+„Kfz-Kosten“ und deren üblichem **Steuercode** an. Beide Felder tragen den Hinweis **Bitte
+prüfen**; das **i** daneben sagt, woher der Vorschlag kommt (**Aus dem Inhalt des Belegs vorgeschlagen.**, **Aus der
+Kategorie vorgeschlagen.**). Beide zählen im Kasten oben (**Bitte prüfen Sie # Felder.**). Haben frühere Belege desselben Lieferanten
 dieselbe Kategorie, übernimmt MARIE diese Kategorie, auch wenn der Inhalt eine andere nahelegt (ein Parkschein, den Sie
 bisher als „Kfz-Kosten“ gebucht haben, bleibt dort und landet nicht bei „Reisekosten“); die Zeile trägt dann den ruhigen
-Hinweis **Wie bei früheren Belegen dieses Lieferanten**, auch nach dem Neuladen der Seite. Stimmen die früheren Belege
+Hinweis **Wie bisher**, auch nach dem Neuladen der Seite. Stimmen die früheren Belege
 nicht überein, entscheidet der Inhalt. Frühere Belege, deren Kategorie es nicht mehr gibt (archiviert), zählen dabei
 nicht mit. Die Hinweise verschwinden, sobald Sie das Feld ändern.
 

@@ -46,6 +46,11 @@
   gap: var(--space-3);
 }
 
+/* The mark of one field wraps below its label: the two inputs stand level all the same, unless a note stands under one of them. */
+.lineGrid:not(:has(.warn, :global(.field-error), :global(.hint))) {
+  align-items: end;
+}
+
 /* Each field spans four rows (label, input, the note "berechnet", an error) that it shares with the others through a
    subgrid, so the inputs stand on one line also when one label wraps and another does not. */
 .amountRow {
