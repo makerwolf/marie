@@ -196,6 +196,10 @@ Hat der Beleg mehrere Dateien, zeigt die Leiste über dem Dokument sie alle ([Me
 Über den Feldern steht **Ausgabe oder Einnahme** mit der Richtung des Belegs. Siehe
 [Einnahmebelege](#einnahmebelege) für die Einnahme und den Wechsel der Richtung.
 
+Ein **i** neben dem Namen eines Feldes öffnet eine kurze Erklärung; Escape, ein Klick daneben oder Scrollen schließt sie
+wieder. Hat MARIE den Wert vorgeschlagen, steht rechts in derselben Zeile, wie sicher er ist (**Im Dokument gefunden**,
+**Bitte prüfen**, **Unsicher**); den Grund für „Bitte prüfen“ und „Unsicher“ nennt das **i**.
+
 | Feld | Hinweis |
 |---|---|
 | **Art des Belegs** | **Rechnung**, **Kassabon**, **Gutschrift**, **Sonstiger Beleg**. Beträge einer Gutschrift tragen Sie positiv ein; die Buchung kehrt sie um. |

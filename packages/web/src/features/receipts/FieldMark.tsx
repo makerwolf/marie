@@ -1,4 +1,5 @@
-import { useI18n } from '../../i18n';
+import type { ReactNode } from 'react';
+import { useI18n, type Translator } from '../../i18n';
 import { Icon, type IconName } from '../../ui/Icon';
 import type { FieldMarkInfo } from './extractionModel';
 
@@ -9,7 +10,7 @@ const ICON: Record<FieldMarkInfo['level'], IconName> = { supported: 'check', che
  * `supported` is quiet (one short phrase); `check` and `doubt` add the most telling reason as a sentence. The field wires the
  * element to its input (`aria-describedby`), so a screen reader hears it with the field.
  */
-export function FieldMark({ info }: { info: FieldMarkInfo }) {
+export function FieldMark({ info, reasonElsewhere = false }: { info: FieldMarkInfo; /** The place shows the reason itself (`fieldInfo` behind the "i" of the field). */ reasonElsewhere?: boolean }) {
   const { t } = useI18n();
   // A name from the books was not found in the document: the quiet badge says where it comes from instead.
   const badge = info.source === 'books' && info.level === 'supported' ? t('extraction.mark.books') : t(`extraction.mark.${info.level}`);
@@ -20,8 +21,20 @@ export function FieldMark({ info }: { info: FieldMarkInfo }) {
         <span className="visually-hidden">{t('extraction.mark.prefix')}</span>
         <span>{badge}</span>
       </span>
-      {info.reason !== undefined && <span className="mark-reason">{t(`extraction.reason.${info.reason}`)}</span>}
+      {info.reason !== undefined && !reasonElsewhere && <span className="mark-reason">{t(`extraction.reason.${info.reason}`)}</span>}
     </span>
+  );
+}
+
+/** What stands behind the "i" of a field of the review: why its mark asks for a look, then what the field is for. Undefined when there is neither. */
+export function fieldInfo(mark: FieldMarkInfo | undefined, help: string | undefined, t: Translator['t']): ReactNode {
+  const reason = mark?.reason === undefined ? undefined : t(`extraction.reason.${mark.reason}`);
+  if (reason === undefined) return help;
+  return (
+    <>
+      <span className="info-tip-part">{reason}</span>
+      {help !== undefined && <span className="info-tip-part"> {help}</span>}
+    </>
   );
 }
 
