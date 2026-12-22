@@ -104,6 +104,17 @@
   gap: var(--space-3) var(--space-4);
 }
 
+/* Where the mark of one field wraps below its label, its neighbour moves down with it, so that the two inputs stand level. With an error or a
+   note under a field the rows start level instead. */
+.grid:not(:has(:global(.field-error), :global(.hint):not(:global(.hint-float)))) :global(.field) {
+  justify-content: flex-end;
+}
+
+/* The empty line for the reading of a date takes no room, not even the gap above it. */
+.grid :global(.hint-float) {
+  margin-top: calc(-1 * var(--space-1));
+}
+
 /* A small remark in the header: where a receipt was imported from. */
 .importedTag {
   padding: 0 var(--space-2);

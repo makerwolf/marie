@@ -353,8 +353,8 @@ Zahl zeigt die Seite nicht.
 | Marke | Bedeutung |
 |---|---|
 | **Im Dokument gefunden** | Der Wert steht im Text des Dokuments und besteht die Prüfungen. Ruhig gehalten. |
-| **Bitte prüfen** | Der Wert ist nicht bestätigt; ein Satz nennt den auffälligsten Grund. |
-| **Unsicher** | Der Wert ist wenig verlässlich; ein Satz nennt den Grund. |
+| **Bitte prüfen** | Der Wert ist nicht bestätigt; der auffälligste Grund steht hinter dem **i** neben dem Feldnamen, bei Zeilen und Summen als Satz daneben. |
+| **Unsicher** | Der Wert ist wenig verlässlich; der Grund steht an derselben Stelle. |
 
 Die Gründe lauten zum Beispiel: Der Betrag ist negativ, die Art ist aber keine Gutschrift; die Summen gehen nicht
 auf; die Schreibweise ist nicht gültig (Aufbau oder Prüfziffer); das Fälligkeitsdatum liegt vor dem Belegdatum;
