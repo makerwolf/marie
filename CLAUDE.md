@@ -1745,7 +1745,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `tax_on_recipient_owed`). The account mapping of the import still accepts such a code for a source rate of 20 % (the receipt stays in review);
   one acquisition code at 20 % only (goods at 10, 13 or 4.9 % have none; asked, not decided); the deduction named follows the tax profile of
   today; seen in e2e screenshots only (German, light); the sentences were not read by the owner. Three entries booked the wrong way in 2026
-  were reversed on 2026-12-22, the corrected ones wait for the owner's approval to be posted; years to 2024 were not searched. At a load
+  were reversed and booked again on 2026-12-22; years to 2024 were not searched. At a load
   average of 30 to 89 (another session's e2e run) `backup-archive-service.test.ts`, `extraction-openai-job.test.ts` and
   `extraction-settings.test.ts` hit their 5 s limit in full `pnpm check` runs of that day; all passed alone and in the next full run.
 
