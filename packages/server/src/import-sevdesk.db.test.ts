@@ -138,7 +138,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect(draft[0]).toMatchObject({ origin: 'import', journal_entry_id: null, document_number: 'RN-5006' });
       for (const receipt of receipts.filter((receipt) => receipt.status !== 'needs_review')) expect(receipt).toMatchObject({ status: 'imported', origin: 'import', journal_entry_id: null });
       expect(await count(`SELECT count(*) AS n FROM receipt_file WHERE organization_id = $1`, [org.id])).toBe(9);
-      expect(await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1 AND source = 'import'`, [org.id])).toBe(9);
+      expect(await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1 AND source = 'import'`, [org.id])).toBe(11); // and two PDFs of the invoice archive
       const twoStep = receipts.find((receipt) => receipt.document_number === 'RN-5002');
       const detail = await run(org, 'receipt.get', { id: twoStep.id });
       expect(detail['entries']).toHaveLength(2);
@@ -329,6 +329,22 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
     });
   });
 
+  describe('the invoice archive alone (ADR-0067)', () => {
+    it('needs a completed import with the same dates and adds nothing to one that has its archive', async () => {
+      const org = await newOrg('Archive Only CLI');
+      const before = await cli(org, ['--only-invoice-archive']);
+      expect(before.code).not.toBe(0);
+      expect(before.err).toContain('no import of this organization was completed');
+      expect((await cli(org)).code).toBe(0);
+      const archived = () => count(`SELECT count(*) AS n FROM archived_invoice WHERE organization_id = $1`, [org.id]);
+      const written = await archived();
+      expect(written).toBeGreaterThan(0);
+      expect((await cli(org, ['--only-invoice-archive'])).code).toBe(0);
+      expect(await archived()).toBe(written);
+      expect((await cli(org, ['--only-invoice-archive'], { closedThrough: '2024' })).err).toContain('differ from the completed import');
+    });
+  });
+
   describe('tenants', () => {
     it('keep their external references apart: the same source ids in two organizations do not collide', async () => {
       const a = await newOrg('Tenant A');
@@ -336,9 +352,9 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect((await cli(a)).code).toBe(0);
       expect((await cli(b)).code).toBe(0);
       const mine = (org: Org) => inOrganization(t.app, org.id, async (client) => Number((await client.query(`SELECT count(*) AS n FROM external_reference`)).rows[0].n));
-      // 34 of the accounts, receipts (the draft voucher included) and entries, and the 5 contacts
-      expect(await mine(a)).toBe(41);
-      expect(await mine(b)).toBe(41);
+      // 34 of the accounts, receipts (the draft voucher included) and entries, the 5 contacts and 2 archived invoices
+      expect(await mine(a)).toBe(43);
+      expect(await mine(b)).toBe(43);
       // the other tenant's references are not visible, and cannot be written
       await expect(
         inOrganization(t.app, a.id, (client) =>

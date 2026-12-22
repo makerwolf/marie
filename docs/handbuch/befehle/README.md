@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 291 Befehle in 51 Gruppen.
+Stand: 296 Befehle in 52 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -28,6 +28,7 @@ Stand: 291 Befehle in 51 Gruppen.
 | [`account.*`](account.md) | 5 | [Journal und Kontenplan](../journal.md) |
 | [`agent.*`](agent.md) | 3 | [Agenten](../agenten.md) |
 | [`annual_report.*`](annual_report.md) | 3 | – |
+| [`archived_invoice.*`](archived_invoice.md) | 4 | – |
 | [`asset.*`](asset.md) | 13 | [Anlagen](../anlagen.md) |
 | [`audit.*`](audit.md) | 1 | [Journal und Kontenplan](../journal.md) |
 | [`bank_account.*`](bank_account.md) | 3 | [Bank](../bank.md) |
@@ -51,7 +52,7 @@ Stand: 291 Befehle in 51 Gruppen.
 | [`handover.*`](handover.md) | 1 | – |
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
 | [`import.*`](import.md) | 9 | [Umstieg von sevdesk](../import-sevdesk.md) |
-| [`import_draft.*`](import_draft.md) | 27 | [Umstieg von sevdesk](../import-sevdesk.md) |
+| [`import_draft.*`](import_draft.md) | 28 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`inquiry.*`](inquiry.md) | 13 | – |
 | [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
@@ -100,15 +101,15 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `extraction_provider:write` | 4 | ja | – | – | – |
 | `extraction_settings:write` | 2 | ja | – | – | – |
 | `file_access:read` | 1 | ja | – | – | – |
-| `files:read` | 3 | ja | ja | ja | ja |
+| `files:read` | 4 | ja | ja | ja | ja |
 | `filings:write` | 7 | ja | ja | – | ja |
 | `handover:export` | 1 | ja | ja | ja | ja |
 | `import:read` | 13 | ja | ja | ja | ja |
-| `import:write` | 30 | ja | ja | – | – |
+| `import:write` | 32 | ja | ja | – | – |
 | `inquiries:read` | 6 | ja | ja | ja | ja |
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
-| `invoices:read` | 20 | ja | ja | ja | ja |
+| `invoices:read` | 22 | ja | ja | ja | ja |
 | `invoices:write` | 15 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
@@ -138,6 +139,10 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`annual_report.export`](annual_report.md#annual_reportexport) | `ledger:read` | `read` |
 | [`annual_report.get`](annual_report.md#annual_reportget) | `ledger:read` | `read` |
 | [`annual_report.lines`](annual_report.md#annual_reportlines) | `ledger:read` | `read` |
+| [`archived_invoice.get`](archived_invoice.md#archived_invoiceget) | `invoices:read` | `read` |
+| [`archived_invoice.get_file`](archived_invoice.md#archived_invoiceget_file) | `files:read` | `read` |
+| [`archived_invoice.import`](archived_invoice.md#archived_invoiceimport) | `import:write` | `irreversible` |
+| [`archived_invoice.list`](archived_invoice.md#archived_invoicelist) | `invoices:read` | `read` |
 | [`asset.classes`](asset.md#assetclasses) | `ledger:read` | `read` |
 | [`asset.dismiss_candidate`](asset.md#assetdismiss_candidate) | `ledger:post` | `draft` |
 | [`asset.dispose`](asset.md#assetdispose) | `ledger:post` | `book` |
@@ -238,6 +243,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`import_draft.account_mapping`](import_draft.md#import_draftaccount_mapping) | `import:read` | `read` |
 | [`import_draft.account_mapping_context`](import_draft.md#import_draftaccount_mapping_context) | `import:read` | `read` |
 | [`import_draft.account_mapping_positions`](import_draft.md#import_draftaccount_mapping_positions) | `import:read` | `read` |
+| [`import_draft.archive_invoices`](import_draft.md#import_draftarchive_invoices) | `import:write` | `irreversible` |
 | [`import_draft.bank_mapping`](import_draft.md#import_draftbank_mapping) | `import:read` | `read` |
 | [`import_draft.cancel_fetch`](import_draft.md#import_draftcancel_fetch) | `import:write` | `draft` |
 | [`import_draft.company_proposal`](import_draft.md#import_draftcompany_proposal) | `import:read` | `read` |

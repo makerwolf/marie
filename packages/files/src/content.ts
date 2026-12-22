@@ -16,7 +16,7 @@ export interface LocatedFile {
   readonly originalName: string;
   readonly storageKey: string;
   /** The record the file belongs to. */
-  readonly owner: { readonly kind: 'receipt' | 'document' | 'bank_statement'; readonly id: string };
+  readonly owner: { readonly kind: 'receipt' | 'document' | 'bank_statement' | 'archived_invoice'; readonly id: string };
 }
 
 /** Finds a file by its own id and says which record owns it. Implemented by the database package. */
@@ -55,7 +55,7 @@ async function recordAccess(context: HandlerContext, file: LocatedFile, kindOpti
     ...(actor.grantId !== undefined && { grantId: actor.grantId }),
     channel: context.channel,
     fileId: file.id,
-    ...(file.owner.kind === 'receipt' ? { receiptId: file.owner.id } : file.owner.kind === 'bank_statement' ? { bankStatementId: file.owner.id } : { documentId: file.owner.id }),
+    ...(file.owner.kind === 'receipt' ? { receiptId: file.owner.id } : file.owner.kind === 'bank_statement' ? { bankStatementId: file.owner.id } : file.owner.kind === 'archived_invoice' ? { archivedInvoiceId: file.owner.id } : { documentId: file.owner.id }),
   });
 }
 

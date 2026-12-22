@@ -47,7 +47,7 @@ import {
   registerTaxProfileCommands,
   registerVatReturnCommands,
 } from '@marie/ledger';
-import { CONTACT_STORE, ORGANIZATION_PROFILE_STORE, registerContactImportCommands } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, createInMemoryArchive, registerArchiveCommands, CONTACT_STORE, ORGANIZATION_PROFILE_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { samplePdf } from '@marie/files/testing';
 import { describe, expect, it } from 'vitest';
@@ -164,6 +164,7 @@ async function setup(options: Setup = {}) {
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
+  const archive = createInMemoryArchive();
   // no rate stored and none fetched: a booking by MARIE's rules for a foreign voucher is refused (fx_rate_missing)
   const fxRates = new InMemoryFxRateRepository();
   const contacts = inMemoryContactStore();
@@ -218,6 +219,7 @@ async function setup(options: Setup = {}) {
           [ORGANIZATION_PROFILE_STORE, { current: async () => undefined } as never],
           [BANK_ACCOUNT_STORE, banks],
           [BANK_STATEMENT_STORE, statements],
+          [ARCHIVED_INVOICE_STORE, archive],
           [FILE_STORE, files],
           [FILE_ACCESS_LOG, new InMemoryFileAccessLog(ORG)],
           [FILE_LOCATOR, { locate: async (fileId: string) => statements.locateFile(fileId) }],
@@ -237,6 +239,7 @@ async function setup(options: Setup = {}) {
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
   registerImportCommands(registry);
+  registerArchiveCommands(registry, countries);
   registerContactImportCommands(registry, countries);
   registerBankImportCommands(registry);
   const executor = new CommandExecutor({ registry, unitOfWork });

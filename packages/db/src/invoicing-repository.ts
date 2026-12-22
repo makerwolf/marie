@@ -479,7 +479,14 @@ export class PgDocumentRepository implements DocumentRepository {
             VALUES (${org}, ${input.pdf.sha256}, ${input.pdf.size}, ${input.pdf.mimeType}, ${input.pdf.originalName}, ${input.pdf.storageKey}, 'import', ${input.pdf.retainUntil}::date)
             ON CONFLICT (organization_id, sha256) DO NOTHING RETURNING id`.execute(this.#db)
         ).rows[0];
-        fileId = file?.id ?? null;
+        // The same bytes held by the invoice archive only (ADR-0067): the document takes that file too, its PDF is not lost to the archive copy.
+        const archived = file ?? (
+          await sql<{ id: string }>`
+            SELECT f.id FROM file f JOIN archived_invoice a ON a.organization_id = f.organization_id AND a.file_id = f.id
+            WHERE f.organization_id = ${org} AND f.sha256 = ${input.pdf.sha256}
+              AND NOT EXISTS (SELECT 1 FROM document d WHERE d.organization_id = f.organization_id AND d.rendered_pdf_file_id = f.id)`.execute(this.#db)
+        ).rows[0];
+        fileId = archived?.id ?? null;
       }
       await sql`
         UPDATE document SET status = 'issued', number = ${input.number}, rendered_pdf_file_id = ${fileId}, content_hash = ${fileId === null ? null : (input.pdf as { sha256: string }).sha256}

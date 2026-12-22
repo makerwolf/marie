@@ -22,6 +22,7 @@ export * from './filing-repository.js';
 export * from './import-draft-repository.js';
 export * from './import-repository.js';
 export * from './invoicing-repository.js';
+export * from './archived-invoice-repository.js';
 export * from './layout-repository.js';
 export * from './fx-rate-repository.js';
 export * from './ledger-repository.js';

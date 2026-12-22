@@ -33,7 +33,7 @@ import {
   registerTaxProfileCommands,
   registerVatReturnCommands,
 } from '@marie/ledger';
-import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, createInMemoryArchive, registerArchiveCommands, CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
 import { InMemoryReceiptRepository, RECEIPT_STORE, periodAt, registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
 import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contact-testing.js';
@@ -91,6 +91,7 @@ function setup() {
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
+  const archive = createInMemoryArchive();
   const contacts = inMemoryContactStore();
   const files = new InMemoryFileStore();
   const accessLog = new InMemoryFileAccessLog(ORG);
@@ -108,6 +109,7 @@ function setup() {
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
           [CONTACT_STORE, contacts],
+          [ARCHIVED_INVOICE_STORE, archive],
           [FILE_STORE, files],
           [FILE_ACCESS_LOG, accessLog],
         ]),
@@ -123,6 +125,7 @@ function setup() {
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries);
   registerImportCommands(registry);
+  registerArchiveCommands(registry, countries);
   registerContactImportCommands(registry, countries);
   const executor = new CommandExecutor({ registry, unitOfWork });
   return { ledger, receipts, imports, contacts, files, audit, accessLog, executor };

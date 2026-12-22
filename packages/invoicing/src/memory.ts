@@ -8,6 +8,7 @@ import { searchAmountOf } from '@marie/core';
 import { richTextToPlain } from '@marie/richtext';
 import { InvoicingError } from './errors.js';
 import type { DocumentLayoutRepository, FontRepository } from './layouts.js';
+import { createInMemoryArchive, type InMemoryArchive } from './memory-archive.js';
 import { createInMemoryFonts } from './memory-fonts.js';
 import { createInMemoryLayouts } from './memory-layouts.js';
 import type { DocumentDeliveryRecord, MailSettingsRecord, MailSettingsRepository } from './mail.js';
@@ -63,6 +64,8 @@ export interface MemoryOptions {
   readonly clock?: () => Date;
   /** A generator for ids; the default makes ordered UUID-shaped strings. */
   readonly newId?: () => string;
+  /** Whether the source invoice of an archived row is also a document of MARIE (the archive list then hides it). */
+  readonly archivedIsDocument?: (archivedInvoiceId: string) => Promise<boolean>;
   /** What the numbering of a pattern is checked against; the country module's constraints. */
   readonly constraints: Parameters<typeof parsePattern>[2];
   /** When a file of a revision first left MARIE, from the file access log; the in-memory tests wire their log in here. */
@@ -102,6 +105,7 @@ export interface InMemoryInvoicing {
   readonly contacts: ContactRepository;
   readonly items: ItemRepository;
   readonly documents: DocumentRepository;
+  readonly archive: InMemoryArchive;
   readonly mailSettings: MailSettingsRepository;
   readonly layouts: DocumentLayoutRepository;
   readonly fonts: FontRepository;
@@ -989,5 +993,11 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     return undefined;
   }
 
-  return { profiles, contacts, items, documents, mailSettings, layouts, fonts, paymentReversalBlocker };
+  const archive = createInMemoryArchive({
+    newId: id,
+    contactName: async (contactId) => contactRows.get(contactId)?.name ?? null,
+    ...(options.archivedIsDocument !== undefined && { isDocument: options.archivedIsDocument }),
+  });
+
+  return { profiles, contacts, items, documents, archive, mailSettings, layouts, fonts, paymentReversalBlocker };
 }

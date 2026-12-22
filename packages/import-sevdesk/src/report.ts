@@ -206,6 +206,19 @@ export interface AppliedTaxOffice {
   readonly years: readonly AppliedTaxOfficeYear[];
 }
 
+export interface AppliedInvoiceArchive {
+  /** Invoices the plan puts into the archive, those that turn out to be documents included. */
+  readonly planned: number;
+  readonly created: number;
+  readonly existing: number;
+  /** New rows that have their PDF. */
+  readonly withFile: number;
+  /** Left out because they are (or become) documents of MARIE. */
+  readonly skipped: number;
+  /** Refusals of `archived_invoice.import`, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -228,6 +241,8 @@ export interface AppliedSummary {
   readonly openInvoices?: AppliedOpenInvoices;
   /** Only with an invoice mapping that planned estimates. */
   readonly estimates?: AppliedEstimates;
+  /** Only when the plan has invoices for the invoice archive (ADR-0067). */
+  readonly invoiceArchive?: AppliedInvoiceArchive;
   /** Only when the plan has receipt series. */
   readonly receiptSeries?: AppliedReceiptSeries;
   /** Only when the plan has settlements that can be applied. */
@@ -270,6 +285,9 @@ export interface ImportReport {
     readonly partsWithStock: number;
     /** The vouchers that are drafts in the old system and come in as receipts in review (ADR-0042). */
     readonly draftVouchers: number;
+    /** The issued invoices for the invoice archive (ADR-0067), and how many of them have a PDF. */
+    readonly archivedInvoices: number;
+    readonly archivedInvoicesWithFile: number;
     readonly entries: number;
     readonly entryLines: number;
     readonly years: readonly YearSummary[];
@@ -384,6 +402,8 @@ export function buildReport(
       items: plan.items.length,
       partsWithStock: plan.partsWithStock,
       draftVouchers: plan.draftVouchers.length,
+      archivedInvoices: plan.archivedInvoices.length,
+      archivedInvoicesWithFile: plan.archivedInvoices.filter((invoice) => invoice.fileName !== null).length,
       entries: plan.entries.length,
       entryLines: plan.entries.reduce((sum, entry) => sum + entry.lines.length, 0),
       years: plan.years,
@@ -426,6 +446,7 @@ export function formatReport(report: ImportReport): string {
   lines.push(`  receipts: ${planned.receipts} (${planned.receiptsWithFile} with a file)`);
   lines.push(`  contacts: ${planned.contacts}${report.mode === 'dry_run' ? ' (planned, nothing is written)' : ''}`);
   lines.push(`  items: ${planned.items}${report.mode === 'dry_run' ? ' (planned, nothing is written)' : ''}; parts with stock keeping: ${planned.partsWithStock} (the stock is not taken over)`);
+  lines.push(`  invoice archive: ${planned.archivedInvoices} invoices of closed years (${planned.archivedInvoicesWithFile} with a PDF)`);
   lines.push(`  entries: ${planned.entries} (${planned.entryLines} lines)`);
   lines.push(`  closed through: ${report.closedThroughYear ?? 'none'}`);
   lines.push(`  years to close: ${planned.yearsToClose.length === 0 ? 'none' : planned.yearsToClose.join(', ')}`);
@@ -562,6 +583,11 @@ export function formatReport(report: ImportReport): string {
         const refused = Object.entries(year.refused).map(([reason, count]) => `${reason} ${count}`);
         lines.push(`    ${year.year}: ${year.applied} applied, ${year.existing} already there, ${year.skipped} skipped; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`);
       }
+    }
+    if (applied.invoiceArchive !== undefined) {
+      const archive = applied.invoiceArchive;
+      const refused = Object.entries(archive.refused).map(([reason, count]) => `${reason} ${count}`);
+      lines.push(`  invoice archive: ${archive.created} added (${archive.withFile} with a PDF), ${archive.existing} already there, ${archive.skipped} are documents; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`);
     }
     lines.push(`  years closed: ${applied.yearsClosed.length === 0 ? 'none' : applied.yearsClosed.join(', ')}${applied.yearsLeftOpen.length > 0 ? `; left open: ${applied.yearsLeftOpen.join(', ')}` : ''}`);
   }
