@@ -1724,6 +1724,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   not looked at by eye; the sentences were not read by the owner. In the full e2e run `receipt-files.spec.ts` "the second page is taken over ..."
   failed once (PageDown did not move to page 2) and passed three times alone.
 
+- Review before 2026.12.0-alpha.6 (2026-12-22, two read-only passes over the changes since alpha.5): one fault fixed before the release: the rule
+  that books by itself took a payment reference in the text for the number of the document (a reference is often the same every month); it now
+  wants the receipt's own number (`documentNumberInText`). Open, read from the code only: who removes the link of an entry the rule booked
+  (`bank_transaction.unmatch`) and then reverses the entry leaves a movement without any link, so the next fetch may book the same pair
+  again (reversing alone is safe); a title added by "Titel nachholen" to an issued document is printed if that document is reopened and issued
+  again.
+
 ## Waiting for the owner
 
 - Titles of invoices (ADR-0068, 2026-12-22): `pnpm db:migrate` (migration 0112), `pnpm web:build`, restart the server; the VM:

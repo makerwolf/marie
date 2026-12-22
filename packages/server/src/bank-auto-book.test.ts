@@ -128,6 +128,19 @@ describe('the clear proposals booked by themselves (in memory, Austrian module)'
     expect(JSON.stringify(event?.output)).toContain(receiptId);
   });
 
+  it('does not book by the payment reference alone, which is often the same every month: the open payment of the month before stays with the person', async () => {
+    await switchOn();
+    await seed([{ amount: -120_00, bookingDate: '2026-04-05', remittance: 'Kundennummer 1234567' }]);
+    const receiptId = await readyReceipt({ paymentHints: { reference: '1234567' } });
+    const out = await upload([['R1', -5_00, '2026-05-14', 'Kaffee']]);
+    expect(out).toMatchObject({ autoBooked: 0, autoRefused: 0 });
+    expect((await transactions())[0]).toMatchObject({ state: 'open' });
+    expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ status: 'ready' });
+    // it is still proposed as very likely
+    const proposals = (await run(env, 'bank_transaction.strong_proposals', {}))['proposals'] as Row[];
+    expect(proposals).toMatchObject([{ kind: 'document', clear: false, suggestion: { id: receiptId, step: 1 } }]);
+  });
+
   it('books an invoice paid by a credit the same way', async () => {
     await switchOn();
     const contactId = (await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;

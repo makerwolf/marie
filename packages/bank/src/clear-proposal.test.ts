@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isClearProposal, type ClearInput } from './clear-proposal.js';
 
-const clear: ClearInput = { winner: 'document', step: 1, candidateCount: 1, transactionCurrency: 'EUR', baseCurrency: 'EUR', linkCount: 0 };
+const clear: ClearInput = { winner: 'document', step: 1, documentNumberInText: true, candidateCount: 1, transactionCurrency: 'EUR', baseCurrency: 'EUR', linkCount: 0 };
 
 describe('isClearProposal', () => {
   it('holds for a single document found by its number and amount, alone, in the base currency, untouched', () => {
@@ -14,6 +14,7 @@ describe('isClearProposal', () => {
     ['an entry that exists', { winner: 'entry' as const }],
     ['no winner', { winner: null }],
     ['a step other than 1', { step: 3 }],
+    ['a payment reference in the text without the number of the document', { documentNumberInText: false }],
     ['a second candidate', { candidateCount: 2 }],
     ['no candidate counted', { candidateCount: 0 }],
     ['a foreign-currency movement', { transactionCurrency: 'USD' }],

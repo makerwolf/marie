@@ -386,7 +386,8 @@ organization switches it on. The setting is off by default, per organization (`b
 **The rule ("clear")**, one pure function (`isClearProposal`, `packages/bank/src/clear-proposal.ts`), all of it must hold:
 
 - the proposal is the strong single document of `bank_transaction.strong_proposals` (never a collective payment, never an entry that exists);
-- step 1: the number of the document stands in the text of the movement and the amount equals what is open;
+- step 1: the number of the document stands in the text of the movement and the amount equals what is open; since 2026-12-22 the payment reference
+  of a receipt alone is not enough (it is often the same every month, so an open payment of an earlier month would be booked with the new receipt);
 - the list of suggestions of the movement holds no other candidate at all (any step), so `forward.ranked` has exactly one entry;
 - movement and document are in the base currency of the organization;
 - the movement was never linked, not even by a link that was reversed since (so a booking that a person reversed is not made again);

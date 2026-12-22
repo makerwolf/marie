@@ -2,78 +2,118 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
-## Unreleased
+## 2026.12.0-alpha.6 (2026-12-22)
+
+The sixth alpha: receipts are booked in fewer steps, a receipt can have
+several files, and the documents of closed imported years can be found.
+
+**Still an alpha.** Nothing has been reviewed by a tax advisor, and many
+screens were not yet tried with real books; what is open is listed in
+[docs/ROADMAP.md](docs/ROADMAP.md) and
+[docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md).
 
 ### New
 
-- **Invoices and estimates have a title** (ADR-0068, migration 0112): one line that says what a document is about,
-  printed below the heading when the document is issued, shown below the customer in the lists, found by the search and
-  changeable at any time (an issued PDF keeps what it had). An import takes it from the old heading; for one that is
-  done, the last step of the import adds the missing titles.
-- **Invoices of closed imported years can be found** (ADR-0067, migration 0111): they lie in an archive with number,
-  customer, lines and original PDF (tab "Archiv" under "Rechnungen"); a search on another tab says when the archive has
-  hits. An import writes the archive; for one that is done, "Rechnungen nachholen" in the last step of the import (or
-  `--only-invoice-archive`) adds it without any booking.
-- **Receipts: search and two more tabs** (ADR-0067): supplier, number, line text or amount; "Übernommen" shows the
-  receipts of closed imported years, "Alle" every receipt.
-- **The IBAN and BIC of the company data are checked** (no migration): `organization_profile.set` refuses an IBAN with wrong
-  check digits and a BIC of the wrong shape (`iban_invalid`, `bic_invalid`). They stand on every invoice and in its payment
-  code. A wrong value stored before stays until the company data are saved again, which is then refused until it is corrected.
-- **The name of a line is printed bold** (ADR-0054): invoices and estimates print the name of a line in bold above its
-  description, also with a layout stored before; "Bezeichnung einer Position fett drucken" in the layout switches it off.
-  Issued documents do not change.
-- **A payment that differs from the receipt by a few cents** (ADR-0020, migration 0110): a receipt takes what was really
-  paid ("Abweichende Zahlung eintragen"); the difference is booked with the receipt on a category of its own, without
-  input tax, and the bank movement is found by the amount paid. A movement up to 0,10 off that fits otherwise is proposed
-  with "Differenz übernehmen"; it is never chosen or booked by itself.
-- **Split a private part off a receipt line** (web only): "Privaten Teil abspalten" turns a part of a line (a bottle of
-  water on a fuel receipt) into a line that is all private; "Ganz privat" sets a share to 100 %.
-- **Long lists load their next rows by themselves** (web only): near the end of the list of receipts, receipt series,
-  invoices, estimates, bank transactions, journal entries, contacts, items, inquiries, the access log and the member
-  activity the next rows arrive without a click; the button under the list stays for the keyboard.
-- **Book clear matches by themselves** (ADR-0020, amendment of 2026-12-20; migration 0108): an organization may switch on
-  "Eindeutige Zuordnungen automatisch buchen" (off by default; "Einstellungen, Bankkonten"). After an import or a fetch a
-  movement is matched and posted without a question when a ready receipt or an issued invoice has its number in the
-  text, the amount is exactly the open amount, no other candidate exists, both are in the base currency and the
-  movement was never linked. Both or nothing; a refused posting leaves the movement open. The link is marked
-  ("Automatisch gebucht", list filter, `automatic` on links, `automatic: true` in `bank_transaction.list`) and the audit
-  event of the import or fetch names each booking. Never triggered by an agent. New commands `bank_settings.get`,
-  `bank_settings.set`, `bank_transaction.book_clear_proposals`; `bank_transaction.strong_proposals` says `clear`.
-- **Clear matches are booked when the document comes later** (ADR-0020, "when a document becomes available"): with the
-  switch on, marking a receipt ready or issuing an invoice books the payment that is on the account already, under the
-  same rules (never for an agent, both or nothing, a refusal never fails the command). `receipt.mark_ready` and
-  `invoice.issue` gain the optional field `autoBooked`; the pages of the receipt and the invoice show a notice with a link
-  to the transaction.
-- **Very likely matches in the bank list** (ADR-0020): a row of an open transaction shows the one very likely
-  match (invoice, receipt, collective payment or entry booked already) with **Zuordnen und buchen**; **Alle
-  ansehen und buchen** above the list books the chosen ones one after the other. For agents:
-  `bank_transaction.strong_proposals` (read only).
-- **One PDF with several invoices** (ADR-0066): MARIE notices a PDF in which several invoices follow each
-  other (page counters that start again, document numbers that change) and proposes the pages of each. **Beleg
-  teilen** makes a receipt per invoice; the file stays whole and every receipt shows and reads its pages only.
-  For agents: `receipt.split`, `pageFrom`/`pageTo` of a file, `extraction.documentRanges`. Migration 0109.
-- **Several files per receipt** (ADR-0065): a receipt holds up to 20 files,
-  as pages (read together) or attachments (kept only). On the review page
-  files are added, put in order, split off as a receipt of their own, or
-  taken over from a receipt that exists. A booked or imported receipt takes
-  files too ("Datei nachreichen"): the booking does not change, and the
-  file is marked as added later. Migration 0107.
-- **Several photos as one receipt** (ADR-0065): whoever uploads 2 to 20 files
-  is asked whether they are one receipt or a receipt each; on a phone MARIE
-  asks after a photo whether another page follows. All pages are read
-  together once the last one is there.
-- **Reading again works without a model**: the rules of MARIE then read the
-  document with all its pages.
+- **Booking a receipt in fewer steps** (ADR-0020): "Buchen" marks the
+  receipt ready and opens the booking in one step. When the payment is
+  clear, a card on the receipt names it beforehand, the booking opens at
+  its preview, and "Buchen und weiter" posts and goes to the next receipt.
+- **Very likely matches in the bank list** (ADR-0020): an open transaction
+  shows the one invoice, receipt, collective payment or entry that fits
+  very likely, with "Zuordnen und buchen"; "Alle ansehen und buchen" books
+  the chosen ones one after the other.
+- **Book clear matches by themselves** (ADR-0020): a setting under
+  "Einstellungen, Bankkonten", off by default. MARIE then matches and posts
+  a payment without a question when the number of the receipt or invoice
+  stands in its text, the amount is exactly the open amount and nothing
+  else fits; after a bank import or fetch, and when a receipt is marked
+  ready or an invoice is issued. Such a booking is marked and can be
+  filtered; an agent never triggers it.
+- **A payment that differs from the receipt by a few cents** (ADR-0020): a
+  receipt takes what was really paid, and the difference is booked on a
+  category of its own, without input tax. A movement up to 0.10 off that
+  fits otherwise is proposed, never booked by itself.
+- **Split a private part off a receipt line** (ADR-0051): a part of a line
+  (a bottle of water on a fuel receipt) becomes a line that is all private;
+  "Ganz privat" sets the share to 100 %.
+- **Several files per receipt** (ADR-0065): up to 20 files, as pages that
+  are read together or as attachments. Files are added, put in order,
+  split off or taken over from another receipt; a booked or imported
+  receipt takes files too, marked as added later. Whoever uploads several
+  photos is asked whether they are one receipt; on a phone MARIE asks
+  after a photo whether another page follows.
+- **One PDF with several invoices** (ADR-0066): MARIE notices it and
+  proposes the pages of each invoice; "Beleg teilen" makes a receipt per
+  invoice, and the file stays whole.
+- **Invoices of closed imported years can be found** (ADR-0067): they lie
+  in an archive with their original PDF (tab "Archiv" under "Rechnungen").
+  An import fills it; after an import that is done, "Rechnungen nachholen"
+  adds them without any booking.
+- **Search the receipts** (ADR-0067): by supplier, number, line text or
+  amount; "Übernommen" shows the receipts of closed imported years, "Alle"
+  every receipt.
+- **Invoices and estimates have a title** (ADR-0068): one line that says
+  what a document is about, printed below the heading, shown in the lists,
+  found by the search and changeable at any time (an issued PDF keeps what
+  it had). An import takes it from the old heading or adds it afterwards.
+- **Invoices of suppliers outside the EU** (ADR-0057): one that shows no
+  tax is read with one line and the proposed reverse-charge code, on the
+  assumption that it is a service; please check it.
+- **Reading again works without a model:** the rules of MARIE then read
+  the document with all its pages.
 
 ### Changed
 
-- A bank movement with the same amount whose text names the date of the receipt
-  (a card payment) is now highlighted as "Passt sehr wahrscheinlich".
-- Of a document with more than three pages the model and the text
-  recognition read the first two and the last page (before: the first
-  three), because the total stands at the end.
-- For agents: `receipt.capture` takes `morePages`; `receipt.attach_file` no longer refuses a receipt that has a
-  file (the error `has_file` is gone) and adds the file as a further page.
+- **The name of a line is printed bold** on invoices and estimates, also
+  with a layout stored before; "Bezeichnung einer Position fett drucken" in
+  the layout switches it off. Issued documents do not change.
+- **Your VAT id and tax number stand once** on an invoice or estimate: the
+  information block leaves them out when the footer shows them.
+- **The IBAN and BIC of the company data are checked:** a wrong check digit
+  or shape is refused.
+- **Long lists load their next rows by themselves;** the button below stays
+  for the keyboard.
+- **Finding the payment of a receipt:** the date of the receipt in the text
+  of a transaction with the same amount makes it very likely, the service
+  period counts beside the issue date, and a document number inside a
+  longer number no longer counts.
+- **The note of the receipt recognition is one line;** the rest stands
+  under "Mehr dazu". A receipt that was never read offers a first reading.
+- **Of a document with more than three pages** the first two and the last
+  page are read (before: the first three), because the total stands at the
+  end.
+- **For agents:** new commands, among them `receipt.split`,
+  `receipt.merge`, `bank_transaction.strong_proposals`,
+  `archived_invoice.list` and `document.set_title`.
+  `receipt.attach_file` adds a further page instead of refusing a receipt
+  that has a file (the error `has_file` is gone).
+
+### Fixed
+
+- **Recurring bills** are no longer taken for duplicates of each other.
+- **A rounding cent** between the printed net, tax and gross no longer
+  makes a receipt line differ from the amount paid.
+- **Payment references** with labels such as "Zahlungsreferenznummer" are
+  found, and a character the model misread (l for I, O for 0) is corrected
+  from the text of the PDF.
+- **"Nächster Beleg"** moves forward instead of going back to the oldest.
+- **An unread receipt** names the external service when one is set up,
+  instead of "a local model".
+
+### When updating
+
+- Update with `deploy/marie update`; it applies six database migrations
+  (0107 to 0112). On a VM with the update service of alpha.5 the page
+  "Aktualisierung" offers this release; that way was never tried on a real
+  installation.
+- An IBAN or BIC in the company data that is wrong stays until the company
+  data are saved again; saving is refused until it is corrected. Look at
+  yours, they stand on every invoice.
+- After an import that is done: fetch the old invoices with "Rechnungen
+  nachholen" and the titles with "Titel nachholen" in the last step of the
+  import. The export must still be there with its PDFs.
+- Receipts read before keep their values until they are read again.
+- For development: `pnpm db:migrate`, `pnpm web:build`.
 
 ## 2026.12.0-alpha.5 (2026-12-20)
 
