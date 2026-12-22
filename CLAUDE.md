@@ -110,6 +110,13 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm auth:reset <email>` | Reset a person's sign-in |
 | `pnpm import:sevdesk -- --export-dir … --until 2026-01-01 --closed-through 2025 --assume-eur-if-currency-missing --dry-run` | Dry run of the sevdesk import |
 
+One test run at a time on this machine (2026-12-23, `scripts/test-lock.mjs`): vitest and Playwright wait at their start
+until the run before has ended, over all worktrees and sessions, however they are started. Whoever waits sees
+`[test-lock] Another test run is going (process …)`: do not start it again and do not stop the other run. The waiting
+counts against the time limit of a tool call, so start full suites in the background. `MARIE_TEST_LOCK=off` runs without
+it; watch mode never takes it. A worktree has the lock only once it contains this commit. Not covered: `tsc -b` and
+builds, `deploy/smoke-test.sh`, the validators.
+
 E-invoice validation: `MARIE_VALIDATE_OUT=<dir> pnpm --filter @marie/einvoice validate`
 (validators are downloaded to `.tools/`).
 
