@@ -521,3 +521,25 @@ the printed tax stay and the net of the line with the largest net gives way (`ne
 field; for the line of the totals the net becomes gross minus the read tax). The header totals stay as printed, so "Laut Dokument" shows
 the printed net. Limits: only gaps up to one cent per line; the net, not the tax, gives way; receipts read before keep their lines until
 read again; not tried with a real model run.
+
+## As built (2026-12-22, no VAT on a document whose recipient owes it)
+
+A tax code of the kind `reverse_charge` or `intra_community` on a purchase means the document shows no VAT: the line carries tax 0 and the
+booking computes the owed tax from the rate of the code. The review page wrote the rate of such a code into the line, so the tax was taken out
+of the amount and the booked payment was too low.
+
+- Amount block (review, series template, booking without a document): choosing such a code sets rate 0, also over a typed or stored tax;
+  leaving it for a code with tax sets that rate again. A category default of this kind goes only onto a line without tax. Rate, tax and the
+  rate chips give way to a sentence: what is computed for the VAT return and whether it is deducted (code `inputDeductible`, and the scheme as
+  `asset.classes` says it for today).
+- A stored line that holds tax is not changed: the page names both ways out (set the tax to 0, or choose another tax code if the invoice shows
+  VAT) and offers the first as a button. Foreign VAT is no Austrian input tax; how it is to be treated is not decided here.
+- `receipt.mark_ready` and booking refuse such a line (check `line_tax_on_recipient_owed`); `receipt.update` stores it. A receipt dated
+  before the knowledge of the country module is judged by the codes of the first known day.
+- The posting policy refuses it for every caller (`tax_on_recipient_owed`); before, the tax on the line was only compared with
+  the computed one. A reversal is not affected.
+- The supplier history and the category default never propose such a code for a line with tax, and earlier lines with one are no vote.
+
+Limits: the sevdesk import's account mapping still accepts such a code for a source rate of 20 %; a receipt from such a row stays in review.
+Entries booked before are not searched or changed. The deduction named on the page follows the tax profile of today, not of the payment date.
+No e2e; not seen by eye or on a phone; the sentences were not read by the owner.

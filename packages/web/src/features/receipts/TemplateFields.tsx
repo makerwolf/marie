@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useId, useMemo, useState, type ChangeEvent } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery } from '../../api/hooks';
+import { useOwedContext } from './useOwedContext';
 import { useI18n } from '../../i18n';
 import { Alert } from '../../ui/Alert';
 import { TextField } from '../../ui/Field';
@@ -76,6 +77,7 @@ export function TemplateFields({
   const i18n = useI18n();
   const { t } = i18n;
   const fileId = useId();
+  const owed = useOwedContext();
   const confirmId = useId();
   const [fileError, setFileError] = useState<string | undefined>(undefined);
   const set = (change: Partial<TemplateForm>): void => onForm({ ...form, ...change });
@@ -121,6 +123,7 @@ export function TemplateFields({
           onOverride={() => undefined}
           hideOverride
           descriptions
+          owed={owed}
           derived={data.derived}
           pending={data.pending}
           accounts={data.accounts}

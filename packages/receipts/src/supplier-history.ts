@@ -244,6 +244,8 @@ export interface ProposalEnvironment {
   readonly defaultTaxCodeOf: (accountId: string) => string | null;
   /** A tax code valid for the receipt's direction and date: its rate in basis points; undefined for any other code. */
   readonly taxCodeRate: (taxCodeKey: string) => number | undefined;
+  /** With this code the recipient owes the tax: the document shows none, so it is never proposed for a line with tax. */
+  readonly taxCodeOwed?: ((taxCodeKey: string) => boolean) | undefined;
 }
 
 export interface HistoryProposals {
@@ -273,7 +275,7 @@ export function proposeFromHistory(lines: readonly ProposalLineInput[], history:
 /** Where a proposed tax code comes from: the code earlier lines of the supplier had, or the default code of the category. */
 export type TaxCodeSource = 'history' | 'category_default';
 
-/** The tax code of a line with a category and where it came from (ADR-0057 section 5); `null` and no source when nothing fits. Never at 0 %. */
+/** The tax code of a line with a category and where it came from (ADR-0057 section 5); `null` and no source when nothing fits. Never at 0 %, so never an owed code. */
 export function proposeTaxCode(
   line: ProposalLineInput,
   accountId: string,
@@ -285,7 +287,7 @@ export function proposeTaxCode(
   const codes = new Set<string>();
   for (const earlier of history) {
     for (const candidate of earlier.lines) {
-      if (candidate.accountId === accountId && candidate.taxCodeKey !== null && sameRate(candidate, line)) codes.add(candidate.taxCodeKey);
+      if (candidate.accountId === accountId && candidate.taxCodeKey !== null && environment.taxCodeOwed?.(candidate.taxCodeKey) !== true && sameRate(candidate, line)) codes.add(candidate.taxCodeKey);
     }
   }
   if (codes.size === 1) {
@@ -293,7 +295,7 @@ export function proposeTaxCode(
     if (code !== undefined && environment.taxCodeRate(code) !== undefined) return { taxCodeKey: code, source: 'history' };
   }
   const fallback = environment.defaultTaxCodeOf(accountId);
-  if (fallback === null) return { taxCodeKey: null, source: null };
+  if (fallback === null || environment.taxCodeOwed?.(fallback) === true) return { taxCodeKey: null, source: null };
   const rate = environment.taxCodeRate(fallback);
   return rate !== undefined && rate !== 0 && rateFits(rate, line) ? { taxCodeKey: fallback, source: 'category_default' } : { taxCodeKey: null, source: null };
 }

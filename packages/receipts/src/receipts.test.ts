@@ -1794,6 +1794,22 @@ describe('receipt.list with a search (ADR-0067 section 5)', () => {
   });
 });
 
+describe('a code whose tax the recipient owes, on a line that holds tax', () => {
+  it('is saved, stops mark_ready with its own check, and passes with tax 0', async () => {
+    const env = setup();
+    const receiptId = (await capture(env, samplePdf('owed')))['receipt'].id as string;
+    const update = (tax: number) =>
+      run(env, 'receipt.update', { id: receiptId, supplierName: 'Beispiel Tools', documentNumber: 'B-1', issueDate: '2026-03-10', currency: 'EUR', lines: [{ description: 'Licence', accountId: null, taxCodeKey: 'XX:vat.rc', net: 40_00, tax }] });
+    await update(4_00);
+    const stored = await run(env, 'receipt.get', { id: receiptId });
+    expect(stored['lines'][0]).toMatchObject({ net: 40_00, tax: 4_00 });
+    expect(stored['checks']).toContainEqual(expect.objectContaining({ code: 'line_tax_on_recipient_owed', severity: 'error', line: 1 }));
+    expect(await refused(env, 'receipt.mark_ready', { id: receiptId })).toMatchObject({ code: 'not_ready' });
+    await update(0);
+    expect((await run(env, 'receipt.get', { id: receiptId }))['checks'].map((check: { code: string }) => check.code)).not.toContain('line_tax_on_recipient_owed');
+  });
+});
+
 describe('payment difference line of a receipt', () => {
   let env: Env;
   const accounts: Record<string, Account> = {};

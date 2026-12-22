@@ -414,6 +414,7 @@ export function checksByField(checks: readonly Check[], differenceLine = 0): Rec
         add(`line.${index ?? 0}.taxCode`, check);
         break;
       case 'line_missing_tax_code':
+      case 'line_tax_on_recipient_owed':
         add(`line.${index ?? 0}.taxCode`, check);
         break;
       case 'line_zero_net':

@@ -18,6 +18,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- A purchase whose VAT you owe yourself (reverse charge, intra-Community acquisition) no longer gets the rate of the tax code written into the
+  line. That took the tax out of the amount: 100.00 was booked as 83.33 plus 16.67, and as a payment of 83.33. Such a line now has tax 0, and the
+  page says what MARIE computes for the VAT return instead of showing rate and tax. A line saved the old way is not changed by itself; marking
+  ready and booking refuse it until you set the tax to 0 or, if the invoice does show VAT, choose another tax code. Entries booked before are not
+  changed: look at them and reverse and book again where the tax is wrong.
 - A refused upload of a backup could leave an empty `.partial` file behind on a busy machine.
 
 ## 2026.12.0-alpha.6 (2026-12-22)

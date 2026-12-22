@@ -67,6 +67,7 @@ import {
   repository,
   requireReceipt,
   codesWithTax,
+  codesOwedByRecipient,
   retainUntil,
   retainUntilSafe,
   roleOfAddedFile,
@@ -672,7 +673,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             prediction,
             receipt.kind,
             receipt.direction,
-            { categories, environment: proposalEnvironmentOf(accounts, receipt.direction, rates), history },
+            { categories, environment: proposalEnvironmentOf(accounts, receipt.direction, rates, await codesOwedByRecipient(context, countries, on)), history },
             noteCode,
           );
         } else if (noteCode !== null) {
