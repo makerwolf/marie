@@ -3,9 +3,10 @@ import type { MessageKey } from '../i18n';
 import type { IconName } from '../ui/Icon';
 
 /**
- * The areas of the app (ADR-0018), in three groups that the navigation separates: what one works on every day (receipts
- * in, invoices out, what waits for a decision), the records those produce (journal, VAT, contacts), and the system around
- * them (connected agents, settings). A new area is one entry here plus one route in router.tsx.
+ * The areas of the app (ADR-0018), in three groups that the navigation separates: what one works on every day (in the
+ * order of the work: estimate, invoice, receipt, bank; then what waits for a decision), the records those produce
+ * (journal, VAT, contacts), and the system around them (connected agents, settings). A new area is one entry here plus
+ * one route in router.tsx.
  */
 export type NavGroup = 'work' | 'records' | 'system';
 
@@ -25,10 +26,10 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'overview', to: '/', label: 'nav.overview', icon: 'overview', group: 'work', chord: 'u' },
+  { id: 'estimates', to: '/estimates', label: 'nav.estimates', icon: 'estimate', group: 'work', chord: 'o' },
+  { id: 'invoices', to: '/invoices', label: 'nav.invoices', icon: 'invoice', group: 'work', chord: 'i' },
   { id: 'receipts', to: '/receipts', label: 'nav.receipts', icon: 'receipt', group: 'work', chord: 'r' },
   { id: 'bank', to: '/bank', label: 'nav.bank', icon: 'bank', group: 'work', chord: 'b', scope: 'bank:read' },
-  { id: 'invoices', to: '/invoices', label: 'nav.invoices', icon: 'invoice', group: 'work', chord: 'i' },
-  { id: 'estimates', to: '/estimates', label: 'nav.estimates', icon: 'estimate', group: 'work', chord: 'o' },
   { id: 'approvals', to: '/approvals', label: 'nav.approvals', icon: 'approvals', group: 'work', chord: 'a', scope: 'agents:read' },
   { id: 'inquiries', to: '/inquiries', label: 'nav.inquiries', icon: 'inquiry', group: 'work', chord: 'f', scope: 'inquiries:read' },
   { id: 'journal', to: '/journal', label: 'nav.journal', icon: 'journal', group: 'records', chord: 'j' },

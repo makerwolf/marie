@@ -10,6 +10,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   a chart, with the year before; by account and without private money, a click leads into the month and the day. Above it the receipts in
   review and the open invoices with their amount. The command is `overview.money_flow`.
 
+### Changed
+
+- The navigation follows the order of the work: estimates, invoices, receipts, bank, then the rest.
+
 ### Fixed
 
 - A refused upload of a backup could leave an empty `.partial` file behind on a busy machine.
