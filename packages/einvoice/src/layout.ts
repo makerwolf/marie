@@ -127,7 +127,7 @@ export interface DocumentLayoutV1 {
     readonly accentColor: string;
     /** Type sizes of single blocks in points, as printed; a block without one follows `baseSizePt`. */
     readonly sizes?: { readonly [block in SizedBlock]?: number | undefined } | undefined;
-    /** ADR-0054: the name of a line is printed bold (a line of the new model; a legacy line is drawn as before). Absent: regular. */
+    /** ADR-0054: the name of a line is printed bold (a line of the new model; a legacy line is drawn as before). Absent: regular (a frozen layout); a stored layout without it is read as bold. */
     readonly nameBold?: boolean | undefined;
   };
   readonly letterhead: {
@@ -293,10 +293,13 @@ export function withCurrentColumns<T extends object>(layout: T): T {
   const source = layout as Record<string, unknown>;
   const deviations = source['deviations'];
   const info = source['infoBlock'];
+  const type = source['type'];
   return {
     ...source,
     // 2026-12-21: a layout stored before has the information block without duplicates of the footer's ids (`sellerIdsOnce`); one that says otherwise keeps it.
     ...(source['schemaVersion'] !== 1 ? {} : info === undefined ? { infoBlock: { sellerIdsOnce: true } } : isRecord(info) && info['sellerIdsOnce'] === undefined ? { infoBlock: { ...info, sellerIdsOnce: true } } : {}),
+    // 2026-12-22: the name of a line is bold unless the layout says otherwise.
+    ...(source['schemaVersion'] === 1 && isRecord(type) && type['nameBold'] === undefined && { type: { ...type, nameBold: true } }),
     ...(source['table'] !== undefined && { table: currentTable(source['table']) }),
     ...(isRecord(deviations) && {
       deviations: Object.fromEntries(Object.entries(deviations).map(([kind, deviation]) => [kind, isRecord(deviation) && deviation['table'] !== undefined ? { ...deviation, table: currentTable(deviation['table']) } : deviation])),
@@ -311,7 +314,7 @@ export const MARIE_STANDARD_LAYOUT_KEY = 'marie_standard';
 export const MARIE_STANDARD_LAYOUT: DocumentLayoutV1 = {
   schemaVersion: 1,
   page: { marginMm: 20 },
-  type: { baseFont: 'inter', baseSizePt: 9, accentColor: '#111111' },
+  type: { baseFont: 'inter', baseSizePt: 9, accentColor: '#111111', nameBold: true },
   letterhead: {
     logo: { place: 'left', widthMm: 60, heightMm: 20 },
     contact: { visible: true, place: 'right' },
@@ -336,7 +339,12 @@ export const MARIE_STANDARD_LAYOUT: DocumentLayoutV1 = {
  * The page of a document whose snapshot has no layout (issued before layouts): the built-in layout with the table it had then. With the two font files of that
  * time it gives the same bytes as before. Never change it.
  */
-export const LEGACY_PAGE_LAYOUT: DocumentLayoutV1 = { ...MARIE_STANDARD_LAYOUT, infoBlock: undefined, table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] } };
+export const LEGACY_PAGE_LAYOUT: DocumentLayoutV1 = {
+  ...MARIE_STANDARD_LAYOUT,
+  type: { baseFont: 'inter', baseSizePt: 9, accentColor: '#111111' },
+  infoBlock: undefined,
+  table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] },
+};
 
 /**
  * Whether the information block prints the business's own VAT id or tax number (`facts` of the renderer, the one place that decides): always, unless the layout
