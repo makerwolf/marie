@@ -164,12 +164,15 @@ describe('marks of a model proposal on the review fields', () => {
 
   it('marks the lines and the totals', () => {
     show(receipt());
-    expect(screen.getByTestId('lines-mark')).toHaveTextContent('Die Summen gehen nicht auf.');
+    expect(screen.getByTestId('lines-mark')).toHaveTextContent('Bitte prüfen');
+    expect(document.getElementById('amounts-info')).toHaveTextContent('Die Summen gehen nicht auf. Eine Zeile je Steuersatz.');
+    expect(document.getElementById('amounts-lines-mark')).toBe(screen.getByTestId('lines-mark'));
     // the mark of a total stands on the total the document states, not on the sums of the lines
     expect(within(screen.getByTestId('totals')).queryByTestId('field-mark')).not.toBeInTheDocument();
     const stated = screen.getByTestId('stated-totals');
     expect(within(stated).getAllByTestId('field-mark')).toHaveLength(1);
     expect(within(screen.getByTestId('stated-gross')).getByTestId('field-mark')).toHaveTextContent('Unsicher');
+    expect(screen.getByTestId('stated-gross-value')).toHaveAccessibleDescription(/Unsicher.*Die Summen gehen nicht auf/u);
     expect(screen.queryByTestId('stated-net')).not.toBeInTheDocument(); // the run proposed no net total
   });
 

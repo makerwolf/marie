@@ -58,9 +58,16 @@ test('keyboard only: the share is set on the line, its effect shows, it is saved
   // The asset choice gives way: a line of 120 Euro has only its fold, and with a share even that is gone (the component tests
   // cover the disabled switch above the limit).
   await expect(page.getByTestId('asset-line')).toHaveCount(0);
+  // On the way stand the explanations (the "i") of the switch and of the field.
+  for (const about of ['Privatanteil', 'Privatanteil in Prozent']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: `Erklärung zu: ${about}`, exact: true })).toBeFocused();
+  }
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Privatanteil in Prozent')).toBeFocused();
   await page.keyboard.type('20');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Erklärung zu: Wie ermittelt?' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Wie ermittelt?')).toBeFocused();
   await page.keyboard.type('geschätzt');
