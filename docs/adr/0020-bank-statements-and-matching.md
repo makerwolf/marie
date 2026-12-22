@@ -549,3 +549,41 @@ Two changes after a receipt of 86,88 Euro (dated 18.06.2026) ranked its payment 
 - Limits: a number that is split by spaces inside a longer digit run in the text (a card number printed in groups) is found at the group; the date rule
   reads `DD.MM.` forms and ISO dates only (as before); the test of `settle-proposals` for a number contained in another was rewritten, the combination
   by a contained number is gone; not seen on screen; the full test run of other packages was not done by the subagent.
+
+## As built (2026-12-22): a payment that differs from the receipt by a few cents
+
+The owner's case: the bank debited 2 cents more than the receipt states. Until now the movement was proposed only when the
+number of the receipt stood in its text, the receipt was booked with the document's amount, and 2 cents stayed open on the
+movement without a word.
+
+- **A line that is no part of the document** (migration 0110, `receipt_line.payment_difference`): the amount the payment
+  differs from the gross total, positive (more was paid) or negative. It has a category and a tax code, no tax, no asset
+  choice, no private share; at most one per receipt; only on an expense receipt that is no credit note, in the base
+  currency (`payment_difference_*` as refusals of `receipt.update` and as check errors; `payment_difference_tax_code`
+  refuses a code with a rate above 0, reverse charge and intra-Community acquisitions). Every path that books a receipt
+  books it with the other lines, so the bank account moves `paidTotal` (gross plus the line, on every receipt output;
+  `receiptPaidTotal`). The sum checks, the low-value check, category defaults, the supplier history and the proposals
+  leave the line out.
+- **Matching by what was paid:** candidates, `suggest_for_receipt`, settlement and series proposals and the booking by
+  itself compare `paidTotal` with the movement, so a receipt with its difference entered is found like any equal amount.
+- **Step 6, a nearly equal amount** (`suggest.ts`): an expense receipt whose amount differs from what is open of the
+  movement by 1 to 10 minor units (`NEAR_AMOUNT_MAX_DIFFERENCE`), without a number hit, is proposed when one more sign
+  holds: a known IBAN, a close name, its date in the text, or at most 3 days between the dates (`NEAR_AMOUNT_MAX_DAYS`).
+  Reason `amount_near` with the signed difference. It stands last, is never very likely, is no rival of another candidate
+  and is never booked by the rule.
+- **Web:** under the lines "Abweichende Zahlung eintragen" ("Tatsächlich bezahlt", "Kategorie der Differenz", the last
+  chosen category remembered per organization in the browser; a tax code only when several without tax exist). The payment
+  card, the dialog "Beleg buchen" and the bank page show a step 6 movement with "Differenz übernehmen" (the bank page: a
+  link to the receipt with `?paid=`); nothing is chosen beforehand or booked by it. The dialog says what stays open on a
+  chosen movement.
+- **Tax** (sources read 2026-12-21 at RIS, by no tax advisor): what was paid is the expense (§ 19 Abs 2 EStG 1988); input
+  tax is what the invoice shows (§ 12 Abs 1 Z 1 lit a UStG 1994), so the difference carries none. No rule for small
+  differences was found; which category is right is the person's choice. A payment below the invoice is allowed (a cash
+  rounding abroad) and only warned about: a discount changes the input tax (§ 16 UStG 1994, not read) and does not belong
+  here (Q-83).
+- **Limits:** not for income receipts, credit notes and foreign currencies; step 6 does not know the base currency (a
+  receipt in another currency on an account of that currency is proposed and the line then refused); a difference entered
+  by mistake makes a wrong movement an equal amount; `bank_transaction.match` itself takes no difference; `?paid=` does
+  nothing where a difference is stored or not allowed; no e2e of the difference; the settlement with such a receipt has no
+  test of its own; nothing was seen by eye, on a phone, in dark mode or in English; the sentences were not read by the
+  owner.

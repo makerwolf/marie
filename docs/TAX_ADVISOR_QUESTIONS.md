@@ -2173,3 +2173,15 @@ Sources and quotes: [spike notes 0043](spikes/0043-year-end-notes.md).
   Binnenmarkt), read at RIS on 2026-12-12 [L]; (a) not found [?].
 - **Priority.** B
 
+
+### Q-83 A payment that differs from the invoice by a few cents
+
+- **Case.** The bank debits 2 cents more (or less) than the invoice states: a rounding of the supplier or of a card
+  scheme, a cash rounding abroad. MARIE books the difference as its own line without input tax on a category the person
+  chooses (ADR-0020, "As built (2026-12-22)").
+- **Question.** Is the difference an expense of its own (which category, Kennzahl 9230?) or part of the cost of the
+  purchase? Does a payment below the invoice by a rounding change the input tax (§ 16 UStG 1994), or only a real
+  reduction of the consideration?
+- **Read 2026-12-21.** § 19 Abs 2 EStG 1988 (expenses in the year paid) and § 12 Abs 1 Z 1 lit a UStG 1994 (input tax as
+  shown in the invoice), both at RIS. No statement on small differences was found; § 16 UStG and the guidelines were not
+  read for it.

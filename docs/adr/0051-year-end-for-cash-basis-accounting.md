@@ -702,3 +702,17 @@ abzugsfähige) USt in Kennzahl 9233". Not reviewed by a tax advisor.
   of amount and snapshot is not recognised; tax owed as the recipient
   without deduction moves like any other, the `vat_payable` side is shown as
   before (Q-78 c is open).
+
+## As built (2026-12-22): splitting a private part off a receipt line
+
+The owner's case: a fuel receipt with a bottle of water bought for himself. The reading gives one line per rate, so both
+stand in one line. Web only, no migration: the server booked a line with a share of 100 % wholly to the private account
+before.
+
+- "Privaten Teil abspalten" on a line of an expense receipt (`privateSplit.ts`, `PrivateSplitFields.tsx`): a gross amount
+  and a description; the line is reduced by that amount and a line with the same tax code and a private share of 100 %
+  follows it. The gross amounts add up to the cent; a net line stays one only when they do, and net and tax totals may
+  move by one cent. "Ganz privat" sets a share to 100 %. A line that is all private shows "Privat: keine Kategorie nötig"
+  instead of the category field and gets no category proposal.
+- Limits: offered on a reverse-charge line although the booking refuses a share there; "Ganz privat" needs the switch on
+  first; component tests only, no e2e; not seen by eye or on a phone; the sentences were not read by the owner.
