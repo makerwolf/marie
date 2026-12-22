@@ -10,7 +10,7 @@ import { parseMoneyText } from '../../lib/moneyInput';
 import { readStored, writeStored } from '../../lib/storage';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
-import { Field } from '../../ui/Field';
+import { Field, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { FromEstimate } from '../estimates/FromEstimate';
 import { localized } from '../contacts/model';
@@ -182,6 +182,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         ...(h.dueSource === 'date' && { dueDate: h.dueDate.trim() === '' ? null : due.ok ? due.iso : null }),
         language: h.language,
         priceMode: h.priceMode,
+        title: orNull(h.title),
         headerText: orNull(h.headerText),
         footerText: orNull(h.footerText),
         paymentTerms: orNull(h.paymentTerms),
@@ -430,6 +431,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         setKind={setKind}
         setPeriodOpen={setPeriodOpen}
       />
+
+      <TextField label={t('doc.title')} hint={t('doc.title.hint')} value={header.title} disabled={!canWrite} maxLength={200} onChange={(event) => setH({ title: event.target.value })} />
 
       <Field label={t('invoice.headerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.headerText} disabled={!canWrite} onChange={(event) => setH({ headerText: event.target.value })} maxLength={2000} />}</Field>
 
