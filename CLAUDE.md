@@ -1708,7 +1708,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   runs of that night the development PostgreSQL restarted once more at the end of `pnpm test:db` (all tests had passed)
   and the e2e run that followed met the recovery; both passed in the next run.
 
+- The name of a line is bold by default (built 2026-12-22, no migration, ADR-0054 last "As built"): for all kinds of
+  documents; a layout with an explicit `nameBold: false` stays regular; issued documents keep their frozen layout.
+
 ## Waiting for the owner
+
+- Bold name of a line (2026-12-22): restart the server (no migration, no `pnpm web:build`); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open the preview of an invoice draft: the name should be bold. If not, look at the
+  switch "Bezeichnung einer Position fett drucken" of its layout.
 
 - Payment difference and private part (2026-12-22): `pnpm db:migrate` (migration 0110), `pnpm web:build`, restart the
   server; the VM: `deploy/proxmox/ship.sh root@<vm>`. The receipt with 2 cents more debited: discard its booking draft,

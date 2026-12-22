@@ -211,3 +211,11 @@ Limits:
 - The limit of 4000 counts the text; a limit for the stored structure as
   a whole (marks included) is set when it is built.
 - A received e-invoice's BT-154 is not part of this decision.
+
+## As built (2026-12-22, the name is bold unless the layout says otherwise)
+
+The owner's decision: the name of a line is bold on new documents. `MARIE_STANDARD_LAYOUT` has `type.nameBold: true`, and a
+stored layout or a layout file without the field is read with `true` (`withCurrentColumns`, no migration, as for
+`sellerIdsOnce` in ADR-0050). An explicit `false` is kept. The renderer still takes an absent field as regular, so a layout
+an issued document froze, and `LEGACY_PAGE_LAYOUT`, draw as before. It holds for every kind of document, estimates too.
+Limits: a legacy line (one text) stays regular; an own font without a bold file prints the name regular.
