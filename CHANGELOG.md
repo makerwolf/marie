@@ -18,6 +18,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- An approval shows why the agent asks ("Begründung des Agenten") at the top of the card, for reversing an entry, cancelling or reopening an
+  invoice and withdrawing a VAT return recorded as filed elsewhere. The text of the first two stood only in the technical block.
 - A refused upload of a backup could leave an empty `.partial` file behind on a busy machine.
 
 ## 2026.12.0-alpha.6 (2026-12-22)
