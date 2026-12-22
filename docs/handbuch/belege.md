@@ -481,6 +481,24 @@ braucht dazu das Recht, Buchungen zu bearbeiten.
 
 Umgekehrt können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen ([bank.md](bank.md)).
 
+## Die Bank hat einen anderen Betrag abgebucht
+
+Manchmal bucht die Bank ein paar Cent mehr oder weniger ab, als auf dem Beleg steht. Der Beleg bleibt dann, wie er
+ist; MARIE führt die Differenz als eigene Zeile, die nicht zum Dokument gehört und keine Vorsteuer trägt.
+
+1. Öffnen Sie den Beleg und klicken Sie unter den Beträgen auf **Abweichende Zahlung eintragen**.
+2. Tragen Sie bei **Tatsächlich bezahlt** den abgebuchten Betrag ein. MARIE zeigt, um wie viel er vom Beleg
+   abweicht.
+3. Wählen Sie die **Kategorie der Differenz** (zum Beispiel für Bankspesen). Die zuletzt gewählte schlägt MARIE
+   wieder vor. Einen Steuercode wählen Sie nur, wenn mehrere ohne Steuer in Frage kommen.
+4. Speichern und buchen Sie wie gewohnt. Vom Bankkonto wird der bezahlte Betrag gebucht.
+
+Passt eine Kontobewegung bis auf höchstens 0,10 € zum Beleg, nennt die Karte **Zahlung** oder der Dialog
+**Beleg buchen** das und bietet **Differenz übernehmen** an. Gebucht wird dabei nichts, MARIE füllt nur den
+bezahlten Betrag aus. Möglich ist die Differenz bei Ausgabenbelegen in der Währung der Buchhaltung, nicht bei
+Gutschriften. Ist der bezahlte Betrag gleich dem Beleg, wird nichts gespeichert; **Entfernen** nimmt die Differenz
+wieder weg.
+
 ## Einnahmebelege
 
 Ein Einnahmebeleg ist ein Dokument eines anderen über Geld, das Sie erhalten haben: zum Beispiel die

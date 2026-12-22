@@ -242,7 +242,9 @@ type Totalled = Pick<ReceiptDetail, 'extraction' | 'lines' | 'netTotal' | 'taxTo
 export function statedTotalsOf(receipt: Totalled): StatedTotals | null {
   const run = receipt.extraction;
   if (run === null || (run.method !== 'structured' && run.outcome !== 'applied')) return null;
-  const sums = { net: receipt.lines.reduce((total, line) => total + line.net, 0), tax: receipt.lines.reduce((total, line) => total + line.tax, 0) };
+  // The payment difference is not part of the document: its totals are compared without it.
+  const ofDocument = receipt.lines.filter((line) => !line.paymentDifference);
+  const sums = { net: ofDocument.reduce((total, line) => total + line.net, 0), tax: ofDocument.reduce((total, line) => total + line.tax, 0) };
   const held = { net: receipt.netTotal, tax: receipt.taxTotal, gross: receipt.grossTotal };
   const lineSum = { net: sums.net, tax: sums.tax, gross: sums.net + sums.tax };
   const stated: { net?: number; tax?: number; gross?: number } = {};
@@ -251,7 +253,7 @@ export function statedTotalsOf(receipt: Totalled): StatedTotals | null {
     if (value === null) continue;
     if (run.method !== 'structured') {
       if (run.fields.some((field) => field.name === `${key}Total` && field.unchanged)) stated[key] = value;
-    } else if (receipt.lines.length === 0 || value !== lineSum[key]) {
+    } else if (ofDocument.length === 0 || value !== lineSum[key]) {
       stated[key] = value;
     }
   }

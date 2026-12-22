@@ -7,6 +7,7 @@ import type { ApiError } from '../../api/errors';
 import type { CommandInput, CommandOutput } from '../../api/client';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { parseMoneyText, parsePercentText } from '../../lib/moneyInput';
+import type { DifferenceForm } from './paymentDifferenceModel';
 import type { ReceiptDetail } from './receiptModel';
 
 export type Derived = CommandOutput<'receipt.derive_amounts'>;
@@ -95,6 +96,8 @@ export interface ReviewForm {
   readonly header: HeaderForm;
   readonly lines: readonly LineForm[];
   readonly override: OverrideForm;
+  /** The payment difference, kept apart from the lines of the document; null when there is none. */
+  readonly difference: DifferenceForm | null;
 }
 
 /** The longest description of a line the server takes. */
@@ -130,7 +133,9 @@ export interface Formatter {
  * tax typed, which gives back exactly the stored net and tax, and the rate is calculated.
  */
 export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): ReviewForm {
-  const lines = receipt.lines.map((line) =>
+  const documentLines = receipt.lines.filter((line) => !line.paymentDifference);
+  const difference = receipt.lines.find((line) => line.paymentDifference);
+  const lines = documentLines.map((line) =>
     emptyLine({
       accountId: line.accountId,
       taxCodeKey: line.taxCodeKey,
@@ -154,9 +159,9 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
             },
     }),
   );
-  const sums = receipt.lines.reduce((total, line) => ({ net: total.net + line.net, tax: total.tax + line.tax }), { net: 0, tax: 0 });
+  const sums = documentLines.reduce((total, line) => ({ net: total.net + line.net, tax: total.tax + line.tax }), { net: 0, tax: 0 });
   // Printed totals that differ from the lines are kept as the override, so that they are not lost on saving.
-  const differs = (stored: number | null, sum: number): string => (stored !== null && receipt.lines.length > 0 && stored !== sum ? format.amount(stored) : '');
+  const differs = (stored: number | null, sum: number): string => (stored !== null && documentLines.length > 0 && stored !== sum ? format.amount(stored) : '');
   const net = differs(receipt.netTotal, sums.net);
   const tax = differs(receipt.taxTotal, sums.tax);
   const gross = differs(receipt.grossTotal, sums.net + sums.tax);
@@ -177,6 +182,10 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
     },
     lines: lines.length > 0 ? lines : [emptyLine()],
     override: { open: net !== '' || tax !== '' || gross !== '', net, tax, gross },
+    difference:
+      difference === undefined
+        ? null
+        : { paid: format.amount((receipt.grossTotal ?? sums.net + sums.tax) + difference.net), accountId: difference.accountId, taxCodeKey: difference.taxCodeKey, description: difference.description },
   };
 }
 
@@ -225,6 +234,8 @@ export function toUpdateInput(
     paymentHints?: ReceiptDetail['paymentHints'];
     /** The form offers the tax stated in the base currency (an income receipt in a foreign currency): it is read and sent, empty clears it. */
     offersStatedTax?: boolean;
+    /** The description a payment difference without one is saved with. */
+    differenceName?: string;
   },
 ): { input: UpdateInput } | { problems: FieldErrors } {
   const problems: FieldErrors = {};
@@ -287,13 +298,26 @@ export function toUpdateInput(
     lines.push({ description: description !== '' ? description : (line.asset?.designation.trim() ?? ''), accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: result.net, tax: result.tax, asset, privateShareBp, privateShareNote });
   });
   if (derived !== undefined && Object.keys(derived.overrideErrors).length > 0) problems['override'] = 'amounts.error.override';
-  if (Object.keys(problems).length > 0) return { problems };
   const totals = derived?.totals ?? null;
+  // The payment difference: what was paid minus the gross of the document. Equal amounts mean there is none.
+  let differenceNet = 0;
+  if (form.difference !== null) {
+    const paid = parseMoneyText(form.difference.paid);
+    if (!paid.ok) problems['difference'] = paid.code === 'empty' ? 'payDiff.error.required' : paid.code === 'ambiguous' ? 'amounts.error.ambiguousAmount' : 'amounts.error.invalidAmount';
+    else if (totals === null || lines.length === 0) problems['difference'] = 'payDiff.error.noLines';
+    else differenceNet = paid.minor - totals.gross;
+  }
+  if (Object.keys(problems).length > 0) return { problems };
   const stored = options.paymentHints ?? {};
   const iban = orNull(form.header.iban);
   const paymentReference = orNull(form.header.paymentReference);
   const hintsChanged = (iban ?? undefined) !== stored.iban || (paymentReference ?? undefined) !== stored.reference;
   const { iban: _iban, reference: _reference, ...otherHints } = stored;
+  const documentTotals = lines.length === 0 ? null : totals;
+  if (form.difference !== null && differenceNet !== 0) {
+    const { accountId, taxCodeKey, description } = form.difference;
+    lines.push({ description: description.trim() !== '' ? description : (options.differenceName ?? 'Zahlungsdifferenz'), accountId, taxCodeKey, net: differenceNet, tax: 0, paymentDifference: true, privateShareBp: 0, privateShareNote: null });
+  }
   const input: UpdateInput = {
     id: receiptId,
     kind: form.header.kind,
@@ -305,9 +329,9 @@ export function toUpdateInput(
     serviceDateTo: serviceDateTo ?? null,
     dueDate: dueDate ?? null,
     currency: options.currency,
-    netTotal: lines.length === 0 || totals === null ? null : totals.net,
-    taxTotal: lines.length === 0 || totals === null ? null : totals.tax,
-    grossTotal: lines.length === 0 || totals === null ? null : totals.gross,
+    netTotal: documentTotals === null ? null : documentTotals.net,
+    taxTotal: documentTotals === null ? null : documentTotals.tax,
+    grossTotal: documentTotals === null ? null : documentTotals.gross,
     ...(statedTaxBase !== undefined && { statedTaxBase }),
     extractionHint: orNull(form.header.extractionHint),
     lines,
@@ -351,13 +375,18 @@ export function privateShareFieldOf(error: ApiError): string | undefined {
 export type Check = ReceiptDetail['checks'][number];
 
 /** The server's checks of the saved receipt, attached to the fields they are about. */
-export function checksByField(checks: readonly Check[]): Record<string, Check[]> {
+export function checksByField(checks: readonly Check[], differenceLine = 0): Record<string, Check[]> {
   const result: Record<string, Check[]> = {};
   const add = (field: string, check: Check): void => {
     (result[field] ??= []).push(check);
   };
   for (const check of checks) {
-    const index = check.line === undefined ? undefined : check.line - 1;
+    // The checks count all stored lines; the form holds the payment difference apart.
+    if (check.code.startsWith('payment_difference') || (differenceLine > 0 && check.line === differenceLine)) {
+      add('difference', check);
+      continue;
+    }
+    const index = check.line === undefined ? undefined : check.line - (differenceLine > 0 && check.line > differenceLine ? 2 : 1);
     switch (check.code) {
       case 'missing_issue_date':
         add('issueDate', check);

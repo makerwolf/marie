@@ -442,10 +442,16 @@ const mailSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: 's
 const receiptRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'receipts/$receiptId',
+  // `paid`: what was really paid, in minor units; the review opens the payment difference with it (the bank page links here).
+  validateSearch: (search: Record<string, unknown>): { paid?: number } => {
+    const paid = Number(search['paid']);
+    return Number.isSafeInteger(paid) && paid > 0 ? { paid } : {};
+  },
   // The review page carries the document viewer (and with it pdf.js): it is its own file, fetched when a receipt is opened.
   component: function ReceiptRoute() {
     const { receiptId } = receiptRoute.useParams();
-    return <ReviewPage key={receiptId} receiptId={receiptId} />;
+    const { paid } = receiptRoute.useSearch();
+    return <ReviewPage key={receiptId} receiptId={receiptId} paid={paid} />;
   },
 });
 const receiptSeriesListRoute = createRoute({ getParentRoute: () => appRoute, path: 'receipts/series', component: SeriesList });

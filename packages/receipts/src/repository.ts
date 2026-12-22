@@ -704,6 +704,7 @@ export type ReceiptErrorCode =
   | 'payment_difference_not_expense'
   | 'payment_difference_foreign_currency'
   | 'payment_difference_tax'
+  | 'payment_difference_tax_code'
   | 'payment_difference_asset'
   | 'payment_difference_private_share'
   | 'payment_difference_zero'

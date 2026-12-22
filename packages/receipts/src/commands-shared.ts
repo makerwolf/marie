@@ -773,12 +773,32 @@ export function repository(context: HandlerContext): ReceiptRepository {
 }
 
 /**
+ * The codes of a day that a payment difference cannot take: taxable above 0 %, or tax owed as the recipient. Outside the knowledge of the
+ * country module none is named: the code is not judged here.
+ */
+export async function codesWithTax(context: HandlerContext, countries: CountryRegistry, on: string): Promise<ReadonlySet<string>> {
+  const organization = await organizationOf(context);
+  const keys = new Set<string>();
+  try {
+    for (const code of countries.get(organization.country).tax.codes(on)) {
+      if (code.category === 'reverse_charge' || code.category === 'intra_community' || (code.category === 'taxable' && code.rate > 0)) keys.add(code.key);
+    }
+  } catch (error) {
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+  }
+  return keys;
+}
+
+/**
  * What the checks of a receipt need. An income receipt is also checked against the chart (its categories are income accounts) and, where the
  * country registry is at hand, against the tax codes (their direction is output or both); an expense receipt needs only the base currency.
  */
 export async function checkContextOf(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<CheckContext> {
   const organization = await organizationOf(context);
-  if (detail.direction !== 'income') return { baseCurrency: organization.baseCurrency };
+  if (detail.direction !== 'income') {
+    if (countries === undefined || !detail.lines.some((line) => line.paymentDifference)) return { baseCurrency: organization.baseCurrency };
+    return { baseCurrency: organization.baseCurrency, taxedCodes: await codesWithTax(context, countries, detail.serviceDateTo ?? detail.issueDate ?? today(context)) };
+  }
   const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
   const accountKinds = new Map(accounts.map((account) => [account.id, account.kind as string]));
   const taxDirections = new Map<string, 'input' | 'output' | 'both'>();

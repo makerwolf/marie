@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
@@ -22,6 +23,8 @@ export function reasonText(i18n: Translator, reason: Reason, currency: string): 
       return t('bankSuggest.reason.amountEqual', { amount: money(reason.amount, currency) });
     case 'amount_differs':
       return t('bankSuggest.reason.amountDiffers', { open: money(reason.open, currency), remaining: money(reason.remaining, currency) });
+    case 'amount_near':
+      return t(reason.difference > 0 ? 'bankSuggest.reason.nearMore' : 'bankSuggest.reason.nearLess', { amount: money(Math.abs(reason.difference), currency) });
     case 'iban_known':
       return reason.source === 'receipt_hint' ? t('bankSuggest.reason.ibanReceipt', { iban: reason.iban }) : t('bankSuggest.reason.ibanEarlier', { iban: reason.iban });
     case 'name_close':
@@ -164,6 +167,12 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
                 </ul>
               </div>
               <div>
+                {/* A receipt a few cents off is not matched as it stands: the difference is entered on the receipt first. */}
+                {suggestion.kind === 'receipt' && suggestion.step === 6 ? (
+                  <Link to="/receipts/$receiptId" params={{ receiptId: suggestion.id }} search={{ paid: Math.abs(transaction.openAmount) }} className="btn btn-sm" data-testid="enter-difference">
+                    {t('bankSuggest.difference.link')}
+                  </Link>
+                ) : (
                 <button
                   type="button"
                   className={`btn btn-sm ${hasStrong ? '' : 'btn-primary'}`}
@@ -177,6 +186,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
                 >
                   {match.isPending && chosen === suggestion.id ? t('common.loading') : t('bankSuggest.assign')}
                 </button>
+                )}
               </div>
             </li>
           );
@@ -214,7 +224,7 @@ export function FindDocument({ transaction, onMatched, partText = '' }: { transa
         .map((document) => ({ kind: 'invoice' as const, id: document.id, number: document.number, name: document.contactName, date: document.issueDate, amount: document.openAmount, currency: document.currency })),
       ...(receipts.data?.receipts ?? [])
         .filter((receipt) => isMoneyIn(receipt) === credit)
-        .map((receipt) => ({ kind: 'receipt' as const, id: receipt.id, number: receipt.documentNumber, name: receipt.supplierName, date: receipt.issueDate, amount: receipt.grossTotal, currency: receipt.currency ?? transaction.currency, income: receipt.direction === 'income' })),
+        .map((receipt) => ({ kind: 'receipt' as const, id: receipt.id, number: receipt.documentNumber, name: receipt.supplierName, date: receipt.issueDate, amount: receipt.paidTotal ?? receipt.grossTotal, currency: receipt.currency ?? transaction.currency, income: receipt.direction === 'income' })),
     ];
     return rows.filter((row) => words.every((word) => fold(`${row.number ?? ''} ${row.name ?? ''}`).includes(word)));
   }, [text, issued.data, partly.data, receipts.data, transaction.currency, credit]);

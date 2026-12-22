@@ -50,7 +50,7 @@ const toy: CountryModule = {
   meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2030-12-31' },
   taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
   tax: {
-    codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' }), code('XX:vat.in', { direction: 'input' }), code('XX:vat.out', { direction: 'output' }), code('XX:vat.none', { direction: 'output', category: 'outside_scope', rate: 0 })],
+    codes: () => [code('XX:vat.std'), code('XX:vat.zero', { category: 'exempt', rate: 0 }), code('XX:vat.rc', { category: 'reverse_charge' }), code('XX:vat.in', { direction: 'input' }), code('XX:vat.out', { direction: 'output' }), code('XX:vat.none', { direction: 'output', category: 'outside_scope', rate: 0 })],
     taxPointDate: (input) => {
       asked.push(input);
       return { date: input.paymentDate, assumed: false, source };
@@ -1767,7 +1767,7 @@ describe('payment difference line of a receipt', () => {
   });
 
   const goods = () => ({ description: 'Paper', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 });
-  const extra = (net: number, more: Record<string, unknown> = {}) => ({ description: 'Payment difference', accountId: id('fees'), taxCodeKey: 'XX:vat.std', net, tax: 0, paymentDifference: true, ...more });
+  const extra = (net: number, more: Record<string, unknown> = {}) => ({ description: 'Payment difference', accountId: id('fees'), taxCodeKey: 'XX:vat.zero', net, tax: 0, paymentDifference: true, ...more });
   const header = { supplierName: 'Paper Ltd', documentNumber: 'R-1', issueDate: '2026-03-10', currency: 'EUR', netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00 };
   const blank = async (more: Record<string, unknown> = {}) => (await capture(env, samplePdf(`p${Math.random()}`), more))['receipt'].id as string;
   async function withLines(lines: unknown[], more: Record<string, unknown> = {}) {
@@ -1810,6 +1810,15 @@ describe('payment difference line of a receipt', () => {
     expect(await refusedWith([goods(), extra(2)], { currency: 'USD' })).toBe('payment_difference_foreign_currency');
     const income = await blank({ direction: 'income' });
     expect(await refused(env, 'receipt.update', { id: income, lines: [extra(2, { accountId: id('sales'), taxCodeKey: 'XX:vat.out' })] })).toMatchObject({ code: 'payment_difference_not_expense' });
+  });
+
+  it('refuses a tax code that carries tax or makes the recipient owe it, on the line and in the checks', async () => {
+    const receiptId = await withLines([goods()]);
+    for (const taxCodeKey of ['XX:vat.std', 'XX:vat.rc']) {
+      expect(await refused(env, 'receipt.update', { id: receiptId, lines: [goods(), extra(2, { taxCodeKey })] })).toMatchObject({ code: 'payment_difference_tax_code' });
+    }
+    const accepted = await get(await withLines([goods(), extra(2)]));
+    expect((accepted['checks'] as Array<{ severity: string }>).filter((check) => check.severity === 'error')).toEqual([]);
   });
 
   it('the checks say it too when the header changes under the line, and want category, tax code and a line of the document', async () => {

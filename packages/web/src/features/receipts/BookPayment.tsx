@@ -8,6 +8,7 @@ import type { BankAccount, Reason } from '../bank/bankModel';
 import { BookMovementSearch } from './BookMovementSearch';
 import { MovementOption } from './MovementOption';
 import { accountHint, choiceOf, effectiveChoice, movementFits, type Movement, type Offer, type Selected, type SuggestAnswer } from './bookPaymentModel';
+import { paidOf } from './paymentDifferenceModel';
 import type { ReceiptDetail } from './receiptModel';
 import styles from './Book.module.css';
 
@@ -89,6 +90,9 @@ export function usePaymentChoice(data: BookPaymentData, tillReceipt: boolean): P
   };
 }
 
+/** A rest up to this many minor units is small enough to be offered as a payment difference (the step 6 of the suggestions). */
+const SMALL_REST = 10;
+
 const reasonsOf = (reasons: readonly unknown[]): readonly Reason[] => reasons as readonly Reason[];
 
 /**
@@ -104,7 +108,10 @@ export function BookPayment({
   choice,
   paymentIso,
   w,
+  onTakeDifference,
 }: {
+  /** "Differenz übernehmen": what is open of a movement as what was paid. Absent: the receipt takes no difference. */
+  onTakeDifference?: ((paid: number) => void) | undefined;
   receipt: ReceiptDetail;
   income: boolean;
   foreign: boolean;
@@ -125,6 +132,10 @@ export function BookPayment({
   const covered = selected.kind === 'account' && selected.bankAccountId !== undefined ? answer?.accounts.find((entry) => entry.bankAccountId === selected.bankAccountId) : undefined;
   const hint = covered === undefined ? undefined : accountHint(covered.lastBookingDate, paymentIso);
   const maybe = offered && selected.kind === 'account';
+  // What a chosen movement keeps open after the receipt is booked on it (a receipt in the base currency is booked with what it says was paid).
+  const paid = paidOf(receipt);
+  const rest = !foreign && !credit && paid !== null && selected.kind === 'movement' ? Math.abs(selected.movement.openAmount) - paid : 0;
+  const nearSelected = selected.kind === 'movement' && answer?.suggestions.some((entry) => entry.step === 6 && entry.transaction.id === selected.movement.id) === true;
   // The dialog opens before the movements are known and puts the keyboard on the first option there is ("search another movement").
   // When the choice then moves to an option that arrived later, the keyboard follows it: the focus ring and the chosen option are
   // one place, and Tab goes on from there. A click or an arrow key leaves the focus on the chosen option, so nothing moves then.
@@ -203,9 +214,20 @@ export function BookPayment({
                 onChoose={() => choice.choose(choiceOf.movement(suggestion.transaction.id))}
                 strong={suggestion.strong}
                 reasons={reasonsOf(suggestion.reasons)}
-                tooSmallFor={movementFits(suggestion.transaction, receipt, foreign) ? undefined : receipt.grossTotal}
+                tooSmallFor={movementFits(suggestion.transaction, receipt, foreign) ? undefined : paidOf(receipt)}
               />
-            ))}
+            )).flatMap((option, index) => {
+              const suggestion = answer.suggestions[index];
+              if (suggestion?.step !== 6 || onTakeDifference === undefined) return [option];
+              return [
+                option,
+                <div key={`diff-${suggestion.transaction.id}`}>
+                  <button type="button" className="btn btn-sm" onClick={() => onTakeDifference(Math.abs(suggestion.transaction.openAmount))} data-testid="book-take-difference">
+                    {t('payDiff.take')}
+                  </button>
+                </div>,
+              ];
+            })}
             <label className="choice">
               <input type="radio" name="paymentAccount" value={choiceOf.search} checked={selected.kind === 'search'} onChange={() => choice.choose(choiceOf.search)} />
               <span className="stack-sm">
@@ -224,6 +246,18 @@ export function BookPayment({
                   onPick={(movement) => choice.choose(choiceOf.movement(movement.id), movement)}
                   w={w}
                 />
+              </div>
+            )}
+          </div>
+        )}
+        {rest > 0 && selected.kind === 'movement' && (
+          <div className="stack-sm" data-testid="book-rest">
+            <p className="hint">{t('bookPay.rest', { amount: money(rest, selected.movement.currency) })}</p>
+            {rest <= SMALL_REST && onTakeDifference !== undefined && !nearSelected && (
+              <div>
+                <button type="button" className="btn btn-sm" onClick={() => onTakeDifference(Math.abs(selected.movement.openAmount))} data-testid="book-take-difference">
+                  {t('payDiff.take')}
+                </button>
               </div>
             )}
           </div>

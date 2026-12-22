@@ -10,6 +10,10 @@
  */
 import type { CommandOutput } from '../../api/client';
 import type { BankAccount } from '../bank/bankModel';
+import { paidOf } from './paymentDifferenceModel';
+
+/** What a movement has to hold of a receipt: its gross total plus a payment difference. */
+export type Payable = Parameters<typeof paidOf>[0];
 
 export type SuggestAnswer = CommandOutput<'bank_transaction.suggest_for_receipt'>;
 export type Movement = SuggestAnswer['suggestions'][number]['transaction'];
@@ -128,15 +132,16 @@ export function effectiveChoice(userChoice: string | undefined, offer: Offer, ti
  * Whether a movement can take the receipt: a receipt in the base currency is booked whole, so the open rest must hold it. A receipt in a
  * foreign currency takes the open rest of the movement as what was paid.
  */
-export function movementFits(movement: Pick<Movement, 'openAmount'>, receipt: { readonly grossTotal: number | null }, foreign: boolean): boolean {
-  return foreign || receipt.grossTotal === null || Math.abs(movement.openAmount) >= receipt.grossTotal;
+export function movementFits(movement: Pick<Movement, 'openAmount'>, receipt: Payable, foreign: boolean): boolean {
+  const paid = paidOf(receipt);
+  return foreign || paid === null || Math.abs(movement.openAmount) >= paid;
 }
 
 /**
  * The one movement the rules choose beforehand for the receipt (a very likely one or the clearly best one) when the receipt fits it, else
  * undefined. The dialog (which then makes the draft by itself) and the line in the action bar of the review use this one decision.
  */
-export function preselectedMovement(offer: Pick<Offer, 'answer' | 'accounts'>, receipt: { readonly grossTotal: number | null }, foreign: boolean, tillReceipt: boolean): Movement | undefined {
+export function preselectedMovement(offer: Pick<Offer, 'answer' | 'accounts'>, receipt: Payable, foreign: boolean, tillReceipt: boolean): Movement | undefined {
   const { selected } = effectiveChoice(undefined, { ...offer, picked: undefined }, tillReceipt);
   return selected.kind === 'movement' && movementFits(selected.movement, receipt, foreign) ? selected.movement : undefined;
 }
