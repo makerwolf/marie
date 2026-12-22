@@ -9,6 +9,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 - **Money in and money out on the overview** (ADR-0069, no migration): what came in and went out on bank and cash over a period, as figures and
   a chart, with the year before; by account and without private money, a click leads into the month and the day. Above it the receipts in
   review and the open invoices with their amount. The command is `overview.money_flow`.
+- **Tax codes for intra-Community acquisitions at 10, 13, 4.9 and 19 %**, and for every rate one without input tax deduction; one without
+  deduction for services from abroad too, such as the leasing of a car (ADR-0070). A category such as "Kfz-Kosten" now takes the code without
+  deduction by itself, and the page warns when you keep the other one.
 
 ### Changed
 
@@ -20,6 +23,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- The VAT return lacked purchases from other EU countries and services from abroad that were not paid yet, although their tax arises with the
+  supply and the invoice, also when you pay VAT on payments received (ADR-0070, migration 0113). The page of a VAT period now names them and
+  books their tax with one press; the later payment then books the net amount only. The commands are `receipt.owed_tax_open` and
+  `receipt.book_owed_tax`. Returns already submitted and entries already booked are not changed: look at purchases you paid in a later period
+  than the one of the invoice, and at such purchases for a car or at a reduced rate.
 - A purchase whose VAT you owe yourself (reverse charge, intra-Community acquisition) no longer gets the rate of the tax code written into the
   line. That took the tax out of the amount: 100.00 was booked as 83.33 plus 16.67, and as a payment of 83.33. Such a line now has tax 0, and the
   page says what MARIE computes for the VAT return instead of showing rate and tax. A line saved the old way is not changed by itself; marking

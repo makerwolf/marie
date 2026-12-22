@@ -1,6 +1,6 @@
 # ADR-0070: Tax owed by the recipient is booked when it arises, at its own rate, and deducted only where the law allows
 
-- Status: Accepted
+- Status: Accepted and built (2026-12-23)
 - Date: 2026-12-23
 - Decided by: project owner (asked for the three grave findings of the audit of 2026-12-23 to be fixed; design by the main session)
 - Changes: ADR-0057 ("Austria has one acquisition code, at 20 %")
@@ -81,3 +81,21 @@ without the acquisition code, or one never captured, cannot be found.
 - The difference of a cent between line 065 (sum of the rounded lines) and the tax the form computes from the total base stays.
 - A missing delivery date is still replaced by the issue date.
 - Not covered: exempt acquisitions (071), 076/077, new vehicles, triangular transactions, the acquisition threshold.
+
+## As built (2026-12-23)
+
+Migration 0113 (`receipt.owed_tax_entry_id` and the guards around it). `receipt.book_owed_tax` takes a description, which the web app gives in
+the language of the page. Limits, beside the ones above:
+
+- The list cannot know that a receipt was paid but its payment not booked yet. The box says so: such a receipt is better booked with its payment.
+- A receipt without a date of the supply is dated by its issue date and marked "Datum angenommen"; one with neither date is not listed.
+- The list reads every candidate one by one and shows at most 200. A foreign-currency receipt shows amounts only when a rate is stored.
+- With the net method the tax without deduction is an expense at the tax point, not at the payment to the tax office; with the gross method it
+  counts there and also as VAT received (Q-78 c).
+- Reverse charge at 10 or 13 % has no code without deduction: the code stays and the warning shows.
+- On a category without deduction the proposal takes the code without deduction even when an earlier receipt of the supplier was booked with
+  the deductible one: until now there was no other, so the old code proves no decision.
+- A tax entry in a submitted period is reversed only after a correction of that period was started, as any other entry.
+- The in-memory stores know the refusals but have no test of their own for this case; the change to the handover list has none either.
+- Seen in screenshots of an e2e run with invented data (German light on a desktop, the VAT page also at phone width), not with real books. The
+  sentences were not read by the owner, and nothing here was read by a tax advisor.
