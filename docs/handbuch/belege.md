@@ -108,7 +108,8 @@ ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorth
    der Hinweis beim Beleg gespeichert ist.
    Das Feld für den Hinweis (ebenso bei „Noch einmal lesen lassen“) schlägt Hinweise vor, die Sie schon bei anderen
    Belegen verwendet haben. Die vier häufigsten stehen als Knöpfe unter dem Feld: Ein Klick trägt den Hinweis ein, ein
-   zweiter nimmt ihn zurück. Die Liste mit allen Hinweisen öffnet sich, sobald Sie etwas schreiben (oder mit der Pfeiltaste
+   zweiter nimmt ihn zurück. Bei der Frage nach dem Hochladen steht davor **Gleich lesen als:**, dort startet ein Klick das
+   Lesen sofort mit diesem Hinweis. Die Liste mit allen Hinweisen öffnet sich, sobald Sie etwas schreiben (oder mit der Pfeiltaste
    nach unten), und engt sich dabei ein; Pfeiltasten und Enter oder ein Klick übernehmen einen Vorschlag, Escape schließt
    die Liste. Sie können weiter frei schreiben.
    Ist kein Vorschlag markiert, bestätigt Enter wie der Knopf daneben, im Fenster „Noch einmal lesen lassen“ also „Lesen lassen“.

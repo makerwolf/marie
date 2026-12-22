@@ -100,19 +100,18 @@ test('a dropped file without a hint: the page asks what it is for, the model sta
   await expect(page.getByTestId('upload-question')).toHaveCount(0);
   await expect.poll(reads).toBeGreaterThan(before);
 
-  // The next file: the hint used before is a button, no list covers the button that starts the reading.
+  // The next file: the hint used before is a button that starts the reading, no list covers the button below.
   await drop('tankstelle-2.png', 500);
   await expect(field).toBeFocused();
   const question = page.getByTestId('upload-question');
   const used = question.getByRole('button', { name: 'Tankrechnung Firmenauto' });
   await expect(used).toBeVisible();
   await expect(page.getByRole('listbox')).toHaveCount(0);
-  await used.click();
-  await expect(field).toHaveValue('Tankrechnung Firmenauto');
   await expectAccessible(page, 'receipts with a hint used before');
   await captureScreen(page, 'extraction-question-used');
-  await question.getByRole('button', { name: 'Beleg lesen lassen' }).click();
+  await used.click();
   await expect(question).toHaveCount(0);
+  await expect(page.getByTestId('upload-item-hint')).toHaveCount(2);
 });
 
 test('choosing "Ohne Belegerkennung arbeiten" on the page stores off', async () => {

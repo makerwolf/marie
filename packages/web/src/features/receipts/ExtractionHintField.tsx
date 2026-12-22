@@ -37,6 +37,7 @@ export function ExtractionHintField({
   readOnly = false,
   autoFocus = false,
   onEnter,
+  onTake,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -47,6 +48,8 @@ export function ExtractionHintField({
   autoFocus?: boolean;
   /** Enter with no suggestion highlighted, for a field that stands in no form (a dialog with its own confirm button): it confirms as the button would. */
   onEnter?: () => void;
+  /** The buttons under the field do more than fill it: they fill it and then call this (the question after the upload starts the reading). The page says so beside them. */
+  onTake?: () => void;
 }) {
   const { t } = useI18n();
   const used = useQuery({ ...commandQuery('receipt.extraction_hints', {}, 0), refetchOnMount: 'always' });
@@ -140,9 +143,25 @@ export function ExtractionHintField({
               </div>
               {hints.length > 0 && (
                 // The mouse leaves the focus where it is: Enter in the field still confirms after a click on a button.
-                <div className={hintStyles['frequent']} role="group" aria-label={t('receipts.hint.frequent')} onMouseDown={(event) => event.preventDefault()}>
+                <div className={hintStyles['frequent']} role="group" {...(onTake === undefined ? { 'aria-label': t('receipts.hint.frequent') } : { 'aria-labelledby': `${aria.id}-take` })} onMouseDown={(event) => event.preventDefault()}>
+                  {onTake !== undefined && (
+                    <span id={`${aria.id}-take`} className={hintStyles['take']}>
+                      {t('receipts.hint.take')}
+                    </span>
+                  )}
                   {hints.slice(0, FREQUENT).map((text) => (
-                    <button key={text} type="button" className={hintStyles['hint']} title={text} aria-pressed={value.trim() === text} disabled={readOnly} onClick={() => choose(value.trim() === text ? '' : text)}>
+                    <button
+                      key={text}
+                      type="button"
+                      className={hintStyles['hint']}
+                      title={text}
+                      {...(onTake === undefined && { 'aria-pressed': value.trim() === text })}
+                      disabled={readOnly}
+                      onClick={() => {
+                        choose(onTake === undefined && value.trim() === text ? '' : text);
+                        onTake?.();
+                      }}
+                    >
                       {text}
                     </button>
                   ))}
