@@ -88,10 +88,10 @@ describe('proposals from the supplier history on the review fields (ADR-0057 sec
     await waitFor(() => expect(screen.getAllByTestId('history-mark')).toHaveLength(2));
     expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Treibstoff');
     expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue('AT:vat.standard');
-    for (const mark of screen.getAllByTestId('history-mark')) expect(mark).toHaveTextContent(MARK);
+    for (const mark of screen.getAllByTestId('history-mark')) expect(mark).toHaveTextContent('Wie bisher');
     // described by the field, so a screen reader hears it with the field
     const category = screen.getByLabelText('Kategorie', { exact: true });
-    expect(document.getElementById((category.getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '')).toHaveTextContent(MARK);
+    expect(category).toHaveAccessibleDescription(expect.stringContaining(MARK));
     expect(screen.queryByTestId('field-mark')).not.toBeInTheDocument(); // not one of the extraction levels
   });
 

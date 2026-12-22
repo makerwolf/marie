@@ -80,8 +80,7 @@ im Eingang, und es wird nichts gespeichert.
 - Den **Namen des Lieferanten** schlagen die Regeln nie selbst vor. MARIE trägt ihn nur ein, wenn Ihre Kontakte oder
   früheren Belege mit derselben UID-Nummer genau einen Namen haben (Marke **Aus Ihren Kontakten oder Belegen**, ruhig),
   oder wenn der gelesene Name zu genau einem Ihrer Kontakte oder früheren Lieferanten passt (Marke **Bitte prüfen**).
-- Kategorie und Steuercode kommen wie sonst aus früheren Belegen desselben Lieferanten (Marke **Wie bei früheren Belegen
-  dieses Lieferanten**), nicht aus dem Text.
+- Kategorie und Steuercode kommen wie sonst aus früheren Belegen desselben Lieferanten (Marke **Wie bisher**), nicht aus dem Text.
 - Ein Modell liest mehr als die Regeln (zum Beispiel die Positionen) und kann Kategorien vorschlagen. Der Hinweis
   **Belegerkennung ist nicht eingerichtet** bleibt deshalb bestehen.
 - Haben Sie später ein Modell eingerichtet, lesen Sie so einen Beleg mit **Noch einmal lesen lassen** noch einmal mit dem
@@ -353,7 +352,7 @@ Zahl zeigt die Seite nicht.
 | Marke | Bedeutung |
 |---|---|
 | **Im Dokument gefunden** | Der Wert steht im Text des Dokuments und besteht die Prüfungen. Ruhig gehalten. |
-| **Bitte prüfen** | Der Wert ist nicht bestätigt; der auffälligste Grund steht hinter dem **i** neben dem Feldnamen, bei Zeilen und Summen als Satz daneben. |
+| **Bitte prüfen** | Der Wert ist nicht bestätigt; der auffälligste Grund steht hinter dem **i** neben dem Feldnamen, für die Zeilen neben **Beträge**. |
 | **Unsicher** | Der Wert ist wenig verlässlich; der Grund steht an derselben Stelle. |
 
 Die Gründe lauten zum Beispiel: Der Betrag ist negativ, die Art ist aber keine Gutschrift; die Summen gehen nicht
@@ -379,8 +378,7 @@ ihre Rechnung ging nicht auf**. In beiden Fällen erfassen Sie die Zeilen von Ha
 
 Die Zahl der Felder im Kasten (**Bitte prüfen Sie # Felder.**) ist die Zahl der Marken, die die Seite zeigt; der
 Leistungszeitraum zählt einmal, obwohl seine Marke an zwei Feldern steht. Die Kategorie und der Steuercode jeder
-Zeile zählen je Zeile einzeln, solange eine Marke an ihnen steht; die ruhige Marke „Wie bei früheren Belegen dieses
-Lieferanten“ zählt nicht.
+Zeile zählen je Zeile einzeln, solange eine Marke an ihnen steht; die ruhige Marke **Wie bisher** zählt nicht.
 
 ### Was das Modell inhaltlich vorschlägt
 
@@ -398,10 +396,10 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
   Zeilen dieses Lieferanten mit dieser Kategorie und diesem Satz hatten, sonst der übliche Code der Kategorie, wenn
   sein Satz zur Zeile passt, sonst keiner. Bei 0 % schlägt MARIE aus dem Satz allein nie einen Code vor; Ausnahmen
   sind der Hinweis auf dem Dokument, der Parkschein ohne Umsatzsteuer und der Anbieter außerhalb der EU (siehe unten).
-- **Marken.** Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen**, der Steuercode
-  **Aus der Kategorie vorgeschlagen, bitte prüfen** (wenn er der übliche Code der Kategorie ist). Sind frühere Belege
+- **Marken.** Kategorie und Steuercode tragen die Marke **Bitte prüfen**. Hinter dem **i** steht, woher der Vorschlag kommt: **Aus dem
+  Inhalt des Belegs vorgeschlagen.** oder, beim üblichen Code der Kategorie, **Aus der Kategorie vorgeschlagen.** Sind frühere Belege
   desselben Lieferanten zur selben Kategorie gekommen, gilt diese Kategorie (sie geht dem Inhalt vor) und es steht die
-  ruhige Marke **Wie bei früheren Belegen dieses Lieferanten**. Ändern Sie ein Feld, verschwindet seine Marke.
+  ruhige Marke **Wie bisher**. Ändern Sie ein Feld, verschwindet seine Marke.
 - **Wenn es nicht klappt.** Antwortet das Modell zu spät oder unbrauchbar, bleibt der Lauf gültig; der Kasten sagt
   „Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden; die Zeilen haben keine.“ Ein Vorschlag
   steht nur in Feldern, die Sie noch nicht gesetzt haben.
@@ -414,7 +412,7 @@ oder „Handyparken“ (oder die Bitte, das Ticket hinter die Windschutzscheibe 
 **nirgends einen Hinweis auf eine Steuer** (kein Steuerwort, kein Prozentzeichen, keine UID-Nummer), legt es **eine Zeile
 über den ganzen Betrag ohne Steuer** an. Vorgeschlagen werden die Kategorie **Kfz-Kosten** (außer frühere Belege desselben
 Lieferanten hatten übereinstimmend eine andere) und der Steuercode **Ohne Vorsteuer (keine Umsatzsteuer ausgewiesen)** mit
-der Marke **Auf dem Beleg steht keine Umsatzsteuer, bitte prüfen**. Das geht auch ohne Modell, bei PDFs mit Text ebenso wie bei
+der Marke **Bitte prüfen** (hinter dem **i**: **Auf dem Beleg steht keine Umsatzsteuer.**). Das geht auch ohne Modell, bei PDFs mit Text ebenso wie bei
 Fotos und Scans.
 
 Grenzen: Sehen Sie auf dem Beleg doch eine Umsatzsteuer, hat die Texterkennung sie übersehen; ändern Sie dann Steuercode und
@@ -427,7 +425,7 @@ Die Rechnung eines Anbieters aus den USA, der Schweiz, Großbritannien oder eine
 keine Umsatzsteuer. Bei einer Dienstleistung, zum Beispiel einem Software-Abo, schulden Sie die Steuer dann selbst (Reverse
 Charge). Steht auf einem Ausgabenbeleg die Adresse eines solchen Anbieters und **nirgends eine Steuer**, legt MARIE **eine
 Zeile über den ganzen Betrag ohne Steuer** an und schlägt den Steuercode **Reverse Charge – Auslandsleistung** vor, mit der Marke
-**Anbieter außerhalb der EU ohne Umsatzsteuer: als Dienstleistung angenommen (Reverse Charge), bitte prüfen**. Hatten frühere
+**Bitte prüfen** (hinter dem **i**: **Anbieter außerhalb der EU ohne Umsatzsteuer: als Dienstleistung angenommen (Reverse Charge).**). Hatten frühere
 Belege dieses Lieferanten für Zeilen ohne Steuer übereinstimmend einen anderen Code, nimmt MARIE diesen. Das geht auch ohne
 Modell; die Kategorie kommt wie sonst aus früheren Belegen oder vom Modell.
 
@@ -446,8 +444,8 @@ den höchsten (in Österreich 20 %). Haben sich die früheren Belege desselben L
 festgelegt (zum Beispiel 10 %), nimmt MARIE diesen. Schließt die Kategorie der Zeile den Vorsteuerabzug aus, nimmt
 MARIE den Code ohne Abzug. Das gilt nur für Ausgabenbelege, nicht
 für einen Lieferanten mit der UID-Nummer Ihres eigenen Landes, und es braucht keine Kategorie. Der Code trägt die Marke
-**Auf dem Dokument steht „innergemeinschaftliche Lieferung“: 20 % angenommen. Bücher und Lebensmittel etwa haben
-andere Sätze, bitte prüfen**; sie bleibt auch, wenn Sie eine Kategorie
+**Bitte prüfen** (hinter dem **i**: **Auf dem Dokument steht „innergemeinschaftliche Lieferung“: 20 % angenommen. Bücher und
+Lebensmittel etwa haben andere Sätze.**); sie bleibt auch, wenn Sie eine Kategorie
 wählen, und verschwindet, wenn Sie den Code ändern. Die Beträge der Zeile bleiben, wie sie gelesen wurden.
 Grenzen: der Hinweis wird auch im erkannten Text eines Fotos oder Scans gefunden und trägt dann die Marke „bitte prüfen“, die Regeln lesen ihn auch ohne Modell; steht zugleich ein Hinweis auf
 „Steuerschuldnerschaft des Leistungsempfängers“ (Reverse Charge) oder ein Dreiecksgeschäft auf dem Dokument, ist der

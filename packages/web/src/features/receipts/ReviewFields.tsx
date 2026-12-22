@@ -203,11 +203,10 @@ export function ReviewFields({
     return byKey;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lineState is rebuilt every render from the form and the history agreement
   }, [readOnly, receipt.extraction, documentLines, form.lines, reference.lines, historyAgreement]);
-  const markOf = (name: FieldName): ReactNode => (marks[name] === undefined ? undefined : <FieldMark info={marks[name]} />);
   /** The mark beside the label of a field, with its reason and the help of the field behind the "i". */
   const proposal = (name: FieldName, help?: string): { mark: ReactNode; info: ReactNode } => {
     const info = marks[name];
-    return { mark: info === undefined ? undefined : <FieldMark info={info} reasonElsewhere />, info: fieldInfo(info, help, t) };
+    return { mark: info === undefined ? undefined : <FieldMark info={info} />, info: fieldInfo(info, help, t) };
   };
   const kindProposal = proposal('kind');
   const statedTotals = statedTotalsOf(receipt);
@@ -560,7 +559,7 @@ export function ReviewFields({
           }
           errors={errors}
           warnings={warnings}
-          marks={{ lines: markOf('lines') }}
+          marks={{ lines: proposal('lines') }}
           proposed={readOnly ? undefined : proposed}
           lineMarks={lineMarkByKey}
           historyNote={historyNote}
@@ -569,7 +568,7 @@ export function ReviewFields({
               ? undefined
               : {
                   totals: statedTotals,
-                  marks: { net: statedTotals.net === undefined ? undefined : markOf('netTotal'), tax: statedTotals.tax === undefined ? undefined : markOf('taxTotal'), gross: statedTotals.gross === undefined ? undefined : markOf('grossTotal') },
+                  marks: { net: statedTotals.net === undefined ? undefined : proposal('netTotal'), tax: statedTotals.tax === undefined ? undefined : proposal('taxTotal'), gross: statedTotals.gross === undefined ? undefined : proposal('grossTotal') },
                   differs: statedDiffers,
                   hasLines: documentLines.length > 0,
                 }
@@ -581,7 +580,7 @@ export function ReviewFields({
             value={header.statedTax}
             onChange={(event) => setHeader({ statedTax: event.target.value })}
             error={fieldError('statedTax')}
-            hint={t('review.statedTax.hint')}
+            info={t('review.statedTax.hint')}
             inputMode="decimal"
             autoComplete="off"
             name="statedTax"
