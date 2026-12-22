@@ -50,8 +50,9 @@ export class PgFileAccessLog implements FileAccessLog {
     const receipt = options.receiptId === undefined ? sql`` : sql`AND l.receipt_id = ${options.receiptId}::uuid`;
     const statementId = options.bankStatementId === undefined ? sql`` : sql`AND l.bank_statement_id = ${options.bankStatementId}::uuid`;
     const seriesId = options.receiptSeriesId === undefined ? sql`` : sql`AND l.receipt_series_id = ${options.receiptSeriesId}::uuid`;
+    const archivedId = options.archivedInvoiceId === undefined ? sql`` : sql`AND l.archived_invoice_id = ${options.archivedInvoiceId}::uuid`;
     const kind = options.kind === undefined ? sql`` : sql`AND l.kind = ${options.kind}`;
-    const subject = options.subject === undefined ? sql`` : options.subject === 'document' ? sql`AND l.document_id IS NOT NULL` : options.subject === 'bank_statement' ? sql`AND l.bank_statement_id IS NOT NULL` : options.subject === 'receipt_series' ? sql`AND l.receipt_series_id IS NOT NULL` : sql`AND l.receipt_id IS NOT NULL`;
+    const subject = options.subject === undefined ? sql`` : options.subject === 'document' ? sql`AND l.document_id IS NOT NULL` : options.subject === 'bank_statement' ? sql`AND l.bank_statement_id IS NOT NULL` : options.subject === 'receipt_series' ? sql`AND l.receipt_series_id IS NOT NULL` : options.subject === 'archived_invoice' ? sql`AND l.archived_invoice_id IS NOT NULL` : sql`AND l.receipt_id IS NOT NULL`;
     const actor = options.actorId === undefined ? sql`` : sql`AND l.actor_id = ${options.actorId}`;
     const grant = options.grantId === undefined ? sql`` : sql`AND l.grant_id = ${options.grantId}`;
     const from = options.from === undefined ? sql`` : sql`AND l.occurred_at >= ${options.from}::timestamptz`;
@@ -77,7 +78,7 @@ export class PgFileAccessLog implements FileAccessLog {
           LEFT JOIN receipt_series rs ON rs.id = l.receipt_series_id AND rs.organization_id = l.organization_id
           LEFT JOIN bank_statement bs ON bs.id = l.bank_statement_id AND bs.organization_id = l.organization_id
           LEFT JOIN file bf ON bf.id = bs.file_id AND bf.organization_id = bs.organization_id
-        WHERE l.organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${statementId} ${seriesId} ${kind} ${subject} ${actor} ${grant} ${from} ${to}
+        WHERE l.organization_id = ${this.#organizationId} ${before} ${document} ${receipt} ${statementId} ${seriesId} ${archivedId} ${kind} ${subject} ${actor} ${grant} ${from} ${to}
         ORDER BY l.id DESC LIMIT ${options.limit}`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({

@@ -16,6 +16,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
+import { makePdf } from './files.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -40,7 +41,13 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   owner = await bootstrapOwner(harness);
   // One sealed export, one whose file was changed after it was sealed, and one without a manifest, in the organization's folder.
   const orgFolder = join(folder, owner.organizationId);
-  await writeExport(join(orgFolder, 'export-sealed'), openYearExport());
+  // Two issued invoices of closed years, one of them paid: the run puts them into the invoice archive (ADR-0067).
+  const exported = openYearExport((builder) => {
+    builder.invoice({ id: 9001, date: '2025-03-01', status: '1000', positions: [{ rate: 20, net: 10000, text: 'Fotoshooting Produktbilder' }], file: makePdf(['Rechnung RE-9001', 'Corge Kunde GmbH', 'Fotoshooting Produktbilder', 'Gesamtbetrag 120,00 EUR']) });
+    builder.transaction(9101, 201, '2025-03-10', { amount: 12000 }).link({ object: 'Invoice', documentId: 9001, transaction: 9101, amount: 12000, date: '2025-03-10' });
+    builder.invoice({ id: 9002, date: '2024-04-01', status: '200', positions: [{ rate: 20, net: 2000, text: 'Beratung' }] });
+  });
+  await writeExport(join(orgFolder, 'export-sealed'), exported);
   await writeExport(join(orgFolder, 'export-tampered'), openYearExport());
   await appendFile(join(orgFolder, 'export-tampered', 'vouchers.json'), ' ');
   await writeExport(join(orgFolder, 'export-unsealed'), openYearExport());
@@ -377,4 +384,57 @@ test('run: the start waits for the last closed year to be typed, then the run go
   await expect(page.getByText('Was der Import gemacht hat')).toBeVisible();
   await expect(page.getByTestId('import-step-run')).toContainText('Abgeschlossen');
   await capture('96-import-run-finished');
+});
+
+test('the invoices of closed years are found in the archive, with their PDF and the entry of the payment', async () => {
+  await page.goto('/invoices');
+  await page.getByRole('tab', { name: 'Archiv' }).click();
+  const table = page.getByTestId('archive-table');
+  await expect(table.getByRole('link', { name: 'RE-9001' })).toBeVisible();
+  await expect(table.getByRole('link', { name: 'RE-9002' })).toBeVisible();
+  await capture('97-invoice-archive');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await capture('97a-invoice-archive-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // A search on another tab says that the archive has it too.
+  await page.goto('/invoices?q=RE-9001');
+  await page.getByRole('link', { name: '1 Treffer im Archiv der abgeschlossenen Jahre' }).click();
+  await expect(table.getByRole('link')).toHaveCount(1);
+  await table.getByRole('link', { name: 'RE-9001' }).click();
+  await expect(page.getByRole('heading', { name: 'RE-9001', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('download-pdf')).toBeVisible();
+  await expect(page.locator('canvas').first()).toBeVisible();
+  await capture('97b-invoice-archive-page');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await capture('97c-invoice-archive-page-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // The payment's entry links back to the invoice.
+  await page.getByTestId('archive-entries').getByRole('link').click();
+  await expect(page.getByTestId('entry-archive-link')).toHaveText('RE-9001');
+  await capture('97d-invoice-archive-entry');
+});
+
+test('the run step offers to add invoices that are missing from the archive', async () => {
+  // Every planned invoice is in the archive after the run; the answer is changed here so that one is missing, as after a run of before the archive.
+  await page.route('**/api/commands/import_draft.get', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { invoiceArchive: { planned: number; archived: number; available: boolean } };
+    await route.fulfill({ response, json: { ...body, invoiceArchive: { ...body.invoiceArchive, archived: body.invoiceArchive.planned - 1 } } });
+  });
+  await page.goto('/settings/import?step=run');
+  const offer = page.getByTestId('import-archive-offer');
+  await expect(offer).toContainText('Rechnungen abgeschlossener Jahre nachholen');
+  await offer.scrollIntoViewIfNeeded();
+  await capture('98-import-archive-offer');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await captureScreen(page, '98a-import-archive-offer-phone', { settle: () => offer.scrollIntoViewIfNeeded() });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await offer.getByTestId('import-archive-start').click();
+  await capture('98b-import-archive-confirm');
+  await page.getByTestId('import-archive-confirm').click();
+  await expect(page.getByTestId('import-archive-result')).toBeVisible({ timeout: 60_000 });
+  await capture('98c-import-archive-done');
+  await page.unroute('**/api/commands/import_draft.get');
 });

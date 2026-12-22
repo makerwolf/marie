@@ -187,13 +187,13 @@ dieser Agent darf" in den Worten der Zustimmungsseite, mit **Befehle anzeigen (n
 
 ## Zugriffsprotokoll
 
-Das **Zugriffsprotokoll** (Einstellungen) zeigt, wer wann den Inhalt einer Datei gelesen hat: einer Rechnung, eines
-Belegs, eines Kontoauszugs oder des Dokuments einer Serie wiederkehrender Belege. Ansehen in MARIE, Herunterladen,
+Das **Zugriffsprotokoll** (Einstellungen) zeigt, wer wann den Inhalt einer Datei gelesen hat: einer Rechnung (auch aus
+dem Archiv, dann mit Link dorthin), eines Belegs, eines Kontoauszugs oder des Dokuments einer Serie wiederkehrender Belege. Ansehen in MARIE, Herunterladen,
 Export und Abruf durch Agenten stehen getrennt. Auch das Lesen der Namen und Positionstexte durch einen Agenten beim
 Import steht dort. Das Protokoll lässt sich weder abschalten noch ändern und ist für Eigentümerinnen und
 Eigentümer gedacht (andere Rollen sehen den Hinweis, dass ihre Rolle kein Recht dazu hat).
 
-Filter: **Worauf** (Rechnungen und Belege, nur Rechnungen, nur Belege, nur wiederkehrende Belege, nur Kontoauszüge), **Art des Zugriffs**, **Wer** (alle oder
+Filter: **Worauf** (Rechnungen und Belege, nur Rechnungen, nur Rechnungen aus dem Archiv, nur Belege, nur wiederkehrende Belege, nur Kontoauszüge), **Art des Zugriffs**, **Wer** (alle oder
 **Ich**), **Agent**, mit **Filter anwenden** und **Zurücksetzen**. Der **Zeitraum** (der Zeitpunkt des Zugriffs) ist die Zeile darüber (nur mit dem Zeitraum, ohne Schaltfläche **Filter**): dieser oder letzter Monat, Quartal oder Jahr, ein bestimmter Monat oder ein bestimmtes Quartal, **Alle Zeiträume** oder **Benutzerdefiniert**. Er steht in der Adresse und wirkt sofort, ohne **Filter anwenden**; **Zurücksetzen** nimmt ihn mit weg. Ein Tag zählt von 0 Uhr bis 24 Uhr in der Zeit Ihres Browsers. Spalten:
 **Wann**, **Wer**, **Was**, **Art**, **Weg** (in der App, Programmierschnittstelle, Agent, E-Mail,
 Hintergrundauftrag). **Ältere Einträge laden** blättert.

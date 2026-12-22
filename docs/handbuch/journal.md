@@ -68,6 +68,9 @@ Der Entwurf wird dort gebucht oder verworfen, wo er entstanden ist:
 - Belege: im Dialog zum Buchen eines Belegs ([belege.md](belege.md)).
 - Rechnungen: bei einer ausgestellten Rechnung für die Zahlung ([rechnungen.md](rechnungen.md)).
 
+Die Buchung der Zahlung einer Rechnung aus einem abgeschlossenen, importierten Jahr nennt auf ihrer Seite
+**Rechnung aus dem Archiv** mit Link zur Rechnung ([rechnungen.md](rechnungen.md#das-archiv-rechnungen-abgeschlossener-jahre)).
+
 Buchen braucht das Recht `ledger:post`, Verwerfen `ledger:write`. Ein Agent legt Entwürfe an; sein Antrag zum
 Festschreiben (`journal.post`) oder Stornieren (`journal.reverse`) erscheint auf der Seite **Freigaben**, wo eine
 Person ihn prüft ([agenten.md](agenten.md)).

@@ -10,7 +10,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Einstellungen](../einstellu
 
 ## file_access.list
 
-The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. Reading the log is not itself logged.
+The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, archived invoice, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. Reading the log is not itself logged.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -26,8 +26,9 @@ Eingabe:
   receiptId?: string;
   bankStatementId?: string;
   receiptSeriesId?: string;
+  archivedInvoiceId?: string;
   kind?: "view" | "download" | "agent" | "export" | "send" | "import_context";
-  subject?: "document" | "receipt" | "bank_statement" | "receipt_series";
+  subject?: "document" | "receipt" | "bank_statement" | "receipt_series" | "archived_invoice";
   actorId?: string;
   grantId?: string;
   from?: string;
@@ -58,6 +59,7 @@ Eingabe:
     documentId: string | null;
     bankStatementId: string | null;
     receiptSeriesId: string | null;
+    archivedInvoiceId: string | null;
   }[];
   nextBeforeId: string | null;
 }

@@ -19,7 +19,7 @@ type Kind = NonNullable<CommandInput<'file_access.list'>['kind']>;
 const KINDS: readonly Kind[] = ['view', 'download', 'agent', 'export', 'send', 'import_context'];
 
 interface Filters {
-  subject: '' | 'document' | 'receipt' | 'receipt_series' | 'bank_statement';
+  subject: '' | 'document' | 'receipt' | 'receipt_series' | 'bank_statement' | 'archived_invoice';
   kind: '' | Kind;
   actor: '' | 'me';
   /** The id of an agent grant, or '' for all. */
@@ -72,6 +72,9 @@ export function AccessLogPage({ period = emptyListFilters(), onPeriod = () => un
 
   const what = (entry: Entry): string => {
     if (entry.kind === 'import_context') return t('accessLog.what.importContext');
+    if (entry.archivedInvoiceId !== null) {
+      return entry.documentNumber === null ? t('accessLog.what.archivedInvoiceNoNumber') : t('accessLog.what.archivedInvoice', { number: entry.documentNumber });
+    }
     if (entry.documentId !== null) {
       return entry.documentRevision === null ? t('accessLog.what.documentNoRevision', { number: entry.documentNumber ?? '' }) : t('accessLog.what.document', { number: entry.documentNumber ?? '', revision: entry.documentRevision });
     }
@@ -110,6 +113,7 @@ export function AccessLogPage({ period = emptyListFilters(), onPeriod = () => un
                 <select id="al-subject" className="select" value={draft.subject} onChange={(event) => setDraft({ ...draft, subject: event.target.value as Filters['subject'] })}>
                   <option value="">{t('accessLog.filter.subject.all')}</option>
                   <option value="document">{t('accessLog.filter.subject.document')}</option>
+                  <option value="archived_invoice">{t('accessLog.filter.subject.archivedInvoice')}</option>
                   <option value="receipt">{t('accessLog.filter.subject.receipt')}</option>
                   <option value="receipt_series">{t('accessLog.filter.subject.receiptSeries')}</option>
                   <option value="bank_statement">{t('accessLog.filter.subject.bankStatement')}</option>
@@ -193,12 +197,16 @@ export function AccessLogPage({ period = emptyListFilters(), onPeriod = () => un
                 </thead>
                 <tbody>
                   {entries.map((entry) => (
-                    <tr key={entry.id} data-kind={entry.kind} data-subject={entry.documentId !== null ? 'document' : entry.receiptSeriesId !== null ? 'receipt_series' : entry.bankStatementId !== null ? 'bank_statement' : 'receipt'}>
+                    <tr key={entry.id} data-kind={entry.kind} data-subject={entry.archivedInvoiceId !== null ? 'archived_invoice' : entry.documentId !== null ? 'document' : entry.receiptSeriesId !== null ? 'receipt_series' : entry.bankStatementId !== null ? 'bank_statement' : 'receipt'}>
                       <td>{dateTime(entry.occurredAt)}</td>
                       <td>{who({ type: entry.actorType, id: entry.actorId, name: entry.actorName })}</td>
                       <td>
                         {entry.receiptSeriesId !== null ? (
                           <Link to="/receipts/series/$seriesId" params={{ seriesId: entry.receiptSeriesId }}>
+                            {what(entry)}
+                          </Link>
+                        ) : entry.archivedInvoiceId !== null ? (
+                          <Link to="/invoices/archive/$archivedId" params={{ archivedId: entry.archivedInvoiceId }}>
                             {what(entry)}
                           </Link>
                         ) : (

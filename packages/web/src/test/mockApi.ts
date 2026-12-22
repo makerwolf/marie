@@ -115,6 +115,7 @@ export const SETUP_DISMISSED = { origin: 'new', listDismissed: true, taxProfile:
 export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<string, Handler> {
   return {
     'GET /api/auth/session': () => ok(sessionView()),
+    'POST /api/commands/archived_invoice.list': () => ok({ invoices: [], total: 0, nextAfterId: null }),
     'POST /api/commands/tax_profile.list': () => ok({ periods: [PERIOD] }),
     'POST /api/commands/setup.get': () => ok(SETUP_DISMISSED),
     'POST /api/commands/journal.list': () => ok({ entries: [listItem()], nextAfterId: null }),
