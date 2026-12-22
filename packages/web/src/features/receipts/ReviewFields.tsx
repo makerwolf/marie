@@ -30,11 +30,17 @@ import {
   type LineForm,
   type ReviewForm,
 } from './reviewForm';
+import { parsePercentText } from '../../lib/moneyInput';
 import { bookingEntryOf, useTaxCodes } from './taxCodes';
 import { useRememberAutoBooked } from '../bank/AutoBookedNotice';
 import { useDebounced } from './useDebounced';
 import { PaymentCard, usePaymentChoice } from './PaymentCard';
 import { useLineProposals } from './useLineProposals';
+
+function whollyPrivate(line: LineForm): boolean {
+  const share = line.privateShare === null ? undefined : parsePercentText(line.privateShare.percent);
+  return share?.ok === true && share.basisPoints === 10_000;
+}
 
 /** The text of a server check in the current language; a check this app has no sentence for shows the server's own. */
 export function checkMessage(i18n: Translator, check: Check): string {
@@ -231,7 +237,8 @@ export function ReviewFields({
       const values: { accountId?: string; taxCodeKey?: string } = {};
       let change: Partial<LineForm> = {};
       let accountNow = line.accountId;
-      if (line.accountId === null && proposal.accountId !== null) {
+      // a wholly private line needs no category (ADR-0051), so none is proposed for it
+      if (line.accountId === null && proposal.accountId !== null && !whollyPrivate(line)) {
         const account = accounts.find((candidate) => candidate.id === proposal.accountId);
         if (account !== undefined) {
           accountNow = account.id;
@@ -259,7 +266,7 @@ export function ReviewFields({
   }, [proposals.data, readOnly, formIsStored, accountsQuery.data, taxCodeList.isPending, form, accounts, taxCodes, income, i18n, receipt.lines.length]);
   // Earlier receipts of the supplier disagreed and nothing could be proposed: one sentence, while a line still lacks its category.
   const historyNote =
-    !readOnly && proposals.data?.mixed === true && proposals.data.lines.every((line) => line.accountId === null) && form.lines.some((line) => line.accountId === null)
+    !readOnly && proposals.data?.mixed === true && proposals.data.lines.every((line) => line.accountId === null) && form.lines.some((line) => line.accountId === null && !whollyPrivate(line))
       ? t('amounts.history.mixed', { supplier: receipt.supplierName ?? receipt.supplierVatId ?? '' })
       : undefined;
 
