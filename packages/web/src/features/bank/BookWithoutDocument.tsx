@@ -5,6 +5,7 @@ import { commandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { AmountBlock } from '../receipts/AmountBlock';
+import { useOwedContext } from '../receipts/useOwedContext';
 import { emptyLine, toDeriveInput, type LineForm, type OverrideForm } from '../receipts/reviewForm';
 import { useDebounced } from '../receipts/useDebounced';
 import type { TaxCodeInfo } from '../receipts/taxCodes';
@@ -41,6 +42,8 @@ function CategoryLines({ transaction, lines, onLines, derived, pending }: { tran
   const taxCodes: readonly TaxCodeInfo[] = (codesQuery.data?.codes ?? []).filter((code) => code.direction === 'both' || code.direction === (credit ? 'output' : 'input'));
   const [override, setOverride] = useState<OverrideForm>(NO_OVERRIDE);
 
+  const owed = useOwedContext();
+
   const sum = derived?.sums?.gross;
   return (
     <div className="stack">
@@ -55,6 +58,7 @@ function CategoryLines({ transaction, lines, onLines, derived, pending }: { tran
         accountsLoading={accountsQuery.isPending}
         taxCodes={taxCodes}
         currency={transaction.currency}
+        owed={owed}
         disabled={false}
         showMissing={false}
         errors={{}}

@@ -72,7 +72,7 @@ export interface BookingLine {
   readonly taxCodeKey: string;
   /** Net amount, minor units. */
   readonly net: number;
-  /** Tax amount as shown on the document; 0 where the code has no tax. Ignored for reverse charge, where the document shows none. */
+  /** Tax amount as shown on the document; 0 where the code has no tax, and for reverse charge and intra-community, where the document shows none (else refused). */
   readonly tax: number;
   /**
    * A purchase that is capitalised (ADR-0028): the cost (net plus any input tax that is not deductible) is posted to the system
@@ -166,6 +166,7 @@ export type PostingErrorCode =
   | 'scheme_does_not_charge_vat'
   | 'tax_not_allowed'
   | 'reverse_charge_on_income'
+  | 'tax_on_recipient_owed'
   | 'private_share_on_income'
   | 'private_share_not_supported_for_asset'
   | 'private_share_not_supported_for_tax_code'
@@ -302,6 +303,13 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     if (reverse && !expense) {
       throw new PostingError('reverse_charge_on_income', `${at}: tax code ${code.key} applies to purchases only.`);
     }
+    if (reverse && line.tax !== 0) {
+      // The owed tax is computed from the rate; tax on the line would take it out of the amount that was paid.
+      throw new PostingError(
+        'tax_on_recipient_owed',
+        `${at}: with tax code ${code.key} the recipient owes the tax, so the line must give tax 0 (the owed VAT is computed); if the document does show VAT, choose another tax code.`,
+      );
+    }
     if (!expense && code.category === 'taxable' && !context.scheme.chargesVat) {
       throw new PostingError('scheme_does_not_charge_vat', `${at}: scheme ${context.scheme.key} does not charge VAT; ${code.key} is a taxable code.`);
     }
@@ -326,7 +334,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     const expected = applyBasisPoints(incomeForeign ? line.net : vatBase, code.rate);
     // Under reverse charge the document shows no tax: the tax is computed. Otherwise the document's tax stands.
     const tax = reverse ? expected : incomeForeign ? convertToBase(line.tax, event.currency, base, vatRate) : line.tax;
-    if ((!reverse || line.tax !== 0) && Math.abs(line.tax - expected) > TAX_TOLERANCE) {
+    if (!reverse && Math.abs(line.tax - expected) > TAX_TOLERANCE) {
       warnings.push({
         code: 'tax_differs_from_rate',
         lineIndex: index,

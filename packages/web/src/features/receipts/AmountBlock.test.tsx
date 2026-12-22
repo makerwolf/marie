@@ -9,10 +9,12 @@ import type { TaxCodeInfo } from './taxCodes';
 
 const CODES: TaxCodeInfo[] = [
   { key: 'AT:vat.standard', direction: 'input', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': '20 % Normalsteuersatz', en: '20% standard rate' } },
+  { key: 'AT:vat.acquisition', direction: 'input', category: 'intra_community', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': 'Innergemeinschaftlicher Erwerb', en: 'Intra-Community acquisition' } },
   { key: 'AT:vat.reduced_10', direction: 'input', category: 'taxable', rateBp: 1000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': '10 % ermäßigter Satz', en: '10% reduced rate' } },
 ];
 const ACCOUNTS = [
   { id: 'a-office', key: 'at:ea.office', name: 'Büromaterial', defaultTaxCode: 'AT:vat.standard' },
+  { id: 'a-goods', key: 'at:ea.goods', name: 'Waren', defaultTaxCode: 'AT:vat.acquisition' },
   { id: 'a-food', key: 'at:ea.food', name: 'Bewirtung', defaultTaxCode: null },
 ];
 
@@ -306,5 +308,59 @@ describe('the amount block', () => {
       expect(field).toBeInvalid();
       expect(field).toHaveAccessibleDescription(/Zu lang\./u);
     });
+  });
+});
+
+describe('a code whose tax the recipient owes', () => {
+  const stored = (over: Partial<LineForm> = {}): LineForm => emptyLine({ accountId: 'a-office', taxCodeKey: 'AT:vat.acquisition', amount: '120,00', tax: '20,00', taxTyped: true, taxStored: true, ...over });
+  const chosen = (lines: readonly LineForm[][]) => lines.at(-1)?.[0];
+  const watch = (initial: LineForm) => {
+    const changes: LineForm[][] = [];
+    renderIn(<Harness initial={[initial]} onChanged={(lines) => changes.push([...lines])} />);
+    return changes;
+  };
+
+  it('chosen by the person: tax 0 even over a typed tax, a sentence instead of rate, tax and chips', async () => {
+    const user = userEvent.setup();
+    const changes = watch(emptyLine({ amount: '100,00', taxCodeKey: 'AT:vat.standard', tax: '16,67', taxTyped: true }));
+    await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.acquisition');
+    expect(chosen(changes)).toMatchObject({ rate: '0', rateTyped: true, tax: '', taxTyped: false, amount: '100,00', mode: 'gross' });
+    expect(firstLine().getByTestId('owed-tax')).toHaveTextContent(/Die Rechnung enthält keine Umsatzsteuer\. MARIE rechnet 20\s% \(20,00\s€\) für die UVA\./u);
+    expect(firstLine().queryByLabelText('Steuersatz in %')).not.toBeInTheDocument();
+    expect(firstLine().queryByRole('button', { name: /^20\s%$/u })).not.toBeInTheDocument();
+    // back to a code of the document's own tax: its rate returns
+    await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.standard');
+    expect(firstLine().getByLabelText('Steuersatz in %')).toHaveValue('20');
+  });
+
+  it('as a category default: applied to a line without tax, never over a tax', async () => {
+    const user = userEvent.setup();
+    const changes = watch(emptyLine({ amount: '100,00' }));
+    await user.type(firstLine().getByRole('combobox', { name: 'Kategorie' }), 'Waren');
+    await user.click(await screen.findByRole('option', { name: 'Waren' }));
+    expect(chosen(changes)).toMatchObject({ taxCodeKey: 'AT:vat.acquisition', rate: '0' });
+  });
+
+  it('as a category default: a line with tax keeps it and gets no code, also after a proposed code', async () => {
+    const user = userEvent.setup();
+    const changes = watch(emptyLine({ accountId: 'a-office', amount: '120,00', tax: '20,00', taxTyped: true }));
+    await user.clear(firstLine().getByRole('combobox', { name: 'Kategorie' }));
+    await user.type(firstLine().getByRole('combobox', { name: 'Kategorie' }), 'Waren');
+    await user.click(await screen.findByRole('option', { name: 'Waren' }));
+    expect(chosen(changes)).toMatchObject({ accountId: 'a-goods', taxCodeKey: null, tax: '20,00' });
+  });
+
+  it('a line saved with tax is left alone and names both ways out; the button sets the tax to 0 and keeps the invoice amount', async () => {
+    const user = userEvent.setup();
+    const changes = watch(stored());
+    expect(firstLine().getByTestId('owed-tax')).toHaveTextContent(/In dieser Zeile steht noch Steuer: 20,00\./u);
+    expect(firstLine().getByText(/Weist sie keine Umsatzsteuer aus, setzen Sie die Steuer auf 0\. Weist sie Umsatzsteuer aus, wählen Sie einen anderen Steuercode\./u)).toBeInTheDocument();
+    expect(screen.queryByTestId('amount-hints')).not.toBeInTheDocument();
+    expect(changes).toHaveLength(0);
+    await user.click(firstLine().getByRole('button', { name: 'Steuer auf 0 setzen' }));
+    expect(chosen(changes)).toMatchObject({ rate: '0', tax: '', amount: '120,00', mode: 'gross' });
+    expect(firstLine().queryByRole('button', { name: 'Steuer auf 0 setzen' })).not.toBeInTheDocument();
+    expect(firstLine().getByTestId('owed-tax')).toHaveFocus();
+    expect(screen.getByTestId('total-net')).toHaveTextContent(/120,00\s€/u);
   });
 });

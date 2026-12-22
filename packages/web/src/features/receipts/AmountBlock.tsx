@@ -13,7 +13,7 @@ import { splitPrivatePart } from './privateSplit';
 import { parsePercentText } from '../../lib/moneyInput';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
 import type { StatedTotals } from './extractionModel';
-import { chipRates, rateFitsLine, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
+import { chipRates, documentRateBp, isOwedCode, lineTaxState, rateFitsLine, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
 
@@ -36,6 +36,11 @@ export interface AmountBlockProps {
   /** Every code list loaded for the receipt: names a stored code that the shown list lacks. */
   readonly labelCodes?: readonly TaxCodeInfo[];
   readonly currency: string;
+  /**
+   * For the sentence on a line whose tax the recipient owes: the currency of the books, and whether the VAT scheme may deduct input tax
+   * (null: not known, the sentence then says nothing about it). Absent: the currency of the books is EUR and the deduction is not known.
+   */
+  readonly owed?: { readonly baseCurrency: string; readonly mayDeductInputVat: boolean | null } | undefined;
   readonly disabled: boolean;
   readonly showMissing: boolean;
   /** Messages by field key (`line.0.account`, `line.0.amount`, `amounts`, `override`): from saving, from the server's checks. */
@@ -122,20 +127,20 @@ export function AmountBlock(props: AmountBlockProps) {
 
   const update = (index: number, change: Partial<LineForm>): void => props.onLines(lines.map((line, position) => (position === index ? { ...line, ...change } : line)));
 
-  /** Sets the rate (and therefore the typed side of the pair) of a line to the rate of a code. */
+  /** Sets the rate (and therefore the typed side of the pair) of a line to the rate a document with this code shows. */
   const withRateOf = (line: LineForm, code: TaxCodeInfo | undefined): Partial<LineForm> =>
-    code === undefined ? {} : { rate: rateText(i18n, code.rateBp), rateTyped: true, taxTyped: false, taxStored: false, tax: '' };
+    code === undefined ? {} : { rate: rateText(i18n, documentRateBp(code)), rateTyped: true, taxTyped: false, taxStored: false, tax: '' };
 
   /** The rate text is still the one the previous code gave: nobody typed another, so a new code may replace it. */
   const rateFollowsCode = (line: LineForm): boolean => {
     if (line.rate.trim() === '' || !line.rateTyped) return line.rate.trim() === '' && (!line.taxTyped || line.taxStored === true);
     const previous = line.taxCodeKey === null ? undefined : codeByKey.get(line.taxCodeKey);
-    return previous !== undefined && rateText(i18n, previous.rateBp) === line.rate;
+    return previous !== undefined && rateText(i18n, documentRateBp(previous)) === line.rate;
   };
 
   /** What a new code changes in the pair: its rate, unless the tax stored with the receipt already fits that rate (a stated tax off by a cent stays). */
   const rateOfCode = (index: number, line: LineForm, code: TaxCodeInfo | undefined): Partial<LineForm> =>
-    !rateFollowsCode(line) || (line.taxStored === true && code !== undefined && rateFitsLine(code.rateBp, derived?.lines[index])) ? {} : withRateOf(line, code);
+    !rateFollowsCode(line) || (line.taxStored === true && code !== undefined && rateFitsLine(documentRateBp(code), derived?.lines[index])) ? {} : withRateOf(line, code);
 
   // The lines (by key) whose tax code was filled in by a category default on this page: not chosen by the person, so a new category may replace it.
   const [autoCodes, setAutoCodes] = useState<ReadonlySet<string>>(() => new Set());
@@ -148,11 +153,26 @@ export function AmountBlock(props: AmountBlockProps) {
       return next;
     });
 
+  const codeOf = (key: string | null): TaxCodeInfo | undefined =>
+    key === null ? undefined : (codeByKey.get(key) ?? props.labelCodes?.find((code) => code.key === key));
+
+  /** What a category default changes: an owed code goes only onto a line without tax, so no tax is ever wiped unasked. */
+  const fitsAsDefault = (index: number, line: LineForm, code: TaxCodeInfo): boolean =>
+    isOwedCode(code) ? lineTaxState(line, derived?.lines[index]) !== 'nonzero' : rateFitsLine(code.rateBp, derived?.lines[index]);
+  const pairOfDefault = (index: number, line: LineForm, code: TaxCodeInfo | undefined): Partial<LineForm> =>
+    isOwedCode(code) ? withRateOf(line, code) : rateOfCode(index, line, code);
+
   const chooseCode = (index: number, key: string | null): void => {
     const line = lines[index] as LineForm;
     setAuto(line.key, false);
     const code = key === null ? undefined : codeByKey.get(key);
-    update(index, { taxCodeKey: key, ...rateOfCode(index, line, code) });
+    // An owed code chosen by the person: the document shows no tax, whatever the line held. Leaving it for no code takes its 0 along.
+    const pair = isOwedCode(code)
+      ? withRateOf(line, code)
+      : code === undefined && isOwedCode(codeOf(line.taxCodeKey)) && line.rate === rateText(i18n, 0)
+        ? { rate: '', rateTyped: false, taxTyped: false, taxStored: false, tax: '' }
+        : rateOfCode(index, line, code);
+    update(index, { taxCodeKey: key, ...pair });
   };
 
   const chooseAccount = (index: number, accountId: string | null): void => {
@@ -172,15 +192,17 @@ export function AmountBlock(props: AmountBlockProps) {
       (autoCodes.has(line.key) || props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey || ['category', 'history'].includes(props.lineMarks?.get(line.key)?.code ?? ''));
     if (proposedCode) {
       const fallbackCode = fallback === null ? undefined : codeByKey.get(fallback);
-      const fits = fallbackCode !== undefined && rateFitsLine(fallbackCode.rateBp, derived?.lines[index]);
+      // The 0 an earlier owed default put on the line is not the document's: the next default sets its own rate.
+      const fits = fallbackCode !== undefined && ((autoCodes.has(line.key) && isOwedCode(codeOf(line.taxCodeKey))) || fitsAsDefault(index, line, fallbackCode));
       setAuto(line.key, fits);
-      update(index, { accountId, taxCodeKey: fits ? fallback : null, ...share, ...text, ...(fits ? rateOfCode(index, line, fallbackCode) : {}) });
+      update(index, { accountId, taxCodeKey: fits ? fallback : null, ...share, ...text, ...(fits ? pairOfDefault(index, line, fallbackCode) : {}) });
       return;
     }
     // The category brings its usual tax code, unless one was chosen already.
-    if (line.taxCodeKey === null && fallback !== null && codeByKey.has(fallback)) {
+    const usual = fallback === null ? undefined : codeByKey.get(fallback);
+    if (line.taxCodeKey === null && usual !== undefined && (!isOwedCode(usual) || lineTaxState(line, derived?.lines[index]) !== 'nonzero')) {
       setAuto(line.key, true);
-      update(index, { accountId, taxCodeKey: fallback, ...share, ...text, ...rateOfCode(index, line, codeByKey.get(fallback)) });
+      update(index, { accountId, taxCodeKey: fallback, ...share, ...text, ...pairOfDefault(index, line, usual) });
     } else {
       update(index, { accountId, ...share, ...text });
     }
@@ -263,6 +285,7 @@ export function AmountBlock(props: AmountBlockProps) {
             onRate={(bp) => chooseRate(index, bp)}
             onRemove={() => props.onLines(lines.filter((_line, position) => position !== index))}
             currency={props.currency}
+            owed={props.owed ?? { baseCurrency: 'EUR', mayDeductInputVat: null }}
             assets={props.assets}
             privateShare={props.privateShare === true}
             descriptions={props.descriptions === true}
@@ -336,10 +359,12 @@ export function AmountBlock(props: AmountBlockProps) {
         </div>
       )}
 
-      {derived !== undefined && derived.warnings.some((warning) => warning.code !== 'total_differs') && (
+      {derived !== undefined && derived.warnings.some((warning) => warning.code !== 'total_differs' && !(warning.code === 'tax_shown_reverse_charge' && isOwedCode(codeOf(lines[warning.line ?? -1]?.taxCodeKey ?? null)))) && (
         <ul className={styles['hints']} aria-label={t('amounts.hints')} data-testid="amount-hints">
           {derived.warnings.map((warning, position) => {
             if (warning.code === 'total_differs' || warning.line === undefined) return null;
+            // The line itself says it, with the two ways out (OwedTax).
+            if (warning.code === 'tax_shown_reverse_charge' && isOwedCode(codeOf(lines[warning.line]?.taxCodeKey ?? null))) return null;
             const result = derived.lines[warning.line];
             if (result === undefined) return null;
             return (
@@ -435,6 +460,7 @@ function LineEditor({
   onRate,
   onRemove,
   currency,
+  owed,
   assets,
   privateShare,
   descriptions,
@@ -467,6 +493,7 @@ function LineEditor({
   onRate: (bp: number) => void;
   onRemove: () => void;
   currency: string;
+  owed: NonNullable<AmountBlockProps['owed']>;
   assets: AmountBlockProps['assets'];
   privateShare: boolean;
   descriptions: boolean;
@@ -506,6 +533,14 @@ function LineEditor({
   const noCategory = allPrivate && line.accountId === null && error('account') === undefined;
   // Not on a line with an asset choice, a wholly private one, or one with a negative amount.
   const offersSplit = !disabled && !allPrivate && line.asset === null && !(result?.complete === true && result.gross !== null && result.gross < 0);
+
+  const chosenCode = taxCodes.find((code) => code.key === line.taxCodeKey) ?? labelCodes.find((code) => code.key === line.taxCodeKey);
+  const owedCode = isOwedCode(chosenCode) ? chosenCode : undefined;
+  // An owed code on a line that says nothing about tax yet (a proposal filled the code): there is no field to type in, the tax is 0.
+  const blankPair = owedCode !== undefined && !disabled && line.rate.trim() === '' && line.tax.trim() === '';
+  useEffect(() => {
+    if (blankPair) onChange({ rate: rateText(i18n, 0), rateTyped: true, taxTyped: false, taxStored: false, tax: '' });
+  });
 
   const descriptionField = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -549,7 +584,7 @@ function LineEditor({
         </div>
         <div className="field">
           <label htmlFor={`${id}-code`}>{t('amounts.taxCode')}</label>
-          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...(codeMark !== undefined && { 'aria-describedby': `${id}-code-mark` })} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
+          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...describedByOf([codeMark !== undefined && `${id}-code-mark`, owedCode !== undefined && `${id}-owed`])} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
             <option value="">{t('amounts.taxCode.none')}</option>
             {line.taxCodeKey !== null && !taxCodes.some((code) => code.key === line.taxCodeKey) && <option value={line.taxCodeKey}>{taxCodeLabelOf(i18n, labelCodes, line.taxCodeKey)}</option>}
             {taxCodes.map((code) => (
@@ -604,64 +639,79 @@ function LineEditor({
           ))}
         </fieldset>
 
-        <div className="field">
-          <label htmlFor={`${id}-rate`}>
-            {t('amounts.rate')}
-          </label>
-          <input
-            id={`${id}-rate`}
-            className={`input num ${line.rateTyped ? '' : styles['derived']}`}
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
-            value={shownRate}
+        {owedCode !== undefined ? (
+          <OwedTax
+            id={`${id}-owed`}
+            line={line}
+            result={result}
+            code={owedCode}
+            currency={currency}
+            owed={owed}
             disabled={disabled}
-            onChange={(event) => onChange({ rate: event.target.value, rateTyped: true, taxTyped: false, taxStored: false, tax: '' })}
-            {...(describedByOf([!line.rateTyped && shownRate !== '' && `${id}-rate-calc`, rateError !== undefined && `${id}-rate-error`]))}
-            {...(rateError !== undefined && { 'aria-invalid': true })}
+            onClear={() => onChange({ rate: rateText(i18n, 0), rateTyped: true, taxTyped: false, taxStored: false, tax: '' })}
           />
-          {!line.rateTyped && shownRate !== '' && (
-            <div className={styles['calc']} id={`${id}-rate-calc`}>
-              {t('amounts.calculated')}
+        ) : (
+          <>
+            <div className="field">
+              <label htmlFor={`${id}-rate`}>
+                {t('amounts.rate')}
+              </label>
+              <input
+                id={`${id}-rate`}
+                className={`input num ${line.rateTyped ? '' : styles['derived']}`}
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
+                value={shownRate}
+                disabled={disabled}
+                onChange={(event) => onChange({ rate: event.target.value, rateTyped: true, taxTyped: false, taxStored: false, tax: '' })}
+                {...(describedByOf([!line.rateTyped && shownRate !== '' && `${id}-rate-calc`, rateError !== undefined && `${id}-rate-error`]))}
+                {...(rateError !== undefined && { 'aria-invalid': true })}
+              />
+              {!line.rateTyped && shownRate !== '' && (
+                <div className={styles['calc']} id={`${id}-rate-calc`}>
+                  {t('amounts.calculated')}
+                </div>
+              )}
+              {rateError !== undefined && (
+                <div className="field-error" id={`${id}-rate-error`}>
+                  {rateError}
+                </div>
+              )}
             </div>
-          )}
-          {rateError !== undefined && (
-            <div className="field-error" id={`${id}-rate-error`}>
-              {rateError}
-            </div>
-          )}
-        </div>
 
-        <div className="field">
-          <label htmlFor={`${id}-tax`}>
-            {t('amounts.taxAmount')}
-          </label>
-          <input
-            id={`${id}-tax`}
-            className={`input num ${line.taxTyped ? '' : styles['derived']}`}
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
-            value={shownTax}
-            disabled={disabled}
-            onChange={(event) => onChange({ tax: event.target.value, taxTyped: true, taxStored: false, rateTyped: false, rate: '' })}
-            {...(describedByOf([!line.taxTyped && shownTax !== '' && `${id}-tax-calc`, taxError !== undefined && `${id}-tax-error`]))}
-            {...(taxError !== undefined && { 'aria-invalid': true })}
-          />
-          {!line.taxTyped && shownTax !== '' && (
-            <div className={styles['calc']} id={`${id}-tax-calc`}>
-              {t('amounts.calculated')}
+            <div className="field">
+              <label htmlFor={`${id}-tax`}>
+                {t('amounts.taxAmount')}
+              </label>
+              <input
+                id={`${id}-tax`}
+                className={`input num ${line.taxTyped ? '' : styles['derived']}`}
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
+                value={shownTax}
+                disabled={disabled}
+                onChange={(event) => onChange({ tax: event.target.value, taxTyped: true, taxStored: false, rateTyped: false, rate: '' })}
+                {...(describedByOf([!line.taxTyped && shownTax !== '' && `${id}-tax-calc`, taxError !== undefined && `${id}-tax-error`]))}
+                {...(taxError !== undefined && { 'aria-invalid': true })}
+              />
+              {!line.taxTyped && shownTax !== '' && (
+                <div className={styles['calc']} id={`${id}-tax-calc`}>
+                  {t('amounts.calculated')}
+                </div>
+              )}
+              {taxError !== undefined && (
+                <div className="field-error" id={`${id}-tax-error`}>
+                  {taxError}
+                </div>
+              )}
             </div>
-          )}
-          {taxError !== undefined && (
-            <div className="field-error" id={`${id}-tax-error`}>
-              {taxError}
-            </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
 
-      {!disabled && (
+      {!disabled && owedCode === undefined && (
         <div className={styles['chips']} role="group" aria-label={t('amounts.rates.legend', { number: ordinal })}>
           {rates.map((bp) => (
             <button key={bp} type="button" className={styles['rateChip']} aria-pressed={activeRate === bp} onClick={() => onRate(bp)}>
@@ -726,6 +776,62 @@ function LineEditor({
             : ''}
       </p>
     </li>
+  );
+}
+
+/**
+ * In place of rate and tax on a line with an owed code: the document shows no VAT, MARIE computes it for the VAT return. A line that still holds
+ * tax (saved so before) is left as it is until the person clicks: the invoice may show VAT, and then the code is wrong.
+ */
+function OwedTax({ id, line, result, code, currency, owed, disabled, onClear }: {
+  id: string;
+  line: LineForm;
+  result: DerivedLine | undefined;
+  code: TaxCodeInfo;
+  currency: string;
+  owed: NonNullable<AmountBlockProps['owed']>;
+  disabled: boolean;
+  onClear: () => void;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const box = useRef<HTMLDivElement>(null);
+  const state = lineTaxState(line, result);
+  // The amount only when it is certain: the books' currency, and a calculation without tax on the line.
+  let detail = '';
+  if (currency !== owed.baseCurrency) detail = t('amounts.owed.foreign', { currency: owed.baseCurrency });
+  else if (state === 'zero' && result !== undefined && result.tax === 0 && result.net !== null) {
+    const tax = Math.sign(result.net) * Math.round((Math.abs(result.net) * code.rateBp) / 10_000);
+    detail = ` (${i18n.money(tax, currency)})`;
+  }
+  const deducted = code.inputDeductible === false ? false : owed.mayDeductInputVat;
+  const key = deducted === null ? 'amounts.owed.unknown' : deducted ? 'amounts.owed.deducted' : 'amounts.owed.cost';
+  const still = line.taxTyped && line.tax.trim() !== '' ? line.tax : result?.tax !== null && result?.tax !== undefined && result.tax !== 0 ? i18n.money(result.tax, currency) : `${line.rate} %`;
+  return (
+    <div className={styles['owed']} id={id} ref={box} tabIndex={-1} data-testid="owed-tax">
+      <p>{t(key, { rate: i18n.percentBp(code.rateBp), detail })}</p>
+      {state === 'nonzero' && (
+        <>
+          <p className="field-error" id={`${id}-wrong`}>
+            {t('amounts.owed.wrong', { tax: still })}
+          </p>
+          {!disabled && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-describedby={`${id}-wrong`}
+              onClick={() => {
+                // The button goes away with the click: the focus stays at what it was about.
+                box.current?.focus();
+                onClear();
+              }}
+            >
+              {t('amounts.owed.clear')}
+            </button>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
