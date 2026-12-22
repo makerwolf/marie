@@ -74,6 +74,35 @@ describe('country module AT', () => {
     expect(code?.source.citation).toContain('§ 1 Abs 1 Z 1 UStG');
   });
 
+  it.each([
+    ['', 2000, '072'],
+    ['_10', 1000, '073'],
+    ['_13', 1300, '008'],
+    ['_4_9', 490, '125'],
+    ['_19', 1900, '088'],
+  ])('has an acquisition code%s with and without deduction (ADR-0070)', (suffix, rate, line) => {
+    const codes = austria.tax.codes('2026-12-01');
+    const linesOf = (key: string) => codes.find((code) => code.key === key)?.reportLines?.filter((entry) => entry.formVersion === '2026').map((entry) => entry.lineKey);
+    const key = `AT:vat.intra_community_acquisition${suffix}`;
+    expect(codes.find((code) => code.key === key)).toMatchObject({ category: 'intra_community', rate, inputDeductible: true });
+    expect(codes.find((code) => code.key === `${key}_non_deductible`)).toMatchObject({ category: 'intra_community', rate, inputDeductible: false });
+    expect(linesOf(key)).toEqual(['070', line, '065']);
+    expect(linesOf(`${key}_non_deductible`)).toEqual(['070', line]);
+    expect(codes.find((code) => code.key === key)?.labels?.['de-AT']).toContain(`${String(rate / 100).replace('.', ',')} %`);
+  });
+
+  it('offers the 4.9 % acquisition codes only from 2026-07-01', () => {
+    const keys = (on: string) => austria.tax.codes(on).map((code) => code.key).filter((key) => key.includes('_4_9'));
+    expect(keys('2026-06-30')).toEqual([]);
+    expect(keys('2026-07-01')).toEqual(expect.arrayContaining(['AT:vat.intra_community_acquisition_4_9', 'AT:vat.intra_community_acquisition_4_9_non_deductible']));
+  });
+
+  it('owes the tax of a service from abroad without deducting it', () => {
+    const code = austria.tax.codes('2026-12-01').find((candidate) => candidate.key === 'AT:vat.reverse_charge.foreign_service_non_deductible');
+    expect(code).toMatchObject({ category: 'reverse_charge', rate: 2000, inputDeductible: false });
+    expect(code?.reportLines?.filter((entry) => entry.formVersion === '2026').map((entry) => entry.lineKey)).toEqual(['057']);
+  });
+
   it('refuses dates outside its verified range', () => {
     expect(() => austria.tax.codes('2024-12-31')).toThrow(OutsideKnowledgeError);
     expect(() => austria.tax.codes('2028-01-01')).toThrow(OutsideKnowledgeError);

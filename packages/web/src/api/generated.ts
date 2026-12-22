@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "b98d2ccd1c380145";
+export const GENERATED_COMMANDS_VERSION = "9db30ffad856b40f";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -11967,7 +11967,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** What journal.reverse would do with a posted entry, and what stops it. Changes nothing. The server stays the one that decides: blockers repeat the rules of the database, in the codes journal.reverse refuses with. entry and mirroredLines: the original and the lines of the reversal (signs turned); entryDate: the date the reversal gets (the original's). blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice, advance_credit_held) and the details of that code (reversesEntryId; reversedByEntryId; year and imported; filingId with periodKind, periodFrom, periodTo, origin, submittedOn; assetId, designation, depreciationEntryIds; documentId), the other fields null or empty. ownRoute: null, or what to use instead of a reversal: asset_undo_disposal (the entry belongs to a disposal), asset_remove_taken_over (the opening entry of a taken-over asset), opening (an opening balance or VAT carry-over entry: opening.set_balance, opening.set_vat_carry_over). effects: receipts that become ready again, assets that become void, invoice payments that are retired (kind payment or refund, the invoice status afterwards), bank transactions that are open again, and depreciation (when the entry is a depreciation entry in force; laterYearStands: a later year of the asset stands). A list of effects is null when the caller lacks its scope (receipts:read, invoices:read, bank:read). notes: untaxed_in_filed_period (no tax line, but the entry date lies in a submitted VAT period: allowed, the filed return stays as it is). */
+  /** What journal.reverse would do with a posted entry, and what stops it. Changes nothing. The server stays the one that decides: blockers repeat the rules of the database, in the codes journal.reverse refuses with. entry and mirroredLines: the original and the lines of the reversal (signs turned); entryDate: the date the reversal gets (the original's). blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice, advance_credit_held, owed_tax_in_use) and the details of that code (reversesEntryId; reversedByEntryId; year and imported; filingId with periodKind, periodFrom, periodTo, origin, submittedOn; assetId, designation, depreciationEntryIds; documentId), the other fields null or empty. ownRoute: null, or what to use instead of a reversal: asset_undo_disposal (the entry belongs to a disposal), asset_remove_taken_over (the opening entry of a taken-over asset), opening (an opening balance or VAT carry-over entry: opening.set_balance, opening.set_vat_carry_over). effects: receipts that become ready again (or, for the entry of a tax booked before the payment, can be changed again), assets that become void, invoice payments that are retired (kind payment or refund, the invoice status afterwards), bank transactions that are open again, and depreciation (when the entry is a depreciation entry in force; laterYearStands: a later year of the asset stands). A list of effects is null when the caller lacks its scope (receipts:read, invoices:read, bank:read). notes: untaxed_in_filed_period (no tax line, but the entry date lies in a submitted VAT period: allowed, the filed return stays as it is). */
   "journal.reverse_preview": {
     input: {
       id: string;
@@ -12013,7 +12013,7 @@ export interface CommandTypes {
       }[];
       entryDate: string;
       blockers: {
-        code: "not_posted" | "reversal_not_reversible" | "already_reversed" | "period_closed" | "period_filed" | "asset_has_depreciation" | "asset_disposed" | "overrefund" | "settled_by_final_invoice" | "refund_of_cancelled_invoice" | "advance_credit_held";
+        code: "not_posted" | "reversal_not_reversible" | "already_reversed" | "period_closed" | "period_filed" | "asset_has_depreciation" | "asset_disposed" | "overrefund" | "settled_by_final_invoice" | "refund_of_cancelled_invoice" | "advance_credit_held" | "owed_tax_in_use";
         reversesEntryId: string | null;
         reversedByEntryId: string | null;
         year: number | null;
@@ -13525,6 +13525,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -13578,6 +13579,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -13726,6 +13728,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -13779,6 +13782,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -13928,6 +13932,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -13981,6 +13986,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -14140,6 +14146,7 @@ export interface CommandTypes {
           id: string;
         };
         journalEntryId: string | null;
+        owedTaxEntryId: string | null;
         fx: {
           vatRate: string;
           vatRateDate: string;
@@ -14193,6 +14200,250 @@ export interface CommandTypes {
           status: "draft" | "posted";
           sequenceNo: number | null;
           reversesEntryId: string | null;
+          owedTax: boolean;
+        }[];
+        extraction: ({
+          method: "structured";
+          syntax: "cii" | "ubl" | "ebinterface";
+          specification: string | null;
+          container: "xml" | "pdf";
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fileIds: string[];
+          createdAt: string;
+        } | {
+          method: "model";
+          outcome: "applied" | "not_applied" | "failed";
+          provider: string;
+          model: string;
+          modelDigest: string | null;
+          providerHost: string | null;
+          tokens: {
+            prompt: number | null;
+            cached: number | null;
+            completion: number | null;
+            reasoning: number | null;
+          } | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
+          }[];
+          fileIds: string[];
+          createdAt: string;
+        } | {
+          method: "rules";
+          outcome: "applied" | "not_applied" | "failed";
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
+          }[];
+          fileIds: string[];
+          documentRanges?: {
+            pageFrom: number;
+            pageTo: number;
+          }[];
+          createdAt: string;
+        }) | null;
+        checks: {
+          code: string;
+          severity: "error" | "warning";
+          message: string;
+          line?: number;
+        }[];
+        duplicates: {
+          receiptId: string;
+          reason: "same_number" | "same_values";
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          supplierName: string | null;
+          documentNumber: string | null;
+          issueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
+        }[];
+        importedFrom: {
+          sourceSystem: string;
+          sourceKind: string;
+        } | null;
+        extractionState: {
+          providerOn: boolean;
+          provider: string | null;
+          model: string | null;
+          providerHost: string | null;
+          setting: "undecided" | "off" | "ollama" | "openai_compatible";
+          jobRunning: boolean;
+        };
+      };
+      entry: {
+        id: string;
+        entryDate: string;
+        description: string;
+        sourceType: "manual" | "allocation" | "receipt" | "document" | "fixed_asset" | "opening" | "import";
+        status: "draft" | "posted";
+        sequenceNo: number | null;
+        postedAt: string | null;
+        reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
+        lines: {
+          accountId: string;
+          amount: number;
+          currency: string;
+          tax?: {
+            code: string;
+            rateBp: number;
+            baseAmount: number;
+            amount: number;
+            pointDate?: string;
+          };
+          contactId?: string;
+          receiptId?: string;
+          documentId?: string;
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
+          original?: {
+            amount: number;
+            currency: string;
+          };
+        }[];
+      };
+      warnings: {
+        code: string;
+        lineIndex: number;
+        message: string;
+      }[];
+    };
+  };
+  /** Book and post the tax of a ready expense receipt that is not paid yet and whose tax the recipient owes (reverse charge, intra-community acquisition): the tax owed, the input tax where it may be deducted (else the tax goes to the category), dated at the tax point. No expense of the net and no payment: receipt.book books those once the receipt is paid, without the tax. The receipt is frozen while this entry stands; journal.reverse of the entry releases it (refused with owed_tax_in_use while the receipt has a booking of its payment). Refused: already_booked, wrong_status, not_ready, owed_tax_nothing_to_book (no line owes a tax), owed_tax_on_asset_without_deduction, period_filed (the period of the tax point is submitted: correct it first). Warnings: tax_point_assumed. A receipt in a foreign currency uses the rate of the day of the supply (or vatRate). */
+  "receipt.book_owed_tax": {
+    input: {
+      id: string;
+      /** A receipt in a foreign currency only: units of the receipt currency for 1 unit of the base currency, instead of the stored or fetched rate of the supply day. */
+      vatRate?: string;
+      /** The text of the entry, in the language of the books; default an English one with supplier and number. */
+      description?: string;
+    };
+    output: {
+      receipt: {
+        id: string;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        origin: "capture" | "import" | "series";
+        kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+        direction: "expense" | "income";
+        supplierName: string | null;
+        supplierVatId: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        serviceDateFrom: string | null;
+        serviceDateTo: string | null;
+        dueDate: string | null;
+        currency: string | null;
+        netTotal: number | null;
+        taxTotal: number | null;
+        grossTotal: number | null;
+        paidTotal: number | null;
+        statedTaxBase: number | null;
+        extractionHint: string | null;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        rejectedReason: string | null;
+        reviewedAt: string | null;
+        reviewedBy: {
+          type: string;
+          id: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        journalEntryId: string | null;
+        owedTaxEntryId: string | null;
+        fx: {
+          vatRate: string;
+          vatRateDate: string;
+          vatRateSource: "ecb" | "manual" | "import";
+          paidBase: number;
+        } | null;
+        series: {
+          id: string;
+          name: string;
+        } | null;
+        files: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+          role: "page" | "attachment";
+          addedLate: boolean;
+          addedAt: string | null;
+          pageFrom: number | null;
+          pageTo: number | null;
+        }[];
+        mergedInto: string | null;
+        unreadPages: number;
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+          rateBpSnapshot: number | null;
+          asset: {
+            designation: string;
+            assetClass: string;
+            inServiceDate: string;
+            usefulLifeYears: number;
+            supplierAddress?: string | null;
+          } | null;
+          importedAsset: boolean;
+          privateShareBp: number;
+          privateShareNote: string | null;
+          paymentDifference: boolean;
+        }[];
+        entries: {
+          id: string;
+          entryDate: string;
+          status: "draft" | "posted";
+          sequenceNo: number | null;
+          reversesEntryId: string | null;
+          owedTax: boolean;
         }[];
         extraction: ({
           method: "structured";
@@ -14387,6 +14638,7 @@ export interface CommandTypes {
           id: string;
         };
         journalEntryId: string | null;
+        owedTaxEntryId: string | null;
         fx: {
           vatRate: string;
           vatRateDate: string;
@@ -14440,6 +14692,7 @@ export interface CommandTypes {
           status: "draft" | "posted";
           sequenceNo: number | null;
           reversesEntryId: string | null;
+          owedTax: boolean;
         }[];
         extraction: ({
           method: "structured";
@@ -14655,6 +14908,7 @@ export interface CommandTypes {
           id: string;
         };
         journalEntryId: string | null;
+        owedTaxEntryId: string | null;
         fx: {
           vatRate: string;
           vatRateDate: string;
@@ -14708,6 +14962,7 @@ export interface CommandTypes {
           status: "draft" | "posted";
           sequenceNo: number | null;
           reversesEntryId: string | null;
+          owedTax: boolean;
         }[];
         extraction: ({
           method: "structured";
@@ -14856,6 +15111,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -14909,6 +15165,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -15073,6 +15330,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -15126,6 +15384,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -15421,6 +15680,7 @@ export interface CommandTypes {
           id: string;
         };
         journalEntryId: string | null;
+        owedTaxEntryId: string | null;
         fx: {
           vatRate: string;
           vatRateDate: string;
@@ -15482,6 +15742,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -15535,6 +15796,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -15689,6 +15951,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -15742,6 +16005,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -15843,6 +16107,26 @@ export interface CommandTypes {
       };
     };
   };
+  /** The unpaid expense receipts (needs_review or ready, without a booking) whose tax the recipient owes (reverse charge, intra-community acquisition) and whose tax point lies from `from` to `to`, not booked yet. That tax belongs into the VAT return of the tax point, whether the receipt is paid or not. base and tax are in the base currency (null in a foreign currency without a stored rate); assumed: a date of the document is missing and another stands in. At most 200, oldest tax point first; cut says there are more. Book a ready one with receipt.book_owed_tax; a receipt in needs_review is for the person to check first. A receipt without the owed tax code, or one never captured, cannot be found. Read-only. */
+  "receipt.owed_tax_open": {
+    input: {
+      from: string;
+      to: string;
+    };
+    output: {
+      receipts: {
+        receiptId: string;
+        supplierName: string | null;
+        documentNumber: string | null;
+        status: "needs_review" | "ready";
+        taxPointDate: string;
+        assumed: boolean;
+        base: number | null;
+        tax: number | null;
+      }[];
+      cut: boolean;
+    };
+  };
   /** Set a receipt aside with a reason (not a business document, wrong organization, unreadable). It is kept; receipt.reopen brings it back. */
   "receipt.reject": {
     input: {
@@ -15887,6 +16171,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -15940,6 +16225,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -16084,6 +16370,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -16137,6 +16424,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -16287,6 +16575,7 @@ export interface CommandTypes {
           id: string;
         };
         journalEntryId: string | null;
+        owedTaxEntryId: string | null;
         fx: {
           vatRate: string;
           vatRateDate: string;
@@ -16340,6 +16629,7 @@ export interface CommandTypes {
           status: "draft" | "posted";
           sequenceNo: number | null;
           reversesEntryId: string | null;
+          owedTax: boolean;
         }[];
         extraction: ({
           method: "structured";
@@ -16528,6 +16818,7 @@ export interface CommandTypes {
         id: string;
       };
       journalEntryId: string | null;
+      owedTaxEntryId: string | null;
       fx: {
         vatRate: string;
         vatRateDate: string;
@@ -16581,6 +16872,7 @@ export interface CommandTypes {
         status: "draft" | "posted";
         sequenceNo: number | null;
         reversesEntryId: string | null;
+        owedTax: boolean;
       }[];
       extraction: ({
         method: "structured";
@@ -16728,6 +17020,7 @@ export interface CommandTypes {
           id: string;
         };
         journalEntryId: string | null;
+        owedTaxEntryId: string | null;
         fx: {
           vatRate: string;
           vatRateDate: string;
@@ -16781,6 +17074,7 @@ export interface CommandTypes {
           status: "draft" | "posted";
           sequenceNo: number | null;
           reversesEntryId: string | null;
+          owedTax: boolean;
         }[];
         extraction: ({
           method: "structured";
@@ -17053,6 +17347,7 @@ export interface CommandTypes {
           id: string;
         };
         journalEntryId: string | null;
+        owedTaxEntryId: string | null;
         fx: {
           vatRate: string;
           vatRateDate: string;
@@ -17106,6 +17401,7 @@ export interface CommandTypes {
           status: "draft" | "posted";
           sequenceNo: number | null;
           reversesEntryId: string | null;
+          owedTax: boolean;
         }[];
         extraction: ({
           method: "structured";
@@ -18920,6 +19216,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.arrange_files": { scope: "receipts:write", risk: "draft", inverse: "receipt.arrange_files" },
   "receipt.attach_file": { scope: "receipts:write", risk: "draft", inverse: "receipt.detach_file" },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
+  "receipt.book_owed_tax": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.detach_file": { scope: "receipts:write", risk: "draft", inverse: "receipt.merge" },
@@ -18934,6 +19231,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.list": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.mark_ready": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "receipt.merge": { scope: "receipts:write", risk: "draft", inverse: "receipt.detach_file" },
+  "receipt.owed_tax_open": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.split": { scope: "receipts:write", risk: "draft", inverse: "receipt.merge" },

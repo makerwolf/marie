@@ -1,10 +1,10 @@
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { OutsideKnowledgeError, type CountryModule } from '@marie/country-api';
+import { OutsideKnowledgeError, type CountryModule, type TaxCode } from '@marie/country-api';
 import { LEDGER_STORE, organizationOf, type Account } from '@marie/ledger';
 import { z } from 'zod';
-import { codesOwedByRecipient, id, repository, requireReceipt, today } from './commands-shared.js';
+import { codesOwedByRecipient, id, inputTaxCodesOf, repository, requireReceipt, today } from './commands-shared.js';
 import { documentLines, type ReceiptDirection } from './repository.js';
-import { proposeFromHistory, supplierKeyOf, type ProposalEnvironment } from './supplier-history.js';
+import { proposeFromHistory, supplierKeyOf, type ProposalEnvironment, type SupplierHistoryReceipt } from './supplier-history.js';
 
 
 /** The rates, in basis points, of the tax codes a receipt of this direction can carry on a date, by key; empty outside the knowledge of the module. */
@@ -21,18 +21,30 @@ export async function taxCodeRatesOf(context: HandlerContext, countries: Country
 }
 
 /**
- * The tax code of the organization's country that a purchase from another EU member state's exempt supply takes (category `intra_community`, input side,
- * valid on the date), when there is exactly one; else null. No key is named here: the country module decides (ADR-0057 "A tax note on the document").
+ * The tax code of a purchase from another EU member state's exempt supply (category `intra_community`): the one acquisition code the earlier receipts of
+ * the supplier agree on for their lines without tax, because a person chose it; else the deductible one with the highest rate, because the document says
+ * no rate. Null when the country has none. No key is named here: the country module decides (ADR-0057, ADR-0070 section 1).
  */
-export async function intraCommunityPurchaseCodeOf(context: HandlerContext, countries: CountryRegistry, on: string): Promise<string | null> {
-  const organization = await organizationOf(context);
-  try {
-    const codes = countries.get(organization.country).tax.codes(on).filter((code) => code.category === 'intra_community' && (code.direction === 'input' || code.direction === 'both'));
-    return codes.length === 1 ? (codes[0]?.key ?? null) : null;
-  } catch (error) {
-    if (!(error instanceof OutsideKnowledgeError)) throw error;
-    return null;
-  }
+export function intraCommunityPurchaseCodeOf(codes: readonly TaxCode[], history: readonly SupplierHistoryReceipt[]): { readonly taxCodeKey: string; readonly fromHistory: boolean } | null {
+  const acquisitions = codes.filter((code) => code.category === 'intra_community');
+  const earlier = new Set(
+    history.flatMap((entry) => entry.lines.filter((line) => line.tax === 0 && line.net !== 0).map((line) => line.taxCodeKey)).filter((key) => acquisitions.some((code) => code.key === key)),
+  );
+  const [agreed] = [...earlier];
+  if (earlier.size === 1 && agreed !== undefined && agreed !== null) return { taxCodeKey: agreed, fromHistory: true };
+  const [highest] = acquisitions.filter((code) => code.inputDeductible !== false).sort((a, b) => b.rate - a.rate);
+  return highest === undefined ? null : { taxCodeKey: highest.key, fromHistory: false };
+}
+
+/**
+ * The code a line with a category takes in place of `key` (ADR-0070 section 2): where the category's default tax code is not deductible, the sibling
+ * without deduction of the same tax category and rate, when the country has one; else `key` itself. Only for codes with which the recipient owes the tax.
+ */
+export function owedCodeForCategory(codes: readonly TaxCode[], key: string, categoryDefault: string | null): string {
+  const chosen = codes.find((code) => code.key === key);
+  if (chosen === undefined || (chosen.category !== 'reverse_charge' && chosen.category !== 'intra_community')) return key;
+  if (codes.find((code) => code.key === categoryDefault)?.inputDeductible !== false) return key;
+  return codes.find((code) => code.category === chosen.category && code.rate === chosen.rate && code.inputDeductible === false)?.key ?? key;
 }
 
 /** The country module of the organization. */

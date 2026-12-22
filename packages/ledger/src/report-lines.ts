@@ -11,6 +11,8 @@
  *    for that booking;
  *  - expense with a reverse-charge or intra-community code: additionally the
  *    code's `output` lines (the tax owed), whether or not it was deductible;
+ *  - the tax of an unpaid purchase (ADR-0070) sits on a liability line (`vat_payable`) with an owed code: the code's `output` lines
+ *    and, if the input tax was deducted, its `input` lines;
  *  - `base` adds the stored base, `tax` the stored tax. A reversal carries the
  *    negated fields and so nets out. Zero amounts are not listed.
  *
@@ -125,7 +127,8 @@ function resolve(
 function deductible(record: TaxLineRecord, code: TaxCode, input: AggregationInput): { value: boolean; issue?: AggregationIssue } {
   const scheme = input.mayDeductInputTax(record.entryDate);
   const byRule = scheme === undefined ? undefined : scheme && (code.inputDeductible ?? true);
-  const foreign = record.originalCurrency !== undefined && record.originalCurrency !== null;
+  // On a line of tax booked before the payment (a liability line) the amount is the tax itself and tells nothing either.
+  const foreign = (record.originalCurrency !== undefined && record.originalCurrency !== null) || record.accountKind === 'liability';
   let stored: boolean | undefined;
   if (foreign) {
     if (record.taxAmount === 0) {
@@ -201,8 +204,9 @@ export function aggregateReportLines(input: AggregationInput): Aggregation {
     let selected: readonly TaxReportLine[];
     if (record.accountKind === 'income') {
       selected = lines.filter((line) => line.side === 'output');
-    } else if (record.accountKind === 'expense' || record.accountKind === 'asset') {
+    } else if (record.accountKind === 'expense' || record.accountKind === 'asset' || (record.accountKind === 'liability' && isReverse(code))) {
       // An asset account carries tax fields only on a capitalised purchase (ADR-0028): it counts for the return as an expense does.
+      // A liability account carries them only on the tax of an unpaid purchase (ADR-0070).
       const decision = deductible(record, code, input);
       if (decision.issue !== undefined) issues.push(decision.issue);
       selected = lines.filter((line) => (line.side === 'input' && decision.value) || (line.side === 'output' && isReverse(code)));

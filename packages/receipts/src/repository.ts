@@ -137,6 +137,8 @@ export interface ReceiptEntryRef {
   readonly status: 'draft' | 'posted';
   readonly sequenceNo: number | null;
   readonly reversesEntryId: string | null;
+  /** The entry of the tax of the unpaid purchase (ADR-0070) or its reversal. */
+  readonly owedTax: boolean;
 }
 
 /**
@@ -198,6 +200,8 @@ export interface ReceiptRecord {
   readonly createdBy: ActorRef;
   /** The entry made by `receipt.book`: a draft while the receipt is `ready`, posted when it is `booked`. Null otherwise. */
   readonly journalEntryId: string | null;
+  /** The posted entry of the tax the recipient owes, booked before the payment (ADR-0070); null otherwise. The receipt is frozen while it is set. */
+  readonly owedTaxEntryId: string | null;
   /** The conversion of a foreign-currency receipt that has a booking (draft or posted); null otherwise. */
   readonly fx: ReceiptFxSnapshot | null;
   /** The series the receipt belongs to (migration 0068); null for a receipt that is none of a recurring bill. */
@@ -757,6 +761,10 @@ export interface WaitingReceipt {
 }
 
 export interface ReceiptRepository {
+  /** Keeps the posted entry of the tax of the unpaid purchase on a ready receipt without a booking (ADR-0070). */
+  setOwedTaxEntry(id: string, entryId: string): Promise<void>;
+  /** Expense receipts in needs_review or ready without any booking that have a line with one of these tax codes. */
+  listOwedTaxCandidates(taxCodeKeys: readonly string[]): Promise<readonly string[]>;
   /**
    * Receipts that may be the same document as `receipt` (same document in another file): same direction, not `rejected` or `duplicate`, not the receipt itself,
    * and the document number equal (without white space and case) or issue date, gross total and currency equal. Light rows, newest first, at most

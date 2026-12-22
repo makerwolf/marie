@@ -26,8 +26,8 @@ import { MAX_RECEIPT_FILES, RECEIPT_FILE_ROLES, ReceiptError, defaultKindOf, typ
 
 const role = z.enum(RECEIPT_FILE_ROLES);
 
-/** Booked, imported or with a booking draft: the files only grow (ADR-0065 section 3). */
-const isFrozen = (receipt: ReceiptDetail): boolean => receipt.status === 'booked' || receipt.status === 'imported' || receipt.journalEntryId !== null;
+/** Booked, imported, with a booking draft or with its tax booked (ADR-0070): the files only grow (ADR-0065 section 3). */
+const isFrozen = (receipt: ReceiptDetail): boolean => receipt.status === 'booked' || receipt.status === 'imported' || receipt.journalEntryId !== null || receipt.owedTaxEntryId !== null;
 
 /** Takes the row locks of the receipts in id order, so that two commands that touch the same two receipts never wait for each other. */
 async function lockInOrder(context: HandlerContext, ...ids: readonly string[]): Promise<void> {
@@ -46,7 +46,7 @@ async function retentionOf(context: HandlerContext, countries: CountryRegistry, 
 function assertCanTake(context: HandlerContext, options: ReceiptCommandOptions, target: ReceiptDetail, source: ReceiptDetail): void {
   if (source.id === target.id) throw new ReceiptError('invalid_input', 'A receipt cannot take its own files.');
   if (source.mergedIntoId !== null) throw new ReceiptError('merged_receipt', 'The other receipt was merged into a receipt already; its files are there.');
-  if (isFrozen(source)) throw new ReceiptError('frozen', 'The other receipt is booked, imported or has a booking draft; its files cannot be moved.');
+  if (isFrozen(source)) throw new ReceiptError('frozen', source.owedTaxEntryId !== null ? 'The tax of the other receipt is booked; reverse the tax entry first, then move its files.' : 'The other receipt is booked, imported or has a booking draft; its files cannot be moved.');
   if (source.status === 'duplicate') throw new ReceiptError('wrong_status', 'The other receipt is marked as a duplicate; reopen or reject it first.');
   if (source.series !== null) throw new ReceiptError('series_receipt', 'The other receipt belongs to a receipt series; its files stay with it.');
   if (source.extraction?.method === 'structured') throw new ReceiptError('structured_run', 'The values of the other receipt come from a structured e-invoice; it is a document of its own and cannot be merged.');

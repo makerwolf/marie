@@ -374,6 +374,11 @@ The first user is the project owner, a sole proprietor in Austria:
 - **Why it matters.** The code exists and feeds lines 070, 072 and 065, but
   its tax point is only an assumption. The first user buys services, not
   goods, so it is rarely hit.
+- **Also to confirm (2026-12-23, ADR-0070).** That cash-basis VAT
+  (Istbesteuerung) does not move this tax point to the payment is MARIE's
+  reading of Art. 19 Abs 2 Z 1 BMR; no passage of the UStR says so. MARIE now
+  books the tax of an unpaid acquisition in the period of the tax point. What
+  is the tax point when the invoice comes before the delivery?
 - **MARIE assumes.** Since 2026-11-29: the earlier of the invoice date and the
   15th of the month after the acquisition (Art. 19 Abs 2 Z 1 BMR), a missing
   date flagged; a credit note on an acquisition takes its own date and is

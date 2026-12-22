@@ -31,10 +31,11 @@ import {
 import { LEDGER_STORE, LedgerError, assetRulesOf, checkAssetChoice, entryOutput, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { bookReceipt } from './commands-booking.js';
+import { registerReceiptOwedTaxCommands } from './commands-owed-tax.js';
 import { registerReceiptFileCommands } from './commands-files.js';
 import { registerExtractionSettingsCommands } from './commands-extraction-settings.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
-import { countryModuleOf, intraCommunityPurchaseCodeOf, proposalEnvironmentOf, registerReceiptProposalCommands, taxCodeRatesOf } from './commands-proposals.js';
+import { countryModuleOf, intraCommunityPurchaseCodeOf, owedCodeForCategory, proposalEnvironmentOf, registerReceiptProposalCommands, taxCodeRatesOf } from './commands-proposals.js';
 import { describeFromHistory, supplierKeyOf } from './supplier-history.js';
 import { namesUnrelated } from './supplier-name.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
@@ -79,6 +80,7 @@ import {
   today,
   resolvePrivateShares,
   type ResolvedLine,
+  inputTaxCodesOf,
 } from './commands-shared.js';
 import { paymentDifferenceProblems } from './checks.js';
 import { JOINT_RULES_REASONS, MODEL_FAILURE_CODES, problemOf, proposeFromPrediction, type DocumentNoteCode } from './extraction.js';
@@ -101,6 +103,7 @@ import { BUYER_NOT_ORGANIZATION, buyerIsNotOrganization, proposeFromStructured, 
 
 export type { BookReceiptInput, ImportedFileInput, ReceiptBookingPlan } from './commands-booking.js';
 export { REPLACED_BY_DOCUMENT_REASON, seriesHintsOf } from './commands-series.js';
+export { OWED_TAX_OPEN_LIMIT, owedTaxPort } from './commands-owed-tax.js';
 export { attachReceiptBooking, bookReceipt, planReceiptBooking, storeReceiptBooking } from './commands-booking.js';
 export type { ExtractionPort, ExtractionRequest, ModelExtractionRequest, OwnIdentity, ReceiptCommandOptions, RulesExtractionRequest, ReadingFile } from './commands-shared.js';
 
@@ -632,23 +635,23 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         // The history needs no model: a run of the rules and one whose assigning gave nothing take the supplier's category too (ADR-0057 "history before content").
         const withCategories = proposal.lines.length > 0;
         // A note on the document that says "intra-Community supply" gives the acquisition code of the organization's country to the lines without tax (ADR-0057
-        // "A tax note on the document"): expense receipts only, not for a supplier of the own country, and only when the country module has exactly one such code.
+        // "A tax note on the document"): expense receipts only, not for a supplier of the own country. Which of the country's codes: ADR-0070 section 1.
         let noteCode: DocumentNoteCode | null = null;
         const on = proposal.patch.serviceDateTo ?? proposal.patch.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
+        // The supplier history serves the categories and the descriptions of the lines (ADR-0057); a receipt of a series has none.
+        const supplier = supplierKeyOf({ supplierName: proposal.patch.supplierName ?? receipt.supplierName, supplierVatId: proposal.patch.supplierVatId ?? receipt.supplierVatId });
+        const history = supplier === null || receipt.series !== null ? [] : await repo.supplierHistory({ direction: receipt.direction, excludeReceiptId: receipt.id, supplier });
         if (receipt.direction === 'expense' && prediction.fields.taxNote?.value === 'intra_community_supply' && proposal.lines.some((line) => line.tax === 0 && line.net !== 0)) {
           const own = (await organizationOf(context)).country.toUpperCase();
           const vatId = (proposal.patch.supplierVatId ?? receipt.supplierVatId ?? '').trim().toUpperCase();
-          const key = vatId.startsWith(own) ? null : await intraCommunityPurchaseCodeOf(context, countries, on);
-          if (key !== null) noteCode = { note: 'intra_community_supply', taxCodeKey: key };
+          const chosen = vatId.startsWith(own) ? null : intraCommunityPurchaseCodeOf(await inputTaxCodesOf(context, countries, on), history);
+          if (chosen !== null) noteCode = { note: 'intra_community_supply', ...chosen };
         }
         // A parking ticket that shows no tax: category and tax code as the country module knows them (ADR-0057 "A parking ticket without tax").
         const parking =
           receipt.direction === 'expense' && prediction.fields.taxNote?.value === 'parking_without_tax' && proposal.lines.some((line) => line.tax === 0 && line.net !== 0)
             ? ((await countryModuleOf(context, countries)).chart.parkingWithoutTax ?? null)
             : null;
-        // The supplier history serves the categories and the descriptions of the lines (ADR-0057); a receipt of a series has none.
-        const supplier = supplierKeyOf({ supplierName: proposal.patch.supplierName ?? receipt.supplierName, supplierVatId: proposal.patch.supplierVatId ?? receipt.supplierVatId });
-        const history = supplier === null || receipt.series !== null ? [] : await repo.supplierHistory({ direction: receipt.direction, excludeReceiptId: receipt.id, supplier });
         if (withCategories) {
           // The categories are checked here, against the books of this organization (active, of the receipt's direction), and the tax codes follow the rules of
           // the supplier history (ADR-0057 section 5): what earlier receipts of the supplier had, else the default code of the category, never at 0 %.
@@ -665,6 +668,12 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             const usual = (await countryModuleOf(context, countries)).chart.serviceFromThirdCountry?.taxCodeKey;
             if (chosen !== undefined && rates.has(chosen)) noteCode = { note: 'third_country_without_tax', taxCodeKey: chosen, fromHistory: true };
             else if (usual !== undefined && rates.has(usual)) noteCode = { note: 'third_country_without_tax', taxCodeKey: usual };
+          }
+          // A category whose input tax is not deducted takes the owed code without deduction, line by line (ADR-0070 section 2).
+          if (noteCode !== null && receipt.direction === 'expense') {
+            const codes = await inputTaxCodesOf(context, countries, on);
+            const key = noteCode.taxCodeKey;
+            noteCode = { ...noteCode, codeFor: (accountId) => owedCodeForCategory(codes, key, accountId === null ? null : (accounts.get(accountId)?.defaultTaxCode ?? null)) };
           }
           // The words of the ticket decide before the model's choice, the supplier history still goes first (`assignCategories`).
           const parkingAccount = parking === null ? undefined : [...accounts.values()].find((account) => account.templateKey === parking.categoryKey && account.active)?.id;
@@ -983,4 +992,5 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
   registerReceiptSeriesCommands(registry, countries, maxFileBytes);
   registerReceiptProposalCommands(registry, countries);
   registerExtractionSettingsCommands(registry, extraction, options);
+  registerReceiptOwedTaxCommands(registry, countries, options);
 }
