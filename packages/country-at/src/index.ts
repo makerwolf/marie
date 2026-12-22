@@ -484,7 +484,7 @@ const taxCodes: readonly TaxCode[] = [
   ...acquisitionCodes(false),
   {
     // As `reverse_charge.foreign_service`, but the input tax may not be deducted (for example the leasing of a passenger car from abroad):
-    // tax owed in line 057, nothing in line 066. Art. 19 UStG has no list of its own, the exclusions of § 12 Abs 2 Z 2 UStG apply to
+    // tax owed in line 057, nothing in line 066. § 19 UStG has no list of its own, the exclusions of § 12 Abs 2 Z 2 UStG apply to
     // the tax owed as the recipient too. Not reviewed by a tax advisor (ADR-0070).
     key: 'AT:vat.reverse_charge.foreign_service_non_deductible',
     labels: { 'de-AT': 'Reverse Charge – Auslandsleistung (20 %), Vorsteuer nicht abziehbar', en: 'Reverse charge – service from abroad (20 %), input tax not deductible' },
