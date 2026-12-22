@@ -721,7 +721,7 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
         let replacedReceiptId: string | null = null;
         const holder = await repo.getSeriesReceiptForPeriod(input.seriesId, input.period);
         if (holder !== undefined && holder.status !== 'rejected') {
-          const replaceable = holder.origin === 'series' && holder.files.length === 0 && holder.journalEntryId === null && (holder.status === 'inbox' || holder.status === 'needs_review' || holder.status === 'ready');
+          const replaceable = holder.origin === 'series' && holder.files.length === 0 && holder.journalEntryId === null && holder.owedTaxEntryId === null && (holder.status === 'inbox' || holder.status === 'needs_review' || holder.status === 'ready');
           if (!replaceable) throw new ReceiptError('period_taken', `The period ${input.period} has a receipt that cannot be replaced (it has a document, a booking or was not made by the series).`);
           await repo.lockForUpdate(holder.id);
           await repo.setStatus(holder.id, { status: 'rejected', reviewedBy: null, rejectedReason: REPLACED_BY_DOCUMENT_REASON });

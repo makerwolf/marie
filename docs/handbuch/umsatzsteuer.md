@@ -75,6 +75,26 @@ vom BMF veröffentlicht, steht ein Hinweis, dass die Kennzahlen der letzten ver�
   festgehaltene Stand, zeigt eine Tabelle die abweichenden Zeilen, **Wie vorbereitet** oder **Wie eingereicht**
   gegenüber **Jetzt**.
 
+## Noch nicht bezahlt, Steuer aber schon fällig
+
+Bei Einkäufen aus dem EU-Ausland (innergemeinschaftlicher Erwerb) und bei Leistungen, für die Sie die Steuer
+selbst schulden (Reverse Charge), entsteht die Steuer mit der Lieferung oder Leistung und der Rechnung, nicht erst
+mit Ihrer Zahlung. Das gilt auch, wenn Sie sonst nach Zahlung versteuern (Ist-Besteuerung). Steht so ein Einkauf
+unbezahlt in einem Zeitraum, zeigt die Seite des Zeitraums über den Zahlen den Kasten **Noch nicht bezahlt,
+Steuer aber schon fällig**: Lieferant, Nummer, Netto, Steuer und Steuerzeitpunkt. In den Kasten kommen nur
+erfasste Belege mit einem solchen Steuercode.
+
+- **Steuer jetzt buchen** bucht für jeden Beleg, der bereit ist, nur die Steuer (und die Vorsteuer, wenn Sie
+  abziehen dürfen) mit dem Datum des Steuerzeitpunkts, nacheinander. Die Zahlung buchen Sie später wie gewohnt;
+  dann wird nur noch der Nettobetrag bewegt.
+- Ein Beleg, der noch zu prüfen ist, steht mit Link in der Liste: Prüfen Sie ihn zuerst.
+- Steht **Datum angenommen** dabei, fehlt am Beleg ein Datum. Ergänzen Sie es vor dem Buchen.
+- Ist der Zeitraum schon eingereicht, gibt es keinen Knopf: Beginnen Sie zuerst eine
+  [Korrektur](#korrektur).
+
+MARIE bucht nichts von selbst. Ein nicht erfasster Beleg oder ein Beleg ohne den passenden Steuercode fehlt im
+Kasten.
+
 ## Meldung vorbereiten und einreichen
 
 Sind zu Sachen des Zeitraums Rückfragen nicht erledigt, steht vor den Schaltflächen ein Satz mit ihrer Zahl und
@@ -134,6 +154,9 @@ Siehe [befehle/vat_return.md](befehle/vat_return.md).
 - `vat_return.prepare`, `vat_return.discard`: Stand festhalten und wieder verwerfen.
 - `vat_return.get`, `vat_return.list`: festgehaltene Meldungen mit den Buchungen dahinter lesen.
 - `vat_return.export`: die Datei erzeugen (Steuernummer als Eingabe); reicht nichts ein.
+- `receipt.owed_tax_open` (nur lesen) nennt die unbezahlten Einkäufe, deren Steuer in einen Zeitraum gehört;
+  `receipt.book_owed_tax` bucht die Steuer eines Belegs sofort (ein Agent braucht dafür die Rechte und, je nach
+  Freigaben, Ihre Zustimmung).
 - `parameters` (bei `compute`, `prepare`, `export`): zusätzliche Angaben, die ein Formular verlangt, mit den Schlüsseln,
   die das Länder-Modul erklärt (`parameterDeclarations` in der Antwort von `compute`, mit `needed`); ein unbekannter
   Schlüssel wird abgelehnt. `prepare` speichert sie mit der Meldung, `vat_return.get` und `list` geben sie zurück.

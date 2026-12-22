@@ -107,6 +107,7 @@ export const membersDe = {
   'members.activity.do.receipt.update': 'Beleg bearbeitet',
   'members.activity.do.receipt.mark_ready': 'Beleg als bereit zum Buchen markiert',
   'members.activity.do.receipt.book': 'Beleg gebucht',
+  'members.activity.do.receipt.book_owed_tax': 'Steuer eines unbezahlten Belegs gebucht',
   'members.activity.do.receipt.reject': 'Beleg abgelehnt',
   'members.activity.do.receipt.reopen': 'Beleg wieder geöffnet',
   'members.activity.do.bank_statement.upload': 'Kontoauszug hochgeladen',

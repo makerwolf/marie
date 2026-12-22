@@ -34,6 +34,7 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
     case 'booking.record_income':
       return entry(idOf(output['entry']));
     case 'receipt.book':
+    case 'receipt.book_owed_tax':
       return entry(idOf(output['entry'])) ?? receipt(idOf(output['receipt']));
     case 'invoice.draft.create':
     case 'invoice.draft.update':

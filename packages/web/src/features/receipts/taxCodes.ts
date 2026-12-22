@@ -48,8 +48,9 @@ export function useTaxCodes(on: string, direction: 'expense' | 'income' = 'expen
 }
 
 /** The booking entry of a receipt that stands now: not a reversal, not reversed by a posted entry; a draft first. */
-export function bookingEntryOf(entries: ReadonlyArray<{ id: string; status: string; entryDate: string; reversesEntryId: string | null }>): { status: 'draft' | 'posted'; entryDate: string } | null {
-  const standing = entries.filter((entry) => entry.reversesEntryId === null && !entries.some((other) => other.reversesEntryId === entry.id && other.status === 'posted'));
+export function bookingEntryOf(entries: ReadonlyArray<{ id: string; status: string; entryDate: string; reversesEntryId: string | null; owedTax?: boolean }>): { status: 'draft' | 'posted'; entryDate: string } | null {
+  // The entry of a tax booked before the payment (ADR-0070) is no booking of the receipt.
+  const standing = entries.filter((entry) => entry.owedTax !== true && entry.reversesEntryId === null && !entries.some((other) => other.reversesEntryId === entry.id && other.status === 'posted'));
   const entry = standing.find((candidate) => candidate.status === 'draft') ?? standing.find((candidate) => candidate.status === 'posted');
   return entry === undefined ? null : { status: entry.status === 'draft' ? 'draft' : 'posted', entryDate: entry.entryDate };
 }

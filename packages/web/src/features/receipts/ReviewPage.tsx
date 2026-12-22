@@ -79,6 +79,7 @@ function EntryList({ entries, testId = 'receipt-entries' }: { entries: readonly 
             <Link to="/journal/$entryId" params={{ entryId: entry.id }}>
               {entry.sequenceNo === null ? t('journal.detail.draft') : t('journal.detail.numbered', { number: entry.sequenceNo })} · {i18n.date(entry.entryDate)}
               {entry.reversesEntryId !== null ? ` · ${t('journal.status.reversal')}` : ''}
+              {entry.owedTax === true ? ` · ${t('review.entry.owedTax')}` : ''}
             </Link>
             {reversedBy !== undefined && <span data-testid="entry-reversed"> · {t('review.entry.reversed', { date: i18n.date(reversedBy.entryDate) })}</span>}
             <EntryLockNote entryId={entry.id} />
@@ -241,7 +242,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
   const bookingEntry = bookingEntryOf(data.entries);
   const draftEntry = data.entries.find((entry) => entry.status === 'draft' && entry.id === data.journalEntryId);
   // The booking of a receipt that is not booked now but was: the posted reversal still carries the receipt, and the page says when.
-  const reversal = frozen === undefined ? data.entries.find((entry) => entry.reversesEntryId !== null && entry.status === 'posted') : undefined;
+  const reversal = frozen === undefined ? data.entries.find((entry) => entry.owedTax !== true && entry.reversesEntryId !== null && entry.status === 'posted') : undefined;
   const title = data.supplierName !== null && data.supplierName !== '' ? data.supplierName : (file?.originalName ?? t('receipts.unnamed'));
   const tab = tabOfStatus(data.status);
 

@@ -31,6 +31,7 @@ import {
 import { LEDGER_STORE, LedgerError, assetRulesOf, checkAssetChoice, entryOutput, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { bookReceipt } from './commands-booking.js';
+import { registerReceiptOwedTaxCommands } from './commands-owed-tax.js';
 import { registerReceiptFileCommands } from './commands-files.js';
 import { registerExtractionSettingsCommands } from './commands-extraction-settings.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
@@ -101,6 +102,7 @@ import { BUYER_NOT_ORGANIZATION, buyerIsNotOrganization, proposeFromStructured, 
 
 export type { BookReceiptInput, ImportedFileInput, ReceiptBookingPlan } from './commands-booking.js';
 export { REPLACED_BY_DOCUMENT_REASON, seriesHintsOf } from './commands-series.js';
+export { OWED_TAX_OPEN_LIMIT, owedTaxPort } from './commands-owed-tax.js';
 export { attachReceiptBooking, bookReceipt, planReceiptBooking, storeReceiptBooking } from './commands-booking.js';
 export type { ExtractionPort, ExtractionRequest, ModelExtractionRequest, OwnIdentity, ReceiptCommandOptions, RulesExtractionRequest, ReadingFile } from './commands-shared.js';
 
@@ -983,4 +985,5 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
   registerReceiptSeriesCommands(registry, countries, maxFileBytes);
   registerReceiptProposalCommands(registry, countries);
   registerExtractionSettingsCommands(registry, extraction, options);
+  registerReceiptOwedTaxCommands(registry, countries, options);
 }
