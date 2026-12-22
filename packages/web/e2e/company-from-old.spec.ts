@@ -89,7 +89,7 @@ test('an empty company profile takes the data of the old system: fetched with a 
   await expect(page.getByLabel('Name laut Firmenbuch oder Gewerbe')).toHaveValue(String(SYNTHETIC_SEV_CLIENT['name']));
   await expect(page.getByRole('textbox', { name: 'Ort', exact: true })).toHaveValue(String(SYNTHETIC_SEV_CLIENT['addressCity']));
   await expect(page.getByLabel('Zahlungsziel in Tagen')).toHaveValue('14');
-  await expect(page.getByLabel('IBAN')).toHaveValue('AT000000000000000000');
+  await expect(page.getByLabel('IBAN')).toHaveValue('AT611904300234573201');
   // the proposal now agrees with the profile: nothing left to take
   await page.getByTestId('company-from-old').getByLabel('Token des alten Systems').fill(TOKEN);
   await page.getByTestId('company-from-old').getByRole('button', { name: 'Firmendaten abrufen' }).click();

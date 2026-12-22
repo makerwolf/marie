@@ -174,6 +174,19 @@ export function checkedIban(value: string): string | undefined {
   return remainder === 1 ? iban : undefined;
 }
 
+/**
+ * The bank details printed on every invoice and put into its payment code: the IBAN with its check digits, the BIC by its shape
+ * (ISO 9362: 8 or 11 characters, a country at places 5 and 6). They are stored as typed, spaces of the IBAN included.
+ */
+function requireBankDetails(iban: string | null, bic: string | null): void {
+  if (iban !== null && iban.trim() !== '' && checkedIban(iban) === undefined) {
+    throw new InvoicingError('iban_invalid', 'The IBAN of the organization is not valid (shape or check digits). Enter it as the bank prints it.');
+  }
+  if (bic !== null && bic.trim() !== '' && !/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/u.test(bic.trim().toUpperCase())) {
+    throw new InvoicingError('bic_invalid', 'The BIC of the organization is not valid: 8 or 11 letters and digits, with the country at places 5 and 6. It may be left out.');
+  }
+}
+
 /** What the audit log keeps of a profile: the private IBANs as a count, never as text (ADR-0040). */
 const withoutPrivateIbans = <T extends { privateIbans: readonly string[] }>(value: T): Omit<T, 'privateIbans'> & { privateIbans: string } => ({ ...value, privateIbans: `(${value.privateIbans.length} not logged)` });
 
@@ -257,7 +270,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       name: 'organization_profile.set',
       description:
         'Set the organization\'s data as printed on invoices. The previous version is kept as history; invoices already issued keep ' +
-        'their own snapshot and never change. Give every field you want to keep. Identifier formats are checked as hints (hints in the result).',
+        'their own snapshot and never change. Give every field you want to keep. An invalid IBAN or BIC is refused (iban_invalid, bic_invalid); other identifier formats are checked as hints (hints in the result).',
       input: profileFieldsInput,
       output: z.object({ profile: profileOutput, hints: z.array(hintOutput) }),
       scope: 'invoices:write',
@@ -270,6 +283,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       auditOutput: (output) => ({ ...output, profile: withoutPrivateIbans(output.profile) }),
       handler: async (input, context) => {
         const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
+        requireBankDetails(input.iban, input.bic);
         const privateIbans = normalizedPrivateIbans(input.privateIbans);
         if (input.scanToPay && (input.iban === null || input.iban.trim() === '')) {
           throw new InvoicingError('scan_to_pay_needs_iban', 'The payment code "Zahlen mit Code" needs the IBAN of the organization: enter it first, or leave the code off.');
@@ -292,6 +306,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       preview: async (input, context) => {
         const current = (await context.tx.get(ORGANIZATION_PROFILE_STORE).current()) ?? null;
         const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
+        requireBankDetails(input.iban, input.bic);
         const next: Record<string, unknown> = { ...input, vatId };
         const previous: Record<string, unknown> = current === null ? {} : { ...current };
         const changes = PREVIEW_FIELDS.filter((field) => current === null || (previous[field] ?? null) !== (next[field] ?? null)).map((field) => ({
