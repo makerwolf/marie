@@ -60,7 +60,7 @@ describe('the overview', () => {
     renderApp('/');
     expect(await screen.findByRole('heading', { level: 1, name: 'Übersicht' })).toBeInTheDocument();
     const headings = (await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent);
-    expect(headings).toEqual(['Was zu tun ist', 'Umsatzsteuer', 'Offene Rechnungen', 'Jahr bisher']);
+    expect(headings).toEqual(['Heute offen', 'Geld rein, Geld raus', 'Was zu tun ist', 'Umsatzsteuer', 'Offene Rechnungen', 'Jahr bisher']);
     expect(within(screen.getByRole('navigation', { name: 'Hauptnavigation' })).getByRole('link', { name: 'Übersicht' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -213,7 +213,7 @@ describe('the overview', () => {
     mockApi(routes());
     renderApp('/', { locale: 'en' });
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
-    expect((await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent)).toEqual(['What to do', 'VAT', 'Open invoices', 'Year so far']);
+    expect((await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent)).toEqual(['Open today', 'Money in, money out', 'What to do', 'VAT', 'Open invoices', 'Year so far']);
     expect(screen.getByText('Owed to the tax office')).toBeInTheDocument();
     expect(screen.getByText(/Before the corrections of the tax return, without VAT/u)).toBeInTheDocument();
   });
@@ -459,7 +459,7 @@ describe('the overview with monitors', () => {
     renderApp('/');
     await screen.findByTestId('overview-monitors');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(['Was zu tun ist', 'Umsatzsteuer', 'Grenzen im Blick', 'Offene Rechnungen', 'Jahr bisher']);
+    expect(headings).toEqual(['Heute offen', 'Geld rein, Geld raus', 'Was zu tun ist', 'Umsatzsteuer', 'Grenzen im Blick', 'Offene Rechnungen', 'Jahr bisher']);
   });
 
   it('shows no section when monitors is null or empty', async () => {

@@ -17,6 +17,8 @@ import {
   type LinePosition,
   type LinePurpose,
   type LedgerRepository,
+  type MoneyFlowDay,
+  type MoneyFlowQuery,
   type NewAccount,
   type NewDraft,
   type TaxLineRecord,
@@ -362,6 +364,32 @@ export class PgLedgerRepository implements LedgerRepository {
     if (range.from !== undefined) query = query.where('e.entry_date', '>=', range.from);
     if (range.to !== undefined) query = query.where('e.entry_date', '<=', range.to);
     return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: parseSafeInteger(row.balance) }));
+  }
+
+  async moneyFlowByDay(query: MoneyFlowQuery): Promise<readonly MoneyFlowDay[]> {
+    if (query.moneyAccountIds.length === 0) return [];
+    const money = sql`l.account_id = ANY(${[...query.moneyAccountIds]}::uuid[])`;
+    const without = sql`l.account_id = ANY(${[...(query.withoutAccountIds ?? [])]}::uuid[])`;
+    // One row per entry with its net change, then one per day; a reversal goes to the side of the entry it takes back.
+    const rows = (
+      await sql<{ date: string; money_in: string; money_out: string }>`
+        SELECT to_char(m.entry_date, 'YYYY-MM-DD') AS date,
+          coalesce(sum(m.net) FILTER (WHERE (m.net > 0) <> m.reversal), 0) AS money_in,
+          coalesce(-sum(m.net) FILTER (WHERE (m.net > 0) = m.reversal), 0) AS money_out
+        FROM (
+          SELECT e.id, e.entry_date, e.reverses_entry_id IS NOT NULL AS reversal, sum(l.amount) FILTER (WHERE ${money} OR ${without}) AS net
+          FROM journal_entry e
+          JOIN journal_line l ON l.organization_id = e.organization_id AND l.entry_id = e.id
+          WHERE e.status = 'posted' AND e.source_type <> 'opening' AND l.currency = ${query.currency}
+            ${query.from === undefined ? sql`` : sql`AND e.entry_date >= ${query.from}`} ${query.to === undefined ? sql`` : sql`AND e.entry_date <= ${query.to}`}
+          GROUP BY e.id, e.entry_date, e.reverses_entry_id
+          HAVING bool_or(${money})
+        ) m
+        WHERE m.net <> 0
+        GROUP BY m.entry_date
+        ORDER BY m.entry_date`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({ date: row.date, moneyIn: parseSafeInteger(row.money_in), moneyOut: parseSafeInteger(row.money_out) }));
   }
 
   async accountLines(accountIds: readonly string[], range: { readonly from: string; readonly to: string }): Promise<readonly AccountLine[]> {

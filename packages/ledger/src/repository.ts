@@ -216,6 +216,25 @@ export interface AccountMovement {
   readonly balance: number;
 }
 
+/** Which movements `moneyFlowByDay` reads. */
+export interface MoneyFlowQuery {
+  /** Entry dates, both inclusive; a bound that is left out is open. */
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  readonly currency: string;
+  /** The ledger accounts that hold the money (bank accounts, the cash box). An entry counts by its net change of them, so a transfer between two of them counts for nothing. */
+  readonly moneyAccountIds: readonly string[];
+  /** Lines on these accounts are taken out of the entry's amount (private money); an entry without a line on a money account counts for nothing anyway. */
+  readonly withoutAccountIds?: readonly string[] | undefined;
+}
+
+/** What came in and went out on one day, minor units. A reversal is taken off the side of the entry it reverses, so a value can be negative. */
+export interface MoneyFlowDay {
+  readonly date: string;
+  readonly moneyIn: number;
+  readonly moneyOut: number;
+}
+
 /** One line of a posted entry on a chosen account, with what the entry says about where it came from. */
 export interface AccountLine {
   readonly entryId: string;
@@ -391,6 +410,10 @@ export interface LedgerRepository {
    * left out is open). A reversal is a posted entry of its own and nets the original out. Accounts without a line are absent.
    */
   accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
+  /**
+   * Money in and out per entry date, oldest first, from posted entries without the source type `opening`. A day on which nothing moved is absent.
+   */
+  moneyFlowByDay(query: MoneyFlowQuery): Promise<readonly MoneyFlowDay[]>;
   /** The lines on the given accounts of posted entries whose entry date lies in `[from, to]`, by entry date, sequence number and position. */
   accountLines(accountIds: readonly string[], range: { readonly from: string; readonly to: string }): Promise<readonly AccountLine[]>;
   /**

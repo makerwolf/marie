@@ -69,6 +69,7 @@ import { registerJournalReversePreviewCommands } from './journal-reverse-preview
 import { registerMonitorCommands } from './monitors.js';
 import { registerRecapitulativeStatementCommands } from './recapitulative-statement.js';
 import { registerOverviewCommands } from './overview.js';
+import { registerMoneyFlowCommand } from './money-flow.js';
 import { closeExtras } from './year-close-items.js';
 import { registerSetupCommands } from './setup.js';
 
@@ -284,6 +285,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerBankSettingsCommands(registry);
   registerBankSeriesProposalCommands(registry, countries);
   registerOverviewCommands(registry, countries);
+  registerMoneyFlowCommand(registry);
   registerMonitorCommands(registry, countries);
   registerRecapitulativeStatementCommands(registry, countries);
   registerImportCommands(registry, countries, { closeExtras });

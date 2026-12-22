@@ -19,6 +19,7 @@ import { registerMemberCommands } from './members.js';
 import { registerMonitorCommands } from './monitors.js';
 import { registerRecapitulativeStatementCommands } from './recapitulative-statement.js';
 import { registerOverviewCommands } from './overview.js';
+import { registerMoneyFlowCommand } from './money-flow.js';
 import { registerSetupCommands } from './setup.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
@@ -106,6 +107,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerImportCommands(registry, countries, { closeExtras });
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);
   registerOverviewCommands(registry, countries);
+  registerMoneyFlowCommand(registry);
   registerMonitorCommands(registry, countries);
   registerRecapitulativeStatementCommands(registry, countries);
   registerJournalReversePreviewCommands(registry);
