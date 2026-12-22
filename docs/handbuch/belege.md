@@ -330,6 +330,12 @@ Darunter zeigt MARIE sofort, was daraus folgt, zum Beispiel **Betrieblich: netto
 **Privat: 24,00 € (brutto, ohne Vorsteuer)**. Das ist eine Vorschau; beim Buchen entscheidet der Server. Bei 100 %
 braucht die Zeile keine Kategorie.
 
+**Nur ein Teil des Einkaufs ist privat** (zum Beispiel eine Flasche Wasser auf der Tankrechnung): Wählen Sie bei der
+Zeile **Privaten Teil abspalten**, geben Sie den **Betrag (brutto)** und auf Wunsch eine **Bezeichnung** ein und
+bestätigen Sie mit **Abspalten** (Eingabetaste; Esc bricht ab). MARIE verringert die Zeile um diesen Betrag und legt
+darunter eine zu 100 % private Zeile mit demselben Steuercode an; ist eine ganze Zeile privat, schalten Sie
+**Privatanteil** ein und wählen Sie **Ganz privat**.
+
 **Vorgabe je Kategorie:** Haben Sie bei einer Kategorie (zum Beispiel Telefon und Internet) immer etwa denselben
 Privatanteil, speichern Sie ihn als Vorgabe. Tragen Sie den Anteil bei einer Zeile ein und wählen Sie darunter
 **Als Vorgabe für diese Kategorie speichern**; der Vermerk „Wie ermittelt?“ wird mitgespeichert. Wählen Sie diese
