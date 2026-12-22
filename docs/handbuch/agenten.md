@@ -143,7 +143,11 @@ Die Seite **Freigaben** hat zwei Ansichten, **Offen** (mit Zahl) und **Entschied
 
 1. Öffnen Sie **Freigaben**, Ansicht **Offen**. Jede Karte nennt das Vorhaben in Worten (zum Beispiel "Buchung
    festschreiben"), den **Agenten** ("im Auftrag von ..."), und wann es angefragt wurde.
-2. Lesen Sie **Was geschehen würde**: die Vorschau, die MARIE selbst aus der gespeicherten Eingabe berechnet, nie
+2. Lesen Sie **Begründung des Agenten**: seine eigenen Worte, warum er das möchte, von MARIE nicht geprüft. Es gibt sie
+   bei Buchung stornieren, Rechnung stornieren, Rechnung wieder öffnen und beim Zurücknehmen einer anderswo
+   eingereichten Voranmeldung; darunter steht, wo der Text danach bleibt (beim Storno einer Rechnung auf dem
+   Dokument, das auch der Kunde liest). Andere Vorhaben haben kein Feld dafür.
+3. Lesen Sie **Was geschehen würde**: die Vorschau, die MARIE selbst aus der gespeicherten Eingabe berechnet, nie
    die Beschreibung des Agenten. Sie gibt es für Buchung festschreiben (die Buchung mit Konten und Beträgen),
    Buchung stornieren (Original und Gegenbuchung), Kontenplan einrichten (Anzahl der Konten), Voranmeldung als
    eingereicht markieren (Zeitraum, Datum, geschätzter Betrag, welche Buchungen gesperrt würden), Korrektur
@@ -151,8 +155,8 @@ Die Seite **Freigaben** hat zwei Ansichten, **Offen** (mit Zahl) und **Entschied
    wiederherstellen, Einstellung zum Ändern von Rechnungen und Firmendaten ändern (nur die geänderten Angaben mit
    altem und neuem Wert; private IBANs nur als Anzahl, nie im Wortlaut). Ohne eigene Vorschau zeigt die Karte die gespeicherte
    Eingabe als Liste, mit dem Satz, dass es keine Vorschau gibt: Nichts wird blind freigegeben.
-3. Unter **Was der Agent genau gesendet hat (technisch)** steht die Eingabe im Wortlaut.
-4. Wählen Sie **Freigeben** oder **Ablehnen**. Freigeben führt den Befehl in Ihrem Namen aus ("Freigegeben und
+4. Unter **Was der Agent genau gesendet hat (technisch)** steht die Eingabe im Wortlaut.
+5. Wählen Sie **Freigeben** oder **Ablehnen**. Freigeben führt den Befehl in Ihrem Namen aus ("Freigegeben und
    ausgeführt: ..."), mit Links **Zur Buchung**, **Zum Beleg** oder **Zur Umsatzsteuer**. Ablehnen führt nichts aus
    ("Abgelehnt: ... Es wurde nichts verändert."). **Meldung schließen** blendet die Rückmeldung aus.
 

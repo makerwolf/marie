@@ -91,6 +91,21 @@
   min-width: 0;
 }
 
+.reason {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+.reason p {
+  margin: 0;
+}
+
+.reasonText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .subhead {
   margin: 0;
   font-size: var(--text-sm);

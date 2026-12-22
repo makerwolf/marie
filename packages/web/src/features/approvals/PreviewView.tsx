@@ -282,7 +282,6 @@ function InvoiceReopenPreview({ would, invoiceId }: { would: Json; invoiceId: st
     [t('approvals.reopen.revision'), String(num(would['revision']) ?? '–')],
     [t('approvals.reopen.policy'), policy === 'strict' || policy === 'until_released' || policy === 'with_warning' ? t(`policy.${policy}.name`) : '–'],
     [t('approvals.reopen.left'), left['left'] === true && leftAt !== undefined ? `${dateTime(leftAt)} (${str(left['kind']) ?? ''})` : t('approvals.generic.no')],
-    [t('approvals.reopen.reason'), str(would['reason']) ?? '–'],
   ];
   return (
     <div className="stack-sm" data-testid="invoice-reopen-preview">
@@ -483,7 +482,7 @@ function FilingPreviewView({ command, filing }: { command: string; filing: NonNu
     return (
       <div className="stack-sm">
         <p>{t('approvals.withdraw.lead')}</p>
-        <Facts rows={[[t('approvals.submit.period'), period], ...(filing.reason === undefined ? [] : [[t('approvals.withdraw.reason'), filing.reason] as [string, string]])]} />
+        <Facts rows={[[t('approvals.submit.period'), period]]} />
         <p>{t('approvals.correction.unlocks', { from: date(filing.period.from), to: date(filing.period.to) })}</p>
       </div>
     );

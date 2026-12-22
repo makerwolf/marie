@@ -110,6 +110,31 @@ describe('the approvals screen', () => {
     expect(within(generic).getByText('AT:small_business')).toBeInTheDocument();
   });
 
+  it('shows the words of the agent on why it asks above the preview, and says when there are none', async () => {
+    const reverse = { wouldReverse: ENTRY, mirroredLines: [{ accountId: 'a-exp', amount: -12_000, currency: 'EUR' }, { accountId: 'a-bank', amount: 12_000, currency: 'EUR' }] };
+    mockApi(
+      routes(() => [
+        pending('p-1', 'journal.reverse', { id: 'e-1', description: 'Storno: Beleg doppelt gebucht' }, reverse),
+        pending('p-2', 'journal.reverse', { id: 'e-1' }, reverse),
+        pending('p-3', 'invoice.cancel', { id: 'inv-1', reason: 'Falscher Kunde' }, { wouldCancel: { originalNumber: '2026-0001', numberToBe: 'S-1' } }),
+        POST_ACTION,
+      ]),
+    );
+    renderApp('/approvals');
+    await screen.findAllByRole('heading', { level: 2, name: 'Buchung stornieren' });
+    const regions = screen.getAllByRole('region', { name: 'Begründung des Agenten' });
+    // Posting has no field for a reason: no empty block there.
+    expect(regions).toHaveLength(3);
+    const [first, second, third] = regions as [HTMLElement, HTMLElement, HTMLElement];
+    expect(within(first).getByText('Storno: Beleg doppelt gebucht')).toBeVisible();
+    expect(within(first).getByText('Dieser Text wird zum Buchungstext der Gegenbuchung.')).toBeInTheDocument();
+    const preview = within(first.closest('li') as HTMLElement).getByRole('region', { name: 'Was geschehen würde' });
+    expect(first.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(second).getByText('Der Agent hat keine Begründung mitgeschickt.')).toBeInTheDocument();
+    expect(within(third).getByText('Falscher Kunde')).toBeInTheDocument();
+    expect(within(third).getByText(/auch der Kunde kann ihn lesen/)).toBeInTheDocument();
+  });
+
   it('shows the warnings the agent acknowledged when issuing an invoice, in words where the check gave them, else by code', async () => {
     const would = {
       documentId: 'inv-1', numberToBe: '2026-0001', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: null, language: 'de-AT', canIssue: true, requiredNotes: [],

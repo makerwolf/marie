@@ -392,7 +392,7 @@ test('an agent: reopening and a change of the policy wait for a person, the prev
   await expect(reopenCard.getByRole('heading', { level: 2, name: 'Rechnung wieder öffnen' })).toBeVisible();
   const preview = reopenCard.getByTestId('invoice-reopen-preview');
   await expect(preview).toContainText(`${YEAR}-`);
-  await expect(preview).toContainText('Tippfehler im Text');
+  await expect(reopenCard.getByRole('region', { name: 'Begründung des Agenten' })).toContainText('Tippfehler im Text');
   await expect(preview).toContainText('Bis zur Herausgabe');
   await expect(preview).toContainText(/180,00\s€/u);
   const policyCard = page.locator('[data-pending-id]').filter({ hasText: 'Einstellung zum Ändern von Rechnungen ändern' });

@@ -195,7 +195,6 @@ export const reopenDe = {
   'approvals.reopen.revision': 'Aktuelle Fassung',
   'approvals.reopen.policy': 'Eingestellte Stufe',
   'approvals.reopen.left': 'Hat MARIE verlassen',
-  'approvals.reopen.reason': 'Begründung',
   'approvals.reopen.total': 'Gesamtbetrag',
   'approvals.reopen.recipient': 'Empfänger',
   'approvals.reopen.note': 'Die Nummer bleibt, die bisherige Fassung bleibt gespeichert, alles wird protokolliert.',
