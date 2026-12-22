@@ -1351,8 +1351,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   handbook sentences were not read by the owner.
 
   Since 2026-12-22 (web only) the four hints used most stand as buttons under the field, at all three places, and the list opens only
-  once something is typed (or with the arrow key down); while it is open it still covers what stands below; a button fills the field, it
-  does not start the reading; seen in e2e screenshots with one button only, not on a phone.
+  once something is typed (or with the arrow key down); while it is open it still covers what stands below; a button fills the field, and in the
+  question after the upload it starts the reading at once (the owner, 2026-12-22; a wrong press means reading again); seen in e2e screenshots with one button only, not on a phone.
 
 - The clearly best movement chosen beforehand in "Beleg buchen" (ADR-0020
   "As built (2026-12-18): the clearly best movement ...", web only): equal
@@ -1742,8 +1742,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 ## Waiting for the owner
 
 - Hints as buttons (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Upload a
-  receipt, press one of the four buttons under "Wofür ist dieser Beleg?" and then Enter; upload another and leave the field empty. Say whether
-  a press on a button should start the reading at once.
+  receipt, press one of the buttons beside "Gleich lesen als:" (the reading starts at once); upload another and leave the field empty.
 
 - Money in and out (ADR-0069, 2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On "Übersicht" choose a year with bookings, click a month, a day, "Ganzes Jahr", switch "Ohne Privates" and the account. Compare one
