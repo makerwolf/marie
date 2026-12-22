@@ -8,6 +8,8 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { VatState, periodName, periodParams, refOf } from '../vat/vatModel';
+import { MoneyFlowSection, StandingTiles } from './MoneyFlowSection';
+import type { OverviewSearch } from './moneyFlowModel';
 import { MonitorsSection } from './MonitorsSection';
 import { SetupList } from './SetupList';
 import styles from './Overview.module.css';
@@ -367,8 +369,8 @@ export function HandoverHint() {
   );
 }
 
-/** The first page of the app: what waits, what belongs to the tax office, who owes money, how the year is going. One request. */
-export function OverviewPage() {
+/** The first page of the app: what waits, what belongs to the tax office, who owes money, how the year is going. One request, and one more for the money chart, whose filters stand in the address. */
+export function OverviewPage({ search = {} }: { search?: OverviewSearch }) {
   const { t } = useI18n();
   const session = useSession();
   const overview = useCommandQuery('overview.get', {}, { staleTime: 0 });
@@ -392,6 +394,8 @@ export function OverviewPage() {
           <KnowledgeNotice knowledge={data.knowledge} />
           <MemberActivityHint />
           <HandoverHint />
+          <StandingTiles data={data} />
+          <MoneyFlowSection search={search} bankOpen={data.todo.bankOpen} />
           <TodoSection todo={data.todo} approvals={approvals.data?.pendingActions.length} year={data.year} />
           <SeriesHintsSection hints={data.seriesHints} />
           <VatSection vat={data.vat} currency={data.currency} />

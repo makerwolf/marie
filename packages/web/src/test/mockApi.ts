@@ -118,6 +118,7 @@ export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<
     'POST /api/commands/archived_invoice.list': () => ok({ invoices: [], total: 0, nextAfterId: null }),
     'POST /api/commands/tax_profile.list': () => ok({ periods: [PERIOD] }),
     'POST /api/commands/setup.get': () => ok(SETUP_DISMISSED),
+    'POST /api/commands/overview.money_flow': () => ok({ currency: 'EUR', from: '2026-01-01', to: '2026-12-31', interval: 'month', buckets: [], moneyIn: 0, moneyOut: 0, previous: null, receipts: null, accounts: [] }),
     'POST /api/commands/journal.list': () => ok({ entries: [listItem()], nextAfterId: null }),
     'POST /api/commands/journal.get': () => ok(ENTRY),
     'POST /api/commands/account.list': () => ok({ accounts: ACCOUNTS }),

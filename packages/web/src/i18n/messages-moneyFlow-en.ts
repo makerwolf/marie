@@ -1,0 +1,38 @@
+import type { moneyFlowDe } from './messages-moneyFlow-de';
+
+/** The figures of today and the money chart on the overview, in English. */
+export const moneyFlowEn: Record<keyof typeof moneyFlowDe, string> = {
+  'moneyFlow.now.title': 'Open today',
+  'moneyFlow.now.review': 'Receipts in review',
+  'moneyFlow.now.ready': '{count, plural, =0 {none ready to book} one {1 more ready to book} other {# more ready to book}}',
+  'moneyFlow.now.invoices': 'Open invoices',
+  'moneyFlow.now.invoiceCount': '{count, plural, =0 {no invoice open} one {1 invoice} other {# invoices}}',
+  'moneyFlow.now.overdue': '{count, plural, one {1 of them overdue ({amount})} other {# of them overdue ({amount})}}',
+
+  'moneyFlow.title': 'Money in, money out',
+  'moneyFlow.wholeYear': 'All of {year}',
+  'moneyFlow.filters': 'Period and account',
+  'moneyFlow.account': 'Account',
+  'moneyFlow.allAccounts': 'All accounts',
+  'moneyFlow.withoutPrivate': 'Without private money',
+  'moneyFlow.in': 'Money in',
+  'moneyFlow.out': 'Money out',
+  'moneyFlow.net': 'Balance',
+  'moneyFlow.receipts': 'New receipts',
+  'moneyFlow.fromOldSystem': '{count, plural, one {1 of them from the old system} other {# of them from the old system}}',
+  'moneyFlow.before': 'Year before: {amount}',
+  'moneyFlow.beforeChange': 'Year before: {amount} ({change})',
+  'moneyFlow.spoken': '{period}: {moneyIn} came in, {moneyOut} went out.',
+  'moneyFlow.empty': 'Nothing is booked on the accounts in this period.',
+  'moneyFlow.chart': 'Money in and money out in the period',
+  'moneyFlow.columns': 'Parts of the period, use the arrow keys to move',
+  'moneyFlow.column': '{period}: {moneyIn} came in, {moneyOut} went out, balance {net}. Look closer',
+  'moneyFlow.columnDay': '{period}: {moneyIn} came in, {moneyOut} went out, balance {net}. Open in the journal',
+  'moneyFlow.range': '{from} to {to}',
+  'moneyFlow.table': 'As a table',
+  'moneyFlow.period': 'Period',
+  'moneyFlow.hint': 'This counts what is booked on the bank accounts and the cash box, VAT included. It is not the profit. Transfers between your own accounts do not count.',
+  'moneyFlow.hintAccount': 'This counts what is booked on this account, including VAT and transfers from and to your other accounts. It is not the profit.',
+  'moneyFlow.hintBefore': 'The year before means {from} to {to}.',
+  'moneyFlow.bankOpen': '{count, plural, one {1 bank transaction is not booked yet and is missing here} other {# bank transactions are not booked yet and are missing here}}',
+};
