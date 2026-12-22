@@ -1346,9 +1346,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `receipts:read` reads the texts too (the audit log keeps the count);
   Escape closing the list only was tested in a form, not inside the native
   dialog; the list is fixed to the window (`useFloatingList`) so that a
-  dialog does not cut it, never seen by me in a browser; the lists of
+  dialog does not cut it; the lists of
   `Combobox` are still cut by a dialog; not seen by eye, on a phone, in dark mode or in English; the
   handbook sentences were not read by the owner.
+
+  Since 2026-12-22 (web only) the four hints used most stand as buttons under the field, at all three places, and the list opens only
+  once something is typed (or with the arrow key down); while it is open it still covers what stands below; a button fills the field, it
+  does not start the reading; seen in e2e screenshots with one button only, not on a phone.
 
 - The clearly best movement chosen beforehand in "Beleg buchen" (ADR-0020
   "As built (2026-12-18): the clearly best movement ...", web only): equal
@@ -1736,6 +1740,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   again.
 
 ## Waiting for the owner
+
+- Hints as buttons (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Upload a
+  receipt, press one of the four buttons under "Wofür ist dieser Beleg?" and then Enter; upload another and leave the field empty. Say whether
+  a press on a button should start the reading at once.
 
 - Money in and out (ADR-0069, 2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On "Übersicht" choose a year with bookings, click a month, a day, "Ganzes Jahr", switch "Ohne Privates" and the account. Compare one

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,8 @@ const HINTS = [
   { text: 'Parkbeleg', count: 4 },
   { text: 'Tankrechnung Firmenauto', count: 2 },
   { text: 'Straßenmaut', count: 1 },
+  { text: 'Büromaterial', count: 1 },
+  { text: 'Parkhaus', count: 1 },
 ];
 
 function Harness({ onSubmit = () => undefined, onEscape = () => undefined }: { onSubmit?: () => void; onEscape?: () => void }) {
@@ -34,21 +36,48 @@ describe('the hint field with the hints used before', () => {
   it('filters ignoring case, accents and ß, and keeps every word', () => {
     const texts = HINTS.map((hint) => hint.text);
     expect(filterHints(texts, '')).toEqual(texts);
-    expect(filterHints(texts, 'PARK')).toEqual(['Parkbeleg']);
+    expect(filterHints(texts, 'PARK')).toEqual(['Parkbeleg', 'Parkhaus']);
     expect(filterHints(texts, 'strassenmaut')).toEqual(['Straßenmaut']);
     expect(filterHints(texts, 'firmen tank')).toEqual(['Tankrechnung Firmenauto']);
     expect(filterHints(texts, 'Parkbeleg')).toEqual([]);
     expect(filterHints(texts, 'xyz')).toEqual([]);
   });
 
-  it('shows the hints on focus, narrows them while typing, and a click takes one', async () => {
+  it('offers the four used most as buttons: a press fills the field and keeps the focus, a second one takes it back', async () => {
+    withHints();
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    renderIn(<Harness onSubmit={onSubmit} />);
+    const field = screen.getByTestId('hint');
+    await user.click(field);
+    const group = await screen.findByRole('group', { name: 'Häufig verwendete Hinweise' });
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['Parkbeleg', 'Tankrechnung Firmenauto', 'Straßenmaut', 'Büromaterial']);
+    const button = within(group).getByRole('button', { name: 'Parkbeleg' });
+    await user.click(button);
+    expect(field).toHaveValue('Parkbeleg');
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field).toHaveFocus();
+    await user.click(button);
+    expect(field).toHaveValue('');
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await user.keyboard('{Enter}');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the list only once something is typed, narrows it, and a click takes one', async () => {
     withHints();
     const user = userEvent.setup();
     renderIn(<Harness />);
     const field = screen.getByTestId('hint');
     await user.click(field);
-    expect(await screen.findAllByRole('option')).toHaveLength(3);
+    await screen.findByRole('group', { name: 'Häufig verwendete Hinweise' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await user.type(field, 'a');
     expect(screen.getByRole('listbox', { name: 'Bereits verwendete Hinweise' })).toBeInTheDocument();
+    await user.clear(field);
+    expect(screen.queryByRole('listbox')).toBeNull();
     await user.type(field, 'tank');
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Tankrechnung Firmenauto']);
     await user.click(screen.getByRole('option'));
@@ -63,7 +92,9 @@ describe('the hint field with the hints used before', () => {
     renderIn(<Harness onEscape={onEscape} />);
     const field = screen.getByTestId('hint');
     await user.click(field);
-    await screen.findAllByRole('option');
+    await screen.findByRole('group', { name: 'Häufig verwendete Hinweise' });
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getAllByRole('option')).toHaveLength(5);
     expect(screen.getAllByRole('option').every((option) => option.getAttribute('aria-selected') === 'false')).toBe(true);
     await user.keyboard('{ArrowDown}{ArrowDown}');
     expect(field).toHaveAttribute('aria-activedescendant', screen.getAllByRole('option')[1]?.id);
@@ -83,9 +114,9 @@ describe('the hint field with the hints used before', () => {
     renderIn(<Harness onSubmit={onSubmit} />);
     const field = screen.getByTestId('hint');
     await user.click(field);
-    await screen.findAllByRole('option');
+    await screen.findByRole('group', { name: 'Häufig verwendete Hinweise' });
     await user.type(field, 'Park');
-    expect(screen.getAllByRole('option')).toHaveLength(1);
+    expect(screen.getAllByRole('option')).toHaveLength(2);
     await user.keyboard('{Enter}');
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(field).toHaveValue('Park');
