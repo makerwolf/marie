@@ -155,7 +155,7 @@ interface OwedTaxPlan {
 }
 
 /** Checks that the tax of the receipt can be booked and works out the entry; stores nothing but a fetched rate. */
-async function planReceiptOwedTax(context: HandlerContext, countries: CountryRegistry, input: { id: string; vatRate?: string | undefined }): Promise<OwedTaxPlan> {
+async function planReceiptOwedTax(context: HandlerContext, countries: CountryRegistry, input: { id: string; vatRate?: string | undefined; description?: string | undefined }): Promise<OwedTaxPlan> {
   const receipt = await requireReceipt(context, input.id);
   if (receipt.direction !== 'expense') throw new ReceiptError('invalid_input', 'Only an expense receipt owes a tax as the recipient.');
   if (receipt.owedTaxEntryId !== null) throw new ReceiptError('already_booked', `The tax of this receipt is booked already (entry ${receipt.owedTaxEntryId}).`);
@@ -180,7 +180,7 @@ async function planReceiptOwedTax(context: HandlerContext, countries: CountryReg
   }
   const named = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' ');
   // Data, not interface text, as the description of the payment booking.
-  const description = `Tax owed, not yet paid: ${named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)}`.slice(0, 500);
+  const description = input.description ?? `Tax owed, not yet paid: ${named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)}`.slice(0, 500);
   const posting = await planOwedTax(context, countries, { ...dates, currency, ...(vatRate !== undefined && { vatRate }), description, lines: linesOf(receipt) });
   // As planBooking: a date that stands in for the supply is said, not taken silently.
   if (receipt.serviceDateTo === null && !posting.warnings.some((warning) => warning.code === 'tax_point_assumed')) {
@@ -246,6 +246,7 @@ export function registerReceiptOwedTaxCommands(registry: CommandRegistry, countr
       input: z.object({
         id,
         vatRate: z.string().max(30).optional().describe('A receipt in a foreign currency only: units of the receipt currency for 1 unit of the base currency, instead of the stored or fetched rate of the supply day.'),
+        description: z.string().min(1).max(500).optional().describe('The text of the entry, in the language of the books; default an English one with supplier and number.'),
       }),
       output: z.object({ receipt: receiptWithStateOutput, entry: entryOutput, warnings: z.array(z.object({ code: z.string(), lineIndex: z.int().min(0), message: z.string() })) }),
       auditOutput: (output) => ({ ...output, receipt: auditWithoutDuplicates(output.receipt) }),

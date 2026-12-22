@@ -200,4 +200,59 @@ describe.skipIf(!databaseTestsEnabled)('tax owed by the recipient, booked before
     const matched = await standard.run('bank_transaction.match', { id: transaction!.id, target: { receiptId: id } });
     expect(shape(matched['entry'])).toEqual([[standard.accounts[CATEGORY], 12_00, null], [standard.accounts['AT:sys.bank'], -12_00, null]]);
   });
+
+  it('takes a description, and says when the payment gives another tax point than the one booked', async () => {
+    const id = await purchase(standard, 'RC-P', RC, 50_00, '2026-08-20');
+    const booked = await standard.run('receipt.book_owed_tax', { id, description: 'Umsatzsteuer vor der Zahlung: Foto Handel' });
+    expect(booked['entry']).toMatchObject({ entryDate: '2026-08-31', description: 'Umsatzsteuer vor der Zahlung: Foto Handel' });
+    // a prepayment of July is taxed in July
+    const payment = await standard.run('receipt.book', { id, paymentDate: '2026-07-15', paymentAccount: 'bank' });
+    expect((payment['warnings'] as Out[]).map((warning) => warning['code'])).toEqual(['owed_tax_point_differs']);
+  });
+
+  it('a foreign currency: the tax by the rate of the supply, the payment by what moved', async () => {
+    const id = await purchase(standard, 'RC-USD', RC, 110_00, '2026-08-05', { currency: 'USD' });
+    const booked = await standard.run('receipt.book_owed_tax', { id, vatRate: '1.10' });
+    expect((booked['entry']['lines'] as Out[]).map((line) => line['amount'])).toEqual([-20_00, 20_00]);
+    expect((booked['entry']['lines'] as Out[])[0]!['tax']).toMatchObject({ baseAmount: 100_00, amount: 20_00, pointDate: '2026-08-31' });
+    const payment = await standard.run('receipt.book', { id, paymentDate: '2026-10-05', paymentAccount: 'bank', baseAmount: 101_50, vatRate: '1.10' });
+    expect(shape(payment['entry'])).toEqual([[standard.accounts[CATEGORY], 101_50, null], [standard.accounts['AT:sys.bank'], -101_50, null]]);
+  });
+
+  it('every rate has its line, and an acquisition without deduction owes the tax without line 065', { timeout: 30_000 }, async () => {
+    const org = await organization('owedrates', 'AT:standard');
+    const pay = async (seed: string, code: string, gross: number, category = CATEGORY) => {
+      const id = await purchase(org, seed, code, gross, '2026-10-12', { lines: [{ description: 'Ware', accountId: org.accounts[category], taxCodeKey: code, net: gross, tax: 0 }] });
+      const receipt = await receiptOf(org, id);
+      const entry = (await org.run('receipt.book', { id, paymentDate: '2026-10-20', paymentAccount: 'bank' }))['entry'] as Out;
+      await org.run('journal.post', { id: entry['id'] });
+      return { entry, checks: (receipt['checks'] as Out[]).map((check) => check['code']) };
+    };
+    await pay('R20', IC, 100_00);
+    await pay('R10', `${IC}_10`, 200_00);
+    await pay('R13', `${IC}_13`, 300_00);
+    await pay('R49', `${IC}_4_9`, 400_00);
+    await pay('R19', `${IC}_19`, 500_00);
+    const before = await figures(org, 10);
+    expect(before.lines).toMatchObject({ '070': 1500_00, '072': 100_00, '073': 200_00, '008': 300_00, '125': 400_00, '088': 500_00, '065': 20_00 + 20_00 + 39_00 + 19_60 + 95_00 });
+    expect(before.payable).toBe(0);
+
+    // the part of a car: taxed, not deducted, the tax is part of the cost
+    const car = await pay('CAR', `${IC}_non_deductible`, 100_00, 'AT:ea.vehicle_costs');
+    expect(shape(car.entry)).toEqual([[org.accounts['AT:ea.vehicle_costs'], 120_00, `${IC}_non_deductible`], [org.accounts['AT:sys.vat_payable'], -20_00, null], [org.accounts['AT:sys.bank'], -100_00, null]]);
+    expect(car.checks).not.toContain('owed_tax_deducted_on_excluded_category');
+    const after = await figures(org, 10);
+    expect(after.lines).toMatchObject({ '070': 1600_00, '072': 200_00, '065': before.lines['065'] });
+    expect(after.payable).toBe(20_00);
+    expect((await pay('CAR2', IC, 10_00, 'AT:ea.vehicle_costs')).checks).toContain('owed_tax_deducted_on_excluded_category');
+
+    // unpaid and not deductible: the tax goes to the category at the tax point, the net at the payment
+    const id = await purchase(org, 'CAR3', `${IC}_non_deductible`, 100_00, '2026-11-12', { lines: [{ description: 'Ware', accountId: org.accounts['AT:ea.vehicle_costs'], taxCodeKey: `${IC}_non_deductible`, net: 100_00, tax: 0 }] });
+    const owed = (await org.run('receipt.book_owed_tax', { id }))['entry'] as Out;
+    expect(shape(owed)).toEqual([[org.accounts['AT:sys.vat_payable'], -20_00, `${IC}_non_deductible`], [org.accounts['AT:ea.vehicle_costs'], 20_00, null]]);
+    const november = await figures(org, 11);
+    expect(november.lines).toMatchObject({ '070': 100_00, '072': 100_00 });
+    expect(november.lines['065'] ?? 0).toBe(0);
+    expect(november.payable).toBe(20_00);
+  });
 });

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "dc89d5864bb813e6";
+export const GENERATED_COMMANDS_VERSION = "9db30ffad856b40f";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -14347,6 +14347,8 @@ export interface CommandTypes {
       id: string;
       /** A receipt in a foreign currency only: units of the receipt currency for 1 unit of the base currency, instead of the stored or fetched rate of the supply day. */
       vatRate?: string;
+      /** The text of the entry, in the language of the books; default an English one with supplier and number. */
+      description?: string;
     };
     output: {
       receipt: {
