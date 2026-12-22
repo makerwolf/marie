@@ -3,7 +3,8 @@
 - Status: accepted and built (2026-12-22)
 - Decided by: the owner asked for the titles of the old system, a way to
   change them, the title in the list of invoices below the customer, and a
-  search that finds it (2026-12-22). Sections 2 and 3 are MARIE's choice.
+  search that finds it, and confirmed that it is printed (section 3)
+  (2026-12-22). Section 2 is MARIE's choice.
 - Changes: ADR-0067 (the archive stays append-only, its title is beside it).
 
 ## Context
