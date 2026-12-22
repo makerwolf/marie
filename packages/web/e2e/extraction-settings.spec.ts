@@ -79,12 +79,16 @@ test('a dropped file without a hint: the page asks what it is for, the model sta
   await expect(page.locator('[data-receipt-row]').first()).toBeVisible();
   await page.waitForTimeout(500); // the run of the inbox receipt of the test before has ended
   const before = reads();
-  const dropped = makePng(480, 640, 2).toString('base64');
-  await page.evaluate((base64) => {
-    const data = new DataTransfer();
-    data.items.add(new File([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], 'tankstelle.png', { type: 'image/png' }));
-    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
-  }, dropped);
+  const drop = (name: string, width: number) =>
+    page.evaluate(
+      ([base64, fileName]) => {
+        const data = new DataTransfer();
+        data.items.add(new File([Uint8Array.from(atob(base64!), (char) => char.charCodeAt(0))], fileName!, { type: 'image/png' }));
+        document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+      },
+      [makePng(width, 640, 2).toString('base64'), name],
+    );
+  await drop('tankstelle.png', 480);
   const field = page.getByTestId('upload-question-hint');
   await expect(field).toBeFocused();
   expect(reads()).toBe(before);
@@ -95,6 +99,20 @@ test('a dropped file without a hint: the page asks what it is for, the model sta
   await expect(page.getByTestId('upload-item-hint')).toHaveText('Hinweis beim Beleg gespeichert: „Tankrechnung Firmenauto“');
   await expect(page.getByTestId('upload-question')).toHaveCount(0);
   await expect.poll(reads).toBeGreaterThan(before);
+
+  // The next file: the hint used before is a button, no list covers the button that starts the reading.
+  await drop('tankstelle-2.png', 500);
+  await expect(field).toBeFocused();
+  const question = page.getByTestId('upload-question');
+  const used = question.getByRole('button', { name: 'Tankrechnung Firmenauto' });
+  await expect(used).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await used.click();
+  await expect(field).toHaveValue('Tankrechnung Firmenauto');
+  await expectAccessible(page, 'receipts with a hint used before');
+  await captureScreen(page, 'extraction-question-used');
+  await question.getByRole('button', { name: 'Beleg lesen lassen' }).click();
+  await expect(question).toHaveCount(0);
 });
 
 test('choosing "Ohne Belegerkennung arbeiten" on the page stores off', async () => {
