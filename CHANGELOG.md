@@ -10,6 +10,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   a chart, with the year before; by account and without private money, a click leads into the month and the day. Above it the receipts in
   review and the open invoices with their amount. The command is `overview.money_flow`.
 
+### Fixed
+
+- A refused upload of a backup could leave an empty `.partial` file behind on a busy machine.
+
 ## 2026.12.0-alpha.6 (2026-12-22)
 
 The sixth alpha: receipts are booked in fewer steps, a receipt can have

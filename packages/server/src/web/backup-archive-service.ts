@@ -4,7 +4,7 @@
  * Only the installation owner may start, download or delete one. What the audit log keeps: that it happened, by whom and the archive name; never content.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { constants, createWriteStream } from 'node:fs';
+import { constants, createWriteStream, type WriteStream } from 'node:fs';
 import { open, readdir, rename, rm, stat, lstat, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
@@ -428,9 +428,10 @@ export class BackupArchiveService {
 
 /**
  * body -> checker -> file. Not `pipeline`: that destroys the request on an error, and with it the connection the refusal has to be answered on.
- * On an error the rest of the body is read and thrown away; the answer goes with `Connection: close`.
+ * On an error the rest of the body is read and thrown away; the answer goes with `Connection: close`. The error is reported once the file is closed:
+ * its opening may still be under way, and would make the file after the caller has removed it.
  */
-function receive(body: Readable, checker: Transform, out: NodeJS.WritableStream & { destroy(error?: Error): unknown }): Promise<void> {
+function receive(body: Readable, checker: Transform, out: WriteStream): Promise<void> {
   return new Promise((resolve, reject) => {
     let failed = false;
     const fail = (error: unknown): void => {
@@ -439,8 +440,9 @@ function receive(body: Readable, checker: Transform, out: NodeJS.WritableStream 
       body.unpipe(checker);
       body.resume();
       checker.destroy();
+      if (out.closed) return reject(error);
+      out.once('close', () => reject(error));
       out.destroy();
-      reject(error);
     };
     body.once('error', fail);
     body.once('close', () => {
@@ -451,7 +453,7 @@ function receive(body: Readable, checker: Transform, out: NodeJS.WritableStream 
     out.once('finish', () => {
       if (!failed) resolve();
     });
-    body.pipe(checker).pipe(out as never);
+    body.pipe(checker).pipe(out);
   });
 }
 
