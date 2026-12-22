@@ -3,6 +3,11 @@
   max-width: 52rem;
 }
 
+/* The set-up list, while it shows, keeps its distance from what follows. */
+.sections:not(:empty) + .sections {
+  margin-top: var(--space-6);
+}
+
 /* One fact as a term and its figure on one line. */
 .facts {
   margin: 0;

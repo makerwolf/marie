@@ -7,6 +7,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Übersicht](../uebersicht.m
 | Befehl | Scope | Risiko |
 |---|---|---|
 | [`overview.get`](#overviewget) | `ledger:read` | `read` |
+| [`overview.money_flow`](#overviewmoney_flow) | `ledger:read` | `read` |
 
 ## overview.get
 
@@ -112,6 +113,62 @@ Eingabe:
     waitingForDocument: number;
     stalled: number;
   } | null;
+}
+```
+
+</details>
+
+## overview.money_flow
+
+What came in and went out over a period (from/to, entry dates, inclusive; a bound left out: from the first booking, up to today), cut into days (up to 31 days), weeks (up to 93), months (up to three years) or years. Money is what posted entries moved on the bank accounts and the cash box, VAT included: a transfer between two of them counts for nothing, opening balances are left out, and a reversal is taken off the side of the entry it reverses (a value can be negative). It is not the profit: private money, tax payments and assets count too. accountId (from accounts of the answer) narrows to one account, where transfers to the other accounts count; withoutPrivate takes the private part out. previous holds the same days a year before, up to today at most (null when nothing moved then). receipts counts the receipts added to MARIE in the period, by the day they were added, not by their date (null without receipts:read). Amounts are minor units of the currency of the organization; movements in another currency are left out. Read-only.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `ledger:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  from?: string;
+  to?: string;
+  /** The ledger account of one bank account or the cash box, from accounts of the answer. */
+  accountId?: string;
+  /** Leaves out what went to or came from the owner (the private account and the accounts below it). */
+  withoutPrivate?: boolean;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  currency: string;
+  from: string | null;
+  to: string | null;
+  interval: "day" | "week" | "month" | "year";
+  buckets: {
+    from: string;
+    to: string;
+    moneyIn: number;
+    moneyOut: number;
+  }[];
+  moneyIn: number;
+  moneyOut: number;
+  previous: {
+    from: string;
+    to: string;
+    moneyIn: number;
+    moneyOut: number;
+  } | null;
+  receipts: {
+    added: number;
+    fromOldSystem: number;
+  } | null;
+  accounts: {
+    id: string;
+    name: string;
+  }[];
 }
 ```
 

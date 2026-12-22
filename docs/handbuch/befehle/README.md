@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 300 Befehle in 52 Gruppen.
+Stand: 301 Befehle in 52 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -66,7 +66,7 @@ Stand: 300 Befehle in 52 Gruppen.
 | [`opening.*`](opening.md) | 3 | [Eröffnung und Übernahme](../eroeffnung.md) |
 | [`organization_logo.*`](organization_logo.md) | 1 | [Einstellungen](../einstellungen.md) |
 | [`organization_profile.*`](organization_profile.md) | 2 | [Einstellungen](../einstellungen.md) |
-| [`overview.*`](overview.md) | 1 | [Übersicht](../uebersicht.md) |
+| [`overview.*`](overview.md) | 2 | [Übersicht](../uebersicht.md) |
 | [`private.*`](private.md) | 1 | [Privat](../privat.md) |
 | [`recapitulative_statement.*`](recapitulative_statement.md) | 3 | – |
 | [`receipt.*`](receipt.md) | 22 | [Belege](../belege.md) |
@@ -114,7 +114,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 12 | ja | ja | – | ja |
-| `ledger:read` | 38 | ja | ja | ja | ja |
+| `ledger:read` | 39 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
@@ -366,6 +366,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`organization_profile.get`](organization_profile.md#organization_profileget) | `invoices:read` | `read` |
 | [`organization_profile.set`](organization_profile.md#organization_profileset) | `invoices:write` | `irreversible` |
 | [`overview.get`](overview.md#overviewget) | `ledger:read` | `read` |
+| [`overview.money_flow`](overview.md#overviewmoney_flow) | `ledger:read` | `read` |
 | [`private.list`](private.md#privatelist) | `ledger:read` | `read` |
 | [`recapitulative_statement.export`](recapitulative_statement.md#recapitulative_statementexport) | `ledger:read` | `read` |
 | [`recapitulative_statement.get`](recapitulative_statement.md#recapitulative_statementget) | `ledger:read` | `read` |

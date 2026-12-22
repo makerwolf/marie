@@ -431,6 +431,14 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return { total: waiting.length, items: waiting.slice(0, limit) };
   }
 
+  async countAdded(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<{ readonly total: number; readonly imported: number }> {
+    const added = this.#receipts.filter(({ record }) => {
+      const day = record.createdAt.slice(0, 10);
+      return (range.from === undefined || day >= range.from) && (range.to === undefined || day <= range.to);
+    });
+    return { total: added.length, imported: added.filter(({ record }) => record.origin === 'import').length };
+  }
+
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
     for (const stored of this.#receipts) await this.#sync(stored);
     const counts: Partial<Record<ReceiptStatus, number>> = {};

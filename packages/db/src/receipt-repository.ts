@@ -644,6 +644,17 @@ export class PgReceiptRepository implements ReceiptRepository {
     };
   }
 
+  async countAdded(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<{ readonly total: number; readonly imported: number }> {
+    const day = sql`(r.created_at AT TIME ZONE o.time_zone)::date`;
+    const row = (
+      await sql<{ total: string; imported: string }>`
+        SELECT count(*) AS total, count(*) FILTER (WHERE r.origin = 'import') AS imported
+        FROM receipt r JOIN organization o ON o.id = r.organization_id
+        WHERE true ${range.from === undefined ? sql`` : sql`AND ${day} >= ${range.from}::date`} ${range.to === undefined ? sql`` : sql`AND ${day} <= ${range.to}::date`}`.execute(this.#db)
+    ).rows[0];
+    return { total: Number(row?.total ?? 0), imported: Number(row?.imported ?? 0) };
+  }
+
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
     const rows = await this.#db.selectFrom('receipt').select('status').select(sql<string>`count(*)`.as('n')).groupBy('status').execute();
     return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "416cb2138f5ddd57";
+export const GENERATED_COMMANDS_VERSION = "b98d2ccd1c380145";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -13243,6 +13243,45 @@ export interface CommandTypes {
       } | null;
     };
   };
+  /** What came in and went out over a period (from/to, entry dates, inclusive; a bound left out: from the first booking, up to today), cut into days (up to 31 days), weeks (up to 93), months (up to three years) or years. Money is what posted entries moved on the bank accounts and the cash box, VAT included: a transfer between two of them counts for nothing, opening balances are left out, and a reversal is taken off the side of the entry it reverses (a value can be negative). It is not the profit: private money, tax payments and assets count too. accountId (from accounts of the answer) narrows to one account, where transfers to the other accounts count; withoutPrivate takes the private part out. previous holds the same days a year before, up to today at most (null when nothing moved then). receipts counts the receipts added to MARIE in the period, by the day they were added, not by their date (null without receipts:read). Amounts are minor units of the currency of the organization; movements in another currency are left out. Read-only. */
+  "overview.money_flow": {
+    input: {
+      from?: string;
+      to?: string;
+      /** The ledger account of one bank account or the cash box, from accounts of the answer. */
+      accountId?: string;
+      /** Leaves out what went to or came from the owner (the private account and the accounts below it). */
+      withoutPrivate?: boolean;
+    };
+    output: {
+      currency: string;
+      from: string | null;
+      to: string | null;
+      interval: "day" | "week" | "month" | "year";
+      buckets: {
+        from: string;
+        to: string;
+        moneyIn: number;
+        moneyOut: number;
+      }[];
+      moneyIn: number;
+      moneyOut: number;
+      previous: {
+        from: string;
+        to: string;
+        moneyIn: number;
+        moneyOut: number;
+      } | null;
+      receipts: {
+        added: number;
+        fromOldSystem: number;
+      } | null;
+      accounts: {
+        id: string;
+        name: string;
+      }[];
+    };
+  };
   /** The private money of a calendar year (year) or a span (from/to, entry dates, inclusive; neither: every row): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document, or private_share for the private part of a receipt line, booked with the receipt, also with a link), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account. direction (deposit | withdrawal) and amountFrom/amountTo (minor units, inclusive, without sign) narrow the rows; byKind and byMonth (with the year of each month) are the totals of the rows returned. year together with from or to is refused (invalid_input). */
   "private.list": {
     input: {
@@ -18872,6 +18911,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "organization_profile.get": { scope: "invoices:read", risk: "read", inverse: null },
   "organization_profile.set": { scope: "invoices:write", risk: "irreversible", inverse: "organization_profile.set" },
   "overview.get": { scope: "ledger:read", risk: "read", inverse: null },
+  "overview.money_flow": { scope: "ledger:read", risk: "read", inverse: null },
   "private.list": { scope: "ledger:read", risk: "read", inverse: null },
   "recapitulative_statement.export": { scope: "ledger:read", risk: "read", inverse: null },
   "recapitulative_statement.get": { scope: "ledger:read", risk: "read", inverse: null },

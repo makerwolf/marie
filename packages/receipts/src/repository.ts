@@ -812,6 +812,11 @@ export interface ReceiptRepository {
   extractionHints(limit: number): Promise<readonly ExtractionHintUse[]>;
   /** How many receipts are in each status (a status without receipts is absent). One aggregate query. */
   countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>>;
+  /**
+   * How many receipts were added to MARIE between two days (the day in the time zone of the organization, both inclusive; a bound that is left out is
+   * open), whatever became of them, and how many of those came over from an old system.
+   */
+  countAdded(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<{ readonly total: number; readonly imported: number }>;
   /** Without lines and entries, oldest first unless the filter says otherwise. */
   list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]>;
   /** The counts that go with a period and an amount filter (`from`, `to`, `amountFrom`, `amountTo`, `dateField` of the filter; paging and `missing` are ignored). */

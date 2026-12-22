@@ -1724,6 +1724,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   not looked at by eye; the sentences were not read by the owner. In the full e2e run `receipt-files.spec.ts` "the second page is taken over ..."
   failed once (PageDown did not move to page 2) and passed three times alone.
 
+- Money in and out on the overview (ADR-0069, built 2026-12-22, no migration, `overview.money_flow`, limits in its "As built"): posted
+  movements of bank and cash only; open invoices and receipts in review stand twice on the page (tiles and the older tables); the tables
+  were kept because the owner did not ask to remove them; seen in e2e screenshots with invented bookings (German light, English dark, phone),
+  not with real books. Found in its full runs: `BackupArchiveService.#acceptUpload` can leave an empty `.partial` file after a refused upload
+  (`rm` may run before `createWriteStream` has made the file; seen once under load, not fixed).
 - Review before 2026.12.0-alpha.6 (2026-12-22, two read-only passes over the changes since alpha.5): one fault fixed before the release: the rule
   that books by itself took a payment reference in the text for the number of the document (a reference is often the same every month); it now
   wants the receipt's own number (`documentNumberInText`). Open, read from the code only: who removes the link of an entry the rule booked
@@ -1732,6 +1737,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   again.
 
 ## Waiting for the owner
+
+- Money in and out (ADR-0069, 2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
+  On "Übersicht" choose a year with bookings, click a month, a day, "Ganzes Jahr", switch "Ohne Privates" and the account. Compare one
+  month with the bank statement. Read the sentences. Say whether the older table "Offene Rechnungen" can go.
 
 - Titles of invoices (ADR-0068, 2026-12-22): `pnpm db:migrate` (migration 0112), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Import aus dem alten System", step "Import starten", press "Titel nachholen" (or

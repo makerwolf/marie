@@ -2,6 +2,14 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- **Money in and money out on the overview** (ADR-0069, no migration): what came in and went out on bank and cash over a period, as figures and
+  a chart, with the year before; by account and without private money, a click leads into the month and the day. Above it the receipts in
+  review and the open invoices with their amount. The command is `overview.money_flow`.
+
 ## 2026.12.0-alpha.6 (2026-12-22)
 
 The sixth alpha: receipts are booked in fewer steps, a receipt can have
