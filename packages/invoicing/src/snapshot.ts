@@ -75,6 +75,8 @@ export interface DocumentView {
   /** The discount on the whole document as it was entered (ADR-0037); what it comes to is `totals.discountNet`. */
   readonly discount?: DocumentDiscountInput | null | undefined;
   readonly lines: readonly DocumentLineRecord[];
+  /** The title (ADR-0068), printed below the heading; not on a cancellation document. */
+  readonly title?: string | null | undefined;
   /** The draft's own choice of the payment code (ADR-0039); null or absent: the organization's setting decides. */
   readonly scanToPay?: boolean | null | undefined;
   /** The invoice a cancellation cancels. */
@@ -105,6 +107,7 @@ export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'
     discount: discountOf(document),
     lines: document.lines,
     scanToPay: document.scanToPay,
+    title: document.type === 'cancellation' ? null : document.title,
     cancels,
     replaces,
   };
@@ -327,6 +330,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
       addressLines: addressLines({ line1: contact.addressLine1, line2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country }, organization.country, locale),
       ...(blankToUndefined(contact.vatId) !== undefined && { vatId: contact.vatId as string }),
     },
+    ...(view.title != null && view.type !== 'cancellation' && { subject: view.title }),
     ...(reference !== undefined && { reference }),
     priceModeText: labels[view.priceMode === 'gross' ? 'priceGross' : 'priceNet'] ?? view.priceMode,
     ...(blankToUndefined(view.headerText) !== undefined && { headerText: view.headerText as string }),

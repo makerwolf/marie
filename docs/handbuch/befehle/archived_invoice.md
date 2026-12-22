@@ -10,6 +10,7 @@ Zurück zur [Übersicht aller Befehle](README.md).
 | [`archived_invoice.get_file`](#archived_invoiceget_file) | `files:read` | `read` |
 | [`archived_invoice.import`](#archived_invoiceimport) | `import:write` | `irreversible` |
 | [`archived_invoice.list`](#archived_invoicelist) | `invoices:read` | `read` |
+| [`archived_invoice.set_title`](#archived_invoiceset_title) | `invoices:write` | `draft` |
 
 ## archived_invoice.get
 
@@ -45,6 +46,7 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     fileId: string | null;
+    title: string | null;
     serviceFrom: string | null;
     serviceTo: string | null;
     buyerAddress: string | null;
@@ -101,7 +103,7 @@ Eingabe:
 
 ## archived_invoice.import
 
-Put an invoice of another system into the invoice archive (ADR-0067): an invoice that is NOT a document of MARIE, kept so that it can be found and opened. It takes what the other system said (number, type, contact, printed address, dates, totals in any currency and also negative or absent, texts, lines, the original PDF) and the journal entries of its payments. It posts nothing, gives out no number and has no status. It is never changed or deleted. A second call for the same source record only adds entry links that are missing. When the bytes of the PDF belong to another file already, the record has no file (fileShared).
+Put an invoice of another system into the invoice archive (ADR-0067): an invoice that is NOT a document of MARIE, kept so that it can be found and opened. It takes what the other system said (number, type, contact, printed address, dates, totals in any currency and also negative or absent, texts, lines, the original PDF) and the journal entries of its payments. It posts nothing, gives out no number and has no status. The record is never changed or deleted (only its title, beside it: archived_invoice.set_title). A second call for the same source record only adds entry links that are missing. When the bytes of the PDF belong to another file already, the record has no file (fileShared).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -135,6 +137,7 @@ Eingabe:
     tax: number | null;
     rateBp: number | null;
   }[];
+  title?: string | null;
   entryIds: string[];
   relatesTo: string;
   pdfBase64?: string;
@@ -159,7 +162,7 @@ Eingabe:
 
 ## archived_invoice.list
 
-The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId.
+The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, title, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -198,9 +201,38 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     fileId: string | null;
+    title: string | null;
   }[];
   total: number;
   nextAfterId: string | null;
+}
+```
+
+</details>
+
+## archived_invoice.set_title
+
+Set, change or remove (null or empty) the title of an archived invoice (ADR-0068): one line, at most 200 characters, to find it by. The archived record itself does not change. A removed title is not filled again by the import.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `invoices:write` | `draft` (Entwurf) | [`archived_invoice.set_title`](#archived_invoiceset_title) |
+
+Eingabe:
+
+```ts
+{
+  id: string;
+  title: string | null;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  id: string;
+  title: string | null;
 }
 ```
 

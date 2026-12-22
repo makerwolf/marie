@@ -14,7 +14,9 @@ Was diese Befehle in der Anwendung tun, steht unter [Umstieg von sevdesk](../imp
 | [`import.finish_run`](#importfinish_run) | `import:write` | `irreversible` |
 | [`import.list_refs`](#importlist_refs) | `ledger:read` | `read` |
 | [`import.list_runs`](#importlist_runs) | `ledger:read` | `read` |
+| [`import.set_titles`](#importset_titles) | `import:write` | `irreversible` |
 | [`import.start_run`](#importstart_run) | `import:write` | `irreversible` |
+| [`import.titles_missing`](#importtitles_missing) | `ledger:read` | `read` |
 
 ## import.account
 
@@ -325,6 +327,39 @@ Eingabe:
 
 </details>
 
+## import.set_titles
+
+Fill the titles (ADR-0068) of imported documents and archived invoices with what the old system said, only where there is none: a title that a record has, or had removed by a person, stays as it is. At most 500 of each per call.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `import:write` | `irreversible` (nicht umkehrbar) | – |
+
+Eingabe:
+
+```ts
+{
+  documents?: {
+    id: string;
+    title: string | null;
+  }[];
+  archived?: {
+    id: string;
+    title: string | null;
+  }[];
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  added: number;
+}
+```
+
+</details>
+
 ## import.start_run
 
 Record the start of an import from another system: source system, cut-over date (records before it are imported), who and when. Earlier runs of the same system that never finished are marked abandoned. manifestSha256 is the SHA-256 of the manifest that sealed the export; it is kept with the run and never changes. closedThroughYear is the last year the run imports as closed (null: none); it is kept with the run and never changes.
@@ -363,6 +398,34 @@ Eingabe:
   };
   manifestSha256: string | null;
   closedThroughYear: number | null;
+}
+```
+
+</details>
+
+## import.titles_missing
+
+Of the given documents and archived invoices, those that have no title and never had one removed (ADR-0068): what an import may still fill with import.set_titles.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `ledger:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  documentIds?: string[];
+  archivedIds?: string[];
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  documentIds: string[];
+  archivedIds: string[];
 }
 ```
 

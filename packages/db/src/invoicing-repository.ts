@@ -148,6 +148,7 @@ export class PgDocumentRepository implements DocumentRepository {
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
       await this.#insertLines(row.id, input.lines);
+      if (input.title !== undefined && input.title !== null) await this.setTitle(row.id, input.title);
       return (await this.get(row.id)) as DocumentDetail;
     });
   }
@@ -168,6 +169,7 @@ export class PgDocumentRepository implements DocumentRepository {
         await sql`DELETE FROM document_line WHERE organization_id = ${this.#organizationId} AND document_id = ${id}`.execute(this.#db);
         await this.#insertLines(id, patch.lines);
       }
+      if (patch.title !== undefined) await this.setTitle(id, patch.title);
       return (await this.get(id)) as DocumentDetail;
     });
   }
@@ -182,10 +184,29 @@ export class PgDocumentRepository implements DocumentRepository {
     });
   }
 
+  setTitle(documentId: string, title: string | null, options: { readonly onlyIfNone?: boolean } = {}): Promise<boolean> {
+    return guarded(async () => {
+      const conflict =
+        options.onlyIfNone === true
+          ? sql`DO NOTHING`
+          : sql`DO UPDATE SET title = excluded.title, updated_at = now(), updated_by_actor_type = app_actor_type(), updated_by_actor_id = app_actor_id()`;
+      const written = await sql`
+        INSERT INTO document_title (organization_id, document_id, title) VALUES (${this.#organizationId}, ${documentId}::uuid, ${title})
+        ON CONFLICT (organization_id, document_id) ${conflict} RETURNING id`.execute(this.#db);
+      return written.rows.length > 0;
+    });
+  }
+
+  async titledIds(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    const rows = (await sql<{ document_id: string }>`SELECT document_id FROM document_title WHERE organization_id = ${this.#organizationId} AND document_id = ANY(${uuidArray(ids)})`.execute(this.#db)).rows;
+    return new Set(rows.map((row) => row.document_id));
+  }
+
   async get(id: string, options: { readonly forUpdate?: boolean } = {}): Promise<DocumentDetail | undefined> {
     const lock = options.forUpdate === true ? sql`FOR UPDATE` : sql``;
     const row = (
-      await sql<DocumentRow>`SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision
+      await sql<DocumentRow>`SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
+          (SELECT t.title FROM document_title t WHERE t.organization_id = d.organization_id AND t.document_id = d.id) AS title
         FROM document d WHERE d.organization_id = ${this.#organizationId} AND d.id = ${id} ${lock}`.execute(this.#db)
     ).rows[0];
     if (row === undefined) return undefined;
@@ -348,6 +369,7 @@ export class PgDocumentRepository implements DocumentRepository {
         return sql`AND (${amount === undefined ? sql`false` : sql`abs(d.gross_total) = ${amount}`} OR unaccent(d.number) ILIKE unaccent(${pattern})
           OR unaccent(coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id))) ILIKE unaccent(${pattern})
           OR unaccent(d.buyer_address) ILIKE unaccent(${pattern})
+          OR EXISTS (SELECT 1 FROM document_title t WHERE t.organization_id = d.organization_id AND t.document_id = d.id AND unaccent(t.title) ILIKE unaccent(${pattern}))
           OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND (unaccent(coalesce(l.description, l.name || ' ' || rich_text_search_text(l.description_rich))) ILIKE unaccent(${pattern}))))`;
       });
     const where = sql`d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${period} ${amountFrom} ${amountTo} ${only} ${sql.join(search, sql` `)}`;
@@ -364,7 +386,8 @@ export class PgDocumentRepository implements DocumentRepository {
     const rows = (
       await sql<DocumentRow>`
         SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
-          coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
+          coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount,
+          (SELECT t.title FROM document_title t WHERE t.organization_id = d.organization_id AND t.document_id = d.id) AS title
         FROM document d WHERE ${where} ${after}
         ORDER BY ${sortDate} DESC NULLS FIRST, d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
@@ -491,6 +514,7 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql`
         UPDATE document SET status = 'issued', number = ${input.number}, rendered_pdf_file_id = ${fileId}, content_hash = ${fileId === null ? null : (input.pdf as { sha256: string }).sha256}
         WHERE organization_id = ${org} AND id = ${row.id} AND status = 'draft'`.execute(this.#db);
+      if (input.title !== undefined && input.title !== null) await this.setTitle(row.id, input.title);
       return (await this.get(row.id)) as DocumentDetail;
     });
   }

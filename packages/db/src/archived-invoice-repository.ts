@@ -24,6 +24,7 @@ interface Row {
   footer_text: string | null;
   lines: ArchivedInvoiceLine[];
   file_id: string | null;
+  title: string | null;
 }
 
 const toArchived = (row: Row): ArchivedInvoice => ({
@@ -46,6 +47,7 @@ const toArchived = (row: Row): ArchivedInvoice => ({
   footerText: row.footer_text,
   lines: row.lines,
   fileId: row.file_id,
+  title: row.title,
 });
 
 /** The invoice archive of one organization (migration 0111, ADR-0067). Append-only. */
@@ -80,6 +82,7 @@ export class PgArchivedInvoiceRepository implements ArchivedInvoiceRepository {
             ${json(input.lines)}, ${fileId})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
+      if (input.title !== undefined && input.title !== null) await this.setTitle(row.id, input.title);
       return { id: row.id, fileStored: fileId !== null, fileShared: input.pdf !== null && fileId === null };
     });
   }
@@ -87,6 +90,26 @@ export class PgArchivedInvoiceRepository implements ArchivedInvoiceRepository {
   async get(id: string): Promise<ArchivedInvoice | undefined> {
     const row = (await sql<Row>`${this.#select()} WHERE a.organization_id = ${this.#organizationId} AND a.id = ${id}::uuid`.execute(this.#db)).rows[0];
     return row === undefined ? undefined : toArchived(row);
+  }
+
+  setTitle(id: string, title: string | null, options: { readonly onlyIfNone?: boolean } = {}): Promise<boolean> {
+    return guarded(async () => {
+      const conflict =
+        options.onlyIfNone === true
+          ? sql`DO NOTHING`
+          : sql`DO UPDATE SET title = excluded.title, updated_at = now(), updated_by_actor_type = app_actor_type(), updated_by_actor_id = app_actor_id()`;
+      const written = await sql`
+        INSERT INTO document_title (organization_id, archived_invoice_id, title) VALUES (${this.#organizationId}, ${id}::uuid, ${title})
+        ON CONFLICT (organization_id, archived_invoice_id) ${conflict} RETURNING id`.execute(this.#db);
+      return written.rows.length > 0;
+    });
+  }
+
+  async titledIds(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    const rows = (
+      await sql<{ archived_invoice_id: string }>`SELECT archived_invoice_id FROM document_title WHERE organization_id = ${this.#organizationId} AND archived_invoice_id = ANY(${uuidArray(ids)})`.execute(this.#db)
+    ).rows;
+    return new Set(rows.map((row) => row.archived_invoice_id));
   }
 
   addEntries(id: string, entryIds: readonly string[]): Promise<number> {
@@ -133,6 +156,7 @@ export class PgArchivedInvoiceRepository implements ArchivedInvoiceRepository {
         const amount = searchAmountOf(word);
         return sql`AND (${amount === undefined ? sql`false` : sql`abs(a.gross_total) = ${amount}`} OR unaccent(a.number) ILIKE unaccent(${pattern})
           OR unaccent(a.customer_name) ILIKE unaccent(${pattern}) OR unaccent(c.name) ILIKE unaccent(${pattern}) OR unaccent(a.buyer_address) ILIKE unaccent(${pattern})
+          OR EXISTS (SELECT 1 FROM document_title t WHERE t.organization_id = a.organization_id AND t.archived_invoice_id = a.id AND unaccent(t.title) ILIKE unaccent(${pattern}))
           OR EXISTS (SELECT 1 FROM jsonb_array_elements(a.lines) AS l WHERE unaccent(l.value->>'description') ILIKE unaccent(${pattern})))`;
       });
     // Hidden: the source invoice is a document of MARIE too.
@@ -157,6 +181,7 @@ export class PgArchivedInvoiceRepository implements ArchivedInvoiceRepository {
   }
 
   #select() {
-    return sql`SELECT a.*, c.name AS contact_name FROM archived_invoice a LEFT JOIN contact c ON c.organization_id = a.organization_id AND c.id = a.contact_id`;
+    return sql`SELECT a.*, c.name AS contact_name,
+      (SELECT t.title FROM document_title t WHERE t.organization_id = a.organization_id AND t.archived_invoice_id = a.id) AS title FROM archived_invoice a LEFT JOIN contact c ON c.organization_id = a.organization_id AND c.id = a.contact_id`;
   }
 }

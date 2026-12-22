@@ -359,12 +359,16 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     return hits.sort((a, b) => (a.number < b.number ? -1 : 1));
   }
 
+  /** Documents that have a title or had one removed (ADR-0068). */
+  const titledDocuments = new Set<string>();
+
   const documents: DocumentRepository = {
     async createDraft(input) {
       if (!contactRows.has(input.contactId)) throw new InvoicingError('contact_not_found', `No contact ${input.contactId}.`);
-      const { lines, totals, discount, ...header } = input;
+      const { lines, totals, discount, title, ...header } = input;
       const record: DocumentRecord = {
         ...header,
+        title: title ?? null,
         scanToPay: header.scanToPay ?? null,
         layoutRef: header.layoutRef ?? null,
         ...discountFields(discount ?? null, totals),
@@ -397,12 +401,17 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       };
       const stored: StoredDocument = { record, lines: [...lines], payments: [], file: undefined, revisions: [], episodes: [], deductions: [] };
       documentRows.set(record.id, stored);
+      if (record.title !== null) titledDocuments.add(record.id);
       return detail(stored);
     },
 
     async updateDraft(documentId, patch) {
       const stored = draftOf(documentId);
-      const { lines, totals, discount, scanToPay, layoutRef, ...header } = patch;
+      const { lines, totals, discount, scanToPay, layoutRef, title, ...header } = patch;
+      if (title !== undefined) {
+        stored.record = { ...stored.record, title };
+        titledDocuments.add(documentId);
+      }
       if (!contactRows.has(header.contactId)) throw new InvoicingError('contact_not_found', `No contact ${header.contactId}.`);
       const { advanceDeductions: _ignored, ...headerFields } = header;
       stored.record = { ...stored.record, ...headerFields, ...(scanToPay !== undefined && { scanToPay }), ...(layoutRef !== undefined && { layoutRef }), ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
@@ -419,6 +428,19 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (link.to === documentId && link.relation === 'converted_to') links.splice(index, 1);
       }
       documentRows.delete(documentId);
+      titledDocuments.delete(documentId);
+    },
+
+    async setTitle(documentId, title, { onlyIfNone = false } = {}) {
+      const stored = documentRows.get(documentId);
+      if (stored === undefined || (onlyIfNone && titledDocuments.has(documentId))) return false;
+      stored.record = { ...stored.record, title };
+      titledDocuments.add(documentId);
+      return true;
+    },
+
+    async titledIds(ids) {
+      return new Set(ids.filter((documentId) => titledDocuments.has(documentId)));
     },
 
     async get(documentId) {
@@ -545,7 +567,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
         if (words.length > 0) {
           const contactName = record.contactSnapshot?.name ?? (record.contactId === null ? undefined : contactRows.get(record.contactId)?.name) ?? '';
-          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.flatMap((line) => [line.name, richTextToPlain(line.description), line.legacyText ?? ''])].map(fold);
+          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', record.title ?? '', ...stored.lines.flatMap((line) => [line.name, richTextToPlain(line.description), line.legacyText ?? ''])].map(fold);
           if (!words.every((word) => (searchAmountOf(word) !== undefined && Math.abs(record.grossTotal) === searchAmountOf(word)) || texts.some((text) => text.includes(word)))) continue;
         }
         matches.push({ summary: { ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) }, sortDate });
@@ -732,6 +754,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         headerText: input.headerText,
         footerText: input.footerText,
         paymentTerms: null,
+        title: input.title ?? null,
         scanToPay: null,
         layoutRef: null,
         ...discountFields(input.discount ?? null, input.totals),
@@ -754,6 +777,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         createdBy: actor,
       };
       const stored: StoredDocument = { record, lines: [...input.lines], payments: [], file, revisions: [], episodes: [], deductions: [] };
+      if (record.title !== null) titledDocuments.add(record.id);
       if (file !== undefined) {
         stored.revisions.push({
           record: {
@@ -857,7 +881,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         const live = [...deductedByOf(advanceId), ...stored.deductions.filter((row) => row.advanceDocumentId === advanceId)];
         if (receivedBelow(receivedByRate(advance.lines, await paymentsOf(advance)), live)) throw new InvoicingError('advance_credit_held', 'What is left of an advance invoice no longer covers the deductions of this invoice; it cannot be restored.');
       }
-      stored.record = { ...revision.frozen.record, status: 'issued' };
+      // the title is not part of a revision (ADR-0068): it stays as it is now
+      stored.record = { ...revision.frozen.record, status: 'issued', title: stored.record.title };
       stored.lines = [...revision.frozen.lines];
       stored.file = revision.file;
       stored.episodes = stored.episodes.map((candidate) => (candidate === episode ? { ...candidate, state: 'cancelled' as const, closedAt: now().toISOString(), closedBy: actor } : candidate));

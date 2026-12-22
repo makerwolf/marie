@@ -42,9 +42,12 @@ export interface ArchivedInvoice extends ArchivedInvoiceFields {
   /** The name of the contact today; null without a contact. */
   readonly contactName: string | null;
   readonly fileId: string | null;
+  /** The title (ADR-0068), beside the append-only record; null without one. */
+  readonly title: string | null;
 }
 
 export interface NewArchivedInvoice extends ArchivedInvoiceFields {
+  readonly title?: string | null | undefined;
   /** The original PDF as stored in the file store; null without one. */
   readonly pdf: { readonly sha256: string; readonly size: number; readonly mimeType: string; readonly originalName: string; readonly storageKey: string; readonly retainUntil: string } | null;
 }
@@ -64,6 +67,10 @@ export interface ArchivedInvoiceRepository {
   /** `fileShared`: the bytes belong to another file already (the hash is unique), so the row has none. */
   create(input: NewArchivedInvoice): Promise<{ id: string; fileStored: boolean; fileShared: boolean }>;
   get(id: string): Promise<ArchivedInvoice | undefined>;
+  /** As `DocumentRepository.setTitle`. */
+  setTitle(id: string, title: string | null, options?: { readonly onlyIfNone?: boolean }): Promise<boolean>;
+  /** As `DocumentRepository.titledIds`. */
+  titledIds(ids: readonly string[]): Promise<ReadonlySet<string>>;
   /** Links entries of payments; returns how many were not linked before. */
   addEntries(id: string, entryIds: readonly string[]): Promise<number>;
   entryIds(id: string): Promise<readonly string[]>;

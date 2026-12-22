@@ -479,6 +479,8 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     headerText: document.headerText,
     footerText: document.footerText,
     paymentTerms: document.paymentTerms,
+    title: document.title,
+    printedTitle: document.rendering?.title ?? null,
     discount: discountOf(document),
     scanToPay: document.scanToPay,
     scanToPayPrinted: document.rendering?.scanToPay === true,
