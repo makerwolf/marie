@@ -117,6 +117,8 @@ export interface PrintableInvoice {
   readonly advanceFinal?: PrintableAdvanceFinal | undefined;
   readonly seller: PrintableSeller;
   readonly buyer: PrintableParty;
+  /** The title of the document (ADR-0068): a line below the heading. Absent: the page is as without it. */
+  readonly subject?: string | undefined;
   /** E.g. `Storno zu Rechnung 2026-0001 vom 10.05.2026`. */
   readonly reference?: string | undefined;
   /** A line under the title, e.g. `Preise netto`. */

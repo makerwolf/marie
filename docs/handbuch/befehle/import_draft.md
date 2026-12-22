@@ -219,7 +219,7 @@ Eingabe:
 
 ## import_draft.archive_invoices
 
-Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries: no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing.
+Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries and missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -509,7 +509,7 @@ Record<string, unknown>
 
 ## import_draft.get
 
-The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone. Read-only.
+The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone; `titlesMissing`: how many imported records lack the title that command would add. Read-only.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -589,6 +589,7 @@ Eingabe:
   invoiceArchive: {
     planned: number | null;
     archived: number;
+    titlesMissing: number | null;
     available: boolean;
   };
 }

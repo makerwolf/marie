@@ -324,6 +324,8 @@ export interface RenderingSummary {
   readonly scanToPay?: boolean | undefined;
   /** The layout the page was drawn with and the logo of that day (ADR-0050), frozen at the first issue. Absent on documents issued before layouts: they are drawn the way they always were. */
   readonly layout?: import('./layouts.js').FrozenLayout | undefined;
+  /** The title printed on the page at this issue (ADR-0068). Absent: none was printed. */
+  readonly title?: string | undefined;
   /** Advance and final invoices: what the page was fed beyond an ordinary invoice, as frozen at the issue (ADR-0023). Absent on every other document. */
   readonly advanceFinal?: import('@marie/einvoice').PrintableAdvanceFinal | undefined;
 }
@@ -364,6 +366,8 @@ export interface DocumentRecord {
   readonly headerText: string | null;
   readonly footerText: string | null;
   readonly paymentTerms: string | null;
+  /** The title (ADR-0068): one line to find the document by, changeable in every state; null without one. */
+  readonly title: string | null;
   /** The discount on the whole document (ADR-0037): a percentage in basis points or an amount in minor units in the price mode, one of them or neither; `discountNet` is what it comes to, net. */
   readonly discountBp: number | null;
   readonly discountAmount: number | null;
@@ -585,6 +589,8 @@ export interface NewDraft {
   readonly scanToPay?: boolean | null | undefined;
   /** The draft's choice of layout (ADR-0050 slice 5): `null` follows the standard. Absent in a patch: unchanged; absent in a new draft: `null`. */
   readonly layoutRef?: string | null | undefined;
+  /** The title (ADR-0068). Absent in a patch: unchanged; absent in a new draft: none. */
+  readonly title?: string | null | undefined;
 }
 
 export type DraftPatch = Omit<NewDraft, 'type' | 'lines'> & { readonly lines?: readonly NewDocumentLine[] | undefined };
@@ -689,6 +695,8 @@ export interface ImportedInvoiceInput {
   readonly lines: readonly NewDocumentLine[];
   /** The original file of the other system, stored write-once; none if the export had none. */
   readonly pdf: NewStoredFile | null;
+  /** The title the other system had (ADR-0068). */
+  readonly title?: string | null | undefined;
 }
 
 /** An invoice that has this number, for the check of a number before it is imported. */
@@ -786,6 +794,13 @@ export interface DocumentRepository {
    */
   recapitulativeRows(input: { readonly taxCodes: readonly string[]; readonly from: IsoDate; readonly to: IsoDate }): Promise<readonly RecapitulativeDocumentRow[]>;
   list(filter: DocumentFilter): Promise<readonly DocumentSummary[]>;
+  /**
+   * Sets or removes (null) the title of a document in any state (ADR-0068). With `onlyIfNone` nothing is written when the document has a title or had
+   * one removed. Returns whether it was written.
+   */
+  setTitle(documentId: string, title: string | null, options?: { readonly onlyIfNone?: boolean }): Promise<boolean>;
+  /** Those of `ids` that have a title or had one removed: the import leaves them alone. */
+  titledIds(ids: readonly string[]): Promise<ReadonlySet<string>>;
 
   /** The sequence of a scope, created with the given defaults when the organization has none yet. */
   ensureSequence(scope: IssuableType, defaults: { readonly pattern: string; readonly reset: SequenceReset }): Promise<NumberSequence>;

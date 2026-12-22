@@ -8,6 +8,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Versand per E-Mail](../vers
 |---|---|---|
 | [`document.send`](#documentsend) | `documents:send` | `irreversible` |
 | [`document.send.defaults`](#documentsenddefaults) | `invoices:read` | `read` |
+| [`document.set_title`](#documentset_title) | `invoices:write` | `draft` |
 
 ## document.send
 
@@ -87,6 +88,34 @@ Eingabe:
     } | null;
   }[];
   mailConfigured: boolean;
+}
+```
+
+</details>
+
+## document.set_title
+
+Set, change or remove (null or empty) the title of an invoice, cancellation document or estimate, in any state, also issued and imported (ADR-0068): one line, at most 200 characters, to find it by. An issued PDF never changes: a title changed after the issue is shown in MARIE only (see printedTitle). Drafts also take title in invoice.draft.* and estimate.draft.*.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `invoices:write` | `draft` (Entwurf) | [`document.set_title`](#documentset_title) |
+
+Eingabe:
+
+```ts
+{
+  id: string;
+  title: string | null;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  id: string;
+  title: string | null;
 }
 ```
 
