@@ -57,8 +57,9 @@ import {
   registerBookingCommands,
   type Account,
   type FxRateSource,
+  OWED_TAX_PORT,
 } from '@marie/ledger';
-import { EXTRACTION_SETTING_STORE, EXTRACTION_TOKEN_STORE, InMemoryExtractionSettingRepository, InMemoryExtractionTokenRepository, type ExtractionTokenSealer, InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
+import { EXTRACTION_SETTING_STORE, EXTRACTION_TOKEN_STORE, InMemoryExtractionSettingRepository, InMemoryExtractionTokenRepository, type ExtractionTokenSealer, InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands, owedTaxPort } from '@marie/receipts';
 import { einvoiceRenderer, structuredReader } from './commands.js';
 import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
@@ -121,7 +122,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     return hit === undefined ? null : { at: hit.occurredAt, kind: hit.actorType === 'agent' ? 'agent' : hit.kind };
   };
   const stores = createInMemoryInvoicing({ entryState, constraints: austria.invoiceRules.numbering(), leftMarie, archivedIsDocument: (archivedInvoiceId) => isImportedDocument(imports)(archivedInvoiceId) });
-  ledger.setReversalGuard(async (entry) => {
+  ledger.addReversalGuard(async (entry) => {
     const blocked = await stores.paymentReversalBlocker(entry.id);
     if (blocked !== undefined) throw new LedgerError(blocked.code, blocked.message);
   });

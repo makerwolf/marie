@@ -107,6 +107,7 @@ export const membersEn = {
   'members.activity.do.receipt.update': 'Edited a receipt',
   'members.activity.do.receipt.mark_ready': 'Marked a receipt as ready to book',
   'members.activity.do.receipt.book': 'Booked a receipt',
+  'members.activity.do.receipt.book_owed_tax': 'Booked the tax of an unpaid receipt',
   'members.activity.do.receipt.reject': 'Rejected a receipt',
   'members.activity.do.receipt.reopen': 'Reopened a receipt',
   'members.activity.do.bank_statement.upload': 'Uploaded a bank statement',

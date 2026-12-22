@@ -6,6 +6,7 @@ import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { AssumedFormNotice } from './AssumedFormNotice';
+import { OwedTaxBox, type OwedTaxOpen } from './OwedTaxBox';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
@@ -424,7 +425,7 @@ function Compare({ stored, live, keys, status }: { stored: Filing; live: Compute
  * A period the person filed in another system: when, what they wrote, that it is locked, and that MARIE has no figures for it.
  * No figures, no estimate, no export and no correction are offered; the one action is to withdraw the record.
  */
-function ExternalPeriod({ period, filing, range, notice, onNotice }: { period: PeriodRef; filing: FilingSummary; range: { from: string; to: string }; notice: string | undefined; onNotice: (message: string | undefined) => void }) {
+function ExternalPeriod({ period, filing, range, notice, onNotice, owed }: { period: PeriodRef; filing: FilingSummary; range: { from: string; to: string }; notice: string | undefined; onNotice: (message: string | undefined) => void; owed: OwedTaxOpen | undefined }) {
   const i18n = useI18n();
   const { t, date } = i18n;
   const canFile = useCan('filings:write');
@@ -442,6 +443,7 @@ function ExternalPeriod({ period, filing, range, notice, onNotice }: { period: P
         <div className={styles['head']}>
           <VatState state="external" submittedOn={filing.submittedOn} />
         </div>
+        {owed !== undefined && <OwedTaxBox open={owed} submitted onDone={onNotice} />}
         <section className="card stack-sm" aria-labelledby="external-title" data-testid="vat-external">
           <h2 id="external-title" className="h3">
             {t('vat.external.title')}
@@ -522,7 +524,12 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
   const figures = stored ?? live;
   const errorCount = live?.problems.filter((problem) => problem.severity === 'error').length ?? 0;
 
-  if (elsewhere !== undefined) return <ExternalPeriod period={period} filing={elsewhere} range={days} notice={notice} onNotice={setNotice} />;
+  // Unpaid purchases whose tax belongs into this period and is not booked (ADR-0070): their own box, in place of the warning.
+  const canReadReceipts = useCan('receipts:read');
+  const owed = useQuery({ ...commandQuery('receipt.owed_tax_open', days, 0), enabled: canReadReceipts, refetchOnMount: 'always' });
+  const owedOpen = owed.data !== undefined && (owed.data.receipts?.length ?? 0) > 0 ? owed.data : undefined;
+
+  if (elsewhere !== undefined) return <ExternalPeriod period={period} filing={elsewhere} range={days} notice={notice} onNotice={setNotice} owed={owedOpen} />;
 
   return (
     <>
@@ -564,8 +571,9 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
             onNotice={setNotice}
           />
 
+          {owedOpen !== undefined && <OwedTaxBox open={owedOpen} submitted={state === 'submitted'} onDone={setNotice} />}
           <AssumedFormNotice version={live.formVersion} status={live.formStatus} assumedFrom={live.assumedFrom} />
-          <Problems problems={live.problems} warnings={live.warnings} />
+          <Problems problems={live.problems} warnings={owedOpen === undefined ? live.warnings : live.warnings.filter((warning) => warning.code !== 'owed_tax_not_booked')} />
           {needed.length > 0 && (
             <ParameterFields
               declarations={needed}

@@ -403,7 +403,8 @@ export function ReviewFields({
   }, [readOnly, dirty, save]);
 
   const canMarkReady = !readOnly && (receipt.status === 'needs_review' || receipt.status === 'inbox' || (receipt.status === 'ready' && dirty));
-  const canBook = !readOnly && receipt.status === 'ready' && !dirty;
+  // With the owed tax booked (ADR-0070) the data is frozen, and the payment can still be booked.
+  const canBook = (!readOnly || (frozen === 'owedTax' && !locked)) && receipt.status === 'ready' && !dirty;
   const paymentChoice = usePaymentChoice(receipt, dirty, receipt.currency !== null && receipt.currency !== session.organization.baseCurrency, canMarkReady || canBook, differenceAllowed(receipt, baseCurrency));
   const bookNow = () => (canMarkReady ? markReady.mutate(true) : onBook());
   const bookOther = () => (canMarkReady ? markReady.mutate('form') : onBook({ autoDraft: false }));
@@ -589,7 +590,7 @@ export function ReviewFields({
         )}
       </fieldset>
     </form>
-      {!readOnly && (
+      {(!readOnly || canBook) && (
         <div className={styles['dock']}>
         {(paymentChoice.chosen !== undefined || paymentChoice.near !== undefined) && (
           <PaymentCard choice={paymentChoice} busy={markReady.isPending || save.isPending} ready={!canMarkReady} onBook={bookNow} onOther={bookOther} onDifference={takeDifference} />
@@ -604,17 +605,19 @@ export function ReviewFields({
                 {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>
               </button>
             )}
-            <button type="submit" form={formId} className="btn btn-sm" disabled={save.isPending || !dirty} data-testid="save">
+            {!readOnly && <button type="submit" form={formId} className="btn btn-sm" disabled={save.isPending || !dirty} data-testid="save">
               {t('review.save')} <kbd>{isMacKey() ? '⌘S' : 'Ctrl S'}</kbd>
-            </button>
+            </button>}
             {canMarkReady && (
               <button type="button" className="btn btn-sm" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(false)} data-testid="mark-ready">
                 {t('review.markReady')}
               </button>
             )}
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
-              {t('review.reject')}
-            </button>
+            {!readOnly && (
+              <button type="button" className="btn btn-sm btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
+                {t('review.reject')}
+              </button>
+            )}
           </div>
         </div>
         </div>

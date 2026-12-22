@@ -124,6 +124,8 @@ export const entryRefOutput = z.object({
   status: z.enum(['draft', 'posted']),
   sequenceNo: z.int().nullable(),
   reversesEntryId: id.nullable(),
+  /** The entry of the tax of the unpaid purchase (`receipt.book_owed_tax`), or its reversal: not a booking of a payment. */
+  owedTax: z.boolean(),
 });
 
 export const checkOutput = z.object({ code: z.string(), severity: z.enum(['error', 'warning']), message: z.string(), line: z.int().optional() });
@@ -164,6 +166,11 @@ export const receiptOutput = z.object({
   createdBy: actorOutput,
   /** The entry `receipt.book` made: a draft while the receipt is `ready`, posted once it is `booked`. */
   journalEntryId: id.nullable(),
+  /**
+   * The posted entry of the tax the recipient owes on this receipt, booked before the payment (`receipt.book_owed_tax`); while it is set the receipt is frozen
+   * and only the booking of the payment may follow. Null otherwise.
+   */
+  owedTaxEntryId: id.nullable(),
   /**
    * How a receipt in a foreign currency was converted when it was booked (ADR-0026), while the booking stands: `vatRate` (units of the
    * receipt's currency for 1 unit of the base currency) converted the tax base, it is the rate of `vatRateDate` from `vatRateSource`,
@@ -971,6 +978,9 @@ export function assertEditable(receipt: ReceiptDetail): void {
   }
   if (receipt.status === 'booked' || receipt.journalEntryId !== null) {
     throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
+  }
+  if (receipt.owedTaxEntryId !== null) {
+    throw new ReceiptError('frozen', 'The tax of this receipt is booked; reverse the tax entry first (journal.reverse), then change the receipt.');
   }
   if (receipt.status === 'rejected' || receipt.status === 'duplicate') {
     throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; reopen it first.`);
