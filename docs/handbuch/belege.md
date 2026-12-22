@@ -230,6 +230,18 @@ wie er auf dem Beleg steht.
   Sie mit der Rechnung: Weist sie keine Umsatzsteuer aus, klicken Sie **Steuer auf 0 setzen**. Weist sie Umsatzsteuer
   aus (zum Beispiel deutsche), ist sie keine österreichische Vorsteuer, und Sie wählen einen anderen Steuercode.
   Solange die Zeile Steuer enthält, lässt sich der Beleg nicht als bereit markieren und nicht buchen.
+- **Welcher Code beim Erwerb?** Für den innergemeinschaftlichen Erwerb gibt es je einen Code für 20, 10, 13, 4,9 (ab
+  1.7.2026) und 19 % (Jungholz und Mittelberg), jeweils auch mit dem Zusatz **Vorsteuer nicht abziehbar**. Welcher Satz
+  gilt, richtet sich nach der Ware wie im Inland (etwa Bücher und Lebensmittel zu ermäßigten Sätzen); die Rechnung
+  nennt ihn nicht. Auch für Leistungen aus dem Ausland gibt es den Code ohne Vorsteuerabzug (20 %), etwa für das
+  Leasing eines Pkw.
+- **Vorsteuer nicht abziehbar:** Bei Personenkraftwagen und anderen Ausgaben ohne Vorsteuerabzug schulden Sie die
+  Steuer trotzdem, dürfen sie aber nicht abziehen (UStR Rz 4060, 4061); sie zählt zu den Kosten. Ist die Vorsteuer bei
+  der gewählten **Kategorie** üblicherweise nicht abziehbar, nimmt MARIE bei einem vorgeschlagenen Code von selbst den
+  Code ohne Abzug, und zurück, wenn Sie eine andere Kategorie wählen. Einen Code, den Sie selbst gewählt haben, ändert
+  MARIE nicht. Behalten Sie dort den Code mit Abzug, steht ein Hinweis in der Zeile. Er sperrt nichts, denn es gibt
+  Ausnahmen (etwa ein Klein-LKW). Autos mit 0 g CO2 je km sind eine Ausnahme und haben eine eigene Kategorie. Das hat
+  keine Steuerberatung geprüft.
 - **Belegdatum vor dem ersten bekannten Tag**: MARIE kennt Steuercodes erst ab einem bestimmten Tag (für Österreich
   der 1.1.2025). Liegt das Belegdatum davor (etwa ein Beleg aus dem alten System, der erst 2025 bezahlt wurde), steht
   über den Beträgen der Satz „Das Belegdatum liegt vor dem …“. Die Auswahl zeigt dann die Codes eines Ersatztages:

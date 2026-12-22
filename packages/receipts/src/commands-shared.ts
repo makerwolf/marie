@@ -1,6 +1,6 @@
 import { COMMIT_HOOKS, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { OutsideKnowledgeError } from '@marie/country-api';
-import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
+import { OutsideKnowledgeError, type TaxCode } from '@marie/country-api';
+import { IMPORT_STORE, LEDGER_STORE, TAX_PROFILE_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type CheckContext, type ReceiptCheck } from './checks.js';
 import { DUPLICATE_REASONS, findDuplicates, type DuplicateMatch } from './duplicates.js';
@@ -806,6 +806,35 @@ export async function codesOwedByRecipient(context: HandlerContext, countries: C
   return keys;
 }
 
+/** The tax codes a purchase of this date can carry, as the country module knows them; empty outside its knowledge. */
+export async function inputTaxCodesOf(context: HandlerContext, countries: CountryRegistry, on: string): Promise<readonly TaxCode[]> {
+  const organization = await organizationOf(context);
+  try {
+    return countries.get(organization.country).tax.codes(on).filter((code) => code.direction === 'input' || code.direction === 'both');
+  } catch (error) {
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+    return [];
+  }
+}
+
+/**
+ * The part of the checks' context that says a line deducts owed tax where the category excludes it (ADR-0070 section 2). Empty when no line has a
+ * deductible owed code, or when the VAT scheme of the day deducts no input tax at all.
+ */
+async function deductionExclusionOf(context: HandlerContext, countries: CountryRegistry, detail: ReceiptDetail, on: string): Promise<Pick<CheckContext, 'deductionExclusion'>> {
+  const module = countries.get((await organizationOf(context)).country);
+  const day = on < module.meta.knowledgeFrom ? module.meta.knowledgeFrom : on;
+  const codes = await inputTaxCodesOf(context, countries, day);
+  const deductibleOwedCodes = new Set(codes.filter((code) => (code.category === 'reverse_charge' || code.category === 'intra_community') && code.inputDeductible !== false).map((code) => code.key));
+  if (!detail.lines.some((line) => line.taxCodeKey !== null && deductibleOwedCodes.has(line.taxCodeKey))) return {};
+  const profile = await context.tx.get(TAX_PROFILE_STORE).at(on);
+  if (profile !== undefined && module.taxProfile.schemes().find((scheme) => scheme.key === profile.vatScheme)?.mayDeductInputVat === false) return {};
+  const excluding = new Set(codes.filter((code) => code.inputDeductible === false).map((code) => code.key));
+  const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+  const excludedCategories = new Set(accounts.filter((account) => account.defaultTaxCode != null && excluding.has(account.defaultTaxCode)).map((account) => account.id));
+  return { deductionExclusion: { deductibleOwedCodes, excludedCategories } };
+}
+
 /**
  * What the checks of a receipt need. An income receipt is also checked against the chart (its categories are income accounts) and, where the
  * country registry is at hand, against the tax codes (their direction is output or both); an expense receipt needs only the base currency.
@@ -818,6 +847,7 @@ export async function checkContextOf(context: HandlerContext, detail: ReceiptDet
       baseCurrency: organization.baseCurrency,
       ...(countries !== undefined && detail.lines.some((line) => line.paymentDifference) && { taxedCodes: await codesWithTax(context, countries, on) }),
       ...(countries !== undefined && detail.lines.some((line) => line.tax !== 0) && { owedTaxCodes: await codesOwedByRecipient(context, countries, on) }),
+      ...(countries !== undefined && detail.lines.some((line) => line.taxCodeKey !== null && line.accountId !== null) && (await deductionExclusionOf(context, countries, detail, on))),
     };
   }
   const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });

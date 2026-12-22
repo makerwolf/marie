@@ -29,6 +29,11 @@ export interface CheckContext {
   readonly taxedCodes?: ReadonlySet<string> | undefined;
   /** The tax codes of the day of the receipt that make the recipient owe the tax: a line with one of them carries no tax. */
   readonly owedTaxCodes?: ReadonlySet<string> | undefined;
+  /**
+   * Given for an expense receipt where input tax may be deducted at all: the owed codes of the day that deduct it, and the categories whose default
+   * tax code does not (ADR-0070 section 2).
+   */
+  readonly deductionExclusion?: { readonly deductibleOwedCodes: ReadonlySet<string>; readonly excludedCategories: ReadonlySet<string> } | undefined;
   /** How many other receipts may be the same document in another file (`duplicates` of the detail output). A warning when above zero. */
   readonly possibleDuplicates?: number | undefined;
 }
@@ -109,6 +114,13 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
       error(
         'line_tax_on_recipient_owed',
         `Line ${line.position}: with tax code ${line.taxCodeKey} the recipient owes the tax, but the line holds tax; if the document shows no VAT, set the tax to 0, and if it does show VAT, choose another tax code.`,
+        line.position,
+      );
+    }
+    if (line.taxCodeKey !== null && line.accountId !== null && context.deductionExclusion?.deductibleOwedCodes.has(line.taxCodeKey) === true && context.deductionExclusion.excludedCategories.has(line.accountId)) {
+      warning(
+        'owed_tax_deducted_on_excluded_category',
+        `Line ${line.position}: tax code ${line.taxCodeKey} deducts the owed tax as input tax, but the category says input tax of such a purchase is not deducted; choose the code without deduction, unless this purchase is an exception (for example a light truck).`,
         line.position,
       );
     }

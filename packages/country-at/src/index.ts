@@ -166,6 +166,44 @@ const domesticLines = (rateLine: string): readonly TaxReportLine[] => [out('000'
 const domesticSource = (rateLine: string, item: string) =>
   u30Item(`4.1 and ${item}; 5.1`, `000, ${rateLine}, 060`);
 
+/**
+ * The rates of an intra-Community acquisition: the suffix of the key, the rate, the line of the U 30 for the base at this rate, the first
+ * day, and the paragraph of § 10 UStG. 19 % applies in Jungholz and Mittelberg (§ 10 Abs 4). The 20 % code keeps the key without a suffix.
+ */
+const ACQUISITION_RATES = [
+  { suffix: '', rate: 2000, percent: ['20 %', '20%'], line: '072', item: '4.29', from: KNOWLEDGE_FROM, paragraph: 'Abs 1' },
+  { suffix: '_10', rate: 1000, percent: ['10 %', '10%'], line: '073', item: '4.31', from: KNOWLEDGE_FROM, paragraph: 'Abs 2' },
+  { suffix: '_13', rate: 1300, percent: ['13 %', '13%'], line: '008', item: '4.32', from: KNOWLEDGE_FROM, paragraph: 'Abs 3' },
+  { suffix: '_4_9', rate: 490, percent: ['4,9 %', '4.9%'], line: '125', item: '4.30', from: '2026-07-01', paragraph: 'Abs 1a' },
+  { suffix: '_19', rate: 1900, percent: ['19 %', '19%'], line: '088', item: '4.33', from: KNOWLEDGE_FROM, paragraph: 'Abs 4' },
+] as const;
+
+/**
+ * The base is in line 070 and in the line of its rate. With deduction the acquisition tax is in line 065 too. Without (Art. 12 Abs 4 BMR:
+ * § 12 Abs 2 Z 2 UStG does not exclude such a purchase from the acquisition, so it is taxed; Art. 12 Abs 1 Z 1 second sentence: this
+ * tax cannot be deducted; UStR Rz 4060 and 4061) line 065 is not fed. Not reviewed by a tax advisor (ADR-0070).
+ */
+function acquisitionCodes(deductible: boolean): TaxCode[] {
+  return ACQUISITION_RATES.map(({ suffix, rate, percent, line, item, from, paragraph }) => ({
+    key: `AT:vat.intra_community_acquisition${suffix}${deductible ? '' : '_non_deductible'}`,
+    labels: {
+      'de-AT': `Innergemeinschaftlicher Erwerb (${percent[0]})${deductible ? '' : ', Vorsteuer nicht abziehbar'}`,
+      en: `Intra-community acquisition (${percent[1]})${deductible ? '' : ', input tax not deductible'}`,
+    },
+    direction: 'both',
+    category: 'intra_community',
+    rate,
+    inputDeductible: deductible,
+    validFrom: from,
+    source: source26(
+      deductible ? `Art. 1 Abs 1 und 2 BMR; Art. 12 Abs 1 BMR; § 10 ${paragraph} UStG` : `Art. 1 Abs 1 und 2 BMR; Art. 12 Abs 1 Z 1 und Abs 4 BMR iVm § 12 Abs 2 Z 2 UStG; UStR Rz 4060, 4061; § 10 ${paragraph} UStG`,
+      BMR_URL,
+    ),
+    reportLines: [out('070', 'base'), out(line, 'base'), ...(deductible ? [inp('065', 'tax')] : [])],
+    reportLinesSource: u1aNote(`21, 22, 23${deductible ? ' and 29' : ''} (lines 070, ${line}${deductible ? ', 065' : ''}); U 30-PDF-2026 Ziffer 4.26, ${item}${deductible ? ' and 5.4' : ''}`),
+  }));
+}
+
 const taxCodes: readonly TaxCode[] = [
   {
     key: 'AT:vat.standard',
@@ -441,19 +479,23 @@ const taxCodes: readonly TaxCode[] = [
     reportLines: [out('057', 'tax'), inp('066', 'tax')],
     reportLinesSource: u1aNote('19 and 30 (lines 057 and 066); U 30-PDF-2026 Ziffer 4.22 and 5.5'),
   },
+  // Goods delivered from another EU member state to a business (Art. 1 BMR), one code per rate and per deduction (ADR-0070).
+  ...acquisitionCodes(true),
+  ...acquisitionCodes(false),
   {
-    // Goods delivered from another EU member state to a business (Art. 1 BMR). The base is in
-    // line 070 and in the line of its rate (072 at 20 %); the acquisition tax is deducted in line 065.
-    key: 'AT:vat.intra_community_acquisition',
-    labels: { 'de-AT': 'Innergemeinschaftlicher Erwerb', en: 'Intra-community acquisition' },
+    // As `reverse_charge.foreign_service`, but the input tax may not be deducted (for example the leasing of a passenger car from abroad):
+    // tax owed in line 057, nothing in line 066. Art. 19 UStG has no list of its own, the exclusions of § 12 Abs 2 Z 2 UStG apply to
+    // the tax owed as the recipient too. Not reviewed by a tax advisor (ADR-0070).
+    key: 'AT:vat.reverse_charge.foreign_service_non_deductible',
+    labels: { 'de-AT': 'Reverse Charge – Auslandsleistung (20 %), Vorsteuer nicht abziehbar', en: 'Reverse charge – service from abroad (20 %), input tax not deductible' },
     direction: 'both',
-    category: 'intra_community',
+    category: 'reverse_charge',
     rate: 2000,
-    inputDeductible: true,
+    inputDeductible: false,
     validFrom: KNOWLEDGE_FROM,
-    source: source26('Art. 1 Abs. 1 und 2 BMR; Art. 12 Abs. 1 BMR', BMR_URL),
-    reportLines: [out('070', 'base'), out('072', 'base'), inp('065', 'tax')],
-    reportLinesSource: u1aNote('21, 22, 23 and 29 (lines 070, 072, 065); U 30-PDF-2026 Ziffer 4.26, 4.29 and 5.4'),
+    source: source26('§ 19 Abs 1 zweiter Satz UStG; § 12 Abs 2 Z 2 UStG', `${USTG_URL('19')} ; ${USTG_URL('12')}`),
+    reportLines: [out('057', 'tax')],
+    reportLinesSource: u1aNote('19 (line 057); U 30-PDF-2026 Ziffer 4.22'),
   },
   {
     // Service to a business in another EU member state: the place of supply is the recipient's
@@ -940,6 +982,44 @@ const fixtures: readonly ConformanceFixture[] = [
     expectLines: [out('070', 'base'), out('072', 'base'), inp('065', 'tax')],
     expectInputDeductible: true,
     source: u1aNote('21, 22, 23 and 29'),
+  },
+  ...ACQUISITION_RATES.flatMap(({ suffix, rate, line, from }): ConformanceFixture[] => {
+    const on = from > '2026-03-15' ? from : '2026-03-15';
+    const key = `AT:vat.intra_community_acquisition${suffix}`;
+    return [
+      { kind: 'tax_code_rate', name: `intra-community acquisition at ${formatRatePercent(rate)} %`, on, taxCodeKey: key, expectRate: rate, source: ratesSource('Abs 1 bis 4') },
+      {
+        kind: 'tax_code_lines',
+        name: `intra-community acquisition without deduction at ${formatRatePercent(rate)} %: bases in lines 070 and ${line}, nothing in line 065`,
+        on,
+        taxCodeKey: `${key}_non_deductible`,
+        expectLines: [out('070', 'base'), out(line, 'base')],
+        expectInputDeductible: false,
+        source: source26('Art. 12 Abs 4 BMR; UStR Rz 4060, 4061', BMR_URL),
+      },
+      ...(suffix === ''
+        ? []
+        : [
+            {
+              kind: 'tax_code_lines' as const,
+              name: `intra-community acquisition at ${formatRatePercent(rate)} %: bases in lines 070 and ${line}, tax deducted in line 065`,
+              on,
+              taxCodeKey: key,
+              expectLines: [out('070', 'base'), out(line, 'base'), inp('065', 'tax')],
+              expectInputDeductible: true,
+              source: u1aNote('21, 22, 23 and 29'),
+            },
+          ]),
+    ];
+  }),
+  {
+    kind: 'tax_code_lines',
+    name: 'reverse charge on a foreign service without deduction: tax owed in line 057 only',
+    on: '2026-03-15',
+    taxCodeKey: 'AT:vat.reverse_charge.foreign_service_non_deductible',
+    expectLines: [out('057', 'tax')],
+    expectInputDeductible: false,
+    source: source26('§ 12 Abs 2 Z 2 UStG', USTG_URL('12')),
   },
   {
     kind: 'tax_code_lines',
