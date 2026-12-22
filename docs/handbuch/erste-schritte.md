@@ -157,8 +157,8 @@ Benutzermenü.
 
 | Gruppe | Bereiche (Kürzel mit `g`) |
 |---|---|
-| Täglich | **Übersicht** (`g u`), **Belege** (`g r`), **Bank** (`g b`), **Rechnungen** (`g i`), **Angebote** (`g o`), **Freigaben** (`g a`), **Rückfragen** (`g f`) |
-| Aufzeichnungen | **Journal** (`g j`), **Anlagen** (`g n`), **Privat** (`g p`), **Umsatzsteuer** (`g v`), **Kontakte** (`g k`), **Artikel** (`g t`) |
+| Täglich | **Übersicht** (`g u`), **Angebote** (`g o`), **Rechnungen** (`g i`), **Belege** (`g r`), **Bank** (`g b`), **Freigaben** (`g a`), **Rückfragen** (`g f`) |
+| Aufzeichnungen | **Journal** (`g j`), **Anlagen** (`g n`), **Jahresabschluss** (`g y`), **Privat** (`g p`), **Umsatzsteuer** (`g v`), **Kontakte** (`g k`), **Artikel** (`g t`) |
 | System | **Agenten** (`g c`), **Einstellungen** (`g s`) |
 
 Neben **Freigaben** steht die Zahl der offenen Freigaben, wenn es welche gibt; MARIE fragt sie alle
