@@ -19,7 +19,7 @@ export const estimatesEn: Record<keyof typeof estimatesDe, string> = {
   'estimates.tab.expired': 'Expired',
   'estimates.filter.dateLabel': 'Estimate date',
   'estimates.search': 'Search',
-  'estimates.search.placeholder': 'Number, customer or amount',
+  'estimates.search.placeholder': 'Number, customer, title or amount',
   'estimates.col.number': 'Number',
   'estimates.col.customer': 'Customer',
   'estimates.col.date': 'Date',

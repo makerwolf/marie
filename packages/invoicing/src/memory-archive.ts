@@ -30,9 +30,11 @@ export function createInMemoryArchive(options: MemoryArchiveOptions = {}): InMem
   const newId = options.newId ?? (() => crypto.randomUUID());
   const rows = new Map<string, ArchivedInvoice>();
   const entries = new Map<string, string[]>();
+  /** A row with null: removed by a person. */
+  const titles = new Map<string, string | null>();
   const files = new Map<string, { archivedInvoiceId: string; file: NonNullable<NewArchivedInvoice['pdf']> & { id: string } }>();
 
-  const named = async (row: ArchivedInvoice): Promise<ArchivedInvoice> => ({ ...row, contactName: row.contactId === null ? null : ((await options.contactName?.(row.contactId)) ?? null) });
+  const named = async (row: ArchivedInvoice): Promise<ArchivedInvoice> => ({ ...row, title: titles.get(row.id) ?? null, contactName: row.contactId === null ? null : ((await options.contactName?.(row.contactId)) ?? null) });
 
   const matches = (row: ArchivedInvoice, query: ArchivedInvoiceQuery): boolean => {
     if (query.contactId !== undefined && row.contactId !== query.contactId) return false;
@@ -42,7 +44,7 @@ export function createInMemoryArchive(options: MemoryArchiveOptions = {}): InMem
     if (query.amountFrom !== undefined && (amount === null || amount < query.amountFrom)) return false;
     if (query.amountTo !== undefined && (amount === null || amount > query.amountTo)) return false;
     if (query.search === undefined) return true;
-    const texts = [row.number ?? '', row.customerName ?? '', row.contactName ?? '', row.buyerAddress ?? '', ...row.lines.map((line) => line.description)].map(fold);
+    const texts = [row.number ?? '', row.customerName ?? '', row.contactName ?? '', row.buyerAddress ?? '', row.title ?? '', ...row.lines.map((line) => line.description)].map(fold);
     return fold(query.search)
       .split(/\s+/)
       .filter((word) => word !== '')
@@ -51,17 +53,26 @@ export function createInMemoryArchive(options: MemoryArchiveOptions = {}): InMem
 
   return {
     async create(input) {
-      const { pdf, ...fields } = input;
+      const { pdf, title, ...fields } = input;
       const id = newId();
       const shared = pdf !== null && [...files.values()].some((found) => found.file.sha256 === pdf.sha256);
       const fileId = pdf === null || shared ? null : newId();
-      rows.set(id, { ...fields, id, contactName: null, fileId });
+      rows.set(id, { ...fields, id, contactName: null, title: null, fileId });
+      if (title !== undefined && title !== null) titles.set(id, title);
       if (pdf !== null && fileId !== null) files.set(fileId, { archivedInvoiceId: id, file: { ...pdf, id: fileId } });
       return { id, fileStored: fileId !== null, fileShared: shared };
     },
     async get(id) {
       const row = rows.get(id);
       return row === undefined ? undefined : named(row);
+    },
+    async setTitle(id, title, { onlyIfNone = false } = {}) {
+      if (!rows.has(id) || (onlyIfNone && titles.has(id))) return false;
+      titles.set(id, title);
+      return true;
+    },
+    async titledIds(ids) {
+      return new Set(ids.filter((id) => titles.has(id)));
     },
     async addEntries(id, entryIds) {
       const linked = entries.get(id) ?? [];

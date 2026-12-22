@@ -11,6 +11,7 @@ import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, empt
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import styles from '../invoices/Invoices.module.css';
+import { RowTitle } from '../invoices/RowTitle';
 import { MoreButton } from '../../ui/MoreButton';
 
 export const ESTIMATE_TABS = ['draft', 'issued', 'accepted', 'declined', 'expired'] as const;
@@ -33,7 +34,7 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
   const canWrite = useCan('estimates:write');
   const [query, setQuery] = useState(search);
   const body = useRef<HTMLTableSectionElement>(null);
-  // The server searches the number, the contact name and the text of the lines; the request follows the typing after a short pause.
+  // The server searches the number, the contact name, the title and the text of the lines; the request follows the typing after a short pause.
   const [searched, setSearched] = useState(query.trim());
   useEffect(() => {
     const timer = setTimeout(() => setSearched(query.trim()), 250);
@@ -166,7 +167,10 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
                           </span>
                         )}
                       </th>
-                      <td>{row.contactName}</td>
+                      <td>
+                        {row.contactName}
+                        <RowTitle title={row.title} />
+                      </td>
                       <td>{date(row.issueDate)}</td>
                       <td>{row.validUntil === null ? '–' : date(row.validUntil)}</td>
                       <td className="num">{money(row.totals.gross, row.currency)}</td>

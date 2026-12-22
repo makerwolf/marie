@@ -6,6 +6,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **Invoices and estimates have a title** (ADR-0068, migration 0112): one line that says what a document is about,
+  printed below the heading when the document is issued, shown below the customer in the lists, found by the search and
+  changeable at any time (an issued PDF keeps what it had). An import takes it from the old heading; for one that is
+  done, the last step of the import adds the missing titles.
 - **Invoices of closed imported years can be found** (ADR-0067, migration 0111): they lie in an archive with number,
   customer, lines and original PDF (tab "Archiv" under "Rechnungen"); a search on another tab says when the archive has
   hits. An import writes the archive; for one that is done, "Rechnungen nachholen" in the last step of the import (or

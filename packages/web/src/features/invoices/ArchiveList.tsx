@@ -8,6 +8,7 @@ import { MoreButton } from '../../ui/MoreButton';
 import { FilterCurrencyNote, FilteredEmpty, type ListFilterSearch } from '../filters';
 import { archiveAmount, archiveTypeWord } from './archiveModel';
 import { onRowKeys } from './rowKeys';
+import { RowTitle } from './RowTitle';
 import styles from './Invoices.module.css';
 
 /** The inputs of `archived_invoice.list` that the page's period and amount stand for (issue date only). */
@@ -103,7 +104,10 @@ export function ArchiveList({ search, params, filtered, amountFiltered, onClearF
                       </span>
                     )}
                   </th>
-                  <td>{row.contactName ?? row.customerName ?? '–'}</td>
+                  <td>
+                    {row.contactName ?? row.customerName ?? '–'}
+                    <RowTitle title={row.title} />
+                  </td>
                   <td>{date(row.issueDate)}</td>
                   <td className="num">{archiveAmount(i18n, row.grossTotal, row.currency)}</td>
                 </tr>

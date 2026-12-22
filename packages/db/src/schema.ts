@@ -1220,6 +1220,17 @@ export interface ArchivedInvoiceEntryTable {
   created_at: Created;
 }
 
+export interface DocumentTitleTable {
+  id: Generated<string>;
+  organization_id: string;
+  document_id: string | null;
+  archived_invoice_id: string | null;
+  title: string | null;
+  updated_at: Generated<Date>;
+  updated_by_actor_type: Generated<string>;
+  updated_by_actor_id: Generated<string>;
+}
+
 export interface FileAccessLogTable {
   id: Generated<string>;
   organization_id: string;
@@ -1365,6 +1376,7 @@ export interface SchemaMigrationTable {
 
 export interface Database {
   archived_invoice: ArchivedInvoiceTable;
+  document_title: DocumentTitleTable;
   archived_invoice_entry: ArchivedInvoiceEntryTable;
   organization: OrganizationTable;
   organization_profile: OrganizationProfileTable;

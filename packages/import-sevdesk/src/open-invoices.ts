@@ -81,6 +81,8 @@ export interface OpenInvoiceCandidate {
   readonly addressBlock: string | null;
   readonly headerText: string | null;
   readonly footerText: string | null;
+  /** The title, from the heading of the old document (`titleOf`); null without one. */
+  readonly title: string | null;
   readonly currency: string;
   readonly invoiceType: string | null;
   /** Together with the rate of a position: what decides the tax treatment of a line (see `invoiceCombinations`). */

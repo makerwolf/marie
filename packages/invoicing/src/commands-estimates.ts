@@ -43,7 +43,7 @@ import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import { discountOf } from './totals.js';
 import { DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
 import { deliveriesOf } from './commands-mail.js';
-import { deliveryOutput, documentDiscountInput, documentLayoutRefInput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, totalsOutput } from './schemas.js';
+import { deliveryOutput, documentDiscountInput, documentLayoutRefInput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, titleInput, titleValue, totalsOutput } from './schemas.js';
 import { printableOf, viewOf } from './snapshot.js';
 
 /** How long an estimate holds when the person does not say. */
@@ -63,6 +63,8 @@ const estimateHeaderInput = z.object({
   headerText: z.string().trim().max(2000).nullable().optional(),
   footerText: z.string().trim().max(2000).nullable().optional(),
   paymentTerms: z.string().trim().max(500).nullable().optional(),
+  /** The title (ADR-0068): one line to find the estimate by, printed below the heading when it is issued; `null` or empty: none. */
+  title: titleInput.optional(),
   /** A discount on the whole estimate (ADR-0037): `{ percentBp }` or `{ amount }`; `null` takes it away. */
   discount: documentDiscountInput.nullable().optional(),
   /** The layout of the page (ADR-0050): the id of a layout (layout.list) or `marie_standard`; `null` follows the organization's standard layout. An unknown or deleted layout is refused with `layout_not_found`. */
@@ -173,6 +175,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           headerText: input.headerText ?? null,
           footerText: input.footerText ?? null,
           paymentTerms: input.paymentTerms ?? null,
+          title: titleValue(input.title) ?? null,
           discount,
           layoutRef: input.layoutRef ?? null,
           totals: totalsOf(totals),
@@ -232,6 +235,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
           discount,
           ...(input.layoutRef !== undefined && { layoutRef: input.layoutRef }),
+          ...(input.title !== undefined && { title: titleValue(input.title) }),
           totals: totalsOf(totals),
           lines,
           kind: 'regular',
@@ -297,7 +301,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'estimate.list',
       description:
-        'List estimates, newest first by estimate date (then id), with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate\'s own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. ' +
+        'List estimates, newest first by estimate date (then id), with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate\'s own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name, the title or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. ' +
         '`ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId (the next page continues after that estimate in the order date descending, id descending).',
       input: z.object({
         status: z.enum(['draft', 'issued', 'accepted', 'declined', 'expired']).optional(),
@@ -436,7 +440,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           contact: contactSnapshot,
           taxProfile: { scheme: environment.scheme.key, vatBasis: environment.taxPeriod.vatBasis },
           legalNotes: evaluated.requiredNotes,
-          rendering: { embeddedXml: false, xmlSkippedReason: NO_XML_REASON, layout: frozenLayout },
+          rendering: { embeddedXml: false, xmlSkippedReason: NO_XML_REASON, layout: frozenLayout, ...(view.title != null && { title: view.title }) },
           acknowledgedWarnings: [...input.acknowledgedWarnings],
           pdf: {
             sha256: blob.sha256,
@@ -520,6 +524,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           headerText: estimate.headerText,
           footerText: estimate.footerText,
           paymentTerms: estimate.paymentTerms,
+          title: estimate.title,
           discount: discountOf(estimate),
           layoutRef: await layoutRefFromSnapshot(context, estimate.rendering),
           totals: totalsOf(totals),
@@ -567,6 +572,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           headerText: source.headerText,
           footerText: source.footerText,
           paymentTerms: source.paymentTerms,
+          title: source.title,
           discount: discountOf(source),
           layoutRef: source.status === 'draft' && source.layoutRef !== null ? source.layoutRef : await layoutRefFromSnapshot(context, source.rendering),
           totals: totalsOf(totals),

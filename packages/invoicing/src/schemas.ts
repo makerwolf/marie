@@ -330,6 +330,10 @@ export const documentOutput = z.object({
   headerText: z.string().nullable(),
   footerText: z.string().nullable(),
   paymentTerms: z.string().nullable(),
+  /** The title (ADR-0068), changeable in every state (document.set_title); null without one. */
+  title: z.string().nullable(),
+  /** The title printed on the issued page; null when none was printed (also before the issue and on imported documents). It differs from `title` when that was changed later. */
+  printedTitle: z.string().nullable(),
   /** The discount on the whole document as it was entered (ADR-0037); null: none. What it comes to is `totals.discountNet`. */
   discount: documentDiscountOutput.nullable(),
   /** The draft's own choice of the payment code (ADR-0039); null follows the organization's setting. */
@@ -374,6 +378,17 @@ export const deliveryOutput = z.object({
   actor: actorOutput,
 });
 
+/** The title of a document (ADR-0068): one line, at most 200 characters; an empty one counts as none (`titleValue`). */
+export const titleInput = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^[^\n\r\u2028\u2029]*$/, 'one line, without line breaks')
+  .nullable();
+
+/** What is stored: null for none; undefined stays undefined (unchanged). */
+export const titleValue = <T extends string | null | undefined>(title: T): T | null => (title === '' ? null : title);
+
 export const draftHeaderInput = z.object({
   contactId: id,
   /** Default: today. */
@@ -391,6 +406,8 @@ export const draftHeaderInput = z.object({
   headerText: z.string().trim().max(2000).nullable().optional(),
   footerText: z.string().trim().max(2000).nullable().optional(),
   paymentTerms: z.string().trim().max(500).nullable().optional(),
+  /** The title (ADR-0068): one line to find the document by, printed below the heading when the document is issued; `null` or empty: none. */
+  title: titleInput.optional(),
   /** A discount on the whole document (ADR-0037): `{ percentBp }` or `{ amount }`; `null` takes it away. Not on advance and final invoices (`document_discount_not_allowed`). */
   discount: documentDiscountInput.nullable().optional(),
   /** The payment code "Zahlen mit Code" on this invoice (ADR-0039): `true` or `false` for this draft, `null` follows the organization's setting (the default). Euro invoices only; printed on the issued PDF, and only if the organization has an IBAN when it is issued. */

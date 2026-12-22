@@ -12,6 +12,7 @@
  */
 import { deriveRate } from '@marie/core';
 import { archivedInvoiceOf, type PlannedArchivedInvoice } from './archive-plan.js';
+import { titleOf } from './titles.js';
 import { reconcileSums } from './sums-rounding.js';
 import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './allocate.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
@@ -403,6 +404,7 @@ export interface PlannedOpenInvoice {
   readonly addressBlock: string | null;
   readonly headerText: string | null;
   readonly footerText: string | null;
+  readonly title: string | null;
   readonly currency: string;
   /** `cancelled`: a cancellation invoice of the export cancels it (`cancellation`); it has no payments and is not open. */
   readonly state: 'unpaid' | 'partly_paid' | 'paid' | 'cancelled';
@@ -1981,6 +1983,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         addressBlock: clipText(addressBlock, 1000),
         headerText: clipText(headerText, 2000),
         footerText: clipText(footerText, 2000),
+        title: titleOf(row['header'], number),
         currency: prepared.currency,
         invoiceType,
         taxType: scalarText(row['taxType']) ?? 'unspecified',

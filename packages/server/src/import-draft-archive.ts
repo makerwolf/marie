@@ -3,8 +3,9 @@
  * draft and nothing else, and `invoiceArchiveOf` says for `import_draft.get` how much there is to write.
  */
 import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
-import type { ImportPlan, ProblemCount } from '@marie/import-sevdesk';
+import { titleTargets, type ImportPlan, type ProblemCount } from '@marie/import-sevdesk';
 import { IMPORT_STORE, organizationOf, type ImportDraft, type ImportRun } from '@marie/ledger';
+import { ARCHIVED_INVOICE_STORE, DOCUMENT_STORE } from '@marie/invoicing';
 import { z } from 'zod';
 import { needPlan, service, SOURCE_SYSTEM } from './import-draft-schemas.js';
 import { ImportDraftError, type ImportDraftService } from './import-draft-service.js';
@@ -17,22 +18,27 @@ async function completedRun(context: HandlerContext): Promise<ImportRun | undefi
 
 const sameScope = (run: ImportRun, draft: ImportDraft): boolean => run.cutoverDate === draft.cutoverDate && run.closedThroughYear === draft.closedThroughYear;
 
-async function refIds(context: HandlerContext, sourceKind: string): Promise<Set<string>> {
-  const found = new Set<string>();
+/** Source id to id in MARIE, of the references of one kind. */
+async function refTargets(context: HandlerContext, sourceKind: string): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
   let afterId: string | undefined;
   for (;;) {
     const page = await context.tx.get(IMPORT_STORE).listReferences({ sourceSystem: SOURCE_SYSTEM, sourceKind, limit: 1000, ...(afterId !== undefined && { afterId }) });
-    for (const reference of page) found.add(reference.sourceId);
+    for (const reference of page) found.set(reference.sourceId, reference.targetId);
     if (page.length < 1000) return found;
     afterId = page.at(-1)?.id;
   }
 }
+
+const refIds = async (context: HandlerContext, sourceKind: string): Promise<Set<string>> => new Set((await refTargets(context, sourceKind)).keys());
 
 export const invoiceArchiveSchema = z.object({
   /** Invoices of the export the archive takes (those that are documents of MARIE left out); null without a plan. */
   planned: z.int().nullable(),
   /** How many of the planned ones are in the archive; all archived invoices of the source without a plan. */
   archived: z.int(),
+  /** Planned titles (ADR-0068) whose imported record has no title and never had one removed; the archive run adds them. Null without a plan. */
+  titlesMissing: z.int().nullable(),
   /** A completed import run with the draft's cut-over date and last closed year exists: the archive can be written on its own. */
   available: z.boolean(),
 });
@@ -41,14 +47,18 @@ export async function invoiceArchiveOf(context: HandlerContext, draft: ImportDra
   const archived = await refIds(context, 'archived_invoice');
   const run = await completedRun(context);
   const available = draft !== undefined && run !== undefined && sameScope(run, draft);
-  if (plan === undefined) return { planned: null, archived: archived.size, available };
+  if (plan === undefined) return { planned: null, archived: archived.size, titlesMissing: null, available };
   const documents = await refIds(context, 'invoice');
   for (const invoice of plan.openInvoices) {
     documents.add(invoice.sourceId);
     if (invoice.cancellation !== null) documents.add(invoice.cancellation.sourceId);
   }
   const planned = plan.archivedInvoices.filter((invoice) => !documents.has(invoice.sourceId));
-  return { planned: planned.length, archived: planned.filter((invoice) => archived.has(invoice.sourceId)).length, available };
+  const targets = titleTargets(plan, { invoices: await refTargets(context, 'invoice'), estimates: await refTargets(context, 'estimate'), archived: await refTargets(context, 'archived_invoice') });
+  const titledDocuments = targets.documents.length === 0 ? new Set<string>() : await context.tx.get(DOCUMENT_STORE).titledIds(targets.documents.map((entry) => entry.targetId));
+  const titledArchived = targets.archived.length === 0 ? new Set<string>() : await context.tx.get(ARCHIVED_INVOICE_STORE).titledIds(targets.archived.map((entry) => entry.targetId));
+  const titlesMissing = targets.documents.filter((entry) => !titledDocuments.has(entry.targetId)).length + targets.archived.filter((entry) => !titledArchived.has(entry.targetId)).length;
+  return { planned: planned.length, archived: planned.filter((invoice) => archived.has(invoice.sourceId)).length, titlesMissing, available };
 }
 
 export function registerImportDraftArchiveCommands(registry: CommandRegistry, importer: ImportDraftService | undefined, job?: ImportRunJob): void {
@@ -57,7 +67,7 @@ export function registerImportDraftArchiveCommands(registry: CommandRegistry, im
       name: 'import_draft.archive_invoices',
       description:
         'Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. ' +
-        'It creates nothing but archive entries: no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. ' +
+        'It creates nothing but archive entries and missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. ' +
         'IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run ' +
         '(import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. ' +
         'It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing.',

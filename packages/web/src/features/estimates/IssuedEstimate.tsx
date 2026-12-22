@@ -17,6 +17,7 @@ import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { IssuedLines } from '../invoices/IssuedLines';
+import { TitleEditor } from '../invoices/TitleEditor';
 import { useIssuedPdfShown } from '../invoices/useIssuedPdfShown';
 import styles from '../invoices/Invoices.module.css';
 
@@ -90,6 +91,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
     <>
       <PageHeader
         title={doc.number ?? t('estimate.view.title')}
+        below={<TitleEditor id={doc.id} kind="estimate" title={doc.title} {...(doc.origin !== 'import' && { printedTitle: doc.printedTitle })} />}
         lead={<StatusWord doc={doc} />}
         actions={
           <>

@@ -10,7 +10,7 @@ import { readStored, writeStored } from '../../lib/storage';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
-import { Field } from '../../ui/Field';
+import { Field, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { ContactPicker } from '../contacts/ContactPicker';
 import { addressLines, localized } from '../contacts/model';
@@ -37,6 +37,8 @@ interface Header {
   validSource: 'date' | 'stored';
   language: 'de-AT' | 'en';
   priceMode: 'net' | 'gross';
+  /** The title (ADR-0068): one line; empty is none. */
+  title: string;
   headerText: string;
   footerText: string;
   paymentTerms: string;
@@ -56,6 +58,7 @@ function headerOf(doc: Doc, locale: Locale): Header {
     validSource: 'stored',
     language: doc.language,
     priceMode: doc.priceMode,
+    title: doc.title ?? '',
     headerText: doc.headerText ?? '',
     footerText: doc.footerText ?? '',
     paymentTerms: doc.paymentTerms ?? '',
@@ -203,6 +206,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
         ...(h.validSource === 'date' && { validUntil: h.validUntil.trim() === '' ? null : until.ok ? until.iso : null }),
         language: h.language,
         priceMode: h.priceMode,
+        title: orNull(h.title),
         headerText: orNull(h.headerText),
         footerText: orNull(h.footerText),
         paymentTerms: orNull(h.paymentTerms),
@@ -464,6 +468,8 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
           </Field>
         </div>
       </section>
+
+      <TextField label={t('doc.title')} hint={t('doc.title.hint')} value={header.title} disabled={!canWrite} maxLength={200} onChange={(event) => setH({ title: event.target.value })} />
 
       <Field label={t('invoice.headerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.headerText} disabled={!canWrite} onChange={(event) => setH({ headerText: event.target.value })} maxLength={2000} />}</Field>
 

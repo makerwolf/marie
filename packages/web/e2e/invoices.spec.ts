@@ -117,6 +117,9 @@ test('a draft: several rates and a discount, the server computes, the validation
   await expect(page.getByTestId('invoice-totals')).toContainText(/Netto 10\.261,99\s€, Steuer 2\.052,40\s€/u);
   await expect(page.getByTestId('invoice-totals')).toContainText(/Netto 50,00\s€, Steuer 5,00\s€/u);
   await expect(page.getByTestId('line-result-1')).toContainText(/Netto 99,99\s€/u);
+  // The title of the invoice (ADR-0068): a field of its own, saved with the draft.
+  await page.getByRole('textbox', { name: 'Titel' }).fill('Website Relaunch');
+  await expect(page.getByTestId('save-state')).toHaveText('Gespeichert', { timeout: 15_000 });
 
   // The preview is the server's PDF, drawn by the viewer; at 1280 px it is hidden until it is asked for.
   await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
@@ -333,7 +336,7 @@ test('the list: tabs by state, "Überfällig" from the due date, search, per row
   const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
   await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
   ids['overdue'] = draft.id;
-  const second = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], dueDate: `${YEAR + 1}-12-31`, lines: [{ name: 'Zweitauftrag', unitPrice: 20_000 }] });
+  const second = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], dueDate: `${YEAR + 1}-12-31`, title: 'Laufende Betreuung der Website samt Donaudampfschifffahrtsgesellschaftskapitänsfotografie', lines: [{ name: 'Zweitauftrag', unitPrice: 20_000 }] });
   await owner.command('invoice.issue', { id: second.id, acknowledgedWarnings: [] });
 
   await page.goto('/invoices');
@@ -347,7 +350,26 @@ test('the list: tabs by state, "Überfällig" from the due date, search, per row
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await page.getByRole('searchbox', { name: 'Suchen' }).fill('moser');
   await expect(table.locator('tbody tr')).toHaveCount(1);
+  // The title stands below the customer and is searched; on the page of the issued invoice it is changed, the PDF keeps the old one.
   await page.getByRole('searchbox', { name: 'Suchen' }).fill('');
+  await expect(table.getByTestId('row-title')).toContainText('Laufende Betreuung');
+  await page.getByRole('tab', { name: 'Alle' }).click();
+  await page.getByRole('searchbox', { name: 'Suchen' }).fill('Relaunch');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.getByTestId('row-title')).toHaveText('Website Relaunch');
+  await table.getByRole('link', { name: `${YEAR}-0001` }).click();
+  await expect(page.getByTestId('document-title-text')).toHaveText('Website Relaunch');
+  await page.getByRole('button', { name: 'Titel ändern' }).click();
+  await expect(page.getByRole('textbox', { name: 'Titel' })).toBeFocused();
+  await page.getByRole('textbox', { name: 'Titel' }).fill('Neue Website');
+  await captureScreen(page, '87b-invoice-title-form', { fullPage: false });
+  await page.getByRole('textbox', { name: 'Titel' }).press('Enter');
+  await expect(page.getByTestId('document-title-text')).toHaveText('Neue Website');
+  await expect(page.getByTestId('title-not-printed')).toContainText('„Website Relaunch“');
+  await captureScreen(page, '87c-invoice-title-changed', { fullPage: false });
+  await page.goto('/invoices?tab=all&q=Neue%20Website');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await page.goto('/invoices');
 
   await page.getByRole('tab', { name: 'Überfällig' }).click();
   await expect(page.getByTestId('invoice-table').locator('tbody tr')).toHaveCount(1);
