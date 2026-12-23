@@ -391,7 +391,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     if (hasErrors(issues)) {
       throw new InvoicingError('validation_failed', `The document cannot be issued: ${describeIssues(issues.filter((issue) => issue.severity === 'error'))}`);
     }
-    const open = issues.filter((issue) => issue.severity === 'warning' && !acknowledged.includes(issue.id));
+    const open = issues.filter((issue) => issue.severity === 'warning' && issue.advisory !== true && !acknowledged.includes(issue.id));
     if (open.length > 0) {
       throw new InvoicingError(
         'warnings_not_acknowledged',

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "1e6025a55efda6f2";
+export const GENERATED_COMMANDS_VERSION = "034588a39db2b864";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4019,6 +4019,7 @@ export interface CommandTypes {
       warnings: {
         id: string;
         severity: "error" | "warning";
+        advisory?: boolean;
         path: string;
         messageKey: string;
         message: {
@@ -5603,6 +5604,7 @@ export interface CommandTypes {
       issues: {
         id: string;
         severity: "error" | "warning";
+        advisory?: boolean;
         path: string;
         messageKey: string;
         message: {
@@ -9564,6 +9566,7 @@ export interface CommandTypes {
       issues: {
         id: string;
         severity: "error" | "warning";
+        advisory?: boolean;
         path: string;
         messageKey: string;
         message: {
@@ -11865,6 +11868,7 @@ export interface CommandTypes {
       issues: {
         id: string;
         severity: "error" | "warning";
+        advisory?: boolean;
         path: string;
         messageKey: string;
         message: {

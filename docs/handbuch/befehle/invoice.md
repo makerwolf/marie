@@ -1577,6 +1577,7 @@ Eingabe:
   issues: {
     id: string;
     severity: "error" | "warning";
+    advisory?: boolean;
     path: string;
     messageKey: string;
     message: {
@@ -4099,6 +4100,7 @@ Eingabe:
   issues: {
     id: string;
     severity: "error" | "warning";
+    advisory?: boolean;
     path: string;
     messageKey: string;
     message: {

@@ -5,6 +5,9 @@ wenn der Betreiber es eingeschaltet hat, das Lesen eines Dokuments durch ein Mod
 oder in Ihrem Netz läuft. In beiden Fällen sind die Werte ein Vorschlag: Der Beleg steht auf **Zu prüfen**, und Sie
 vergleichen ihn mit dem Dokument. Nichts wird von selbst bereit oder gebucht.
 
+Welche Angaben zu Empfänger und Ansprechpersonen in der E-Rechnung Ihrer Ausgangsrechnungen stehen, steht unter
+[Ansprechperson und Ihre Referenz](rechnungen.md#ansprechperson-und-ihre-referenz).
+
 ## Wo Sie es finden
 
 Es gibt keine eigene Seite. Beides erscheint auf der Prüfseite eines Belegs (**Belege**, `g` dann `r`, einen Beleg

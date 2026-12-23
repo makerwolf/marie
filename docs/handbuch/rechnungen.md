@@ -90,6 +90,8 @@ Jahre nachholen](import-sevdesk.md#rechnungen-abgeschlossener-jahre-nachholen).
 | Feld | Bedeutung |
 |---|---|
 | **Kunde** | Name, UID-Nummer oder Ort eintippen; **Neuer Kontakt** legt einen Kontakt an, **Kontakt bearbeiten** öffnet ihn |
+| **Ansprechperson** | steht unter dem Kunden; siehe [Ansprechperson und Ihre Referenz](#ansprechperson-und-ihre-referenz) |
+| **Ihre Referenz** | was der Kunde auf der Rechnung genannt haben möchte, siehe unten |
 | **Rechnungsnummer** | bleibt leer, wird beim Ausstellen vergeben |
 | **Rechnungsdatum** | |
 | **Leistungsdatum** / **Leistungszeitraum** | der Tag der Lieferung oder Leistung, bei einem Zeitraum **von** und **bis**; er wählt den Steuersatz |
@@ -103,6 +105,31 @@ Jahre nachholen](import-sevdesk.md#rechnungen-abgeschlossener-jahre-nachholen).
 | Art des Dokuments | **Rechnung**, **Anzahlungsrechnung** oder **Schlussrechnung**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md) |
 
 Rechnungen in Fremdwährung gibt es noch nicht; der Server meldet das beim Speichern.
+
+### Ansprechperson und Ihre Referenz
+
+Unter **Ansprechperson** wählen Sie **Keine** oder eine der nicht archivierten
+[Ansprechpersonen](kontakte.md#ansprechpersonen) des Kunden; **Neue Ansprechperson** legt eine an und wählt sie
+gleich aus. Wechseln Sie den Kunden, steht wieder **Keine** da. Auf dem Dokument steht unter dem Namen des
+Kunden „z. Hd.“ mit dem Namen der Person, ohne Namen mit ihrer Abteilung.
+
+**Ihre Referenz** (höchstens 200 Zeichen) ist zum Beispiel eine Bestellnummer, eine Kostenstelle oder eine
+Leitweg-ID. Beim Wählen des Kunden wird das Feld mit dessen **Referenz des Kunden** gefüllt, wenn es leer ist
+oder noch die Referenz des vorigen Kunden enthält. Auf dem Dokument steht sie als „Ihre Referenz“ bei den
+Belegdaten. Beide Zeilen lassen sich im [Layout](layouts.md) ausschalten; in der E-Rechnung stehen die Angaben
+trotzdem.
+
+Beim Ausstellen werden Ansprechperson und Referenz mit dem Kunden eingefroren. Die E-Rechnung enthält:
+
+| Angabe | Woher |
+|---|---|
+| Referenz des Käufers | **Ihre Referenz** |
+| Ansprechperson des Käufers mit Telefon und E-Mail-Adresse | die gewählte Ansprechperson |
+| Elektronische Adresse des Käufers | die **Adresse für E-Rechnungen** des Kontakts, sonst seine **E-Mail-Adresse** |
+| Ihre Kontaktangaben | **Ansprechperson für Rechnungen** (sonst der Firmenname), **Telefon** und **E-Mail-Adresse** aus [Meine Firma](einstellungen.md#meine-firma) |
+
+Ein Stornobeleg übernimmt die Angaben der Rechnung. Wird ein Angebot in eine Rechnung umgewandelt, kommt die
+Ansprechperson mit, und **Ihre Referenz** kommt vom Kontakt.
 
 ### Der Titel
 
@@ -190,6 +217,9 @@ das Ausstellen) oder ein **Hinweis**.
 
 - **Zur Stelle** springt zum Feld, **Zu „Meine Firma“** oder **Zum Kontakt** zu den fehlenden Angaben.
 - Hinweise müssen Sie mit **Zur Kenntnis genommen** bestätigen, bevor die Rechnung ausgestellt werden kann.
+- Bei einem Unternehmen in Deutschland weist MARIE darauf hin, wenn keine elektronische Adresse oder keine
+  Referenz da ist: Empfänger, die XRechnung verlangen, weisen die Datei ohne sie ab. Ausstellen können Sie
+  trotzdem, ohne diese beiden Hinweise zu bestätigen.
 - Zu jeder Meldung steht die **Rechtsgrundlage** samt Quelle, dem Lesedatum und dem Vermerk, ob eine
   Steuerberatung sie geprüft hat („Nicht von einer Steuerberatung geprüft“) oder ob es eine rein technische
   Prüfung ist.

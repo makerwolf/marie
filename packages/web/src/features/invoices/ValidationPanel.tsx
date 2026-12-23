@@ -62,7 +62,7 @@ function IssueRow({
             {t('invoice.issue.gotoContact')}
           </Link>
         ) : null}
-        {issue.severity === 'warning' && (
+        {issue.severity === 'warning' && issue.advisory !== true && (
           <label className="check">
             <input type="checkbox" checked={acknowledged} disabled={disabled} onChange={() => onToggle(issue.id)} />
             <span>{t('invoice.issue.acknowledge')}</span>

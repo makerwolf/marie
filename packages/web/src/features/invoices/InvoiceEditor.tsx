@@ -363,7 +363,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   };
 
   const errorCount = validation.data?.issues.filter((issue) => issue.severity === 'error').length ?? 0;
-  const warnings = validation.data?.issues.filter((issue) => issue.severity === 'warning') ?? [];
+  // An advisory warning is shown and not acknowledged.
+  const warnings = validation.data?.issues.filter((issue) => issue.severity === 'warning' && issue.advisory !== true) ?? [];
   const unacknowledged = warnings.filter((issue) => !acknowledged.has(issue.id));
   // Acknowledgements of warnings that are gone are dropped: only what the server still raises can be acknowledged.
   const liveAcknowledged = useMemo(() => new Set([...acknowledged].filter((ack) => warnings.some((warning) => warning.id === ack))), [acknowledged, warnings]);
