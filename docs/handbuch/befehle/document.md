@@ -75,6 +75,7 @@ Eingabe:
   warnings: {
     id: string;
     severity: "error" | "warning";
+    advisory?: boolean;
     path: string;
     messageKey: string;
     message: {

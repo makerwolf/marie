@@ -261,3 +261,9 @@ export function formatRate(basisPoints: number): string {
   const fraction = String(basisPoints % 100).padStart(2, '0').replace(/0+$/, '');
   return `${Math.trunc(basisPoints / 100)}${fraction === '' ? '' : `.${fraction}`}`;
 }
+
+/**
+ * Whether recipients in a country may demand XRechnung, which refuses a file without an electronic address of the buyer and a buyer reference (ADR-0071).
+ * Germany only; the knowledge about the format lives here, not in the country-neutral packages.
+ */
+export const mayDemandXRechnung = (buyerCountry: string): boolean => buyerCountry === 'DE';

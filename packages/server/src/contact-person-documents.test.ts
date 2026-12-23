@@ -103,6 +103,8 @@ describe('contact person and buyer reference on documents (in memory)', () => {
       ['buyer_electronic_address_missing@buyer', 'warning'],
       ['buyer_reference_missing@buyerReference', 'warning'],
     ]);
+    // for information only: the issue goes through without acknowledging them
+    await run(env, 'invoice.issue', { id: (await draft({ contactId: german['id'] }))['id'] });
     const complete = await newContact({ name: 'Voll GmbH', country: 'DE', city: 'Berlin', postalCode: '10115', vatId: 'DE123456789', email: 'r@voll.example' });
     expect(await codes(complete['id'], { buyerReference: 'PO 1' })).toEqual([]);
     expect(await codes(contact['id'], { buyerReference: null })).toEqual([]);

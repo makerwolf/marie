@@ -39,6 +39,7 @@ import {
 } from './repository.js';
 import { effectiveLayoutOf } from './layout-choice.js';
 import { buyerParty, electronicAddressOf, factsOf, sellerParty, type DocumentView } from './snapshot.js';
+import { mayDemandXRechnung } from '@marie/einvoice';
 import { computeDocumentAmounts, discountOf, type DocumentDiscountInput, type LineInput, type PriceMode } from './totals.js';
 import { LINE_NAME_MAX, documentOutput, lineInput, parseQuantity, quantityString, totalsOutput, type issueOutput } from './schemas.js';
 
@@ -409,8 +410,8 @@ export async function checkDocument(
  * writes (Factur-X, EN 16931) is valid without them, so these are warnings.
  */
 export function germanBuyerWarnings(contact: Pick<ContactRecord, 'isBusiness' | 'country' | 'email' | 'eInvoiceAddress' | 'eInvoiceAddressScheme'>, buyerReference: string | null | undefined): IssueOutput[] {
-  if (!contact.isBusiness || contact.country !== 'DE') return [];
-  return [
+  if (!contact.isBusiness || contact.country === null || !mayDemandXRechnung(contact.country)) return [];
+  const missing = [
     ...(electronicAddressOf(contact) !== undefined ? [] : [technical('warning', 'buyer', 'buyer_electronic_address_missing',
       'Für den Kunden in Deutschland ist keine elektronische Adresse erfasst (Adresse für E-Rechnungen oder E-Mail-Adresse). Empfänger, die XRechnung verlangen, weisen die Datei ohne sie ab.',
       'No electronic address is stored for the customer in Germany (address for e-invoices or e-mail address). Recipients who take XRechnung refuse a file without one.')]),
@@ -418,6 +419,7 @@ export function germanBuyerWarnings(contact: Pick<ContactRecord, 'isBusiness' | 
       'Die Referenz des Kunden („Ihre Referenz“) fehlt. Empfänger in Deutschland, die XRechnung verlangen, weisen die Datei ohne sie ab.',
       "The customer's reference (\"Your reference\") is missing. Recipients in Germany who take XRechnung refuse a file without it.")]),
   ];
+  return missing.map((issue) => ({ ...issue, advisory: true }));
 }
 
 export const hasErrors = (issues: readonly IssueOutput[]): boolean => issues.some((issue) => issue.severity === 'error');

@@ -247,6 +247,8 @@ export const issueOutput = z.object({
   /** `messageKey@path`: what to pass in `acknowledgedWarnings`. */
   id: z.string(),
   severity: z.enum(['error', 'warning']),
+  /** A warning that is for information only: issuing does not ask for it in `acknowledgedWarnings`. */
+  advisory: z.boolean().optional(),
   path: z.string(),
   messageKey: z.string(),
   /** By locale. */
