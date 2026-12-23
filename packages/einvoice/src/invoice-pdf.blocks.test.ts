@@ -175,10 +175,30 @@ describe('the information block at the bottom (2026-12-23)', () => {
   it('ends at the lower edge of a free frame', async () => {
     const top = await texts(info(right));
     const low = await texts(bottom(right));
-    expect(lowest(facts(low.drawn, inFrame))).toBeCloseTo(130, 1);
     expect(highest(facts(low.drawn, inFrame))).toBeGreaterThan(highest(facts(top.drawn, inFrame)) + 5);
     expect(only(low.report, 'infoBlock')).toMatchObject({ yMm: 50, heightMm: 80 });
-    expect(only(low.report, 'title').yMm).toBeGreaterThan(130);
+    // The frame reaches below the title: the title stays where it stands with `top`, and the facts end just above it.
+    const title = only(low.report, 'title').yMm;
+    expect(title).toBeCloseTo(only(top.report, 'title').yMm, 5);
+    expect(lowest(facts(low.drawn, inFrame))).toBeLessThan(title);
+    expect(lowest(facts(low.drawn, inFrame))).toBeGreaterThan(title - 3);
+  });
+
+  it('never moves what follows the block (the owner, 2026-12-23)', async () => {
+    // A frame that ends shortly above the title and is not full: the facts end at its lower edge.
+    const short: FreeFrame = { ...right, yMm: 40, maxHeightMm: 57 };
+    const top = await texts(info(short, 'spread'));
+    const low = await texts(bottom(short, 'spread'));
+    expect(lowest(facts(low.drawn, inFrame))).toBeCloseTo(97, 1);
+    for (const element of ['title', 'table']) expect(only(low.report, element).yMm).toBeCloseTo(only(top.report, element).yMm, 5);
+    // In its place, and with frames that are full, too small, or reach far down.
+    for (const free of [undefined, { ...right, maxHeightMm: 10 }, { ...right, yMm: 92, maxHeightMm: 30 }, right]) {
+      for (const arrangement of ['above', 'beside', 'spread'] as const) {
+        const a = await texts(info(free, arrangement));
+        const b = await texts(bottom(free, arrangement));
+        expect(only(b.report, 'title').yMm).toBeCloseTo(only(a.report, 'title').yMm, 5);
+      }
+    }
   });
 
   it('ends every column at the lower edge', async () => {
@@ -189,7 +209,11 @@ describe('the information block at the bottom (2026-12-23)', () => {
     for (const entry of drawn.filter((one) => one.top >= 92 && one.bottom <= 112.01)) columns.set(Math.round(entry.x), Math.max(columns.get(Math.round(entry.x)) ?? 0, entry.bottom));
     expect(entries.length).toBeGreaterThan(1);
     expect(columns.size).toBeGreaterThan(1);
-    for (const end of columns.values()) expect(end).toBeCloseTo(112, 1);
+    // All columns end on one line: at the lower edge, or (here, the frame is nearly full) just above the title, which does not move.
+    const ends = [...columns.values()];
+    for (const end of ends) expect(end).toBeCloseTo(ends[0] as number, 1);
+    expect(ends[0]).toBeGreaterThan(111);
+    expect(ends[0]).toBeLessThanOrEqual(112.01);
   });
 
   it('grows upwards when it does not fit, but not into the address field or off the page', async () => {

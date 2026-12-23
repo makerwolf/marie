@@ -119,7 +119,8 @@ und die UID fehlt nie auf dem Beleg. Die UID des Kunden steht immer im Block. Be
 - **Vertikale Ausrichtung**: **Oben** ist der Standard. **Unten (wächst nach oben)** setzt die letzte Angabe an die
   Unterkante des Rahmens; reicht er nicht, wächst der Block nach oben (höchstens bis zum Seitenrand oder zum Anschriftfeld
   darüber, danach nach unten). Ohne freie Position ist die Unterkante die des Anschriftfelds; ist der Block höher als der
-  Platz daneben, bleibt er, wie er bei Oben steht. Jedes Layout hat seine eigene Einstellung.
+  Platz daneben, bleibt er, wie er bei Oben steht. Titel und Tabelle bleiben dabei, wo sie bei Oben stehen: reicht der
+  Rahmen tiefer als der Titel, enden die Angaben knapp über dem Titel. Jedes Layout hat seine eigene Einstellung.
 - **Bezeichnung und Wert** haben drei Anordnungen: **Untereinander** (die Bezeichnung klein und grau über dem Wert),
   **Nebeneinander** (die Bezeichnung klein vor dem Wert, beide auf einer Zeile) und **Links und rechts** (die
   Bezeichnung am linken Rand, der Wert rechtsbündig am rechten Rand der Spalte, beide in der Größe der Werte; die
