@@ -6,6 +6,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **The questions of an upload come with the upload**: the page "Belege" no longer shows the choice between expense and income and the field
+  "Was ist das für ein Beleg?" above the list. Files dragged onto the page are dropped on one of two areas, "Als Ausgabe ablegen" or "Als
+  Einnahme ablegen"; without dragging, "Einnahme hochladen" stands beside "Beleg hochladen". What the document is for is asked per file after
+  the upload, where a model reads it. A hint for all files of one upload is gone.
+
 - **Contact persons**: a contact now holds the people and departments you work with, each with a function, an e-mail address and a telephone
   number of its own, and the search of the contacts finds the company by them. A contact also takes the address at which the customer wants
   e-invoices and the reference the customer wants on every invoice. Documents, the e-invoice and sending do not use them yet (ADR-0071,
