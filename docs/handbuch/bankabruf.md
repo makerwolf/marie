@@ -16,7 +16,8 @@ Bank geschieht auf der eigenen Seite Ihrer Bank; MARIE sieht Ihre Anmeldedaten n
 - Die Verbindung und der Abruf: auf der Seite **Bank** hinter der Schaltfläche **Verbindung zur Bank** oben auf
   der Seite, für das gewählte Bankkonto ([bank.md](bank.md)). Sie öffnet und schließt den Block darunter. Von
   selbst geöffnet ist er, wenn die Verbindung Sie braucht: Sie muss erneuert werden, die Zustimmung läuft bald ab
-  oder ist abgelaufen, oder der Abruf ist pausiert.
+  oder ist abgelaufen, oder der Abruf ist pausiert. **Jetzt abrufen** steht oben auf der Seite, neben dieser
+  Schaltfläche; der Block muss dafür nicht offen sein.
 - Zum Verbinden gibt es außerdem einen Einstieg an jedem Bankkonto mit IBAN unter **Einstellungen**,
   **Bankkonten**, und im Schritt für die Bankkonten des Imports ([import-sevdesk.md](import-sevdesk.md)); nach
   der Bestätigung der Bank landen Sie auf der Seite **Bank**.
@@ -67,8 +68,9 @@ erneuern und beenden können nur Personen, keine Agenten.
 
 ## Abrufen
 
-- **Jetzt abrufen** holt sofort die gebuchten Bewegungen. MARIE fragt ab fünf Tage vor der neuesten bereits
-  abgerufenen Buchung, höchstens 89 Tage zurück, und legt nur Neues an. Das Ergebnis steht daneben: **n neue
+- **Jetzt abrufen** (oben auf der Seite **Bank**, solange die Verbindung aktiv ist) holt sofort die gebuchten
+  Bewegungen. MARIE fragt ab fünf Tage vor der neuesten bereits
+  abgerufenen Buchung, höchstens 89 Tage zurück, und legt nur Neues an. Das Ergebnis steht unter den Schaltflächen: **n neue
   Bewegungen**, **Keine neuen Bewegungen**, dazu **schon bekannt**, **noch nicht gebucht** (noch nicht gebuchte
   Einträge der Bank werden nicht übernommen) und **vor dem ersten Tag**.
 - Außerdem ruft der Server jede aktive Verbindung etwa alle zwölf Stunden von selbst ab. Nach einer Ablehnung

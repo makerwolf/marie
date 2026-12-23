@@ -338,34 +338,6 @@ function FetchOutcome({ result, currency }: { result: FetchResult; currency: str
   );
 }
 
-/** "Jetzt abrufen" with its result. The result sits in a live region that is on the page before the first fetch, so it is announced. */
-function FetchAction({ account, active }: { account: BankAccount; active: boolean }) {
-  const { t } = useI18n();
-  const refresh = useRefreshBank();
-  const fetchNow = useMutation({
-    mutationFn: () => callCommand('bank_connection.fetch', { bankAccountId: account.id }),
-    // Also after a refusal: the connection may have changed (needs the person), and the lists show what the bank gave.
-    onSettled: async () => {
-      await refresh();
-    },
-  });
-  return (
-    <div className="stack-sm">
-      {active && (
-        <div className="cluster">
-          <button type="button" className="btn btn-primary" disabled={fetchNow.isPending} aria-busy={fetchNow.isPending} onClick={() => !fetchNow.isPending && fetchNow.mutate()} data-testid="connection-fetch">
-            {fetchNow.isPending ? t('bankFetch.running') : t('bankFetch.now')}
-          </button>
-        </div>
-      )}
-      <div role="status" aria-live="polite" className="stack-sm">
-        {fetchNow.data !== undefined && !fetchNow.isPending && <FetchOutcome result={fetchNow.data} currency={account.currency} />}
-      </div>
-      {fetchNow.error !== null && <ErrorNotice error={fetchNow.error} />}
-    </div>
-  );
-}
-
 /** "Letzter Abruf: <when> – <result in words>"; nothing before the first fetch. */
 function LastFetch({ connection }: { connection: BankConnectionInfo }) {
   const { t, dateTime, has } = useI18n();
@@ -396,9 +368,69 @@ export function useBankConnection(bankAccountId: string | undefined) {
 }
 
 /**
+ * "Jetzt abrufen" of one bank account. The button stands in the page header and the result on the page, so the page holds
+ * the call. `shown`: the connection is active, the fetch is available and the person may write connections.
+ */
+export function useBankFetch(bankAccountId: string | undefined) {
+  const canWrite = useCan('bank_connections:write');
+  const state = useBankConnection(bankAccountId);
+  const refresh = useRefreshBank();
+  const fetchNow = useMutation({
+    // Another account is another call: the change of the key drops what the call before showed.
+    mutationKey: ['bank_connection.fetch', bankAccountId],
+    mutationFn: (id: string) => callCommand('bank_connection.fetch', { bankAccountId: id }),
+    // Also after a refusal: the connection may have changed (needs the person), and the lists show what the bank gave.
+    onSettled: async () => {
+      await refresh();
+    },
+  });
+  // The reset after a change of the key comes one render late.
+  const own = bankAccountId !== undefined && fetchNow.variables === bankAccountId;
+  const pending = own && fetchNow.isPending;
+  return {
+    shown: canWrite && state !== undefined && state.available && state.connection?.status === 'active',
+    pending,
+    run: () => {
+      if (bankAccountId !== undefined && !pending) fetchNow.mutate(bankAccountId);
+    },
+    result: own && !pending ? fetchNow.data : undefined,
+    error: own ? fetchNow.error : null,
+  };
+}
+
+export type BankFetch = ReturnType<typeof useBankFetch>;
+
+export function BankFetchButton({ fetch }: { fetch: BankFetch }) {
+  const { t } = useI18n();
+  if (!fetch.shown) return null;
+  return (
+    <button type="button" className="btn" disabled={fetch.pending} aria-busy={fetch.pending} onClick={fetch.run} data-testid="connection-fetch">
+      {fetch.pending ? t('bankFetch.running') : t('bankFetch.now')}
+    </button>
+  );
+}
+
+/**
+ * The result of a fetch on the page. The live region is there before the first fetch, so the result is announced; while it
+ * is empty it takes no room. A result stays where the fetch itself took the button away (the connection needs the person).
+ */
+export function BankFetchResult({ fetch, currency }: { fetch: BankFetch; currency: string }) {
+  return (
+    <>
+      {(fetch.shown || fetch.result !== undefined) && (
+        <div role="status" aria-live="polite" className={`stack-sm ${styles['fetchResult']}`}>
+          {fetch.result !== undefined && <FetchOutcome result={fetch.result} currency={currency} />}
+        </div>
+      )}
+      {fetch.error !== null && <ErrorNotice error={fetch.error} />}
+    </>
+  );
+}
+
+/**
  * The connection of one bank account to its bank, on the bank page. It shows nothing where the installation has no fetch
- * set up and the account never had a connection, so the page stays as it was. While `hidden` it stays mounted, so a running
- * fetch and its result are still there when it is opened again.
+ * set up and the account never had a connection, so the page stays as it was. While `hidden` it stays mounted, so an open
+ * dialog or a running renewal is not lost.
  */
 export function BankConnectionPanel({ id, hidden, account, statements }: { id: string; hidden: boolean; account: BankAccount; statements: Parameters<typeof proposeFetchFrom>[0] }) {
   const { t, date } = useI18n();
@@ -451,7 +483,6 @@ export function BankConnectionPanel({ id, hidden, account, statements }: { id: s
         </Alert>
       )}
       {open && connection !== null && <LastFetch connection={connection} />}
-      {open && canAct && <FetchAction account={account} active={connection.status === 'active'} />}
       {consent.kind === 'soon' && (
         <Alert kind="warn" live={false}>
           <span data-testid="consent-soon">{t('bankConn.consent.soon', { days: consent.days })}</span>
