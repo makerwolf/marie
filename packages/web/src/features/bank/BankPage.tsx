@@ -10,7 +10,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { BANK_FILTER_OPTIONS, BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankAccount, type BankView, type TxFilter } from './bankModel';
 import { useBankAccounts } from './bankQueries';
 import { isBatchOfXml } from './batchModel';
-import { BankConnectionPanel, useBankConnection } from './BankConnection';
+import { BankConnectionPanel, BankFetchButton, BankFetchResult, useBankConnection, useBankFetch } from './BankConnection';
 import { StatementBatchImport } from './StatementBatchImport';
 import { StatementImport, WarningList, type ImportSource } from './StatementImport';
 import { StatementList } from './StatementList';
@@ -134,6 +134,7 @@ export function BankPage({ search }: { search: BankSearch }) {
   // one account. Opening by itself counts as open from then on: the block does not vanish under a person who has just renewed.
   const connectionId = useId();
   const connection = useBankConnection(shownAccountId);
+  const bankFetch = useBankFetch(shownAccountId);
   const [connectionChoice, setConnectionChoice] = useState<{ accountId: string | undefined; open?: boolean }>({ accountId: shownAccountId });
   if (connectionChoice.accountId !== shownAccountId) setConnectionChoice({ accountId: shownAccountId });
   else if (connectionChoice.open === undefined && connection?.attention === true) setConnectionChoice({ accountId: shownAccountId, open: true });
@@ -333,6 +334,7 @@ export function BankPage({ search }: { search: BankSearch }) {
                   {canTransfer && <TaxAccountTransferButton />}
                 </>
               )}
+              <BankFetchButton fetch={bankFetch} />
               {connection !== undefined && (
                 <button
                   type="button"
@@ -372,6 +374,7 @@ export function BankPage({ search }: { search: BankSearch }) {
             <span>{t('bank.inactive')}</span>
           </Alert>
         )}
+        <BankFetchResult key={`fetch-${account.id}`} fetch={bankFetch} currency={account.currency} />
         <ConnectionSection key={account.id} id={connectionId} hidden={!connectionShown} account={account} />
         <HeadStrip bankAccountId={account.id} currency={account.currency} />
         {note === 'one' && (
