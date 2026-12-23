@@ -10,7 +10,7 @@ import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { isClearProposal } from './clear-proposal.js';
 import { entryOutput, entrySuggestionsOf } from './entry-suggest.js';
-import { forwardSuggestion, loadCandidatePool, remittancesOf, settleProposalOutput, settleProposalView, settlementProposals, suggestionOutput } from './matching.js';
+import { forwardSuggestion, loadCandidatePool, remittancesOf, settleProposalOutput, settleProposalView, settlementProposals, suggestionCharges, suggestionOutput } from './matching.js';
 import { findNumber } from './suggest.js';
 import { seriesProposalFor } from './series-proposals-core.js';
 import { deriveState } from './state.js';
@@ -122,6 +122,7 @@ export async function computeStrongProposals(
           documentCurrency: candidate.currency,
           baseCurrency,
           linkCount: links.length,
+          needsCharges: reasons.some((reason) => reason.code === 'amount_equal_with_charges'),
         }),
         kind: 'document',
         suggestion: {
@@ -135,6 +136,7 @@ export async function computeStrongProposals(
           ...(candidate.receiptDirection !== undefined && { receiptDirection: candidate.receiptDirection }),
           step,
           reasons: reasons.map((reason) => ({ ...reason })),
+          charges: suggestionCharges(candidate, reasons, forward.charges),
           strong: true,
         },
       });
@@ -158,6 +160,7 @@ export function registerBankStrongProposalCommands(registry: CommandRegistry, co
         'The same rules as those three commands; the entry beats the others when it fits at least as well, then the collective payment beats the single document. ' +
         'Left out: a transaction with a `taxOffice`, `privateProposal` or `seriesProposal` (they have their own commands), and every transaction whose document or entry is also the proposal of another transaction (ambiguous). ' +
         'A kind of proposal is left out silently when the caller lacks its scope: invoices need invoices:read, receipts receipts:read, entries ledger:read. ' +
+        'A suggestion with `charges` (the bank\'s own, named in the text) is confirmed with bank_transaction.match {…, charges: {amount}}, and is never clear. ' +
         'The `clear` flag marks the clearest case (a document whose number stands in the text of the movement, the same amount, no other candidate, base currency, the movement untouched): an organization may let those be booked by themselves (bank_settings.set). Nothing is matched or booked here: confirm with bank_transaction.match {invoiceId | receiptId | entryId} or bank_transaction.settle, then post the draft with journal.post. ' +
         'Optionally of one bank account; looks at most `limit` open transactions, newest first (as the list shows them); `capped` says there were more. ' + THIRD_PARTY,
       input: z.object({ bankAccountId: id.optional(), limit: z.int().min(1).max(200).default(200) }),

@@ -5,6 +5,7 @@
 import type { HandlerContext } from '@marie/core';
 import { BANK_ACCOUNT_STORE, type BankAccount } from '@marie/ledger';
 import { z } from 'zod';
+import { chargesOf } from './charges.js';
 import { BANK_STATEMENT_STORE, BankError, type BankMatchView, type BankStatementRepository, type BankTransactionRecord } from './repository.js';
 import { deriveState } from './state.js';
 
@@ -56,6 +57,8 @@ export const transactionOutput = z.object({
   matchedAmount: minor,
   /** The amount less the matched amount, signed like the amount. */
   openAmount: minor,
+  /** What the bank's text names as its charges, positive; null when none or partly linked. */
+  charges: minor.nullable(),
   links: z.array(linkOutput),
   /** A link that counts (not a reversed one) was made by the rule of clear proposals. */
   automatic: z.boolean(),
@@ -95,6 +98,7 @@ export function toTransaction(record: BankTransactionRecord, startDates: Readonl
     ...rest,
     details: record.details.map((detail) => ({ ...detail })),
     ...derived,
+    charges: chargesOf(record, derived.openAmount),
     automatic: links.some((link) => link.automatic && link.entryStatus !== 'reversed'),
     links: links.map((link) => ({
       entryId: link.entryId,
