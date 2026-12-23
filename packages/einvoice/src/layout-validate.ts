@@ -294,7 +294,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   oneOf(payment, 'scanToPayPlace', 'payment.scanToPayPlace', SIDES);
 
   const footer = bag(input, 'footer', 'footer');
-  onlyKeys(footer, 'footer', ['columns', 'onEveryPage', 'pageNumbers', 'columnFrames']);
+  onlyKeys(footer, 'footer', ['columns', 'onEveryPage', 'pageNumbers', 'columnFrames', 'columnAlign']);
   flag(footer, 'onEveryPage', 'footer.onEveryPage');
   flag(footer, 'pageNumbers', 'footer.pageNumbers');
   const footerFields = new Set<string>();
@@ -302,6 +302,14 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     const frames = footer.columnFrames;
     if (!Array.isArray(frames) || (Array.isArray(footer.columns) && frames.length > footer.columns.length)) add('value_out_of_range', 'footer.columnFrames');
     else (frames as unknown[]).forEach((frame, index) => frame === null || freeObject(frame, `footer.columnFrames.${index}`, true));
+  }
+  if (footer.columnAlign !== undefined) {
+    const aligns = footer.columnAlign;
+    if (!Array.isArray(aligns) || (Array.isArray(footer.columns) && aligns.length > footer.columns.length)) add('value_out_of_range', 'footer.columnAlign');
+    else
+      (aligns as unknown[]).forEach((align, index) => {
+        if (align !== null && align !== 'left' && align !== 'center' && align !== 'right') add('value_out_of_range', `footer.columnAlign.${index}`);
+      });
   }
   const footerColumns = Array.isArray(footer.columns) ? (footer.columns as unknown[]) : undefined;
   if (footerColumns === undefined || footerColumns.length < LAYOUT_RANGES.footerColumns.min || footerColumns.length > LAYOUT_RANGES.footerColumns.max) add('value_out_of_range', 'footer.columns');

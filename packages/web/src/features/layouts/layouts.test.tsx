@@ -660,6 +660,25 @@ describe('free positions in the panel', () => {
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout).not.toHaveProperty('infoBlock'), { timeout: 3000 });
   });
 
+  it('writes the alignment of a footer column and takes it along when the column moves', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument());
+    await openSection(user, 'footer');
+    const select = screen.getByLabelText('Ausrichtung (Spalte 1)');
+    expect(select).toHaveValue('left');
+    await user.selectOptions(select, 'right');
+    const footer = () => api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer;
+    await waitFor(() => expect(footer().columnAlign).toEqual(['right', null, null]), { timeout: 3000 });
+    await user.click(within(screen.getByTestId('footer-column-1')).getByRole('button', { name: 'Spalte 1 nach rechts' }));
+    await waitFor(() => expect(footer().columnAlign).toEqual([null, 'right', null]), { timeout: 3000 });
+    expect(screen.getByLabelText('Ausrichtung (Spalte 2)')).toHaveValue('right');
+    // A removed column takes its alignment with it; without any the key is gone.
+    await user.click(screen.getByRole('button', { name: 'Spalte 2 entfernen' }));
+    await waitFor(() => expect(footer()).not.toHaveProperty('columnAlign'), { timeout: 3000 });
+  });
+
   it('gives a footer column its frame at its own index, and frees the contact block with width and height', async () => {
     const user = userEvent.setup();
     const api = mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));

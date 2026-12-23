@@ -113,6 +113,9 @@ export type FooterField = (typeof FOOTER_FIELDS)[number];
 
 export type FooterItem = { readonly field: FooterField } | { readonly text: string };
 
+/** The text alignment of a footer column. */
+export type FooterAlign = 'left' | 'center' | 'right';
+
 export interface DocumentLayoutV1 {
   readonly schemaVersion: 1;
   readonly page: {
@@ -172,6 +175,11 @@ export interface DocumentLayoutV1 {
     readonly pageNumbers: boolean;
     /** Per footer column: a free frame, or null (or no entry) for a column that keeps its computed place. At most as many entries as columns. */
     readonly columnFrames?: readonly (FreeFrame | null)[] | undefined;
+    /**
+     * Per footer column: the alignment of its lines, or null (or no entry) for the alignment it has without one (left in its place, the anchor
+     * side in a free frame). At most as many entries as columns.
+     */
+    readonly columnAlign?: readonly (FooterAlign | null)[] | undefined;
   };
   readonly followingPages: {
     /** A small logo in the head of the pages after the first. */

@@ -228,6 +228,37 @@ describe('the footer', () => {
     expect(footerText.y).toBeLessThan(find(items, 'Seite 1/1').y);
   });
 
+  it('draws a centred and a right-aligned column further right than a left one; without a value nothing changes', async () => {
+    const columns: DocumentLayoutV1['footer']['columns'] = [[{ text: 'Eins' }], [{ text: 'Zwei' }], [{ text: 'Drei' }]];
+    const plain = await render(invoice, footerLayout(columns));
+    const before = (await readItems(plain)).items;
+    const after = (await readItems(await render(invoice, footerLayout(columns, { columnAlign: ['left', 'center', 'right'] })))).items;
+    expect(find(after, 'Eins').x).toBeCloseTo(find(before, 'Eins').x, 1);
+    expect(find(after, 'Zwei').x).toBeGreaterThan(find(before, 'Zwei').x + 50);
+    expect(find(after, 'Drei').x).toBeGreaterThan(find(before, 'Drei').x + 100);
+    expect(find(after, 'Drei').y).toBeCloseTo(find(before, 'Drei').y, 2);
+    expect(Buffer.from(await render(invoice, footerLayout(columns, { columnAlign: [null, null, null] }))).equals(Buffer.from(plain))).toBe(true);
+  });
+
+  it('applies the chosen alignment in a free frame instead of the anchor side', async () => {
+    const columns: DocumentLayoutV1['footer']['columns'] = [[{ field: 'name' }], [{ text: 'Frei' }]];
+    const columnFrames = [null, { anchor: 'right' as const, xMm: 20, yMm: 260, widthMm: 60, maxHeightMm: 20 }];
+    const anchored = find((await readItems(await render(invoice, footerLayout(columns, { columnFrames })))).items, 'Frei');
+    const left = find((await readItems(await render(invoice, footerLayout(columns, { columnFrames, columnAlign: [null, 'left'] })))).items, 'Frei');
+    expect(left.x).toBeCloseTo((210 - 20 - 60) * MM, 0);
+    expect(anchored.x).toBeGreaterThan(left.x + 100);
+  });
+
+  it('puts the page number below a long right-aligned last column, and nowhere else', async () => {
+    const long = Array.from({ length: 5 }, (_, at) => ({ text: `Zeile ${at + 1}` }));
+    const columns: DocumentLayoutV1['footer']['columns'] = [[{ field: 'name' }, { field: 'address' }], [{ field: 'vatId' }], long];
+    const left = (await readItems(await render(invoice, footerLayout(columns)))).items;
+    const right = (await readItems(await render(invoice, footerLayout(columns, { columnAlign: [null, null, 'right'] })))).items;
+    expect(find(right, 'Seite 1/1').y).toBeGreaterThan(find(right, 'Zeile 5').y + 5);
+    expect(find(right, 'Seite 1/1').y).toBeGreaterThan(find(left, 'Seite 1/1').y);
+    expect(find(right, 'Zeile 1').y).toBeCloseTo(find(left, 'Zeile 1').y, 2);
+  });
+
   it('prints the footer text below the columns when no column holds it, as before', async () => {
     const { items } = await readItems(await render(invoice, MARIE_STANDARD_LAYOUT));
     expect(find(items, 'Gerichtsstand').x).toBeCloseTo(20 * MM, 0);

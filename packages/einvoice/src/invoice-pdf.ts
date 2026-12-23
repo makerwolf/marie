@@ -1024,6 +1024,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const range = doc.bufferedPageRange();
   for (let index = 0; index < range.count; index += 1) {
     doc.switchToPage(range.start + index);
+    // The page number stands at the right edge, below the three lines the right column usually has. A column set to the right reaches that edge,
+    // so when such a column is longer the number moves below it. Without a chosen alignment nothing moves.
+    let pageNumberTop = FOOTER_TOP_STD + FOOTER_ROW * k.footer;
     if (!paper && (m.footer.onEveryPage || index === 0)) {
       rule(FOOTER_TOP - 6, RULE, 0.4);
       let footerBottom = FOOTER_TOP;
@@ -1036,13 +1039,14 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
           for (const block of blocks) {
             if (overflow) break;
             const fitted = fitLines(block.lines, free.width, free.y + free.maxHeight - at, 7, 1.5, 'regular', k.footer);
-            if (fitted.lines.length > 0) at += text(fitted.lines.join('\n'), free.x, at, { k: k.footer, size: 7, color: block.light ? LIGHT : GRAY, width: free.width, align: free.align, lineGap: 1.5 });
+            if (fitted.lines.length > 0) at += text(fitted.lines.join('\n'), free.x, at, { k: k.footer, size: 7, color: block.light ? LIGHT : GRAY, width: free.width, align: m.footerAligns[i] ?? free.align, lineGap: 1.5 });
             overflow = fitted.overflow;
           }
           frame('footerColumn', free.x, free.y, free.width, free.maxHeight, { index: i, page: index + 1, overflow });
           return;
         }
         const x = LEFT + i * (footerColumnWidth + 6);
+        const align = m.footerAligns[i] ?? null;
         let at = FOOTER_TOP;
         let clipped = false;
         for (const block of blocks) {
@@ -1053,10 +1057,11 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
             lines = fitted.lines;
             clipped = fitted.overflow;
           }
-          if (lines.length > 0) at += text(lines.join('\n'), x, at, { k: k.footer, size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
+          if (lines.length > 0) at += text(lines.join('\n'), x, at, { k: k.footer, size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5, ...(align !== null && { align }) });
         }
         frame('footerColumn', x, FOOTER_TOP, footerColumnWidth, at - FOOTER_TOP, { index: i, page: index + 1, overflow: clipped });
         footerBottom = Math.max(footerBottom, at);
+        if (align === 'right' && i === columnCount - 1 && at > pageNumberTop) pageNumberTop = Math.min(at + 1, PAGE_HEIGHT - 12 * k.footer);
       });
       if (!footerTextInColumn && invoice.footerText !== undefined && invoice.footerText !== '') {
         const used = text(invoice.footerText, LEFT, FOOTER_TOP_STD + FOOTER_ROW * k.footer, { k: k.footer, size: 7, color: LIGHT, width: WIDTH - 60 });
@@ -1073,7 +1078,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
       box.draw(free.x, free.y, free.align);
       frame('extra', free.x, free.y, free.width, free.maxHeight, { id: extra.id, kind: extra.kind, page: index + 1, overflow: box.overflow });
     }
-    if (m.footer.pageNumbers) text(`${label(labels, 'page')} ${index + 1}/${range.count}`, RIGHT - 60, FOOTER_TOP_STD + FOOTER_ROW * k.footer, { k: k.footer, size: 7, color: GRAY, width: 60, align: 'right' });
+    if (m.footer.pageNumbers) text(`${label(labels, 'page')} ${index + 1}/${range.count}`, RIGHT - 60, pageNumberTop, { k: k.footer, size: 7, color: GRAY, width: 60, align: 'right' });
   }
 
   if (options.report !== undefined) {

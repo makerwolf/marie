@@ -177,6 +177,21 @@ describe('free positions', () => {
   });
 });
 
+describe('the alignment of the footer columns', () => {
+  const footer = (columnAlign: unknown): unknown => ({ ...MARIE_STANDARD_LAYOUT, footer: { ...MARIE_STANDARD_LAYOUT.footer, columnAlign } });
+
+  it('takes left, center, right and null, also for fewer entries than columns', () => {
+    expect(codes(footer(['left', 'center', 'right']))).toEqual([]);
+    expect(codes(footer([null, 'center']))).toEqual([]);
+  });
+
+  it('refuses another value, more entries than columns and no list', () => {
+    expect(codes(footer(['justify']))).toEqual(['value_out_of_range:footer.columnAlign.0']);
+    expect(codes(footer(['left', 'left', 'left', 'left']))).toEqual(['value_out_of_range:footer.columnAlign']);
+    expect(codes(footer('right'))).toEqual(['value_out_of_range:footer.columnAlign']);
+  });
+});
+
 describe('contrastOnWhite', () => {
   it('is 21 for black and 1 for white', () => {
     expect(contrastOnWhite('#000000')).toBeCloseTo(21, 5);
