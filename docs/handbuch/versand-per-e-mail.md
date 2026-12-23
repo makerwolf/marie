@@ -88,9 +88,9 @@ Die Ansprechperson des Belegs steht in **Kopie (CC)**, wenn sie nicht schon Empf
 Ein **Angebot** geht an die Ansprechperson des Angebots, sonst an die Ansprechpersonen mit dem Häkchen
 **Angebote**, sonst an die E-Mail-Adresse des Kontakts. Niemand steht von selbst in Kopie.
 
-Kontakt und Ansprechpersonen gelten so, wie sie heute gespeichert sind. Archivierte Personen zählen nicht. Hat die
-Ansprechperson des Belegs heute keine Adresse mehr oder ist sie archiviert, nimmt MARIE die Adresse, die bei der
-Ausstellung am Beleg festgehalten wurde. Keine Adresse steht zweimal da, und vorgeschlagen werden höchstens zehn je
+Kontakt und Ansprechpersonen gelten so, wie sie heute gespeichert sind. Archivierte Personen zählen nicht, auch nicht
+die Ansprechperson des Belegs: Ist sie archiviert oder hat sie heute keine Adresse mehr, wird sie nicht vorgeschlagen.
+Die Adresse, die sie bei der Ausstellung hatte, verwendet MARIE dafür nicht. Keine Adresse steht zweimal da, und vorgeschlagen werden höchstens zehn je
 Feld.
 
 Kommt der Vorschlag nicht einfach aus der E-Mail-Adresse des Kontakts, sagt ein Satz unter den Feldern, woher er

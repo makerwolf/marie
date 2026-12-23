@@ -167,15 +167,16 @@ function requireAcknowledged(warnings: readonly IssueOutput[], acknowledged: rea
 
 /**
  * The recipients of ADR-0071 section 5. Contact and marked persons are read as they are now. The document's person too (the address may have
- * been corrected since the issue); without an address there, or archived, the address frozen at the issue is taken.
+ * been corrected since the issue): a person that is archived or has no address now is not proposed, and the address frozen at the issue is
+ * not used in its place (the person may have left).
  */
 async function proposedRecipients(context: HandlerContext, document: DocumentDetail, contact: ContactRecord | undefined): Promise<Recipients> {
   const persons = contact === undefined ? [] : await context.tx.get(CONTACT_STORE).persons(contact.id, false);
   const frozen = document.contactSnapshot?.contactPerson;
   const personId = document.contactPersonId ?? frozen?.id;
   const live = personId == null ? undefined : await context.tx.get(CONTACT_STORE).getPerson(personId);
-  const liveEmail = live === undefined || live.archivedAt !== null ? '' : (live.email?.trim() ?? '');
-  return recipientsOf({ estimate: document.type === 'estimate', contact, persons, documentPersonEmail: liveEmail === '' ? (frozen?.email ?? null) : liveEmail });
+  const liveEmail = live === undefined || live.archivedAt !== null ? null : (live.email ?? null);
+  return recipientsOf({ estimate: document.type === 'estimate', contact, persons, documentPersonEmail: liveEmail });
 }
 
 const domainOf = (mailAddress: string): string => mailAddress.slice(mailAddress.lastIndexOf('@') + 1);
@@ -290,7 +291,7 @@ export function registerMailCommands(registry: CommandRegistry, options: MailCom
         'the name of the attached PDF, and the warnings that must be acknowledged (acknowledgedWarnings) in document.send. ' +
         'Recipients of an invoice or cancellation: to is the contact\'s address for e-invoices if it is an e-mail address (scheme EM), else the contact persons marked forInvoices, else the contact person the document names, else the contact\'s email; ' +
         'cc is the document\'s contact person when not among to. Of an estimate: to is the document\'s contact person, else the persons marked forEstimates, else the contact\'s email; no cc. ' +
-        'Contact and persons are read as they are now; archived persons never count. If the document\'s person has no address now or is archived, the address it had at the issue is taken. ' +
+        'Contact and persons are read as they are now; archived persons never count, the document\'s person included; the address a person had at the issue is not used. ' +
         'document.send does not apply these defaults by itself: pass to and cc.',
       input: z.object({ id }),
       output: sendDefaultsOutput,

@@ -81,17 +81,17 @@ describe('proposed recipients of a document (in memory)', () => {
     expect(await defaults(await estimate(contact['id']))).toMatchObject({ to: ['post@beispiel.example'] });
   });
 
-  it("takes the person's address of today, and the one of the issue without one or when the person is archived", async () => {
-    const contact = await newContact({ email: null });
+  it("takes the person's address of today, and never the one of the issue: a person without an address or archived is not proposed", async () => {
+    const contact = await newContact({ email: 'post@beispiel.example' });
     const anna = await newPerson(contact['id'], { name: 'Anna Berger', email: 'anna@beispiel.example' });
     const issued = await invoice(contact['id'], { contactPersonId: anna['id'] });
     await run(env, 'contact_person.update', { id: anna['id'], name: 'Anna Berger', email: 'neu@beispiel.example' });
     expect((await defaults(issued))['to']).toEqual(['neu@beispiel.example']);
     await run(env, 'contact_person.update', { id: anna['id'], name: 'Anna Berger' });
-    expect((await defaults(issued))['to']).toEqual(['anna@beispiel.example']);
+    expect(await defaults(issued)).toMatchObject({ to: ['post@beispiel.example'], cc: [], toSource: 'contact' });
     await run(env, 'contact_person.update', { id: anna['id'], name: 'Anna Berger', email: 'neu@beispiel.example' });
     await run(env, 'contact_person.archive', { id: anna['id'] });
-    expect(await defaults(issued)).toMatchObject({ to: ['anna@beispiel.example'], toSource: 'document_person', choices: [] });
+    expect(await defaults(issued)).toMatchObject({ to: ['post@beispiel.example'], cc: [], toSource: 'contact' });
   });
 
   it('proposes at most ten recipients, the rest stay among the choices', async () => {

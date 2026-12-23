@@ -1,13 +1,14 @@
 # ADR-0071: A company has contact persons, and a contact has an address for e-invoices
 
-- Status: accepted; slices 1 and 2 built (2026-12-23), slices 3 and 4 are open.
+- Status: accepted; slices 1 to 3 built (2026-12-23), slice 4 (the import) is open.
 - Decided by: the owner asked for persons that belong to a company, each
   with an e-mail address of their own, and for what e-invoices need of them
   (2026-12-23) and, after reading the proposal, for slice 1 to be built
   (the same day), which settles point 1 of "For the owner": entries, not
   linked contacts. The owner then asked for slice 2 without answering points
   2 and 3, so slice 2 prints "z. Hd." and "Ihre Referenz" by default as
-  proposed; point 2 belongs to slice 3, point 4 is open.
+  proposed, and slice 3 the same way: the address for e-invoices first, the
+  person in copy. Point 4 is open.
 - Changes: ADR-0022 (a person of the old system that belongs to an
   organization would no longer come in as a contact of its own, section 6).
 
@@ -316,3 +317,34 @@ Limits:
   switches and of the company field; seen in e2e screenshots (German,
   light), not on a phone, in dark mode or in English; the PDF was looked at
   in a preview picture only. The sentences were not read by the owner.
+
+## As built (2026-12-23, slice 3)
+
+No migration. `document.send.defaults` returns `to`, `cc`, `toSource` and
+`choices` by the rules of section 5
+(`packages/invoicing/src/mail-recipients.ts`); the send dialog starts with
+the proposal, says in a sentence where it came from, and offers every
+other address of the contact and its persons with a button for "An" and
+one for "Kopie".
+
+Limits:
+
+- Contact and persons are read as they are on the day of sending. A
+  person that is archived or has no address is never proposed, the
+  document's person included, and the address a person had at the issue is
+  not used in its place (the person may have left). The snapshot's address
+  is so far used by the XML only.
+- An address for e-invoices of another scheme than `EM` gives no
+  recipient; the next rule applies.
+- At most ten proposed recipients (the limit of `document.send`); the
+  rest stand among the choices.
+- `document.send` applies no defaults by itself: an agent passes `to` and
+  `cc`.
+- The proposed addresses are not checked for their form (the e-mail
+  address of a person is not validated when stored); the dialog refuses a
+  wrong one when sending.
+- Cancellation documents follow the rule of invoices. No e2e of an
+  estimate; seen in e2e screenshots (German, light, desktop and phone
+  width), not with a screen reader, on a real phone or in English; no mail
+  was sent through a real mail server. The sentences were not read by the
+  owner.
