@@ -133,16 +133,32 @@ describe('the button "Verbindung zur Bank"', () => {
     expect(screen.getByTestId('bank-connection')).not.toBeVisible();
   });
 
-  it('keeps the result of a fetch while the block is closed', async () => {
+  it('fetches and shows the result while the block stays closed', async () => {
     mockApi(routes({ available: true, connection: connection({ consentUntil: '2099-01-01' }) }, { 'POST /api/commands/bank_connection.fetch': () => ok(fetched()) }));
     const user = userEvent.setup();
     renderApp('/bank');
-    const toggle = await showPanel();
-    await user.click(screen.getByRole('button', { name: 'Jetzt abrufen' }));
+    await user.click(await screen.findByRole('button', { name: 'Jetzt abrufen' }));
+    expect(await screen.findByTestId('fetch-result')).toBeVisible();
+    expect(screen.getByTestId('connection-toggle')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('bank-connection')).not.toContainElement(screen.getByTestId('fetch-result'));
+  });
+
+  it('drops the result of a fetch when the account changes', async () => {
+    mockApi(
+      routes({ available: true, connection: connection({ consentUntil: '2099-01-01' }) }, {
+        'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [ACCOUNT, { ...ACCOUNT, id: 'ba-2', name: 'Sparkonto' }] }),
+        'POST /api/commands/bank_connection.fetch': () => ok(fetched()),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank');
+    await user.click(await screen.findByRole('button', { name: 'Jetzt abrufen' }));
     await screen.findByTestId('fetch-result');
-    await user.click(toggle);
-    await user.click(toggle);
-    expect(screen.getByTestId('fetch-result')).toBeVisible();
+    await user.selectOptions(screen.getByTestId('bank-account-choice'), 'ba-2');
+    await waitFor(() => expect(screen.queryByTestId('fetch-result')).not.toBeInTheDocument());
+    await user.selectOptions(screen.getByTestId('bank-account-choice'), 'ba-1');
+    await screen.findByRole('button', { name: 'Jetzt abrufen' });
+    expect(screen.queryByTestId('fetch-result')).not.toBeInTheDocument();
   });
 
   it('is there for a person who may only read', async () => {
@@ -588,57 +604,57 @@ describe('fetching now', () => {
   async function fetchOnce(result: unknown, extra: Record<string, Handler> = {}) {
     const api = mockApi(routes({ available: true, connection: active() }, { 'POST /api/commands/bank_connection.fetch': () => ok(result), ...extra }));
     const user = userEvent.setup();
-    await renderPanel();
+    renderApp('/bank');
     await user.click(await screen.findByRole('button', { name: 'Jetzt abrufen' }));
-    return { api, user, panel: await screen.findByTestId('bank-connection') };
+    return { api, user };
   }
 
   it('says how many new movements came and leaves a part of zero out', async () => {
-    const { api, panel } = await fetchOnce(fetched());
-    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent(/^3 neue Bewegungen\.$/u);
+    const { api } = await fetchOnce(fetched());
+    expect(await screen.findByTestId('fetch-result')).toHaveTextContent(/^3 neue Bewegungen\.$/u);
     expect(api.callsTo('POST /api/commands/bank_connection.fetch')[0]?.body).toEqual({ bankAccountId: 'ba-1' });
   });
 
   it('names the parts that were not new, one movement in the singular', async () => {
-    const { panel } = await fetchOnce(fetched({ counts: { ...COUNTS, new: 1, known: 4, pending: 2, beforeFirstDay: 1 } }));
-    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent('1 neue Bewegung (4 schon bekannt, 2 noch nicht gebucht, 1 vor dem ersten Tag).');
+    await fetchOnce(fetched({ counts: { ...COUNTS, new: 1, known: 4, pending: 2, beforeFirstDay: 1 } }));
+    expect(await screen.findByTestId('fetch-result')).toHaveTextContent('1 neue Bewegung (4 schon bekannt, 2 noch nicht gebucht, 1 vor dem ersten Tag).');
   });
 
   it('says how many movements were booked by themselves (ADR-0020)', async () => {
-    const { panel } = await fetchOnce(fetched({ autoBooked: 2, autoRefused: 0, autoBookings: [] }));
-    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent(/^3 neue Bewegungen\. 2 automatisch gebucht\.$/u);
+    await fetchOnce(fetched({ autoBooked: 2, autoRefused: 0, autoBookings: [] }));
+    expect(await screen.findByTestId('fetch-result')).toHaveTextContent(/^3 neue Bewegungen\. 2 automatisch gebucht\.$/u);
   });
 
   it('says there is nothing new', async () => {
-    const { panel } = await fetchOnce(fetched({ status: 'nothing_new', statementId: null, counts: { ...COUNTS, new: 0, known: 5 } }));
-    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent('Keine neuen Bewegungen (5 schon bekannt).');
+    await fetchOnce(fetched({ status: 'nothing_new', statementId: null, counts: { ...COUNTS, new: 0, known: 5 } }));
+    expect(await screen.findByTestId('fetch-result')).toHaveTextContent('Keine neuen Bewegungen (5 schon bekannt).');
   });
 
   it("puts the reason of a failed fetch into words and shows the bank's own words below", async () => {
-    const { panel } = await fetchOnce(fetched({ status: 'failed', statementId: null, failure: { reason: 'limit_reached', message: 'Daily limit.' } }));
-    const result = await within(panel).findByTestId('fetch-result');
+    await fetchOnce(fetched({ status: 'failed', statementId: null, failure: { reason: 'limit_reached', message: 'Daily limit.' } }));
+    const result = await screen.findByTestId('fetch-result');
     expect(result).toHaveTextContent('Der Abruf ist fehlgeschlagen. Die Bank erlaubt heute keine weiteren Abrufe');
-    expect(within(panel).getByText('Daily limit.')).toBeInTheDocument();
+    expect(screen.getByText('Daily limit.')).toBeInTheDocument();
   });
 
   it("does not print MARIE's English text of its own reasons", async () => {
-    const { panel } = await fetchOnce(fetched({ status: 'failed', statementId: null, failure: { reason: 'store_failed', message: 'The entries could not be stored.' } }));
-    expect(await within(panel).findByTestId('fetch-result')).toHaveTextContent('Die Bewegungen konnten nicht gespeichert werden');
-    expect(panel).not.toHaveTextContent('The entries could not');
+    await fetchOnce(fetched({ status: 'failed', statementId: null, failure: { reason: 'store_failed', message: 'The entries could not be stored.' } }));
+    expect(await screen.findByTestId('fetch-result')).toHaveTextContent('Die Bewegungen konnten nicht gespeichert werden');
+    expect(document.body).not.toHaveTextContent('The entries could not');
   });
 
   it("shows the warning of a possible duplicate in MARIE's own sentence", async () => {
-    const { panel } = await fetchOnce(fetched({ warnings: [{ code: 'possible_duplicate', message: '1 new entry equals a stored transaction' }] }));
-    const warning = await within(panel).findByTestId('fetch-warning-possible_duplicate');
+    await fetchOnce(fetched({ warnings: [{ code: 'possible_duplicate', message: '1 new entry equals a stored transaction' }] }));
+    const warning = await screen.findByTestId('fetch-warning-possible_duplicate');
     expect(warning).toHaveTextContent('Mindestens eine neue Bewegung gleicht einer gespeicherten');
-    expect(panel).not.toHaveTextContent('equals a stored');
+    expect(document.body).not.toHaveTextContent('equals a stored');
   });
 
   it('shows the difference of the balance as money', async () => {
-    const { panel } = await fetchOnce(fetched({ warnings: [{ code: 'balance_differs', message: "The bank's booked balance differs by 12.50 EUR" }], balance: { status: 'differs', difference: 1250, note: null } }));
-    const warning = await within(panel).findByTestId('fetch-warning-balance_differs');
+    await fetchOnce(fetched({ warnings: [{ code: 'balance_differs', message: "The bank's booked balance differs by 12.50 EUR" }], balance: { status: 'differs', difference: 1250, note: null } }));
+    const warning = await screen.findByTestId('fetch-warning-balance_differs');
     expect(warning).toHaveTextContent(/weicht um\s+12,50\s*€ von dem Saldo ab/u);
-    expect(panel).not.toHaveTextContent('booked balance');
+    expect(document.body).not.toHaveTextContent('booked balance');
   });
 
   it('cannot be pressed twice while it runs', async () => {
@@ -655,7 +671,7 @@ describe('fetching now', () => {
       }),
     );
     const user = userEvent.setup();
-    await renderPanel();
+    renderApp('/bank');
     const button = await screen.findByRole('button', { name: 'Jetzt abrufen' });
     await user.click(button);
     const busy = await screen.findByRole('button', { name: 'Wird abgerufen …' });
@@ -676,14 +692,21 @@ describe('fetching now', () => {
   });
 
   it('puts a refusal into words', async () => {
-    const { panel } = await fetchOnce(null, { 'POST /api/commands/bank_connection.fetch': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'bank_connection_needs_person', message: 'needs' } } }) });
-    expect(await within(panel).findByText(/verlangt wieder Ihre Zustimmung/u)).toBeInTheDocument();
+    await fetchOnce(null, { 'POST /api/commands/bank_connection.fetch': () => ({ status: 422, body: { error: { reason: 'domain_error', code: 'bank_connection_needs_person', message: 'needs' } } }) });
+    expect(await screen.findByText(/verlangt wieder Ihre Zustimmung/u)).toBeInTheDocument();
   });
 
   it('offers no fetch while the connection needs the person, and keeps the notice', async () => {
     mockApi(routes({ available: true, connection: active({ status: 'needs_person' }) }));
     renderApp('/bank');
     expect(await screen.findByText('Die Verbindung muss erneuert werden')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Jetzt abrufen' })).not.toBeInTheDocument();
+  });
+
+  it('offers no fetch where the installation has none', async () => {
+    mockApi(routes({ available: false, connection: active() }));
+    renderApp('/bank');
+    await screen.findByTestId('connection-paused');
     expect(screen.queryByRole('button', { name: 'Jetzt abrufen' })).not.toBeInTheDocument();
   });
 

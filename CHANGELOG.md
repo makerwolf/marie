@@ -14,7 +14,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   of items and the history of estimates. MARIE does not import them yet; the dry-run report names what your export holds, and the data is
   there for whoever builds the feature (docs/spikes/0035).
 - **The bank connection stands behind a button**: on the page "Bank" the button "Verbindung zur Bank" opens and closes the block. It is open
-  by itself when the connection needs you (renewal, consent ending or ended, fetch paused).
+  by itself when the connection needs you (renewal, consent ending or ended, fetch paused). "Jetzt abrufen" stands at the top of the page, and
+  its result shows below the buttons without opening the block.
 - **A tax code from the tax category of an e-invoice**: a received e-invoice of a supplier abroad that states reverse charge (AE) or an
   intra-Community supply (K) for a line now gets the matching tax code proposed on the review page, marked "Bitte prüfen", also for receipts
   captured before. `receipt.line_proposals` names it with `taxCodeSource` (ADR-0029).
