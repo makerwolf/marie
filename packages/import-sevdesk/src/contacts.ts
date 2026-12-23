@@ -10,6 +10,7 @@
  * Nothing here holds a statement of law, and nothing here is printed: a planned contact holds names and addresses of the account.
  */
 import { createHash } from 'node:crypto';
+import { z } from 'zod';
 import { cleanText, compareIds, flag, idOf, scalarText } from './decimal.js';
 import { clipText, multilineText } from './open-invoices.js';
 import type { Problems } from './reasons.js';
@@ -41,9 +42,36 @@ export interface PlannedContact {
   /** The country of the address is a reference to a table the export does not hold: it is carried, not resolved, and not guessed. */
   readonly countrySourceId: string | null;
   readonly defaultPaymentDays: number | null;
+  /** The address the old system marks for invoices (an e-mail address, scheme `EM`); `null`: none. */
+  readonly eInvoiceAddress: string | null;
+  /** `buyerReference` of the contact (the field of the public API description of the old system; not seen in a real export). */
+  readonly buyerReference: string | null;
+  /** A person whose `parent` is a planned organisation: that organisation's source id; else `null`. */
+  readonly organisationSourceId: string | null;
+  /** A person with a `parent` that is not a planned organisation: it stays a contact of its own. */
+  readonly orphanedPerson: boolean;
+  /** The person comes in as a contact person of its organisation and not as a contact of its own (`settleContactPersons`). */
+  readonly becomesPerson: boolean;
+  /** The further e-mail addresses and telephone numbers: contact persons without a name. */
+  readonly entries: readonly PlannedContactEntry[];
+  /** How many fax numbers and web addresses of the contact are left out. */
+  readonly waysLeftOut: number;
   /** A SHA-256 of the fields read from the source record (before the VAT check), to notice that a newer export has another row. */
   readonly fingerprint: string;
 }
+
+/** A further address of a contact: one e-mail address and one telephone number of one kind, without a name. */
+export interface PlannedContactEntry {
+  /** `<contact id>:<id of its first communication way>`: what the import remembers the entry by. */
+  readonly sourceId: string;
+  /** The kind as the old system names it, else a neutral word. */
+  readonly department: string;
+  readonly email: string | null;
+  readonly phone: string | null;
+}
+
+/** The label of a further address whose kind the export does not name. */
+export const UNNAMED_KIND = 'Weitere Adresse';
 
 export interface ContactPlan {
   /** Every planned contact, by source id. */
@@ -61,7 +89,13 @@ const tooLong = (text: string | null, max: number): boolean => text !== null && 
 const compact = (value: string): string => value.toUpperCase().replace(/[\s.-]/gu, '');
 
 export function planContacts(
-  rows: { readonly contacts: readonly unknown[]; readonly contactAddresses: readonly unknown[]; readonly communicationWays: readonly unknown[] },
+  rows: {
+    readonly contacts: readonly unknown[];
+    readonly contactAddresses: readonly unknown[];
+    readonly communicationWays: readonly unknown[];
+    /** The table of the kinds of communication ways; absent in an export without the list. */
+    readonly communicationWayKeys?: readonly unknown[] | undefined;
+  },
   problems: Problems,
   checks?: ContactChecks,
 ): ContactPlan {
@@ -105,6 +139,37 @@ export function planContacts(
   const anyPhone = firstBy(rows.communicationWays, (row) => typeIs(row, 'PHONE'));
   const mobile = firstBy(rows.communicationWays, (row) => typeIs(row, 'MOBILE'));
 
+  // the kinds of the ways: a name ("Arbeit") and a code; which one is for invoices or for fax is told by these, never by an id
+  const keys = new Map<string, Row>();
+  for (const raw of rows.communicationWayKeys ?? []) {
+    const row = asRow(raw);
+    const id = row === null ? null : idOf(row['id']);
+    if (row !== null && id !== null) keys.set(id, row);
+  }
+  const waysOf = new Map<string, Way[]>();
+  for (const raw of [...rows.communicationWays].sort((a, b) => compareIds(idOf(asRow(a)?.['id']) ?? '', idOf(asRow(b)?.['id']) ?? ''))) {
+    const row = asRow(raw);
+    const contact = row === null ? null : idOf(row['contact']);
+    const value = row === null ? null : cleanText(row['value']);
+    if (row === null || contact === null || value === null) continue;
+    const keyId = idOf(row['key']);
+    const key = (keyId === null ? undefined : keys.get(keyId)) ?? asRow(row['key']) ?? {};
+    const name = cleanText(key['name']);
+    const words = `${name ?? ''} ${cleanText(key['translationCode']) ?? ''}`;
+    const type = scalarText(row['type'])?.toUpperCase() ?? '';
+    const way: Way = {
+      id: idOf(row['id']) ?? '',
+      kind: keyId ?? '',
+      // a code in place of a name is no name
+      label: name === null || /^[A-Z0-9]+(_[A-Z0-9]+)+$/u.test(name) ? UNNAMED_KIND : (clipText(name, 200) as string),
+      channel: type === 'WEB' || /fax/iu.test(words) ? 'other' : type === 'EMAIL' ? 'email' : type === 'PHONE' || type === 'MOBILE' ? 'phone' : 'other',
+      forInvoices: /rechnung|invoic/iu.test(words),
+      main: flag(row['main']),
+      value,
+    };
+    waysOf.set(contact, [...(waysOf.get(contact) ?? []), way]);
+  }
+
   const planned: PlannedContact[] = [];
   for (const id of [...contacts.keys()].sort(compareIds)) {
     const row = contacts.get(id) as Row;
@@ -139,7 +204,6 @@ export function planContacts(
       if (check.valid && [...normalized].length <= 30) vatId = normalized;
       else problems.add('contact_vat_id_refused', 'contact');
     }
-    if (kind === 'person' && idOf(row['parent']) !== null) problems.add('contact_person_of_organisation', 'contact');
     if (line1 !== null || zip !== null || city !== null) problems.add('contact_country_unresolved', 'contact');
 
     const defaultPaymentDays = days !== null && /^\d{1,3}$/.test(days) && Number(days) <= 365 ? Number(days) : null;
@@ -156,9 +220,22 @@ export function planContacts(
       countrySourceId,
       defaultPaymentDays,
     } as const;
+    const ways = waysOf.get(id) ?? [];
+    const invoiceWays = ways.filter((way) => way.channel === 'email' && way.forInvoices && z.email().safeParse(way.value).success);
+    const eInvoiceAddress = clipText((invoiceWays.find((way) => way.main) ?? invoiceWays[0])?.value ?? null, 200);
+    const parent = kind === 'person' ? idOf(row['parent']) : null;
+    const parentRow = parent === null ? undefined : contacts.get(parent);
+    const { entries, leftOut } = furtherAddresses(id, ways, [emailText, eInvoiceAddress], [phoneText]);
     planned.push({
       sourceId: id,
       ...fields,
+      eInvoiceAddress,
+      buyerReference: clipText(cleanText(row['buyerReference']), 200),
+      organisationSourceId: parentRow !== undefined && cleanText(parentRow['name']) !== null ? parent : null,
+      orphanedPerson: parent !== null && (parentRow === undefined || cleanText(parentRow['name']) === null),
+      becomesPerson: false,
+      entries,
+      waysLeftOut: leftOut,
       vatId,
       fingerprint: createHash('sha256').update(JSON.stringify([id, fields, rawVat])).digest('hex'),
     });
@@ -181,4 +258,70 @@ export function planContacts(
 
   const byId = new Map(planned.map((contact) => [contact.sourceId, contact]));
   return { contacts: planned, find: (id) => byId.get(id) ?? null };
+}
+
+interface Way {
+  readonly id: string;
+  readonly kind: string;
+  readonly label: string;
+  /** `other`: fax, web address or a type that is neither. */
+  readonly channel: 'email' | 'phone' | 'other';
+  readonly forInvoices: boolean;
+  readonly main: boolean;
+  readonly value: string;
+}
+
+const emailKey = (value: string): string => value.toLowerCase();
+const phoneKey = (value: string): string => value.replace(/[\s\-/().]/gu, '');
+
+/** The ways the contact's own fields do not take, one entry per kind and pair of an e-mail address and a telephone number; repeats are dropped. */
+function furtherAddresses(contactId: string, ways: readonly Way[], takenEmails: readonly (string | null)[], takenPhones: readonly (string | null)[]): { entries: PlannedContactEntry[]; leftOut: number } {
+  const emails = new Set(takenEmails.filter((value) => value !== null).map(emailKey));
+  const phones = new Set(takenPhones.filter((value) => value !== null).map(phoneKey));
+  const byKind = new Map<string, { label: string; email: Way[]; phone: Way[] }>();
+  let leftOut = 0;
+  for (const way of ways) {
+    if (way.channel === 'other') {
+      // a fax number that is the contact's telephone number is not left out
+      if (!phones.has(phoneKey(way.value))) leftOut += 1;
+      continue;
+    }
+    const seen = way.channel === 'email' ? emails : phones;
+    const key = way.channel === 'email' ? emailKey(way.value) : phoneKey(way.value);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const group = byKind.get(way.kind) ?? { label: way.label, email: [], phone: [] };
+    group[way.channel].push(way);
+    byKind.set(way.kind, group);
+  }
+  const entries: PlannedContactEntry[] = [];
+  for (const group of byKind.values()) {
+    for (let index = 0; index < Math.max(group.email.length, group.phone.length); index += 1) {
+      const email = group.email[index];
+      const phone = group.phone[index];
+      const first = [email?.id, phone?.id].filter((id) => id !== undefined).sort(compareIds)[0] as string;
+      entries.push({ sourceId: `${contactId}:${first}`, department: group.label, email: clipText(email?.value ?? null, 200), phone: clipText(phone?.value ?? null, 50) });
+    }
+  }
+  return { entries, leftOut };
+}
+
+/**
+ * Decides which persons of an organisation become its contact persons (ADR-0071, section 6): every one that nothing the plan brings in names as its
+ * contact (`named`: source ids). Says what happens to persons and further addresses, as counts.
+ */
+export function settleContactPersons(contacts: readonly PlannedContact[], named: ReadonlySet<string>, problems: Problems): readonly PlannedContact[] {
+  return contacts.map((contact) => {
+    const becomesPerson = contact.organisationSourceId !== null && !named.has(contact.sourceId);
+    if (contact.organisationSourceId !== null) problems.add(becomesPerson ? 'contact_person_entry' : 'contact_person_kept_named', 'contact');
+    else if (contact.orphanedPerson) problems.add('contact_person_kept_no_organisation', 'contact');
+    if (becomesPerson) {
+      problems.add('contact_person_address_left_out', 'contact', contact.entries.length);
+    } else {
+      problems.add('contact_further_address', 'contact', contact.entries.length);
+      if (contact.eInvoiceAddress !== null) problems.add('contact_e_invoice_address', 'contact');
+    }
+    problems.add('contact_way_left_out', 'contact', contact.waysLeftOut);
+    return { ...contact, becomesPerson };
+  });
 }

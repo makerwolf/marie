@@ -18,8 +18,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   electronic address, the reference and the contact persons of both sides ("Ansprechperson für Rechnungen" in the company data). A
   business customer in Germany without an address for e-invoices or a reference gets a note before the issue. Sending proposes the
   recipients from them: an invoice goes to the address for e-invoices with the document's person in copy, an estimate to its person, and
-  the dialog offers every other address of the contact. The import does not bring persons yet (ADR-0071, slices 1 to 3; migrations 0115
-  and 0116).
+  the dialog offers every other address of the contact. The import from sevdesk brings the persons of an organization as its contact
+  persons and further e-mail addresses and telephone numbers as entries; an installation that imported before gets them with
+  "Ansprechpersonen nachholen" on the step "Import starten" (ADR-0071; migrations 0115 to 0117).
 
 - **The asset register of sevdesk** (migration 0114): the export now holds the assets of the old system with their depreciation, and the
   form "Anlage übernehmen" starts with designation, acquisition date, cost, useful life and the remaining value on the cut-over date. Compare

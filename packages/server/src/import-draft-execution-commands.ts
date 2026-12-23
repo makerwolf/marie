@@ -18,6 +18,7 @@ import { IMPORT_DRAFT_STORE, IMPORT_STORE, organizationOf, TAX_PROFILE_STORE, ty
 import { z } from 'zod';
 import { ExternalCallError, externalCalls } from './external-calls.js';
 import { registerImportDraftArchiveCommands } from './import-draft-archive.js';
+import { registerImportDraftContactCommands } from './import-draft-contacts.js';
 import type { ImportFetchJob, TokenBox } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { ImportDraftError, type ImportDraftService } from './import-draft-service.js';
@@ -181,6 +182,7 @@ export function registerImportDraftExecutionCommands(
   );
 
   registerImportDraftArchiveCommands(registry, importer, job);
+  registerImportDraftContactCommands(registry, importer);
 
   // -- the run -----------------------------------------------------------------------------------------------------------------------
   const runStateSchema = z.enum(['idle', 'running', 'finished', 'failed', 'unknown_after_restart']);

@@ -22,7 +22,7 @@ import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES, KEPT_ONLY_RESOURCES } from './export-reader.js';
 import { invoiceCombinationKey } from './combination-key.js';
 import { exceptionKey, choicesFor, sortExceptions, type PlanException, type VoucherTemplate } from './exceptions.js';
-import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
+import { planContacts, settleContactPersons, type ContactChecks, type PlannedContact } from './contacts.js';
 import { planItems, type PlannedItem } from './items.js';
 import { parseIntervalMonths, planReceiptSeries, receiptSeriesName, templateOriginOf, type PlannedReceiptSeries, type ReceiptSeriesLink, type SeriesTemplateSource } from './receipt-series.js';
 import { seriesRecurringCounts } from './series-template.js';
@@ -1946,7 +1946,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     if (target !== null) cancelledInvoices.set(target, (cancelledInvoices.get(target) ?? 0) + 1);
   }
   const unitOf = unitResolver(data.rows.units);
-  const contactPlan = planContacts({ contacts: data.rows.contacts, contactAddresses: data.rows.contactAddresses, communicationWays: data.rows.communicationWays }, problems, options.contactChecks);
+  const contactPlan = planContacts({ contacts: data.rows.contacts, contactAddresses: data.rows.contactAddresses, communicationWays: data.rows.communicationWays, communicationWayKeys: data.extras?.communicationWayKeys }, problems, options.contactChecks);
   const itemPlan = planItems({ parts: data.rows.parts, units: data.rows.units }, problems);
   const contactOf = contactPlan.find;
   const contactNameOf = (invoice: Row): string | null => {
@@ -2252,6 +2252,10 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   }
   problems.add('invoice_archive_undatable', 'invoice', undatable);
 
+  // the contacts that a document of the plan names stay contacts; the other persons of an organisation become its contact persons (ADR-0071)
+  const namedContacts = new Set([...openInvoiceCandidates, ...estimateCandidates, ...archivedInvoices].flatMap((document) => (document.contactSourceId === null ? [] : [document.contactSourceId])));
+  const contacts = settleContactPersons(contactPlan.contacts, namedContacts, problems);
+
   for (const resource of KEPT_ONLY_RESOURCES) problems.add(KEPT_ONLY_REASONS[resource], 'resource', data.extras?.keptOnly[resource] ?? 0);
 
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
@@ -2278,7 +2282,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     voucherTemplates,
     archivedInvoices,
     openInvoiceCandidates,
-    contacts: contactPlan.contacts,
+    contacts,
     items: itemPlan.items,
     partsWithStock: itemPlan.stockEnabled,
     invoiceNumberFormats: summarizeNumbers(allNumbers),

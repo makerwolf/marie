@@ -19,7 +19,7 @@ async function completedRun(context: HandlerContext): Promise<ImportRun | undefi
 const sameScope = (run: ImportRun, draft: ImportDraft): boolean => run.cutoverDate === draft.cutoverDate && run.closedThroughYear === draft.closedThroughYear;
 
 /** Source id to id in MARIE, of the references of one kind. */
-async function refTargets(context: HandlerContext, sourceKind: string): Promise<Map<string, string>> {
+export async function refTargets(context: HandlerContext, sourceKind: string): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   let afterId: string | undefined;
   for (;;) {

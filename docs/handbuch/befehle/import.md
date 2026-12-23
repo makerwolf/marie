@@ -7,9 +7,11 @@ Was diese Befehle in der Anwendung tun, steht unter [Umstieg von sevdesk](../imp
 | Befehl | Scope | Risiko |
 |---|---|---|
 | [`import.account`](#importaccount) | `import:write` | `irreversible` |
+| [`import.add_contact_details`](#importadd_contact_details) | `import:write` | `irreversible` |
 | [`import.asset_details_pending`](#importasset_details_pending) | `ledger:read` | `read` |
 | [`import.bank_account`](#importbank_account) | `import:write` | `irreversible` |
 | [`import.bank_match`](#importbank_match) | `import:write` | `irreversible` |
+| [`import.contact_details_missing`](#importcontact_details_missing) | `ledger:read` | `read` |
 | [`import.entry`](#importentry) | `import:write` | `irreversible` |
 | [`import.find_bank_transaction`](#importfind_bank_transaction) | `bank:read` | `read` |
 | [`import.finish_run`](#importfinish_run) | `import:write` | `irreversible` |
@@ -50,6 +52,54 @@ Eingabe:
 {
   id: string;
   created: boolean;
+}
+```
+
+</details>
+
+## import.add_contact_details
+
+Add to contacts what another system holds beyond their own fields (ADR-0071): persons of an organisation as contact persons, further e-mail addresses and telephone numbers as entries without a name, and the address for e-invoices and the buyer reference where the contact has none. Changes nothing else; what was added once is not added again. At most 500 contacts and 500 persons per call.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `import:write` | `irreversible` (nicht umkehrbar) | – |
+
+Eingabe:
+
+```ts
+{
+  sourceSystem: string;
+  runId?: string;
+  contacts?: {
+    contactId: string;
+    entries?: {
+      sourceId: string;
+      department: string;
+      email: string | null;
+      phone: string | null;
+    }[];
+    eInvoiceAddress?: string;
+    buyerReference?: string;
+  }[];
+  persons?: {
+    sourceId: string;
+    contactId: string;
+    name: string;
+    email: string | null;
+    phone: string | null;
+  }[];
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  persons: number;
+  addresses: number;
+  eInvoiceAddresses: number;
+  buyerReferences: number;
 }
 ```
 
@@ -161,6 +211,54 @@ Eingabe:
 ```ts
 {
   result: "created" | "existing" | "transaction_missing";
+}
+```
+
+</details>
+
+## import.contact_details_missing
+
+What `import.add_contact_details` would add for the same input, as counts (ADR-0071). Writes nothing.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `ledger:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  sourceSystem: string;
+  runId?: string;
+  contacts?: {
+    contactId: string;
+    entries?: {
+      sourceId: string;
+      department: string;
+      email: string | null;
+      phone: string | null;
+    }[];
+    eInvoiceAddress?: string;
+    buyerReference?: string;
+  }[];
+  persons?: {
+    sourceId: string;
+    contactId: string;
+    name: string;
+    email: string | null;
+    phone: string | null;
+  }[];
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  persons: number;
+  addresses: number;
+  eInvoiceAddresses: number;
+  buyerReferences: number;
 }
 ```
 
@@ -312,7 +410,7 @@ Eingabe:
     sourceId: string;
     sourceNumber: string | null;
     sourceFingerprint: string | null;
-    targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series" | "archived_invoice";
+    targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series" | "archived_invoice" | "contact_person" | "contact_person_kept";
     targetId: string;
   }[];
   nextAfterId: string | null;

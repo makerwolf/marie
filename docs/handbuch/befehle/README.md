@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 311 Befehle in 53 Gruppen.
+Stand: 315 Befehle in 53 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -52,8 +52,8 @@ Stand: 311 Befehle in 53 Gruppen.
 | [`fx_rate.*`](fx_rate.md) | 3 | [Fremdwährung](../fremdwaehrung.md) |
 | [`handover.*`](handover.md) | 1 | – |
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
-| [`import.*`](import.md) | 13 | [Umstieg von sevdesk](../import-sevdesk.md) |
-| [`import_draft.*`](import_draft.md) | 28 | [Umstieg von sevdesk](../import-sevdesk.md) |
+| [`import.*`](import.md) | 15 | [Umstieg von sevdesk](../import-sevdesk.md) |
+| [`import_draft.*`](import_draft.md) | 30 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`inquiry.*`](inquiry.md) | 13 | – |
 | [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
@@ -93,7 +93,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 1 | ja | – | – | – |
 | `bank_fetch_key:write` | 2 | ja | – | – | – |
-| `contacts:read` | 4 | ja | ja | ja | ja |
+| `contacts:read` | 5 | ja | ja | ja | ja |
 | `contacts:write` | 8 | ja | ja | – | ja |
 | `documents:send` | 1 | ja | ja | – | – |
 | `estimates:issue` | 1 | ja | ja | – | – |
@@ -106,7 +106,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `filings:write` | 7 | ja | ja | – | ja |
 | `handover:export` | 1 | ja | ja | ja | ja |
 | `import:read` | 13 | ja | ja | ja | ja |
-| `import:write` | 34 | ja | ja | – | – |
+| `import:write` | 36 | ja | ja | – | – |
 | `inquiries:read` | 6 | ja | ja | ja | ja |
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
@@ -115,7 +115,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 13 | ja | ja | – | ja |
-| `ledger:read` | 40 | ja | ja | ja | ja |
+| `ledger:read` | 41 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
@@ -252,10 +252,12 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`import_draft.account_mapping`](import_draft.md#import_draftaccount_mapping) | `import:read` | `read` |
 | [`import_draft.account_mapping_context`](import_draft.md#import_draftaccount_mapping_context) | `import:read` | `read` |
 | [`import_draft.account_mapping_positions`](import_draft.md#import_draftaccount_mapping_positions) | `import:read` | `read` |
+| [`import_draft.add_contact_persons`](import_draft.md#import_draftadd_contact_persons) | `import:write` | `irreversible` |
 | [`import_draft.archive_invoices`](import_draft.md#import_draftarchive_invoices) | `import:write` | `irreversible` |
 | [`import_draft.bank_mapping`](import_draft.md#import_draftbank_mapping) | `import:read` | `read` |
 | [`import_draft.cancel_fetch`](import_draft.md#import_draftcancel_fetch) | `import:write` | `draft` |
 | [`import_draft.company_proposal`](import_draft.md#import_draftcompany_proposal) | `import:read` | `read` |
+| [`import_draft.contact_persons`](import_draft.md#import_draftcontact_persons) | `contacts:read` | `read` |
 | [`import_draft.decide`](import_draft.md#import_draftdecide) | `import:write` | `draft` |
 | [`import_draft.fetch_company_proposal`](import_draft.md#import_draftfetch_company_proposal) | `import:write` | `draft` |
 | [`import_draft.fetch_export`](import_draft.md#import_draftfetch_export) | `import:write` | `draft` |
@@ -278,9 +280,11 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`import_draft.start_run`](import_draft.md#import_draftstart_run) | `import:write` | `irreversible` |
 | [`import_draft.undecide`](import_draft.md#import_draftundecide) | `import:write` | `draft` |
 | [`import.account`](import.md#importaccount) | `import:write` | `irreversible` |
+| [`import.add_contact_details`](import.md#importadd_contact_details) | `import:write` | `irreversible` |
 | [`import.asset_details_pending`](import.md#importasset_details_pending) | `ledger:read` | `read` |
 | [`import.bank_account`](import.md#importbank_account) | `import:write` | `irreversible` |
 | [`import.bank_match`](import.md#importbank_match) | `import:write` | `irreversible` |
+| [`import.contact_details_missing`](import.md#importcontact_details_missing) | `ledger:read` | `read` |
 | [`import.entry`](import.md#importentry) | `import:write` | `irreversible` |
 | [`import.find_bank_transaction`](import.md#importfind_bank_transaction) | `bank:read` | `read` |
 | [`import.finish_run`](import.md#importfinish_run) | `import:write` | `irreversible` |

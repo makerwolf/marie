@@ -403,6 +403,28 @@ Restwert zu den Anlagenvorschlägen ([anlagen.md](anlagen.md#angaben-aus-dem-anl
 Ein Export, der vor dem 23.12.2026 abgeholt wurde, enthält das Anlageverzeichnis nicht: Holen Sie ihn neu ab und
 wählen Sie ihn in Schritt 1. Gebucht wird nichts.
 
+## Personen einer Firma und weitere Adressen
+
+Gehört eine Person im alten System zu einer Firma, kommt sie als **Ansprechperson** dieser Firma, mit Name, E-Mail-Adresse
+und Telefonnummer. Sie bleibt ein eigener Kontakt, wenn eine Rechnung oder ein Angebot, das MARIE übernimmt (auch ins
+Archiv), sie als Kunden nennt, oder wenn ihre Firma nicht übernommen wird. Bei keinem Dokument ändert sich der Empfänger.
+
+Weitere E-Mail-Adressen und Telefonnummern eines Kontakts werden Ansprechpersonen ohne Namen, benannt nach ihrer Art
+(etwa „Arbeit“; ohne Angabe im Export „Weitere Adresse“). Die im alten System für Rechnungen markierte E-Mail-Adresse
+wird die **Adresse für E-Rechnungen**, eine Referenz des Kunden wird **Referenz des Kunden**. Faxnummern und
+Webadressen kommen nicht mit. Der Probelauf-Bericht zählt alles davon.
+
+### Ansprechpersonen nachholen
+
+Haben Sie importiert, bevor es das gab, zeigt Schritt 9 die Karte **Ansprechpersonen nachholen**. Die Schaltfläche
+**Ansprechpersonen nachholen** ergänzt, was fehlt. Die Adresse für E-Rechnungen und die Referenz werden nur gesetzt, wo
+der Kontakt keine hat. Sonst bleibt alles, wie es ist, und ein zweiter Klick legt nichts doppelt an. Einen Eintrag, den
+Sie gelöscht haben, legt MARIE nicht neu an.
+
+Eine Person, die beim früheren Import ein eigener Kontakt wurde, steht danach in einer Liste. Nennt kein Beleg diesen
+Kontakt, können Sie ihn dort mit **Archivieren** archivieren. Sonst sagt die Liste, warum er bleibt. MARIE archiviert
+nichts von selbst. Der Export muss gewählt und unverändert sein.
+
 ## Was herüberkommt und wie
 
 | Was | Wie |
@@ -413,7 +435,7 @@ wählen Sie ihn in Schritt 1. Gebucht wird nichts.
 | Offene Jahre: Einnahmebelege (Belege anderer über Geld, das Sie erhalten haben) | als **Einnahmebelege** (Art „Sonstiges“) mit Original; bezahlte über ihre Banktransaktion als erhaltene Einnahme gebucht und abgeglichen, unbezahlte bereit oder in Prüfung; Kategorie (Einnahmenkonto) und Steuercode wählen Sie in Schritt 5 |
 | Offene Jahre: Ausgangsrechnungen | als **ausgestellte** Rechnungen mit ihrer Nummer und dem **Original-PDF** (MARIE rendert nicht neu); Zahlungen gebucht; der Nummernkreis von MARIE läuft hinter der höchsten alten Nummer weiter, wenn er das Format hat |
 | Angebote | als ausgestellte Angebote (Status angenommen, abgelehnt oder ausgestellt); Verweise auf Rechnungen, die aus ihnen entstanden, werden übernommen; ohne **Ablaufdatum** (das alte System hat keines) |
-| Kontakte | alle, als gewöhnliche Kontakte; ein früher übernommener wird nie verändert |
+| Kontakte | als gewöhnliche Kontakte; Personen einer Firma und weitere Adressen als [Ansprechpersonen](#personen-einer-firma-und-weitere-adressen) |
 | Artikel | jedes Teil wird ein Artikel des Katalogs ([artikel.md](artikel.md)); der Lagerstand nicht; Rechnungszeilen verweisen auf ihren Artikel |
 | Beleg-Entwürfe | jeder Entwurf wird ein Beleg in Prüfung, mit Datei, nicht gebucht (Beleg-Entwürfe der Richtung Einnahme auch) |
 | Wiederkehrende Belege | eine Vorlage wird eine **Belegserie**, wenn ein Beleg aus ihr herübergekommen ist; läuft sie noch, macht MARIE weiter Belege daraus ([wiederkehrende-belege.md](wiederkehrende-belege.md)) |

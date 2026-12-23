@@ -10,6 +10,7 @@ import { blockersOf, domainText, num, type Draft, type RunStatus } from './impor
 import { useImportPreview, useRefreshImport, useRunStatus } from './importQueries';
 import { ConnectBanks } from './ConnectBanks';
 import { ReportView } from './ReportView';
+import { ContactPersonsCatchUp } from './ContactPersonsCatchUp';
 import { ArchiveOffer, ArchiveOutcome } from './InvoiceArchiveParts';
 import { parseYear } from './ScopeStep';
 import styles from './Import.module.css';
@@ -178,6 +179,8 @@ export function RunStep({ draft, canWrite }: { draft: Draft; canWrite: boolean }
           }}
         />
       )}
+
+      {!running && canWrite && ready && <ContactPersonsCatchUp unsealed={unsealed} />}
 
       {!running && (
         <form className="stack" onSubmit={submit} noValidate data-testid="import-run-form">
