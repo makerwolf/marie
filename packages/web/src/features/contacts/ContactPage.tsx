@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { ContactForm } from './ContactForm';
+import { ContactPersons } from './ContactPersons';
 import { type Contact } from './model';
 
 type Invoice = CommandOutput<'invoice.list'>['documents'][number];
@@ -107,6 +108,7 @@ export function ContactPage({ contactId }: { contactId: string }) {
             </>
           )}
         </section>
+        <ContactPersons contactId={contactId} canWrite={canWrite} />
         <section className="card stack" aria-labelledby="contact-data">
           <h2 id="contact-data" className="h3">
             {t('contact.data')}

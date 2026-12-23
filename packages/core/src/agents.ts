@@ -49,6 +49,12 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
     case 'contact.create':
     case 'contact.update':
       return contact(idOf(output['contact']));
+    case 'contact_person.create':
+    case 'contact_person.update':
+    case 'contact_person.archive':
+    case 'contact_person.restore':
+    case 'contact_person.delete':
+      return contact(typeof output['contactId'] === 'string' ? output['contactId'] : undefined);
     case 'receipt.capture':
       return receipt(idOf(output['receipt']));
     case 'receipt.update':

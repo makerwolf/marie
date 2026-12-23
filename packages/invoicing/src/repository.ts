@@ -2,6 +2,7 @@
  * What the invoicing commands need from persistence. The database package implements these interfaces inside a
  * transaction (migration 0011); `memory.ts` implements them for fast tests. Amounts are integer minor units.
  */
+import type { EInvoiceAddressScheme } from './schemas.js';
 import { storeKey } from '@marie/core';
 import type { RichText } from '@marie/richtext';
 import type { InvoiceNote, IsoDate, LocalizedText, TaxCategory } from '@marie/country-api';
@@ -150,6 +151,31 @@ export interface ContactFields {
   readonly eInvoiceConsent: boolean;
   readonly eInvoiceConsentDate: IsoDate | null;
   readonly notes: string | null;
+  /** Where the customer wants e-invoices (ADR-0071), with its EN 16931 scheme (`E_INVOICE_ADDRESS_SCHEMES`); both or neither. */
+  readonly eInvoiceAddress: string | null;
+  readonly eInvoiceAddressScheme: EInvoiceAddressScheme | null;
+  /** The reference the customer wants on every invoice (BT-10). */
+  readonly buyerReference: string | null;
+}
+
+/** A contact person of a contact (ADR-0071): a name, a department, or both; never a contact of its own. */
+export interface ContactPersonFields {
+  readonly name: string | null;
+  readonly department: string | null;
+  readonly function: string | null;
+  readonly email: string | null;
+  readonly phone: string | null;
+  readonly forInvoices: boolean;
+  readonly forEstimates: boolean;
+  readonly notes: string | null;
+}
+
+export interface ContactPersonRecord extends ContactPersonFields {
+  readonly id: string;
+  readonly contactId: string;
+  readonly archivedAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
 }
 
 export interface ContactRecord extends ContactFields {
@@ -160,7 +186,7 @@ export interface ContactRecord extends ContactFields {
 }
 
 export interface ContactFilter {
-  /** Matches the name or the VAT ID, case-insensitively, anywhere. */
+  /** Matches the name or the VAT ID, or the name, department or e-mail address of a contact person that is not archived, case-insensitively, anywhere. */
   readonly search?: string | undefined;
   readonly isCustomer?: boolean | undefined;
   readonly isSupplier?: boolean | undefined;
@@ -176,6 +202,13 @@ export interface ContactRepository {
   get(id: string): Promise<ContactRecord | undefined>;
   setArchived(id: string, archived: boolean): Promise<ContactRecord>;
   list(filter: ContactFilter): Promise<readonly ContactRecord[]>;
+  /** The contact persons of one contact, by name (or department). */
+  persons(contactId: string, includeArchived: boolean): Promise<readonly ContactPersonRecord[]>;
+  getPerson(id: string): Promise<ContactPersonRecord | undefined>;
+  createPerson(contactId: string, fields: ContactPersonFields): Promise<ContactPersonRecord>;
+  updatePerson(id: string, fields: ContactPersonFields): Promise<ContactPersonRecord>;
+  setPersonArchived(id: string, archived: boolean): Promise<ContactPersonRecord>;
+  deletePerson(id: string): Promise<void>;
 }
 
 // --- items -------------------------------------------------------------------------------------------------------

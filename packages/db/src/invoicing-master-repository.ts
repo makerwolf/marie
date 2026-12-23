@@ -3,6 +3,8 @@ import {
   InvoicingError,
   type ContactFields,
   type ContactFilter,
+  type ContactPersonFields,
+  type ContactPersonRecord,
   type ContactRecord,
   type ContactRepository,
   type ItemFields,
@@ -176,7 +178,42 @@ interface ContactRow {
   archived_at: Date | null;
   created_at: Date;
   updated_at: Date;
+  e_invoice_address: string | null;
+  e_invoice_address_scheme: ContactRecord['eInvoiceAddressScheme'];
+  buyer_reference: string | null;
 }
+
+interface ContactPersonRow {
+  id: string;
+  contact_id: string;
+  name: string | null;
+  department: string | null;
+  function: string | null;
+  email: string | null;
+  phone: string | null;
+  for_invoices: boolean;
+  for_estimates: boolean;
+  notes: string | null;
+  archived_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+const toPerson = (row: ContactPersonRow): ContactPersonRecord => ({
+  id: row.id,
+  contactId: row.contact_id,
+  name: row.name,
+  department: row.department,
+  function: row.function,
+  email: row.email,
+  phone: row.phone,
+  forInvoices: row.for_invoices,
+  forEstimates: row.for_estimates,
+  notes: row.notes,
+  archivedAt: iso(row.archived_at),
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.updated_at.toISOString(),
+});
 
 const toContact = (row: ContactRow): ContactRecord => ({
   id: row.id,
@@ -198,6 +235,9 @@ const toContact = (row: ContactRow): ContactRecord => ({
   defaultLayoutRef: row.default_layout_ref,
   eInvoiceConsent: row.e_invoice_consent,
   eInvoiceConsentDate: row.e_invoice_consent_date,
+  eInvoiceAddress: row.e_invoice_address,
+  eInvoiceAddressScheme: row.e_invoice_address_scheme,
+  buyerReference: row.buyer_reference,
   notes: row.notes,
   archivedAt: iso(row.archived_at),
   createdAt: row.created_at.toISOString(),
@@ -218,9 +258,11 @@ export class PgContactRepository implements ContactRepository {
       const row = (
         await sql<ContactRow>`
           INSERT INTO contact (organization_id, kind, is_business, name, address_line1, address_line2, postal_code, city, country, email, phone, vat_id, is_customer, is_supplier,
-            default_payment_days, default_language, default_layout_ref, e_invoice_consent, e_invoice_consent_date, notes)
+            default_payment_days, default_language, default_layout_ref, e_invoice_consent, e_invoice_consent_date, notes,
+            e_invoice_address, e_invoice_address_scheme, buyer_reference)
           VALUES (${this.#organizationId}, ${f.kind}, ${f.isBusiness}, ${f.name}, ${f.addressLine1}, ${f.addressLine2}, ${f.postalCode}, ${f.city}, ${f.country}, ${f.email}, ${f.phone}, ${f.vatId},
-            ${f.isCustomer}, ${f.isSupplier}, ${f.defaultPaymentDays}, ${f.defaultLanguage}, ${f.defaultLayoutRef}, ${f.eInvoiceConsent}, ${f.eInvoiceConsentDate}, ${f.notes})
+            ${f.isCustomer}, ${f.isSupplier}, ${f.defaultPaymentDays}, ${f.defaultLanguage}, ${f.defaultLayoutRef}, ${f.eInvoiceConsent}, ${f.eInvoiceConsentDate}, ${f.notes},
+            ${f.eInvoiceAddress}, ${f.eInvoiceAddressScheme}, ${f.buyerReference})
           RETURNING *`.execute(this.#db)
       ).rows[0] as ContactRow;
       return toContact(row);
@@ -234,7 +276,8 @@ export class PgContactRepository implements ContactRepository {
           UPDATE contact SET kind = ${f.kind}, is_business = ${f.isBusiness}, name = ${f.name}, address_line1 = ${f.addressLine1}, address_line2 = ${f.addressLine2}, postal_code = ${f.postalCode},
             city = ${f.city}, country = ${f.country}, email = ${f.email}, phone = ${f.phone}, vat_id = ${f.vatId}, is_customer = ${f.isCustomer}, is_supplier = ${f.isSupplier},
             default_payment_days = ${f.defaultPaymentDays}, default_language = ${f.defaultLanguage}, default_layout_ref = ${f.defaultLayoutRef}, e_invoice_consent = ${f.eInvoiceConsent},
-            e_invoice_consent_date = ${f.eInvoiceConsentDate}, notes = ${f.notes}, updated_at = now()
+            e_invoice_consent_date = ${f.eInvoiceConsentDate}, notes = ${f.notes},
+            e_invoice_address = ${f.eInvoiceAddress}, e_invoice_address_scheme = ${f.eInvoiceAddressScheme}, buyer_reference = ${f.buyerReference}, updated_at = now()
           WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING *`.execute(this.#db)
       ).rows[0];
       if (row === undefined) throw new InvoicingError('contact_not_found', `No contact ${id}.`);
@@ -260,7 +303,13 @@ export class PgContactRepository implements ContactRepository {
   }
 
   async list(filter: ContactFilter): Promise<readonly ContactRecord[]> {
-    const search = filter.search === undefined ? sql`` : sql`AND (unaccent(name) ILIKE unaccent(${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`}) OR unaccent(vat_id) ILIKE unaccent(${`%${filter.search.replace(/[\\%_]/g, '\\$&')}%`}))`;
+    const pattern = filter.search === undefined ? undefined : `%${filter.search.replace(/[\\%_]/g, '\\$&')}%`;
+    const search =
+      pattern === undefined
+        ? sql``
+        : sql`AND (unaccent(name) ILIKE unaccent(${pattern}) OR unaccent(vat_id) ILIKE unaccent(${pattern}) OR EXISTS (
+            SELECT 1 FROM contact_person p WHERE p.organization_id = contact.organization_id AND p.contact_id = contact.id AND p.archived_at IS NULL
+              AND (unaccent(p.name) ILIKE unaccent(${pattern}) OR unaccent(p.department) ILIKE unaccent(${pattern}) OR unaccent(p.email) ILIKE unaccent(${pattern}))))`;
     const archived = filter.includeArchived ? sql`` : sql`AND archived_at IS NULL`;
     const customer = filter.isCustomer === undefined ? sql`` : sql`AND is_customer = ${filter.isCustomer}`;
     const supplier = filter.isSupplier === undefined ? sql`` : sql`AND is_supplier = ${filter.isSupplier}`;
@@ -271,6 +320,65 @@ export class PgContactRepository implements ContactRepository {
         ORDER BY lower(name), id LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     return rows.map(toContact);
+  }
+
+  async persons(contactId: string, includeArchived: boolean): Promise<readonly ContactPersonRecord[]> {
+    const archived = includeArchived ? sql`` : sql`AND archived_at IS NULL`;
+    const rows = (
+      await sql<ContactPersonRow>`
+        SELECT * FROM contact_person WHERE organization_id = ${this.#organizationId} AND contact_id = ${contactId} ${archived}
+        ORDER BY lower(coalesce(name, department)), id`.execute(this.#db)
+    ).rows;
+    return rows.map(toPerson);
+  }
+
+  async getPerson(id: string): Promise<ContactPersonRecord | undefined> {
+    const row = (await sql<ContactPersonRow>`SELECT * FROM contact_person WHERE organization_id = ${this.#organizationId} AND id = ${id}`.execute(this.#db)).rows[0];
+    return row === undefined ? undefined : toPerson(row);
+  }
+
+  createPerson(contactId: string, f: ContactPersonFields): Promise<ContactPersonRecord> {
+    return guarded(async () => {
+      const row = (
+        await sql<ContactPersonRow>`
+          INSERT INTO contact_person (organization_id, contact_id, name, department, function, email, phone, for_invoices, for_estimates, notes)
+          VALUES (${this.#organizationId}, ${contactId}, ${f.name}, ${f.department}, ${f.function}, ${f.email}, ${f.phone}, ${f.forInvoices}, ${f.forEstimates}, ${f.notes})
+          RETURNING *`.execute(this.#db)
+      ).rows[0] as ContactPersonRow;
+      return toPerson(row);
+    });
+  }
+
+  updatePerson(id: string, f: ContactPersonFields): Promise<ContactPersonRecord> {
+    return guarded(async () => {
+      const row = (
+        await sql<ContactPersonRow>`
+          UPDATE contact_person SET name = ${f.name}, department = ${f.department}, function = ${f.function}, email = ${f.email}, phone = ${f.phone},
+            for_invoices = ${f.forInvoices}, for_estimates = ${f.forEstimates}, notes = ${f.notes}, updated_at = now()
+          WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING *`.execute(this.#db)
+      ).rows[0];
+      if (row === undefined) throw new InvoicingError('contact_person_not_found', `No contact person ${id}.`);
+      return toPerson(row);
+    });
+  }
+
+  setPersonArchived(id: string, archived: boolean): Promise<ContactPersonRecord> {
+    return guarded(async () => {
+      const row = (
+        await sql<ContactPersonRow>`
+          UPDATE contact_person SET archived_at = ${archived ? sql`coalesce(archived_at, now())` : sql`NULL`}, updated_at = now()
+          WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING *`.execute(this.#db)
+      ).rows[0];
+      if (row === undefined) throw new InvoicingError('contact_person_not_found', `No contact person ${id}.`);
+      return toPerson(row);
+    });
+  }
+
+  deletePerson(id: string): Promise<void> {
+    return guarded(async () => {
+      const result = await sql`DELETE FROM contact_person WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING id`.execute(this.#db);
+      if (result.rows.length === 0) throw new InvoicingError('contact_person_not_found', `No contact person ${id}.`);
+    });
   }
 }
 
