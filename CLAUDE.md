@@ -1764,7 +1764,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the booking dialog and other pages stand as before; not tried on a real phone or with a screen reader; the new short sentences were not read
   by the owner.
 
+- Calendar in the custom period of the lists (built 2026-12-23, web only, no migration, `ui/DatePicker.tsx`, prop `picker` of `DateField`, ADR-0055):
+  the period filter only, all other date fields are typed as before; days outside a field's `min` and `max` are not greyed out (the field says so);
+  the two dates are chosen one after the other, not as a range; one more stop for Tab per field. A filter change keeps the scroll position on every
+  list since then. Seen in e2e screenshots (light, dark, English, phone width), not in Safari, on a real phone or with a screen reader.
+
 ## Waiting for the owner
+
+- Calendar in the custom period (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
+  On "Bank" choose "Benutzerdefiniert" and pick both days with the calendar, on the phone too. Say whether all date fields should have it.
 
 - Explanations behind an "i" (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open a
   receipt with "Bitte prüfen", press the "i" with the mouse and on the phone. Look at the amounts too: a category from earlier receipts says "Wie bisher".

@@ -6,14 +6,37 @@
 }
 
 .dates {
-  flex: 1 1 22rem;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
+  gap: var(--space-3);
 }
 
+/* As wide as a date and the calendar button need, so that search, period and "Filter" fit in one row. */
 .dates > .item {
-  flex: 1 1 10rem;
+  flex: 0 1 auto;
+}
+
+.dates :global(.input) {
+  width: 10rem;
+}
+
+/* "von" and "bis" beside the input, which then stands level with the selects of the row; an error goes below the input. */
+.dates :global(.field) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+
+.dates :global(.field) > :not(label) {
+  grid-column: 2;
+  margin-top: 0;
+}
+
+/* A message wraps below its input instead of making the field wider. */
+.dates :global(.field-error) {
+  width: 0;
+  min-width: 100%;
 }
 
 /* "Betrag von" and "bis" are items of the panel's own flow. */
@@ -114,5 +137,14 @@
   .dates > .item {
     flex: 1 1 100%;
     max-width: none;
+  }
+
+  /* One below the other: the two inputs begin at the same place. */
+  .dates :global(.field) {
+    grid-template-columns: 2rem minmax(0, 1fr);
+  }
+
+  .dates :global(.input) {
+    width: 100%;
   }
 }
