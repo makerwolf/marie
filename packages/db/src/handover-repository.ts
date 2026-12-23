@@ -321,6 +321,9 @@ export class PgHandoverReader implements HandoverReader {
           AND COALESCE(r.issue_date, r.created_at::date) <= ${to}::date
           AND NOT EXISTS (SELECT 1 FROM journal_entry e
                           WHERE e.organization_id = r.organization_id AND e.status = 'posted' AND e.entry_date <= ${to}::date AND e.reverses_entry_id IS NULL
+                            -- the entry of a tax booked before the payment (ADR-0070) does not close the receipt
+                            AND NOT (e.source_type = 'receipt' AND EXISTS (SELECT 1 FROM journal_line t JOIN account a ON a.organization_id = t.organization_id AND a.id = t.account_id
+                                     WHERE t.organization_id = e.organization_id AND t.entry_id = e.id AND t.tax_code IS NOT NULL AND a.system_role = 'vat_payable'))
                             AND ((e.source_type = 'receipt' AND e.source_id = r.id) OR EXISTS (SELECT 1 FROM journal_line l WHERE l.organization_id = e.organization_id AND l.entry_id = e.id AND l.receipt_id = r.id))
                             AND NOT EXISTS (SELECT 1 FROM journal_entry x WHERE x.organization_id = e.organization_id AND x.reverses_entry_id = e.id AND x.status = 'posted' AND x.entry_date <= ${to}::date))
         ORDER BY COALESCE(r.issue_date, r.created_at::date), r.document_number NULLS LAST, r.id`.execute(this.#db)

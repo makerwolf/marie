@@ -71,6 +71,11 @@ Built on 2026-12-05, before the owner's first real import:
   with filters and the year before
   ([ADR-0069](adr/0069-money-in-and-out-on-the-overview.md), "As built" has
   the limits). Never run with real books
+- Tax the recipient owes (intra-Community acquisition, reverse charge): a code
+  per rate and without deduction, and the tax of unpaid purchases booked in
+  the period in which it arises
+  ([ADR-0070](adr/0070-tax-owed-by-the-recipient-is-booked-when-it-arises.md),
+  "As built" has the limits). Never run with real books
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

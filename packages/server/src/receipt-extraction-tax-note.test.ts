@@ -89,10 +89,11 @@ describe('the extraction job reads a tax note of the document', () => {
     expect(receipt['extraction'].problems).toMatchObject([{ code: 'categories_not_assigned' }]);
   });
 
-  it('keeps the code next to a category the model assigned, and the line keeps its amounts', async () => {
+  it('keeps the code next to a category the model assigned, takes the side without deduction there, and the line keeps its amounts', async () => {
     const { job, env } = await withModel({ chat: reading('NL123456789B01'), assign: chooses('Kfz-Kosten') });
     const { receipt, fields } = await read(env, job, NOTE);
-    expect(receipt['lines']).toMatchObject([{ taxCodeKey: CODE, net: 10_000, tax: 0 }]);
+    // the car category excludes the input tax deduction (ADR-0070 section 2)
+    expect(receipt['lines']).toMatchObject([{ taxCodeKey: `${CODE}_non_deductible`, net: 10_000, tax: 0 }]);
     expect(receipt['lines'][0].accountId).not.toBeNull();
     expect(fields['lineCategories']).toMatchObject({ held: [{ position: 1, reason: 'assigned_from_subject' }] });
     expect(fields['lineTaxCodes']).toMatchObject({ reasons: ['from_document_note'], held: [{ position: 1, reason: 'from_document_note' }] });

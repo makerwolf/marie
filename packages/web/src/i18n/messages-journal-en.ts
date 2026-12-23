@@ -59,6 +59,7 @@ export const journalEn = {
   'reverse.blocker.overrefund': 'The payment has already been paid back to the customer. First reverse the entry of the refund, then this payment.',
   'reverse.blocker.settled_by_final_invoice': 'The advance invoice has been settled with a final invoice. While the final invoice deducts the advance, the payment stays.',
   'reverse.blocker.advance_credit_held': 'Invoices already deduct part of this advance invoice. The payment can only be reversed once those invoices are corrected.',
+  'reverse.blocker.owed_tax_in_use': 'The payment of this receipt is booked (or prepared as a draft). Reverse or discard that booking first, then the entry of the tax.',
   'reverse.blocker.refund_of_cancelled_invoice': 'The invoice is already cancelled. Its refund can therefore no longer be reversed.',
   'reverse.done.title': 'The entry is reversed.',
   'reverse.done.lead': 'The counter-entry is posted. You can continue here:',

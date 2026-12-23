@@ -53,7 +53,7 @@ A line can carry a private share (`account.set_private_share_default`, receipt l
 
 - Rates: `standard` (20), `reduced_13`, `reduced_10`, `reduced_4_9`, `special_19`.
 - Input side: `input.non_deductible` (tax paid, not deductible), `input.none` (no tax on the document).
-- Reverse charge and EU: `reverse_charge.foreign_service` (also `_10`, `_13`), `intra_community_acquisition`.
+- Reverse charge and EU: `reverse_charge.foreign_service` (20; also `_10`, `_13`, and `_non_deductible` for 20), `intra_community_acquisition` (20; also `_10`, `_13`, `_4_9` from 2026-07-01, `_19`, each also with `_non_deductible`). The rate follows the goods, not the document; where input tax is not deducted (passenger cars and most non-deductible expenses) take `_non_deductible`.
 - Exempt or outside: `exempt.small_business`, `exempt.intra_community_supply`, `exempt.export`, `exempt.export_processing`, `exempt.international`, `exempt.real_estate_supply`, `exempt.no_deduction_counted`, `exempt.no_deduction_not_counted`, `out_of_scope.eu_b2b_service`, `out_of_scope.third_country_service`, `out_of_scope.no_supply`.
 
 Every booked line has a tax point date; the VAT return counts by it, not by the entry date.

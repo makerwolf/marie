@@ -185,6 +185,9 @@ describe('receipt commands (in memory, toy country)', () => {
       // ADR-0044 slice 3: a document for a receipt that has none
       'receipt.attach_file': ['receipts:write', 'draft'],
       'receipt.book': ['receipts:write', 'draft'],
+      // ADR-0070: the tax of an unpaid purchase, posted at once
+      'receipt.book_owed_tax': ['ledger:post', 'book'],
+      'receipt.owed_tax_open': ['receipts:read', 'read'],
       // ADR-0030: a retry of the model; and the command through which the job stores a run (refused on every channel but `job`)
       'receipt.extract': ['receipts:write', 'draft'],
       // ADR-0056: every receipt that waits in the inbox

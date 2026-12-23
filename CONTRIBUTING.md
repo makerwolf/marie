@@ -62,3 +62,7 @@ an annotated tag `v<version>` on `main` and a GitHub release with notes from
 ```bash
 pnpm check
 ```
+
+Only one test run goes at a time on a machine, also over several worktrees: a
+second one says `[test-lock] Another test run is going` and starts when the
+first has ended. `MARIE_TEST_LOCK=off` runs without waiting.
