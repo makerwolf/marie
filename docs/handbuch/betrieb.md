@@ -353,7 +353,7 @@ bis sie noch einmal hochgeladen werden.
 Wer MARIE auf einem Mac entwickelt oder betreibt, kann die App "MARIE Helper" bauen ([../../macos/README.md](../../macos/README.md)). Sie sitzt
 in der Menüleiste und kennt drei Umgebungen: die Entwicklung (der Server aus dem Quellordner), eine Installation auf diesem Mac
 (`deploy/marie`) und eine auf einem Server, der über SSH erreichbar ist. Für jede gibt es Start, Stopp, Neustart, Status und Logs, für die ersten beiden die Migration und für den Server
-"Senden (ship)", das den Stand von `main` überträgt und dort aktualisiert; ein Punkt zeigt, ob die Installation antwortet. Stopp, Neustart, "Aktualisieren" und "Senden" fragen bei den beiden
+"Ship", das den Stand von `main` überträgt und dort aktualisiert; ein Punkt zeigt, ob die Installation antwortet. Stopp, Neustart, "Aktualisieren" und "Ship" fragen bei den beiden
 Produktionsumgebungen vorher nach. Quellordner, Adressen und der Name des Servers stehen in den Einstellungen der App auf dem Mac, nicht im
 Repository. Die App führt nur aus, was auch im Terminal ginge; sie ist kein Teil von MARIE und für den Betrieb nicht nötig.
 
@@ -375,7 +375,7 @@ erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `au
 - Das Wiederherstellungsblatt wurde im Druck nicht begutachtet; die Eingabeaufforderungen von
   `restore` und `setup.sh --recovery` wurden nie von Hand getippt (der Smoke-Test nutzt die Umgebung).
 - Die Backups sagen in ihrer Liste nicht, ob sie die Exporte aus dem alten System enthalten.
-- Der Helfer für die Menüleiste wurde gebaut und gestartet, seine Fenster wurden noch nicht angesehen, und keiner seiner Befehle lief aus der
+- Der Helfer für die Menüleiste wurde gebaut und gestartet, sein Fenster wurde nur in erzeugten Bildern angesehen, und keiner seiner Befehle lief aus der
   App heraus gegen eine echte Installation.
 
 ## Siehe auch
