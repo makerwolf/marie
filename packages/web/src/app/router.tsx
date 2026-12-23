@@ -33,7 +33,6 @@ import { PRIVATE_FILTER_OPTIONS } from '../features/private/privateModel';
 import { CloseYearPage } from '../features/yearEnd/CloseYear';
 import { YearEndReport } from '../features/yearEnd/YearEndReport';
 import { defaultReportYear } from '../features/yearEnd/yearEndModel';
-import { JournalDetail } from '../features/journal/JournalDetail';
 import { JOURNAL_FILTER_OPTIONS } from '../features/journal/journalFilters';
 import { isImportStep, type ImportStep } from '../features/import/importModel';
 import { OverviewPage } from '../features/overview/OverviewPage';
@@ -584,6 +583,7 @@ const journalRoute = createRoute({
     return <JournalList initialStatus={search.status ?? 'all'} filters={parseListFilters(search, JOURNAL_FILTER_OPTIONS)} onFilters={onFilters} />;
   },
 });
+const JournalDetail = lazyRouteComponent(() => import('../features/journal/JournalDetail'), 'JournalDetail');
 const journalEntryRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'journal/$entryId',

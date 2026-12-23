@@ -1,5 +1,5 @@
 import { useBookPaymentData } from './BookPayment';
-import { preselectedMovement } from './bookPaymentModel';
+import { chargesToSend, preselectedMovement } from './bookPaymentModel';
 import { counterpartyLabel } from './MovementOption';
 import type { ReceiptDetail } from './receiptModel';
 import { reasonText } from '../bank/Matching';
@@ -20,12 +20,13 @@ export function usePaymentChoice(receipt: ReceiptDetail, dirty: boolean, foreign
   const data = useBookPaymentData(receipt, enabled && !dirty);
   const hasPayment = enabled && !dirty && data.movements && !data.failed;
   const loading = hasPayment && (data.loading || data.answer === undefined);
-  const chosen = hasPayment && !loading ? preselectedMovement(data, receipt, foreign, receipt.kind === 'till_receipt') : undefined;
+  const chosen = hasPayment && !loading ? preselectedMovement(data, receipt, foreign, receipt.kind === 'till_receipt', data.charges) : undefined;
   const suggestion = chosen === undefined ? undefined : data.answer?.suggestions.find((entry) => entry.transaction.id === chosen.id);
   // A movement a few cents off (step 6) is never chosen: when it is the best there is, the card names it so that the difference can be entered.
   const best = data.answer?.collective.length === 0 ? data.answer.suggestions[0] : undefined;
   const near = chosen === undefined && hasPayment && !loading && allowsDifference && best?.step === 6 ? best : undefined;
-  return { data, chosen, suggestion, near };
+  const charges = chosen === undefined ? undefined : chargesToSend(chosen, receipt, foreign, data.charges);
+  return { data, chosen, suggestion, near, charges };
 }
 
 export type PaymentChoice = ReturnType<typeof usePaymentChoice>;
@@ -60,7 +61,8 @@ export function PaymentCard({
   const kbd = isMacKey() ? '⌘↵' : 'Ctrl ↵';
   const party = counterpartyLabel(chosen);
   const account = data.allAccounts.find((entry) => entry.id === chosen.bankAccountId)?.name;
-  const facts = [date(chosen.bookingDate), money(Math.abs(chosen.openAmount), chosen.currency), ...(party === null ? [] : [party]), ...(account === undefined ? [] : [account])];
+  const charges = choice.charges === undefined ? [] : [t(chosen.openAmount > 0 ? 'review.payment.charges.credit' : 'review.payment.charges', { amount: money(choice.charges, chosen.currency) })];
+  const facts = [date(chosen.bookingDate), money(Math.abs(chosen.openAmount), chosen.currency), ...charges, ...(party === null ? [] : [party]), ...(account === undefined ? [] : [account])];
   const remittance = chosen.remittance === null ? '' : shortened(chosen.remittance);
   const reasons = (suggestion?.reasons ?? []) as readonly Reason[];
 

@@ -139,6 +139,8 @@ describe('bank model', () => {
     expect(reasonText(german, { code: 'iban_known', iban: 'AT00', source: 'receipt_hint' }, 'EUR')).toContain('Beleg');
     expect(reasonText(german, { code: 'name_close', transactionName: 'E. Beispiel', candidateName: 'Erika Beispiel', how: 'overlap' }, 'EUR')).toContain('ähneln');
     expect(reasonText(german, { code: 'date_distance', days: -3 }, 'EUR')).toContain('3 Tage');
+    expect(reasonText(german, { code: 'amount_equal_with_charges', amount: 13_800, charges: 230, remaining: -14_030 }, 'EUR')).toMatch(/138,00\s€ \+ 2,30\s€ = 140,30\s€/u);
+    expect(reasonText(german, { code: 'amount_equal_with_charges', amount: 13_800, charges: 230, remaining: 13_570 }, 'EUR')).toMatch(/138,00\s€ − 2,30\s€ = 135,70\s€/u);
   });
 
   it('puts the reason codes of a tax-office proposal into words from the message files, not from the API text', () => {
@@ -677,6 +679,18 @@ describe('matching', () => {
       // The accent colour belongs to the card while there is one.
       expect(within(card).getByTestId('strong-assign')).toHaveClass('btn-primary');
       expect(within(list).getByTestId('assign')).not.toHaveClass('btn-primary');
+    });
+
+    it('names the charges of the bank and books them with the document', async () => {
+      const charged = { ...STRONG, charges: 230, reasons: [{ code: 'amount_equal_with_charges', amount: 11_770, charges: 230, remaining: 12_000 }] };
+      const api = mockApi(routes([charged], { 'POST /api/commands/bank_transaction.match': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'x' } } }) }));
+      const user = userEvent.setup();
+      renderApp('/bank?tx=tx-1');
+      const card = await screen.findByTestId('strong-match');
+      expect(within(card).getByTestId('charges-line')).toHaveTextContent(/abzüglich 2,30\s€ Spesen der Bank/u);
+      await user.click(within(card).getByTestId('strong-assign'));
+      await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1));
+      expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toMatchObject({ target: { charges: { amount: 230 } } });
     });
 
     it('is no card without a strong suggestion, while loading and on an error', async () => {

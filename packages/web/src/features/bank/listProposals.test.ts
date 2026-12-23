@@ -35,6 +35,13 @@ describe('bookProposal', () => {
     expect(c.log).toEqual(['match t1 {"invoiceId":"i1"}', 'post entry-of-t1', 'match t2 {"receiptId":"r1"}', 'post entry-of-t2']);
   });
 
+  it('passes the charges of the bank on with the document', async () => {
+    const c = calls();
+    const row = document('t1', 'receipt', 'r1') as Extract<StrongRow, { kind: 'document' }>;
+    await bookProposal({ ...row, suggestion: { ...row.suggestion, charges: 206 } }, c);
+    expect(c.log[0]).toBe('match t1 {"receiptId":"r1","charges":{"amount":206}}');
+  });
+
   it('settles a collective payment with its documents as parts, never with an amount', async () => {
     const c = calls();
     expect(await bookProposal(group('t1'), c)).toEqual({ entryId: 'entry-of-t1', posted: true });

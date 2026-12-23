@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENTRY, mockApi, ok, signedInRoutes, type Handler } from '../../test/mockApi';
@@ -11,7 +11,8 @@ const DOCUMENTS = {
   settlement: true,
   invoices: [{ id: 'inv-1', number: 'RE-1', contactName: 'Anna Bauer', kind: 'payment', amount: 30_000 }],
   receipts: [{ id: 'r-1', documentNumber: 'ER-9', supplierName: 'Papier Müller', grossTotal: 1_200, direction: 'expense' }],
-  bankTransactions: [{ id: 'bt-1', bankAccountId: 'ba-1', bookingDate: '2026-05-20', amount: 28_800, currency: 'EUR', linkedAmount: 28_800 }],
+  bankTransactions: [{ id: 'bt-1', bankAccountId: 'ba-1', bankAccountName: 'Girokonto', bookingDate: '2026-05-20', amount: 28_800, currency: 'EUR', linkedAmount: 28_800, openAmount: 0, counterpartyName: 'Moser GmbH', counterpartyIban: null, remittance: 'RE-1 ER-9' }],
+  bankAccounts: [{ id: 'ba-1', name: 'Girokonto', iban: null, amount: 28_800, linkedAmount: 28_800, lastBookingDate: '2026-05-31' }],
   movements: [{ accountId: 'a-exp', amount: 600 }],
 };
 
@@ -33,9 +34,12 @@ describe('the parts of a settlement', () => {
     const block = await screen.findByTestId('settlement-block');
     expect(within(block).getByRole('link', { name: 'Rechnung RE-1' })).toHaveAttribute('href', '/invoices/inv-1');
     expect(within(block).getByRole('link', { name: 'Beleg ER-9' })).toHaveAttribute('href', '/receipts/r-1');
-    expect(within(block).getByTestId('settle-doc-bank')).toHaveTextContent('288,00');
-    expect(within(block).getByRole('link', { name: /288,00/u })).toHaveAttribute('href', expect.stringContaining('tx=bt-1'));
-    expect(within(block).getByTestId('settle-doc-movement')).toHaveTextContent('Bankspesen · Soll 6,00');
+    // the bank side stands in the facts above, not a second time in the block
+    expect(screen.getByRole('link', { name: /288,00/u })).toHaveAttribute('href', expect.stringContaining('tx=bt-1'));
+    expect(within(block).queryByRole('link', { name: /288,00/u })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Girokonto' })).toHaveAttribute('href', '/bank?account=ba-1');
+    expect(screen.getByTestId('payment-text')).toHaveTextContent('RE-1 ER-9');
+    await waitFor(() => expect(within(block).getByTestId('settle-doc-movement')).toHaveTextContent('Bankspesen · Soll 6,00'));
   });
 
   it('shows nothing on an entry that is no settlement', async () => {
@@ -65,6 +69,34 @@ describe('the parts of a settlement', () => {
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByTestId('reverse-effects');
     expect(within(dialog).queryByTestId('reverse-settlement')).toBeNull();
+  });
+});
+
+describe('the bank side on the journal entry page', () => {
+  const bankless = { ...DOCUMENTS, settlement: false, bankTransactions: [], bankAccounts: [{ id: 'ba-1', name: 'Girokonto', iban: null, amount: -14_030, linkedAmount: 0, lastBookingDate: '2026-05-31' }] };
+  const entry = (extra: Record<string, unknown>): Record<string, Handler> => ({ 'POST /api/commands/journal.get': () => ok({ ...ENTRY, ...extra }) });
+
+  it('names what stays open of the movement, and calls an entry made from a movement "Kontobewegung"', async () => {
+    const open = { ...DOCUMENTS, bankTransactions: [{ ...DOCUMENTS.bankTransactions[0], openAmount: 230 }] };
+    mockApi(routes(open, entry({ sourceType: 'manual' })));
+    renderApp('/journal/e-1');
+    expect(await screen.findByTestId('payment-rest')).toHaveTextContent(/2,30\s€ dieser Kontobewegung bleiben offen/u);
+    expect(screen.getByText('Herkunft').nextElementSibling).toHaveTextContent('Kontobewegung');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says that a booking on a bank account has no movement', async () => {
+    mockApi(routes(bankless, entry({ sourceType: 'receipt' })));
+    renderApp('/journal/e-1');
+    expect(await screen.findByTestId('payment-unlinked')).toHaveTextContent('mit keiner Kontobewegung verknüpft');
+    expect(screen.getByRole('link', { name: 'Girokonto' })).toBeInTheDocument();
+  });
+
+  it('does not say so of an imported entry', async () => {
+    mockApi(routes(bankless, entry({ sourceType: 'import' })));
+    renderApp('/journal/e-1');
+    expect(await screen.findByRole('link', { name: 'Girokonto' })).toBeInTheDocument();
+    expect(screen.queryByTestId('payment-unlinked')).toBeNull();
   });
 });
 

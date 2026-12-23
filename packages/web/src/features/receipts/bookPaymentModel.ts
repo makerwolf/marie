@@ -71,7 +71,7 @@ const dateKeyOf = (suggestion: MovementSuggestion): number => {
 export function clearBest(answer: SuggestAnswer | undefined, tillReceipt = false): MovementSuggestion | undefined {
   const [first, second] = answer?.suggestions ?? [];
   if (first === undefined || answer === undefined || answer.collective.length > 0) return undefined;
-  if (!(first.reasons as ReadonlyArray<{ readonly code: string }>).some((reason) => reason.code === 'amount_equal')) return undefined;
+  if (!(first.reasons as ReadonlyArray<{ readonly code: string }>).some((reason) => reason.code === 'amount_equal' || reason.code === 'amount_equal_with_charges')) return undefined;
   const key = dateKeyOf(first);
   if (tillReceipt ? key > CLEAR_BEST_TILL_MAX_DAYS : first.step !== 1 && key > CLEAR_BEST_MAX_DAYS) return undefined;
   if (second !== undefined && second.step === first.step && dateKeyOf(second) <= key) return undefined;
@@ -137,13 +137,42 @@ export function movementFits(movement: Pick<Movement, 'openAmount'>, receipt: Pa
   return foreign || paid === null || Math.abs(movement.openAmount) >= paid;
 }
 
+type Charged = Pick<Movement, 'openAmount' | 'charges'>;
+
+/**
+ * Whether the receipt and the bank's charges go on the movement together: on a debit both must fit into what is open, on a credit the
+ * receipt may be larger than what arrived by the charges at most.
+ */
+export function chargesFit(movement: Charged, receipt: Payable, foreign: boolean): boolean {
+  if (typeof movement.charges !== 'number') return false;
+  const open = Math.abs(movement.openAmount);
+  const paid = paidOf(receipt);
+  if (movement.openAmount > 0) return foreign || paid === null || paid <= open + movement.charges;
+  return foreign || paid === null ? open > movement.charges : paid + movement.charges <= open;
+}
+
+/**
+ * The charges a match of this movement sends, else undefined. `mayCharge`: the person may book them (ledger:write). `chosen` is the
+ * checkbox of the person; without one the charges are booked whenever they fit, except on a credit that equals the receipt as it is.
+ */
+export function chargesToSend(movement: Charged, receipt: Payable, foreign: boolean, mayCharge: boolean, chosen?: boolean): number | undefined {
+  if (!mayCharge || typeof movement.charges !== 'number' || !chargesFit(movement, receipt, foreign)) return undefined;
+  const equalAsItIs = !foreign && movement.openAmount > 0 && paidOf(receipt) === movement.openAmount;
+  return (chosen ?? !equalAsItIs) ? movement.charges : undefined;
+}
+
+/** `movementFits`, or with the bank's charges beside the receipt. */
+export function movementTakes(movement: Charged, receipt: Payable, foreign: boolean, mayCharge: boolean): boolean {
+  return movementFits(movement, receipt, foreign) || (mayCharge && chargesFit(movement, receipt, foreign));
+}
+
 /**
  * The one movement the rules choose beforehand for the receipt (a very likely one or the clearly best one) when the receipt fits it, else
  * undefined. The dialog (which then makes the draft by itself) and the line in the action bar of the review use this one decision.
  */
-export function preselectedMovement(offer: Pick<Offer, 'answer' | 'accounts'>, receipt: Payable, foreign: boolean, tillReceipt: boolean): Movement | undefined {
+export function preselectedMovement(offer: Pick<Offer, 'answer' | 'accounts'>, receipt: Payable, foreign: boolean, tillReceipt: boolean, mayCharge = false): Movement | undefined {
   const { selected } = effectiveChoice(undefined, { ...offer, picked: undefined }, tillReceipt);
-  return selected.kind === 'movement' && movementFits(selected.movement, receipt, foreign) ? selected.movement : undefined;
+  return selected.kind === 'movement' && movementTakes(selected.movement, receipt, foreign, mayCharge) ? selected.movement : undefined;
 }
 
 /** What to tell the person about a bank account chosen without a movement, from what the statements hold. */
