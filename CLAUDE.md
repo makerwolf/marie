@@ -1834,8 +1834,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "E-Rechnung" on the contact page. Slice 2 (the same day, migration 0116, its own "As built"): a draft names `contactPersonId` and, for
   invoices, `buyerReference`; frozen at the issue with the buyer's electronic address; printed as "z. Hd." and "Ihre Referenz" (two layout
   switches); BT-49, BT-10, BG-9 and BG-6 in the XML; two advisory warnings for business customers in Germany; `contact_person.delete` refused
-  for a person a document names. Open: slices 3 (sending) and 4 (import and catch-up), points 2 and 4 of "For the owner" in the ADR (point 3
-  was built as proposed, without the owner's answer). BT-49 is now written for every new invoice whose contact has an e-mail address; no e2e
+  for a person a document names. Slice 3 (the same day, no migration, its own "As built"): `document.send.defaults` proposes `to` and `cc`
+  from the address for e-invoices, the marked persons and the document's person and returns `choices`; the send dialog offers them. A person
+  archived or without an address is never proposed, also not with the address frozen at the issue. Open: slice 4 (import and catch-up) and
+  point 4 of "For the owner" in the ADR (points 2 and 3 were built as proposed, without the owner's answer). BT-49 is now written for every new invoice whose contact has an e-mail address; no e2e
   of an estimate with a person; the reader was not tried with the new blocks; `contact.update` without the new fields clears them; only `EM` addresses are checked; the BMF letters were read from
   mirrors and BT-49 as mandatory in XRechnung was not found in the rule files; seen in e2e screenshots (German, light), the sentences were not
   read by the owner.
@@ -1863,7 +1865,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   owner" in the ADR (who receives an invoice by default, "z. Hd." and "Ihre Referenz" printed by default, XRechnung as a format). Slice 2:
   enter "Ansprechperson für Rechnungen" under "Meine Firma" (an approval for an agent, a plain save for you), choose a person and a reference
   on an invoice draft and on an estimate draft, look at the preview and at the two switches of the layout, issue a test invoice on the local
-  server and open its XML; a draft for a German business customer without the address or the reference should show the two notes.
+  server and open its XML; a draft for a German business customer without the address or the reference should show the two notes. Slice 3:
+  open "Senden" on an issued invoice and on an estimate of a contact with an address for e-invoices and persons, read the sentence under
+  the recipients and add an address with the buttons; say whether the invoice should rather go to the person first.
 
 - The bank connection behind a button (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On "Bank" press "Verbindung zur Bank" twice and "Jetzt abrufen" beside it (the result should stand

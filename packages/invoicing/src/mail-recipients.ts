@@ -47,7 +47,7 @@ export function recipientsOf(input: {
   readonly contact: ContactRecord | undefined;
   /** The persons of the contact; archived ones are left out here. */
   readonly persons: readonly ContactPersonRecord[];
-  /** The address of the person the document names: the live one, or the one frozen at the issue (the caller decides). */
+  /** The address of the person the document names: as it is today; null when the person is archived or has none. */
   readonly documentPersonEmail: string | null;
 }): Recipients {
   const { estimate, contact } = input;
