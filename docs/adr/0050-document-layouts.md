@@ -845,9 +845,14 @@ The owner wants to choose whether the information block sticks to the top of its
 
 - Free frame, `bottom`: the facts end at the lower edge of the frame; with several columns each column ends there. A block that does not fit the frame
   grows upwards, up to the top of the page; a frame below the address field (and beside it horizontally) stops at its lower edge. From that limit on the
-  block grows down as with `top`. The title stands below the lower edge of the block. The reported frame stays the frame.
+  block grows down as with `top`. The reported frame stays the frame.
 - In its place, `bottom`: the last fact ends at the lower edge of the address field (the envelope window, 90 mm in form B, 72 mm in form A). A block
   higher than the room between its start with `top` and that edge starts where it starts with `top` and grows down.
+
+Changed the same day (the owner: switching the alignment made the title and the table jump): the alignment never moves what follows. The title
+stands where it stands with `top` (below the facts as `top` places them, at least at its usual place), and with `bottom` the facts end at the lower edge
+or, where that edge lies lower, 4 points (at base size 9) above the title. So a frame that is nearly full moves its facts by less than its empty room,
+and a frame that reaches below the title does not hold its facts at its lower edge.
 
 The editor has a select "Vertikale Ausrichtung" and, in its place, a sentence about the room. The fast preview needs nothing of its own.
 
