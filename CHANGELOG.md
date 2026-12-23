@@ -6,6 +6,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **The bank connection stands behind a button**: on the page "Bank" the button "Verbindung zur Bank" opens and closes the block. It is open
+  by itself when the connection needs you (renewal, consent ending or ended, fetch paused).
 - **A tax code from the tax category of an e-invoice**: a received e-invoice of a supplier abroad that states reverse charge (AE) or an
   intra-Community supply (K) for a line now gets the matching tax code proposed on the review page, marked "Bitte prüfen", also for receipts
   captured before. `receipt.line_proposals` names it with `taxCodeSource` (ADR-0029).
