@@ -202,6 +202,65 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
     });
   });
 
+  describe('sorting by name and amount', () => {
+    it('sorts in both orders, without name and IBAN last, pages without loss or repeat, also past a cursor that left the state', async () => {
+      // Its own organization: the others of this file keep their three transactions.
+      const created = await createOrganization(t.db, { name: 'sort', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'sort@example.test', ownerName: 'sort' });
+      const org: Org = { id: created.organizationId, user: created.ownerUserId };
+      await run(org, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
+      const bankAccountId = (await run(org, 'bank_account.create', { name: 'Girokonto', iban: null, startDate: '2026-01-01' }))['bankAccount'].id as string;
+      const csv =
+        'Buchungsdatum;Betrag;Partner;IBAN;Verwendungszweck\n' +
+        '05.02.2026;500,00;Émile;;a\n' +
+        '06.02.2026;300,00;emile;;b\n' +
+        '07.02.2026;500,00;Zeta;;c\n' +
+        '08.02.2026;-100,00;;AA99FAKE1;d\n' +
+        '09.02.2026;-900,00;Straße;;e\n' +
+        '10.02.2026;10,00;;;f\n' +
+        '11.02.2026;10,00;;;g\n' +
+        '12.02.2026;20,00;Strasser;;h\n';
+      const uploaded = await upload(org, csv, 'sort.csv', bankAccountId);
+      const csvMapping = { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 0, amount: 1, counterpartyName: 2, counterpartyIban: 3, remittance: [4] } };
+      await run(org, 'bank_statement.import', { id: uploaded['statement'].id, csvMapping });
+      const list = async (input: Record<string, unknown>) => run(org, 'bank_transaction.list', input);
+      const all = (await list({ order: 'oldest' }))['transactions'] as Array<{ id: string; remittance: string }>;
+      const idOf = new Map(all.map((x) => [x.remittance, x.id]));
+      // Ties go by id in the direction of the order.
+      const tie = (order: 'oldest' | 'newest', ...group: string[]) => group.sort((a, b) => ((idOf.get(a) as string) < (idOf.get(b) as string) === (order === 'oldest') ? -1 : 1));
+      const expected = (sort: 'name' | 'amount', order: 'oldest' | 'newest'): string[] => {
+        const x = (...group: string[]) => tie(order, ...group);
+        if (sort === 'name') return order === 'oldest' ? ['d', ...x('a', 'b'), 'e', 'h', 'c', ...x('f', 'g')] : ['c', 'h', 'e', ...x('a', 'b'), 'd', ...x('f', 'g')];
+        return order === 'oldest' ? ['e', 'd', ...x('f', 'g'), 'h', 'b', ...x('a', 'c')] : [...x('a', 'c'), 'b', 'h', ...x('f', 'g'), 'd', 'e'];
+      };
+      for (const sort of ['name', 'amount'] as const) {
+        for (const order of ['oldest', 'newest'] as const) {
+          const whole = ((await list({ sort, order }))['transactions'] as Array<{ remittance: string }>).map((x) => x.remittance);
+          expect(whole, `${sort} ${order}`).toEqual(expected(sort, order));
+          for (const limit of [1, 2, 3]) {
+            const paged: string[] = [];
+            let afterId: string | null = null;
+            for (let guard = 0; guard < 20; guard += 1) {
+              const page: Record<string, any> = await list({ sort, order, limit, ...(afterId !== null && { afterId }) });
+              paged.push(...page['transactions'].map((x: { remittance: string }) => x.remittance));
+              afterId = page['nextAfterId'];
+              if (afterId === null) break;
+            }
+            expect(paged, `${sort} ${order} by ${limit}`).toEqual(whole);
+          }
+        }
+      }
+      // The cursor leaves the state `open`: paging still goes on after it.
+      for (const sort of ['name', 'amount'] as const) {
+        const first = await list({ sort, order: 'oldest', state: 'open', limit: 2 });
+        const cursor = first['nextAfterId'] as string;
+        await run(org, 'bank_transaction.ignore', { id: cursor, reason: 'privat' });
+        const rest = ((await list({ sort, order: 'oldest', state: 'open', afterId: cursor }))['transactions'] as Array<{ remittance: string }>).map((x) => x.remittance);
+        expect(rest, sort).toEqual(expected(sort, 'oldest').slice(2));
+        await run(org, 'bank_transaction.unignore', { id: cursor });
+      }
+    });
+  });
+
   describe('guards and constraints', () => {
     const firstTransaction = async () => (await rows(`SELECT id, statement_id, bank_account_id FROM bank_transaction WHERE organization_id = $1 ORDER BY id LIMIT 1`, [orgs.main.id]))[0] as { id: string; statement_id: string; bank_account_id: string };
 

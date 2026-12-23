@@ -199,6 +199,23 @@ test('a camt.053 statement: preview, import and its result; the same file again 
     },
   });
 
+  // Sorted by amount, largest first; back to the default, the newest first.
+  const sort = page.getByTestId('bank-sort');
+  await sort.getByRole('button', { name: 'Betrag' }).click();
+  await expect(rows.first()).toContainText('+120,00');
+  await expect(rows.nth(1)).toContainText('-4,50');
+  await expect(rows.nth(2)).toContainText('-20,00');
+  await expect(page).toHaveURL(/sort=amount/u);
+  await expect(sort.getByRole('button', { name: /Betrag\s*: absteigend/u })).toBeFocused();
+  await captureScreen(page, '106b-bank-sorted-amount');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await noSideways(page);
+  await captureScreen(page, '106c-bank-sorted-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await sort.getByRole('button', { name: 'Datum' }).click();
+  await expect(rows.first()).toContainText('-20,00');
+  await expect(page).not.toHaveURL(/sort=/u);
+
   // The same bytes again: known, nothing to do.
   await page.getByTestId('statement-input').setInputFiles({ name: 'nochmal.xml', mimeType: 'application/xml', buffer: march });
   await expect(page.getByTestId('import-known')).toContainText('schon eingelesen');
@@ -343,6 +360,11 @@ test('the main path with the keyboard only: to the transaction, to "Zuordnen", t
   // the number of the invoice stands in the text: a clear proposal, so the line below names the setting that would book it by itself
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('auto-book-note').getByRole('link')).toBeFocused();
+  // the sort buttons stand above the rows
+  for (const key of ['date', 'name', 'amount']) {
+    await page.keyboard.press('Tab');
+    await expect(page.locator(`[data-testid="bank-sort"] [data-sort="${key}"]`)).toBeFocused();
+  }
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-bank-row]:focus')).toHaveCount(1);
   for (let step = 0; step < 6; step += 1) {

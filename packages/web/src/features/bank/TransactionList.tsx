@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { hashKey, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
@@ -18,6 +18,8 @@ import { SeriesProposalsBlock } from './SeriesProposals';
 import { StrongBulk, StrongProposalPart, useBookOne, useCanBookProposal, useStrongProposals } from './StrongProposals';
 import styles from './Bank.module.css';
 import { MoreButton } from '../../ui/MoreButton';
+import { SortButton } from '../../ui/SortButton';
+import { BANK_SORT_KEYS, bankSortParams, clickBankSort, type BankSort } from './bankSort';
 
 const PAGE_SIZE = 25;
 
@@ -33,7 +35,26 @@ function bankFilterInput(filters: ListFilters) {
   };
 }
 
-/** The transactions of one bank account in one state, newest first, with a search over name, text and IBAN and paging. */
+/** One button per sortable column above the rows, over its column on a wide list; on a narrow one in one wrapping line after the label. */
+function SortBar({ sort, onSort }: { sort: BankSort; onSort: (next: BankSort) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className={styles['sortWrap']}>
+      <div className={styles['sortBar']} role="group" aria-labelledby="bank-sort-label" data-testid="bank-sort">
+        <span id="bank-sort-label" className={styles['sortLabel']}>
+          {t('sort.label')}
+        </span>
+        {BANK_SORT_KEYS.map((key) => (
+          <span key={key} className={styles[`sort-${key}`]}>
+            <SortButton sortKey={key} label={t(`bankTx.sort.${key}`)} active={sort.key === key} dir={sort.dir} onClick={() => onSort(clickBankSort(sort, key))} />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The transactions of one bank account in one state, newest first unless sorted otherwise, with a search over name, text and IBAN and paging. */
 export function TransactionList({
   bankAccountId,
   filter,
@@ -46,6 +67,8 @@ export function TransactionList({
   onFilter,
   onFilters,
   onSearch,
+  sort,
+  onSort,
 }: {
   bankAccountId: string;
   filter: TxFilter;
@@ -59,6 +82,8 @@ export function TransactionList({
   onFilter: (filter: TxFilter) => void;
   onFilters: (filters: ListFilters) => void;
   onSearch: (text: string) => void;
+  sort: BankSort;
+  onSort: (next: BankSort) => void;
 }) {
   const { t, date } = useI18n();
   const barOptions: ListFilterBarOptions = {
@@ -85,17 +110,23 @@ export function TransactionList({
   // "Automatisch gebucht": only the transactions the rule of clear proposals booked (ADR-0020, amendment of 2026-12-20).
   const [automatic, setAutomatic] = useState(false);
   const automaticFilter = useAutomaticExtra(automatic, setAutomatic);
+  // The sort stands last in the key, so that the rows of the same list in another order can be told from another list.
+  const queryKey = ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, filters, ids ?? null, automatic, sort];
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, filters, ids ?? null, automatic],
+    queryKey,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...bankFilterInput(filters), ...(ids !== undefined && { ids }), ...(automatic && { automatic: true as const }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('bank_transaction.list', { bankAccountId, ...bankSortParams(sort), limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...bankFilterInput(filters), ...(ids !== undefined && { ids }), ...(automatic && { automatic: true as const }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
+    // While a new sort loads, the rows and the buttons stay (the clicked one keeps the focus); any other change shows "loading".
+    placeholderData: (previous, previousQuery) => (previousQuery !== undefined && hashKey(previousQuery.queryKey.slice(0, -1)) === hashKey(queryKey.slice(0, -1)) ? previous : undefined),
     staleTime: 10_000,
   });
   const list = useRef<HTMLUListElement>(null);
   const transactions = query.data?.pages.flatMap((page) => page.transactions) ?? [];
+  // The one row the Tab key reaches: the open one if it is shown (another order can move it to a later page), else the first.
+  const tabbable = transactions.some((transaction) => transaction.id === selectedId) ? selectedId : transactions[0]?.id;
   // The row that was clicked or the page's anchor keeps its place once the panel (or the list again) has been drawn.
   const shown = transactions.length;
   useLayoutEffect(() => {
@@ -194,8 +225,9 @@ export function TransactionList({
       )}
       {transactions.length > 0 && (
         <>
+          <SortBar sort={sort} onSort={onSort} />
           <ul ref={list} className={styles['txList']} aria-label={t('bankTx.list')} onKeyDown={move} data-testid="bank-tx-list">
-            {transactions.map((transaction, index) => {
+            {transactions.map((transaction) => {
               const name = counterpartyOf(transaction);
               const proposal = strongOf.get(transaction.id);
               const failure = bookOne.failures.get(transaction.id);
@@ -212,7 +244,7 @@ export function TransactionList({
                     }}
                     className={styles['txRow']}
                     aria-current={transaction.id === selectedId ? 'true' : undefined}
-                    tabIndex={transaction.id === selectedId || (selectedId === undefined && index === 0) ? 0 : -1}
+                    tabIndex={transaction.id === tabbable ? 0 : -1}
                     data-bank-row
                     data-tx-id={transaction.id}
                   >
@@ -251,7 +283,7 @@ export function TransactionList({
             <p className="muted" role="status">
               {t('bankTx.shown', { count: transactions.length })}
             </p>
-            {query.hasNextPage && (
+            {query.hasNextPage && !query.isPlaceholderData && (
               <MoreButton query={query} label={t('journal.more')} />
             )}
           </div>

@@ -75,3 +75,73 @@ describe('the filters of the bank list', () => {
     expect(await screen.findByTestId('bank-tx-empty')).toBeInTheDocument();
   });
 });
+
+describe('the sort buttons of the bank list', () => {
+  const sortOf = (api: ReturnType<typeof mockApi>) => {
+    const body = api.callsTo('POST /api/commands/bank_transaction.list').map((call) => call.body as Record<string, unknown>).filter((entry) => entry['limit'] === 25).at(-1);
+    return { sort: body?.['sort'], order: body?.['order'] };
+  };
+  const group = () => screen.getByRole('group', { name: 'Sortieren nach' });
+
+  it('sorts by date, newest first, and keeps that out of the address', async () => {
+    const api = mockApi(routes());
+    const { history } = renderApp('/bank');
+    await screen.findByTestId('bank-tx-list');
+    expect(sortOf(api)).toEqual({ sort: 'date', order: 'newest' });
+    expect(within(group()).getByRole('button', { name: /Datum: absteigend/u })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group()).getByRole('button', { name: 'Name' })).toHaveAttribute('aria-pressed', 'false');
+    expect(history.location.search).not.toContain('sort');
+    expect(history.location.search).not.toContain('order');
+  });
+
+  it('sorts by the clicked column, turns it on a second click, and keeps account, search, filter and state', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    const { history } = renderApp('/bank?account=ba-1&q=Erika&dir=out&tx=tx-1');
+    await screen.findByTestId('bank-tx-list');
+    await user.click(within(group()).getByRole('button', { name: 'Name' }));
+    await waitFor(() => expect(sortOf(api)).toEqual({ sort: 'name', order: 'oldest' }));
+    expect(history.location.search).toContain('sort=name');
+    expect(history.location.search).not.toContain('order');
+    for (const kept of ['account=ba-1', 'q=Erika', 'dir=out', 'tx=tx-1']) expect(history.location.search).toContain(kept);
+    await user.click(within(group()).getByRole('button', { name: /Name: aufsteigend/u }));
+    await waitFor(() => expect(sortOf(api)).toEqual({ sort: 'name', order: 'newest' }));
+    expect(history.location.search).toContain('order=desc');
+    await user.click(within(group()).getByRole('button', { name: 'Betrag' }));
+    await waitFor(() => expect(sortOf(api)).toEqual({ sort: 'amount', order: 'newest' }));
+    await user.selectOptions(screen.getByTestId('bank-state'), 'all');
+    await waitFor(() => expect(history.location.search).toContain('state=all'));
+    expect(history.location.search).toContain('sort=amount');
+    await screen.findByTestId('bank-tx-list');
+    await user.click(within(group()).getByRole('button', { name: 'Datum' }));
+    await waitFor(() => expect(sortOf(api)).toEqual({ sort: 'date', order: 'newest' }));
+    expect(history.location.search).not.toContain('sort=');
+  });
+
+  it('reads the sort from the address', async () => {
+    const api = mockApi(routes());
+    renderApp('/bank?sort=amount&order=asc');
+    await screen.findByTestId('bank-tx-list');
+    expect(sortOf(api)).toEqual({ sort: 'amount', order: 'oldest' });
+  });
+
+  it('keeps the rows and the focus while a new sort loads, but not while another state loads', async () => {
+    const user = userEvent.setup();
+    // Answers for another sort or state never arrive.
+    const never = new Promise<never>(() => undefined);
+    const list: Handler = (call) => {
+      const body = call.body as Record<string, unknown>;
+      if (body['limit'] === 25 && (body['sort'] !== 'date' || body['state'] !== 'open')) return never;
+      return ok({ transactions: [transaction('tx-1', -4990)], nextAfterId: null, accounts: [SUMMARY] });
+    };
+    mockApi(routes({ 'POST /api/commands/bank_transaction.list': list }));
+    renderApp('/bank');
+    await screen.findByTestId('bank-tx-list');
+    await user.click(within(group()).getByRole('button', { name: 'Betrag' }));
+    await waitFor(() => expect(within(group()).getByRole('button', { name: /Betrag: absteigend/u })).toHaveFocus());
+    expect(screen.getByTestId('bank-tx-list')).toBeInTheDocument();
+    await user.selectOptions(screen.getByTestId('bank-state'), 'matched');
+    await waitFor(() => expect(screen.queryByTestId('bank-tx-list')).not.toBeInTheDocument());
+    expect(screen.getByText('Wird geladen …')).toBeInTheDocument();
+  });
+});
