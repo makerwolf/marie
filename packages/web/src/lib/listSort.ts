@@ -1,4 +1,5 @@
 import { hashKey } from '@tanstack/react-query';
+
 /**
  * The sort of a list that has a sort button per column: the column and the direction, kept in the address as `sort` and
  * `order`. A list names its keys, which of them start ascending, and its default.

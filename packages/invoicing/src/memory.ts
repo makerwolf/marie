@@ -203,24 +203,16 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     },
     async list(filter) {
       const needle = filter.search === undefined ? undefined : fold(filter.search);
-      const sortBy = filter.sort ?? 'name';
-      const descending = filter.order === 'newest';
       const found = [...contactRows.values()]
         .filter((contact) => filter.includeArchived || contact.archivedAt === null)
         .filter((contact) => filter.isCustomer === undefined || contact.isCustomer === filter.isCustomer)
         .filter((contact) => filter.isSupplier === undefined || contact.isSupplier === filter.isSupplier)
         .filter((contact) => needle === undefined || fold(contact.name).includes(needle) || fold(contact.vatId ?? '').includes(needle) || personMatches(contact.id, needle));
-      if (sortBy !== 'name' || descending) {
-        const keyOf = (contact: ContactRecord) => textSortKey(sortBy === 'vatId' ? contact.vatId : sortBy === 'place' ? contact.city : contact.name);
-        const cursor = filter.after === undefined ? undefined : contactRows.get(filter.after.id);
-        if (filter.after !== undefined && cursor === undefined) return [];
-        const rows = found.map((contact) => ({ id: contact.id, key: keyOf(contact), row: contact }));
-        return sortedPage(rows, { descending, limit: filter.limit, after: cursor === undefined ? undefined : { id: cursor.id, key: keyOf(cursor) } });
-      }
-      return found
-        .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
-        .filter((contact) => filter.after === undefined || contact.name > filter.after.name || (contact.name === filter.after.name && contact.id > filter.after.id))
-        .slice(0, filter.limit);
+      const keyOf = (contact: ContactRecord) => textSortKey(filter.sort === 'vatId' ? contact.vatId : filter.sort === 'place' ? contact.city : contact.name);
+      const cursor = filter.after === undefined ? undefined : contactRows.get(filter.after.id);
+      if (filter.after !== undefined && cursor === undefined) return [];
+      const rows = found.map((contact) => ({ id: contact.id, key: keyOf(contact), row: contact }));
+      return sortedPage(rows, { descending: filter.order === 'newest', limit: filter.limit, after: cursor === undefined ? undefined : { id: cursor.id, key: keyOf(cursor) } });
     },
     async persons(contactId, includeArchived) {
       const label = (person: ContactPersonRecord): string => (person.name ?? person.department ?? '').toLowerCase();

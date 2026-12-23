@@ -316,25 +316,18 @@ export class PgContactRepository implements ContactRepository {
     const archived = filter.includeArchived ? sql`` : sql`AND archived_at IS NULL`;
     const customer = filter.isCustomer === undefined ? sql`` : sql`AND is_customer = ${filter.isCustomer}`;
     const supplier = filter.isSupplier === undefined ? sql`` : sql`AND is_supplier = ${filter.isSupplier}`;
-    const sortBy = filter.sort ?? 'name';
     const descending = filter.order === 'newest';
+    const key = textSortSql(filter.sort === 'vatId' ? sql`vat_id` : filter.sort === 'place' ? sql`city` : sql`name`);
     let after = sql``;
-    let order = sql`lower(name), id`;
-    if (sortBy === 'name' && !descending) {
-      if (filter.after !== undefined) after = sql`AND (lower(name), id) > (lower(${filter.after.name}), ${filter.after.id}::uuid)`;
-    } else {
-      const key = textSortSql(sortBy === 'vatId' ? sql`vat_id` : sortBy === 'place' ? sql`city` : sql`name`);
-      order = sortedOrder(key, sql`id`, descending);
-      if (filter.after !== undefined) {
-        const found = (await sql<{ key: string | null }>`SELECT ${key}::text AS key FROM contact WHERE organization_id = ${this.#organizationId} AND id = ${filter.after.id}::uuid`.execute(this.#db)).rows[0];
-        if (found === undefined) return [];
-        after = sql`AND ${sortedAfter(key, 'text', sql`id`, { key: found.key, id: filter.after.id }, descending)}`;
-      }
+    if (filter.after !== undefined) {
+      const found = (await sql<{ key: string | null }>`SELECT ${key}::text AS key FROM contact WHERE organization_id = ${this.#organizationId} AND id = ${filter.after.id}::uuid`.execute(this.#db)).rows[0];
+      if (found === undefined) return [];
+      after = sql`AND ${sortedAfter(key, 'text', sql`id`, { key: found.key, id: filter.after.id }, descending)}`;
     }
     const rows = (
       await sql<ContactRow>`
         SELECT * FROM contact WHERE organization_id = ${this.#organizationId} ${archived} ${customer} ${supplier} ${search} ${after}
-        ORDER BY ${order} LIMIT ${filter.limit}`.execute(this.#db)
+        ORDER BY ${sortedOrder(key, sql`id`, descending)} LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     return rows.map(toContact);
   }

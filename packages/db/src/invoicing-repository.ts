@@ -36,7 +36,7 @@ import {
   type OpenInvoiceTotals,
 } from '@marie/invoicing';
 import { searchAmountOf } from '@marie/core';
-import { sql , type RawBuilder } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 import { parseSafeInteger } from './connection.js';
 import {
   type Db,
@@ -396,7 +396,7 @@ export class PgDocumentRepository implements DocumentRepository {
           OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND (unaccent(coalesce(l.description, l.name || ' ' || rich_text_search_text(l.description_rich))) ILIKE unaccent(${pattern}))))`;
       });
     const where = sql`d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${period} ${amountFrom} ${amountTo} ${only} ${sql.join(search, sql` `)}`;
-    // Today's order: (sort date, id), newest first; a document without a date (unpaid, with `payment` and no period) comes first. Every other order
+    // The default: (sort date, id), newest first; a document without a date (unpaid, with `payment` and no period) comes first. Every other order
     // (ADR-0053 and the column sorts) puts a missing value last and looks the cursor up by id alone.
     const sortBy = filter.sort ?? 'date';
     const descending = filter.order !== 'oldest';

@@ -261,7 +261,7 @@ export const en: Record<keyof typeof de, string> = {
 
   // --- journal
   'journal.title': 'Journal',
-  'journal.lead': 'All bookings. The latest booking date stands first; the column headers order them differently.',
+  'journal.lead': 'All bookings with date, description and amount.',
   'journal.caption': 'Bookings',
   'journal.filter.label': 'Show',
   'journal.filter.all': 'All',

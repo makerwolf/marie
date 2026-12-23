@@ -194,7 +194,7 @@ export interface ContactFilter {
   readonly isSupplier?: boolean | undefined;
   readonly includeArchived: boolean;
   readonly limit: number;
-  /** Keyset cursor on (name, id). With another sort than name ascending only the id counts. */
+  /** Keyset cursor: the last contact of the page before; only the id counts. An unknown id gives an empty page. */
   readonly after?: { readonly name: string; readonly id: string } | undefined;
   /** Default `name`, `oldest` (ascending). `place` is the city. */
   readonly sort?: 'name' | 'vatId' | 'place' | undefined;

@@ -69,20 +69,8 @@ export async function listSortScenario(run: Run): Promise<void> {
   // no city, no VAT ID
   const bare = await contact('Ohne Ort', { city: null, isCustomer: false, isSupplier: true });
   const contacts = (keys: readonly Key[]): Keyed[] => [emile, emileSmall, strasse, strasser, zeta, bare].map((id, index) => ({ id, key: keys[index] as Key }));
-  // Ascending by name is the order of before (lower(name) of the database, the name as written in memory): only its paging is checked. Descending is the new order.
-  const ascendingNames = async (input: Record<string, unknown>) => (await run('contact.list', input))['contacts'] as Out[];
-  const whole = (await ascendingNames({ limit: 200 })).map((row) => row['id']);
-  expect((await ascendingNames({ sort: 'name', order: 'oldest', limit: 200 })).map((row) => row['id'])).toEqual(whole);
-  const stepped: string[] = [];
-  let cursor: Record<string, unknown> = {};
-  for (let guard = 0; guard < 10; guard += 1) {
-    const page = await run('contact.list', { limit: 2, ...cursor });
-    stepped.push(...(page['contacts'] as Out[]).map((row) => row['id'] as string));
-    if (page['next'] === null) break;
-    cursor = { after: page['next'] };
-  }
-  expect(stepped).toEqual(whole);
-  expect((await ascendingNames({ sort: 'name', order: 'newest' })).map((row) => row['id'])).toEqual(expected(contacts([1, 1, 3, 4, 5, 2]), 'newest'));
+  await check('contact.list', 'contacts', {}, contacts([1, 1, 3, 4, 5, 2]), 'contact by default');
+  await check('contact.list', 'contacts', { sort: 'name' }, contacts([1, 1, 3, 4, 5, 2]), 'contact name');
   await check('contact.list', 'contacts', { sort: 'place' }, contacts([4, 3, 2, 2, 1, null]), 'contact place');
   await check('contact.list', 'contacts', { sort: 'vatId' }, contacts([2, null, 1, null, 3, null]), 'contact vatId');
   expect(((await run('contact.list', {}))['contacts'] as Out[]).map((row) => row['id'])).toEqual(((await run('contact.list', { sort: 'name', order: 'oldest' }))['contacts'] as Out[]).map((row) => row['id']));
