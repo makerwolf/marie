@@ -307,7 +307,7 @@ Eingabe:
 
 ## contact.list
 
-List contacts by name. `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page).
+List contacts by name, or sorted by VAT ID or place (sort: name, vatId, place (the city); order oldest (default): ascending, newest: descending; compared without case and accents, a contact without the value comes last in both directions, ties go by id). `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page, in the same sort).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -326,6 +326,8 @@ Eingabe:
     name: string;
     id: string;
   };
+  sort?: "name" | "vatId" | "place";
+  order?: "oldest" | "newest";
 }
 ```
 

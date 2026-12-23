@@ -26,3 +26,23 @@
   color: var(--text);
   font-weight: 650;
 }
+
+/* In a table header: the weight of the header (no column changes its width), the arrow's place always there. */
+th .sortButton {
+  font-weight: inherit;
+}
+
+th .sortButton[data-active='true'] {
+  color: var(--text);
+}
+
+/* Numbers stand at the right edge, so does their label: the arrow comes before it. */
+:global(th.num) .sortButton {
+  flex-direction: row-reverse;
+}
+
+.arrowSlot {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}

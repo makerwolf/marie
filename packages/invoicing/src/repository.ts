@@ -194,8 +194,11 @@ export interface ContactFilter {
   readonly isSupplier?: boolean | undefined;
   readonly includeArchived: boolean;
   readonly limit: number;
-  /** Keyset cursor on (name, id). */
+  /** Keyset cursor on (name, id). With another sort than name ascending only the id counts. */
   readonly after?: { readonly name: string; readonly id: string } | undefined;
+  /** Default `name`, `oldest` (ascending). `place` is the city. */
+  readonly sort?: 'name' | 'vatId' | 'place' | undefined;
+  readonly order?: 'oldest' | 'newest' | undefined;
 }
 
 export interface ContactRepository {
@@ -680,8 +683,16 @@ export interface DocumentFilter {
   /** Only these documents (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[] | undefined;
   readonly limit: number;
-  /** Keyset cursor on (sort date, id): only documents after this one in the order "date descending, id descending". An unknown id gives an empty page. */
+  /** Keyset cursor: only documents after this one in the order of `sort` and `order`. An unknown id gives an empty page. */
   readonly afterId?: string | undefined;
+  /**
+   * Default `date` (the date of `dateField`), `newest` (descending; documents without a date first). `oldest` is ascending. In every other order, also date
+   * ascending, a document without the value comes last and ties go by id in the direction of the order. `number` sorts naturally, `name` is the contact name
+   * a row shows, `due` the due date, `validUntil` of an estimate, `amount` the signed gross total, `open` the open amount (none for a draft, a paid, a
+   * settled and a cancelled document).
+   */
+  readonly sort?: 'date' | 'number' | 'name' | 'due' | 'validUntil' | 'amount' | 'open' | undefined;
+  readonly order?: 'oldest' | 'newest' | undefined;
 }
 
 export interface NumberSequence {

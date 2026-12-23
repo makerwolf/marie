@@ -4,7 +4,7 @@
  * numbers are consecutive), but have no transactions: a failing command can leave earlier writes behind. The status of
  * an invoice follows its payments the way the database triggers make it follow the journal: through `entryState`.
  */
-import { searchAmountOf } from '@marie/core';
+import { naturalSortKey, searchAmountOf, sortedPage, textSortKey, type SortKeyValue } from '@marie/core';
 import { richTextToPlain } from '@marie/richtext';
 import { InvoicingError } from './errors.js';
 import type { DocumentLayoutRepository, FontRepository } from './layouts.js';
@@ -203,11 +203,21 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     },
     async list(filter) {
       const needle = filter.search === undefined ? undefined : fold(filter.search);
-      return [...contactRows.values()]
+      const sortBy = filter.sort ?? 'name';
+      const descending = filter.order === 'newest';
+      const found = [...contactRows.values()]
         .filter((contact) => filter.includeArchived || contact.archivedAt === null)
         .filter((contact) => filter.isCustomer === undefined || contact.isCustomer === filter.isCustomer)
         .filter((contact) => filter.isSupplier === undefined || contact.isSupplier === filter.isSupplier)
-        .filter((contact) => needle === undefined || fold(contact.name).includes(needle) || fold(contact.vatId ?? '').includes(needle) || personMatches(contact.id, needle))
+        .filter((contact) => needle === undefined || fold(contact.name).includes(needle) || fold(contact.vatId ?? '').includes(needle) || personMatches(contact.id, needle));
+      if (sortBy !== 'name' || descending) {
+        const keyOf = (contact: ContactRecord) => textSortKey(sortBy === 'vatId' ? contact.vatId : sortBy === 'place' ? contact.city : contact.name);
+        const cursor = filter.after === undefined ? undefined : contactRows.get(filter.after.id);
+        if (filter.after !== undefined && cursor === undefined) return [];
+        const rows = found.map((contact) => ({ id: contact.id, key: keyOf(contact), row: contact }));
+        return sortedPage(rows, { descending, limit: filter.limit, after: cursor === undefined ? undefined : { id: cursor.id, key: keyOf(cursor) } });
+      }
+      return found
         .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
         .filter((contact) => filter.after === undefined || contact.name > filter.after.name || (contact.name === filter.after.name && contact.id > filter.after.id))
         .slice(0, filter.limit);
@@ -578,6 +588,16 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const words = fold(filter.search ?? '').split(/\s+/u).filter(Boolean);
       const dateField = filter.dateField ?? 'issue';
       const matches: Array<{ summary: DocumentSummary; sortDate: string | null }> = [];
+      const sortBy = filter.sort ?? 'date';
+      const descending = filter.order !== 'oldest';
+      const todaysOrder = sortBy === 'date' && descending;
+      // The date of the order and of the period (ADR-0053); `payment`: the latest posted payment, inside the period when there is one.
+      const sortDateOf = (stored: StoredDocument, payments: readonly DocumentPayment[]): string | null => {
+        if (dateField === 'issue') return stored.record.issueDate;
+        if (dateField === 'supply') return stored.record.serviceTo;
+        const days = payments.filter((payment) => payment.state === 'posted' && (filter.from === undefined || payment.paymentDate >= filter.from) && (filter.to === undefined || payment.paymentDate <= filter.to)).map((payment) => payment.paymentDate);
+        return days.length === 0 ? null : days.reduce((latest, day) => (day > latest ? day : latest));
+      };
       for (const stored of documentRows.values()) {
         const payments = await paymentsOf(stored);
         const status = await statusOf(stored, payments);
@@ -590,14 +610,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.types !== undefined && !filter.types.includes(record.type)) continue;
         if (filter.expiredOn !== undefined && !(record.type === 'estimate' && status === 'issued' && record.validUntil !== null && record.validUntil < filter.expiredOn)) continue;
         if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;
-        // The date of the order and of the period (ADR-0053); `payment`: the latest posted payment, inside the period when there is one.
-        let sortDate: string | null;
-        if (dateField === 'issue') sortDate = record.issueDate;
-        else if (dateField === 'supply') sortDate = record.serviceTo;
-        else {
-          const days = payments.filter((payment) => payment.state === 'posted' && (filter.from === undefined || payment.paymentDate >= filter.from) && (filter.to === undefined || payment.paymentDate <= filter.to)).map((payment) => payment.paymentDate);
-          sortDate = days.length === 0 ? null : days.reduce((latest, day) => (day > latest ? day : latest));
-        }
+        const sortDate = sortDateOf(stored, payments);
         if (filter.from !== undefined || filter.to !== undefined) {
           if (sortDate === null) continue;
           if (filter.from !== undefined && sortDate < filter.from) continue;
@@ -612,6 +625,28 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
           if (!words.every((word) => (searchAmountOf(word) !== undefined && Math.abs(record.grossTotal) === searchAmountOf(word)) || texts.some((text) => text.includes(word)))) continue;
         }
         matches.push({ summary: { ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) }, sortDate });
+      }
+      if (!todaysOrder) {
+        // A missing value comes last in both directions; the cursor is looked up among all documents, one that left the filter included.
+        const keyOf = async (stored: StoredDocument): Promise<SortKeyValue> => {
+          const { record } = stored;
+          if (sortBy === 'date') return sortDateOf(stored, await paymentsOf(stored));
+          if (sortBy === 'due') return record.dueDate;
+          if (sortBy === 'validUntil') return record.validUntil;
+          if (sortBy === 'number') return naturalSortKey(record.number);
+          if (sortBy === 'name') return textSortKey(record.contactSnapshot?.name ?? (record.contactId === null ? null : contactRows.get(record.contactId)?.name) ?? record.buyerAddress?.split('\n')[0]);
+          if (sortBy === 'amount') return record.grossTotal;
+          // `openAmount` of the output, only where a row shows one (a reopened invoice shows as issued, with 0).
+          const payments = await paymentsOf(stored);
+          const status = await statusOf(stored, payments);
+          if (record.type === 'estimate') return null;
+          if (status === 'reopened') return 0;
+          return status === 'issued' || status === 'partly_paid' ? record.grossTotal - deductedOf(stored) - paidOf(payments) : null;
+        };
+        const cursor = filter.afterId === undefined ? undefined : documentRows.get(filter.afterId);
+        if (filter.afterId !== undefined && cursor === undefined) return [];
+        const rows = await Promise.all(matches.map(async (match) => ({ id: match.summary.id, key: await keyOf(documentRows.get(match.summary.id) as StoredDocument), row: match.summary })));
+        return sortedPage(rows, { descending, limit: filter.limit, after: cursor === undefined ? undefined : { id: cursor.record.id, key: await keyOf(cursor) } });
       }
       // Newest first by (sort date, id); a document without a date comes first.
       matches.sort((a, b) => {

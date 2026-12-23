@@ -156,3 +156,25 @@ test('phone: the dialog at 360 px is readable, reachable and gives focus back', 
   await expect(open).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 800 });
 });
+
+test('the journal sorted by a column; on a phone the sort buttons stand above the rows', async () => {
+  await page.goto('/journal');
+  const table = page.getByRole('table');
+  const amount = table.getByRole('columnheader', { name: 'Betrag' });
+  await expect(page.getByTestId('journal-sort')).toBeHidden();
+  await amount.getByRole('button').click();
+  await expect(amount).toHaveAttribute('aria-sort', 'descending');
+  await expect(amount.getByRole('button')).toBeFocused();
+  await expect(table.locator('tbody tr').first()).toContainText(/120,00\s€/u);
+  await captureScreen(page, '63-journal-sorted');
+  await page.setViewportSize({ width: 360, height: 740 });
+  const bar = page.getByTestId('journal-sort');
+  await expect(bar).toBeVisible();
+  await expect(amount).toHaveCount(0);
+  await bar.getByRole('button', { name: /Betrag\s*: absteigend/u }).click();
+  await expect(bar.getByRole('button', { name: /Betrag\s*: aufsteigend/u })).toBeFocused();
+  await expect(table.locator('tbody tr').first()).toContainText(/24,00\s€/u);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-63-journal-sorted');
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
