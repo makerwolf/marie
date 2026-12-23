@@ -81,7 +81,9 @@ Built on 2026-12-05, before the owner's first real import:
   ([ADR-0071](adr/0071-contact-persons-and-electronic-addresses.md), slices
   1 to 3): a document names its person and the customer's reference, both
   are printed and stand in the e-invoice with the buyer's electronic
-  address, and sending proposes the recipients from them. Open: the import
+  address, sending proposes the recipients from them, and the import from
+  sevdesk brings persons and further addresses, with a catch-up. Never run
+  with a real export
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
