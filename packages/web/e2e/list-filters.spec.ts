@@ -118,6 +118,18 @@ test('receipts: a period of one\'s own stands in one row and has a calendar', as
     .toBe(true);
   await captureScreen(page, '139c-receipts-period-calendar-phone', { fullPage: false, locales: ['de-AT'] });
   await page.setViewportSize(desktop);
+  // Safari gives the focus to the page, not to the button that is pressed (this is Chromium made to do the same): the calendar stays open.
+  await page.evaluate(() => {
+    window.addEventListener('mousedown', (event) => {
+      if (event.defaultPrevented || !(event.target instanceof Element) || event.target.closest('button') === null) return;
+      event.preventDefault();
+      event.target.closest<HTMLElement>('[tabindex]:not(button)')?.focus();
+    });
+  });
+  for (const [name, month] of [['Nächster Monat', 'Februar 2026'], ['Nächstes Jahr', 'Februar 2027'], ['Voriges Jahr', 'Februar 2026'], ['Voriger Monat', 'Jänner 2026']] as const) {
+    await calendar.getByRole('button', { name }).click();
+    await expect(calendar.getByRole('grid', { name: month })).toBeVisible();
+  }
   await calendar.getByRole('button', { name: /^Dienstag, 20\. Jänner 2026/u }).click();
   await expect(calendar).toBeHidden();
   await expect(from).toHaveValue('20.01.2026');

@@ -15,10 +15,10 @@ const inRange = (iso: string): boolean => iso >= '1900-01-01' && iso <= '2199-12
 /**
  * A calendar for a date field: the input it wraps stays the way to type a date, the button at its right end opens the days of a month. The week
  * begins on Monday. Keys as in the ARIA pattern: arrows move by a day and a week, Home and End within the week, Page up and down by a month (with
- * Shift by a year), Enter chooses, Escape closes; the focus then goes back to the button. The panel is fixed to the window, so a scrolling box
- * around the field does not cut it.
+ * Shift by a year), Enter chooses, Escape closes; the focus then goes back to the button. The panel lies in the browser's top layer: no scrolling
+ * box, dialog or container around the field cuts or moves it.
  */
-export function DatePicker({ about, iso, onPick, children }: { /** The label of the field, for the name of the button. */ about: ReactNode; iso: string | undefined; onPick: (iso: string) => void; children: ReactNode }) {
+export function DatePicker({ about, iso, min, max, onPick, children }: { /** The label of the field, for the name of the button. */ about: ReactNode; iso: string | undefined; /** The first and the last day the field takes. */ min?: string | undefined; max?: string | undefined; onPick: (iso: string) => void; children: ReactNode }) {
   const { t, locale, date } = useI18n();
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -30,6 +30,7 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
   const [active, setActive] = useState(todayIso());
   const [place, setPlace] = useState<CSSProperties>({});
   const today = todayIso();
+  const allowed = (day: string): boolean => (min === undefined || day >= min) && (max === undefined || day <= max);
 
   const close = useCallback(() => setOpen(false), []);
   useDismiss(root, open, close);
@@ -38,6 +39,7 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
     close();
   };
   const pick = (day: string): void => {
+    if (!allowed(day)) return;
     onPick(day);
     closeToButton();
   };
@@ -49,6 +51,12 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
 
   useLayoutEffect(() => {
     if (!open) return;
+    const element = panel.current;
+    // By hand and not as an attribute: without the method (an old browser, jsdom) the panel is an ordinary box fixed to the window.
+    if (element !== null && typeof element.showPopover === 'function') {
+      element.popover = 'manual';
+      element.showPopover();
+    }
     const position = (): void => {
       const field = root.current?.getBoundingClientRect();
       const box = panel.current?.getBoundingClientRect();
@@ -100,7 +108,17 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
   const weeks = Array.from({ length: WEEKS }, (_, week) => Array.from({ length: 7 }, (_day, day) => addDaysIso(start, week * 7 + day)));
   const weekdayName = (day: string, style: 'short' | 'long'): string => new Intl.DateTimeFormat(locale, { weekday: style, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
   const step = (name: 'previousYear' | 'previousMonth' | 'nextMonth' | 'nextYear', icon: IconName, months: number) => (
-    <button type="button" className={styles['step']} aria-label={t(`date.picker.${name}`)} title={t(`date.picker.${name}`)} onClick={() => go(addMonthsIso(active, months), false)}>
+    <button
+      type="button"
+      className={styles['step']}
+      aria-label={t(`date.picker.${name}`)}
+      title={t(`date.picker.${name}`)}
+      onClick={(event) => {
+        // The day that had the focus goes with its month; Safari does not focus a clicked button by itself.
+        event.currentTarget.focus();
+        go(addMonthsIso(active, months), false);
+      }}
+    >
       <Icon name={icon} size={18} />
     </button>
   );
@@ -125,7 +143,10 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
         onMouseDown={(event) => event.preventDefault()}
         // A form around the field may take Enter for itself; here it presses the button.
         onKeyDown={(event) => {
-          if (event.key === 'Enter') event.stopPropagation();
+          if (event.key !== 'Enter') return;
+          // With Ctrl or Cmd it is a shortcut of the page (book, mark ready) and does not press the button.
+          if (event.ctrlKey || event.metaKey) event.preventDefault();
+          else event.stopPropagation();
         }}
         onClick={() => {
           if (open) {
@@ -133,7 +154,8 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
             return;
           }
           moveFocus.current = true;
-          setActive(iso ?? today);
+          const day = iso ?? today;
+          setActive(min !== undefined && day < min ? min : max !== undefined && day > max ? max : day);
           setOpen(true);
         }}
       >
@@ -151,6 +173,9 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
           aria-label={t('date.picker.label')}
           className={styles['panel']}
           style={place}
+          // A press inside leaves the focus where it is. Otherwise Safari (for a button) and every browser (for the name of the month) give it
+          // to the page around the calendar, which reads as leaving the calendar and closes it before the click arrives.
+          onMouseDown={(event) => event.preventDefault()}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.stopPropagation();
             if (event.key !== 'Escape') return;
@@ -191,6 +216,7 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
                         tabIndex={day === active ? 0 : -1}
                         aria-label={date(day, 'full')}
                         {...(day === today && { 'aria-current': 'date' as const })}
+                        {...(!allowed(day) && { 'aria-disabled': true })}
                         onClick={() => pick(day)}
                       >
                         {Number(day.slice(8, 10))}
@@ -201,7 +227,7 @@ export function DatePicker({ about, iso, onPick, children }: { /** The label of 
               ))}
             </tbody>
           </table>
-          <button type="button" className="btn btn-sm" onClick={() => pick(today)}>
+          <button type="button" className="btn btn-sm" disabled={!allowed(today)} onClick={() => pick(today)}>
             {t('date.picker.today')}
           </button>
         </div>

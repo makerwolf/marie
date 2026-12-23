@@ -20,7 +20,7 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 - Before and after booking a receipt MARIE shows the payment: bank account, movement, the bank's text, what of it is the receipt, what the
   charges, and what stays open. A booking on a bank account that is linked to no movement now says so as a warning.
 - The page of a journal entry names the bank account, the movement and the text of the bank.
-- The dates of a custom period above a list have a calendar, beside typing them, and stand in one row with the other filters.
+- Every date field has a calendar, beside typing the date. The dates of a custom period above a list stand in one row with the other filters.
 - The navigation follows the order of the work: estimates, invoices, receipts, bank, then the rest.
 - The field that asks what a receipt is for shows the four hints used most as buttons; its list opens only once something is typed, so it no
   longer covers "Beleg lesen lassen". After an upload a press on such a button starts the reading at once.

@@ -5,7 +5,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, openCalendar, test } from './fixtures.ts';
 import { makePdf } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
@@ -156,7 +156,16 @@ test('prepare, export as a file that parses as XML, mark as submitted', async ()
   const submit = page.getByRole('dialog');
   await expect(submit.getByText(/sperrt den Zeitraum/u)).toContainText('01.07.2026 bis 31.07.2026');
   await captureScreen(page, '44-vat-submit-dialog', { fullPage: false });
-  await submit.getByLabel('Eingereicht am').fill(today());
+  // A date in a dialog: its calendar lies over the dialog, and Escape closes the calendar only.
+  const submittedOn = submit.getByLabel('Eingereicht am');
+  const calendar = await openCalendar(page, submittedOn, 'Eingereicht am');
+  // Today at the latest: the last day shown is a later one, and no choice.
+  await expect(calendar.locator('[data-day]').last()).toHaveAttribute('aria-disabled', 'true');
+  await captureScreen(page, '44b-vat-submit-calendar', { fullPage: false, locales: ['de-AT'] });
+  await page.keyboard.press('Escape');
+  await expect(calendar).toHaveCount(0);
+  await expect(submittedOn).toBeVisible();
+  await submittedOn.fill(today());
   await submit.getByLabel('Referenz (optional)').fill('FO-4711');
   await submit.getByTestId('confirm-submit').click();
   await expect(page.getByText(/Als eingereicht markiert/u)).toBeVisible();

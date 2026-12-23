@@ -229,7 +229,6 @@ function CustomDays({ value, onChange }: { value: ListFilters; onChange: (next: 
           label={dayLabel('from')}
           text={fromText}
           onTextChange={setFromText}
-          picker
           onPick={(iso) => {
             if (!unreadable(toText, to)) take(iso, to);
           }}
@@ -241,7 +240,6 @@ function CustomDays({ value, onChange }: { value: ListFilters; onChange: (next: 
           text={toText}
           onTextChange={setToText}
           error={reversed ? t('filters.period.error.order') : undefined}
-          picker
           onPick={(iso) => {
             if (!unreadable(fromText, from)) take(from, iso);
           }}

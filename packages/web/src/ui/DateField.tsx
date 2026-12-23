@@ -7,6 +7,7 @@ import { FieldHead, isShown } from './FieldHead';
 /**
  * A date typed as text in the Austrian way (`15.3.2026`, `15.03.26`, `1503`), with the reading shown at once: "Sunday,
  * 15 March 2026" or why it cannot be read. On leaving the field a readable date is written in full (`15.03.2026`).
+ * A button in the field opens a calendar (`DatePicker`) for whoever would rather choose the day; a field that is only read has none.
  * The value is the text; `parseDateText(text)` gives the ISO date for the server. One component for every date of the app.
  */
 const shownErrorless = (error: string | undefined, problem: string | undefined): boolean => error === undefined && problem === undefined;
@@ -25,7 +26,6 @@ export function DateField({
   max,
   name,
   id: idProp,
-  picker = false,
   onPick,
 }: {
   label: ReactNode;
@@ -46,8 +46,6 @@ export function DateField({
   name?: string;
   /** A fixed id, for a place that links to the field (the validation panel). */
   id?: string;
-  /** A button in the field that opens a calendar. */
-  picker?: boolean;
   /** A day chosen in the calendar (after `onTextChange`), for a form that takes a typed date over only when the field is left. */
   onPick?: (iso: string) => void;
 }) {
@@ -93,10 +91,12 @@ export function DateField({
   return (
     <div className="field">
       <FieldHead htmlFor={id} label={label} info={info} infoId={`${id}-info`} mark={mark} markId={`${id}-mark`} />
-      {picker && !readOnly ? (
+      {!readOnly ? (
         <DatePicker
           about={label}
           iso={parsed.ok ? parsed.iso : undefined}
+          min={min}
+          max={max}
           onPick={(iso) => {
             onTextChange(isoToInput(iso));
             onPick?.(iso);
