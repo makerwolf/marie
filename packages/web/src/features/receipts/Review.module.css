@@ -364,14 +364,6 @@
   color: var(--text-muted);
 }
 
-/* The key hint inside the accent button takes the button's own colours (the plain kbd is white on a light button). */
-.paymentButtons kbd,
-.actionButtons > :global(.btn-primary) kbd {
-  background: transparent;
-  color: inherit;
-  border-color: currentColor;
-}
-
 @media (max-width: 56rem) {
   /* Compact: one line of facts (the remittance and the reasons are left out; the dialog has them), buttons share the width. */
   .paymentCard {

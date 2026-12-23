@@ -610,7 +610,8 @@ export const receiptsDe = {
   'book.done.title': 'Gebucht',
   'book.done.lead': 'Gebucht als Buchung {number}',
   'book.next': 'Nächster Beleg',
-  'book.noNext': 'Es gibt keinen weiteren Beleg zu prüfen.',
+  'book.noNext': 'Es wartet kein weiterer Beleg.',
+  'book.toReceipts': 'Zu den Belegen',
   'book.toEntry': 'Buchung im Journal ansehen',
 
   // --- shortcuts of the review

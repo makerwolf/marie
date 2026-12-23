@@ -477,6 +477,12 @@ as one row and takes the one after the current receipt (the first other one when
 at most 200 of each list are read. A dialog of the receipt before closes when the page shows another receipt. Seen in a component test
 only; that this was what the owner saw (the booking dialog and "Gebucht als Nr. …" staying on the next receipt) was not reproduced.
 
+The next receipt (2026-12-24): the row had no receipts that are ready, so who booked from the tab "Bereit" got neither "Buchen und weiter" nor
+"Nächster Beleg" and had to close the dialog and go back to the list (found by the owner). The row is now review, inbox, ready
+(`useNextReceipt.ts`), each oldest first. The place of the current receipt is the one it had when the page opened: marking it ready or booking it does
+not move the way on. When nothing waits, the done step has "Zu den Belegen" as its primary button. A receipt that is ready may still wait for its
+payment and is offered all the same, after everything in review and in the inbox.
+
 ## As built (2026-12-21): the payment in the action bar
 
 The review page shows, under its buttons, the payment the booking will take before the person clicks "Buchen" (`PaymentPreview`, test id

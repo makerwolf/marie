@@ -1951,7 +1951,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   booking text; the buttons wrap to three rows on a phone; a test that needs a folded block opens the group first (`bank-more`, `tx-all-data`);
   seen in three e2e screenshots (German, light); the sentences were not read by the owner.
 
+- The next receipt after a booking (built 2026-12-24, web only, no migration, ADR-0020 "The next receipt (2026-12-24)", `useNextReceipt.ts`):
+  receipts that are ready count too, after review and inbox; the place in the row is the one of the opening; without another receipt the done
+  step leads to the list ("Zu den Belegen"). The order is oldest first, not that of the list the person came from (its sort and filters
+  are not known to the page); a ready receipt that waits for its payment is offered too; at most 200 receipts per state are read.
+
 ## Waiting for the owner
+
+- The next receipt after a booking (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Book a receipt from the tab "Bereit": the preview should offer "Buchen und weiter", and after "Nur buchen"
+  the window "Gebucht" should offer "Nächster Beleg". Say whether the next one should follow the order of the list (newest first) instead, and whether
+  receipts that still wait for their payment are in the way.
 
 - Quick actions on a bank movement (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On "Bank" open an open movement: press "Als Privatentnahme buchen" on a private debit (it is booked at once; reverse it in the journal if it

@@ -14,6 +14,7 @@ import { ExtractionNote } from './ExtractionNote';
 import { historyAgreementOf } from './extractionModel';
 import { bookingEntryOf } from './taxCodes';
 import { useLineProposals } from './useLineProposals';
+import { useNextReceipt } from './useNextReceipt';
 import { FxBlock } from './FxBlock';
 import { AutoBookedNotice } from '../bank/AutoBookedNotice';
 import { DuplicateNotice } from './DuplicateNotice';
@@ -28,26 +29,6 @@ import { EntryLockNote } from '../journal/lock';
 import { SettlementNote } from '../journal/SettlementParts';
 import { ReceiptDocumentPane } from './ReceiptDocumentPane';
 import { showsUnreadPages, UnreadPagesNote } from './UnreadPagesNote';
-
-/** The receipt to look at after this one: the oldest that still needs data or a look (what is half done first), else the oldest in the inbox. */
-/**
- * The receipt after this one: the lists of receipts that need work, oldest first (review, then inbox), read as one row; the one after the
- * current receipt in that row, else (the current one is not in it any more, or is the last) the first other one. Going on from the next
- * one therefore moves forward and does not jump back to the oldest.
- */
-async function findNext(currentId: string): Promise<string | null> {
-  const row: string[] = [];
-  for (const status of ['needs_review', 'inbox'] as const) {
-    const { receipts } = await callCommand('receipt.list', { status, limit: NEXT_WINDOW, order: 'oldest' });
-    row.push(...receipts.map((receipt) => receipt.id));
-  }
-  const at = row.indexOf(currentId);
-  const after = at === -1 ? undefined : row.slice(at + 1).find((id) => id !== currentId);
-  return after ?? row.find((id) => id !== currentId) ?? null;
-}
-
-/** How many receipts of each list the next one is looked for in (a receipt further down than this starts again at the oldest). */
-const NEXT_WINDOW = 200;
 
 const EXTRACTION_POLL_MS = 3000;
 
@@ -109,7 +90,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
     refetchOnMount: 'always',
     refetchInterval: (query) => (query.state.data?.extractionState?.jobRunning === true ? EXTRACTION_POLL_MS : false),
   });
-  const next = useQuery({ queryKey: ['command', 'receipt.list', 'next', receiptId], queryFn: () => findNext(receiptId), staleTime: 0 });
+  const next = useNextReceipt(receiptId);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
@@ -159,12 +140,12 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
   const goNext = useCallback(
     (booked?: { id: string; sequenceNo: number | null }) => {
       setBookOpen(false);
-      const target = next.data ?? null;
+      const target = next ?? null;
       if (booked !== undefined) rememberJustBooked(booked, target ?? 'list', receipt.data?.supplierName || receipt.data?.files[0]?.originalName || null);
       if (target !== null) void navigate({ to: '/receipts/$receiptId', params: { receiptId: target } });
       else void navigate({ to: '/receipts', search: { status: 'needs_review' } });
     },
-    [navigate, next.data, rememberJustBooked, receipt.data],
+    [navigate, next, rememberJustBooked, receipt.data],
   );
   const paidTaken = useCallback(() => void navigate({ to: '/receipts/$receiptId', params: { receiptId }, search: {}, replace: true }), [navigate, receiptId]);
   const takeDifference = useCallback((amount: number) => void api.current?.takeDifference(amount), []);
@@ -182,14 +163,14 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
         event.preventDefault();
         if (api.current?.canBook === true) api.current.book();
         else if (api.current?.canMarkReady === true) api.current.readyAndBook();
-      } else if (event.key === 'n' && !modifier && !event.altKey && !isTyping(event.target) && document.querySelector('dialog[open]') === null && next.data !== null && next.data !== undefined && !dirtyRef.current) {
+      } else if (event.key === 'n' && !modifier && !event.altKey && !isTyping(event.target) && document.querySelector('dialog[open]') === null && typeof next === 'string' && !dirtyRef.current) {
         event.preventDefault();
         goNext();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [goNext, next.data]);
+  }, [goNext, next]);
 
   const reopen = useMutation({
     mutationFn: () => callCommand('receipt.reopen', { id: receiptId }),
@@ -267,7 +248,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
           </p>
         </div>
         <div className="cluster">
-          {next.data !== null && next.data !== undefined && (
+          {typeof next === 'string' && (
             <button type="button" className="btn btn-sm" onClick={() => goNext()} disabled={dirty} title={dirty ? t('review.next.dirty') : undefined} data-testid="next">
               {t('review.next')} <kbd>n</kbd>
             </button>
@@ -363,7 +344,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
         </div>
       </section>
 
-      <BookDialog key={data.id} onTakeDifference={takeDifference} autoDraft={bookAutoDraft} onRefused={bookRefused} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
+      <BookDialog key={data.id} onTakeDifference={takeDifference} autoDraft={bookAutoDraft} onRefused={bookRefused} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={typeof next === 'string'} />
 
       <Dialog open={blocker.status === 'blocked'} onClose={() => blocker.reset?.()} labelledBy="leave-title">
         <div className="stack">

@@ -195,6 +195,12 @@ hr {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
+/* The key hint inside the accent button takes the button's own colours (the plain kbd is white on a light button). */
+.btn-primary kbd {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+}
 .btn-danger {
   border-color: var(--danger);
   color: var(--danger);
