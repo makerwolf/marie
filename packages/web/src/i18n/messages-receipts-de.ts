@@ -785,6 +785,8 @@ export const receiptsDe = {
   'bookPay.date.fixed.income': 'Das Datum der gewählten Kontobewegung. Es ist das Buchungsdatum.',
   'bookPay.fx.amount': 'Beglichen werden {amount}: der offene Rest der Kontobewegung. Den Kurs für die Umsatzsteuer können Sie unten ändern.',
   'bookPay.fx.amount.income': 'Gutgeschrieben werden {amount}: der offene Rest der Kontobewegung. Den Kurs für die Umsatzsteuer können Sie unten ändern.',
+  'bookPay.fx.amount.charges': 'Beglichen werden {amount}: der offene Rest der Kontobewegung ohne die {charges} Spesen der Bank. Den Kurs für die Umsatzsteuer können Sie unten ändern.',
+  'bookPay.fx.amount.charges.income': 'Gutgeschrieben werden {amount}: der offene Rest der Kontobewegung und die {charges} Spesen, die die Bank davon abgezogen hat. Den Kurs für die Umsatzsteuer können Sie unten ändern.',
   'bookPay.maybe': 'Es gibt Kontobewegungen, die zu diesem Beleg passen könnten. Wenn eine davon bezahlt hat, wählen Sie sie oben.',
   'bookPay.maybe.income': 'Es gibt Kontobewegungen, die zu diesem Beleg passen könnten. Wenn eine davon die Zahlung war, wählen Sie sie oben.',
   'bookPay.hint.through': 'Die Bewegungen dieses Kontos sind bis {date} importiert, und keine davon wurde gewählt. Vielleicht lohnt sich eine Suche unter „Andere Kontobewegung suchen“.',

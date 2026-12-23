@@ -335,6 +335,8 @@ export const bankDe = {
   'bankSuggest.noNumber': 'ohne Nummer',
   'bankSuggest.open': 'Offen: {amount}',
   'bankSuggest.foreign': 'Beleg in {currency}: Zugeordnet wird, was von der Bankbewegung noch offen ist (in {base}). Daraus ergibt sich der Kurs.',
+  'bankSuggest.foreign.charges': 'Beleg in {currency}: Zugeordnet wird, was von der Bankbewegung ohne die Spesen der Bank noch offen ist (in {base}). Daraus ergibt sich der Kurs.',
+  'bankSuggest.foreign.charges.credit': 'Beleg in {currency}: Zugeordnet wird, was von der Bankbewegung noch offen ist, und dazu die Spesen, die die Bank abgezogen hat (in {base}). Daraus ergibt sich der Kurs.',
   'bankSuggest.noMore': 'Keine weiteren Vorschläge.',
   'bankStrong.title': 'Passt sehr wahrscheinlich',
   'bankStrong.open.invoice': 'Rechnung ansehen',

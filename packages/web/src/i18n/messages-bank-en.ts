@@ -337,6 +337,8 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankSuggest.noNumber': 'no number',
   'bankSuggest.open': 'Open: {amount}',
   'bankSuggest.foreign': 'Receipt in {currency}: what is left of the transaction (in {base}) is matched. The rate follows from it.',
+  'bankSuggest.foreign.charges': 'Receipt in {currency}: what is left of the transaction without the bank’s charges (in {base}) is matched. The rate follows from it.',
+  'bankSuggest.foreign.charges.credit': 'Receipt in {currency}: what is left of the transaction and the charges the bank took off it (in {base}) are matched. The rate follows from it.',
   'bankSuggest.noMore': 'No further suggestions.',
   'bankStrong.title': 'Very likely match',
   'bankStrong.open.invoice': 'View invoice',
