@@ -22,14 +22,16 @@ export function ArchiveOffer({ draft, unsealed, onStarted }: { draft: Draft; uns
       await onStarted();
     },
   });
-  const { available, planned, archived, titlesMissing } = draft.invoiceArchive;
+  const { available, planned, archived, titlesMissing, assetDetailsMissing } = draft.invoiceArchive;
   if (!available || planned === null) return null;
   const missing = Math.max(planned - archived, 0);
   const titles = titlesMissing ?? 0;
-  if (missing === 0 && titles === 0) return null;
-  // The texts name what is missing: invoices, titles (ADR-0068), or both.
-  const part = missing === 0 ? '.titles' : titles > 0 ? '.both' : '';
-  const onlyTitles = missing === 0 ? '.titles' : '';
+  const assets = assetDetailsMissing ?? 0;
+  if (missing === 0 && titles === 0 && assets === 0) return null;
+  // The texts name what is missing: invoices, titles (ADR-0068), details of assets, or several of them.
+  const part = assets > 0 ? (missing === 0 && titles === 0 ? '.assets' : '.several') : missing === 0 ? '.titles' : titles > 0 ? '.both' : '';
+  // What the dialog says about writing: invoices are final; titles and details are not.
+  const effect = missing > 0 ? '' : assets === 0 ? '.titles' : titles === 0 ? '.assets' : '.several';
   return (
     <section className="card stack" aria-labelledby="import-archive" data-testid="import-archive-offer">
       <h3 id="import-archive" className="h4">
@@ -37,8 +39,10 @@ export function ArchiveOffer({ draft, unsealed, onStarted }: { draft: Draft; uns
       </h3>
       {missing > 0 && <p>{t('import.archive.body')}</p>}
       {titles > 0 && <p>{t('import.archive.body.titles')}</p>}
+      {assets > 0 && <p>{t('import.archive.body.assets')}</p>}
       {missing > 0 && <p className="muted">{t('import.archive.count', { missing: number(missing), planned: number(planned) })}</p>}
       {titles > 0 && <p className="muted">{t('import.archive.count.titles', { count: titles })}</p>}
+      {assets > 0 && <p className="muted">{t('import.archive.count.assets', { count: assets })}</p>}
       <div>
         <button type="button" className="btn" onClick={() => setAsking(true)} data-testid="import-archive-start">
           {t(`import.archive.button${part}`)}
@@ -52,7 +56,7 @@ export function ArchiveOffer({ draft, unsealed, onStarted }: { draft: Draft; uns
           footer={
             <div className="cluster">
               <button type="button" className="btn btn-primary" disabled={start.isPending || (unsealed && !allowUnsealed)} onClick={() => start.mutate(unsealed ? { allowUnsealed: true } : {})} data-testid="import-archive-confirm">
-                {t(`import.archive.confirm${onlyTitles}`)}
+                {t(`import.archive.confirm${effect}`)}
               </button>
               <button type="button" className="btn" onClick={() => setAsking(false)}>
                 {t('common.cancel')}
@@ -62,7 +66,7 @@ export function ArchiveOffer({ draft, unsealed, onStarted }: { draft: Draft; uns
         >
           <div className="stack">
             <h2 id={`${titleId}-dialog`}>{t(`import.archive.title${part}`)}</h2>
-            <p>{t(`import.archive.irreversible${onlyTitles}`)}</p>
+            <p>{t(`import.archive.irreversible${effect}`)}</p>
             {unsealed && (
               <label className="check">
                 <input type="checkbox" checked={allowUnsealed} onChange={(event) => setAllowUnsealed(event.target.checked)} />
@@ -97,17 +101,21 @@ export function ArchiveOutcome({ status }: { status: RunStatus }) {
   const titles = num(rec(rec((status.report as { applied?: Record<string, unknown> } | null)?.applied)?.['titles'])?.['added']);
   const created = num(applied?.['created']) ?? 0;
   const invoices = created + (num(applied?.['existing']) ?? 0);
-  const onlyTitles = created === 0 && (titles ?? 0) > 0;
+  const details = rec(rec((status.report as { applied?: Record<string, unknown> } | null)?.applied)?.['assetDetails']);
+  const assets = details === undefined ? undefined : (num(details['added']) ?? 0) + (num(details['updated']) ?? 0);
+  // invoices in the archive are the headline; without new ones the run says what it did add
+  const outcome = created > 0 ? '' : (assets ?? 0) > 0 ? ((titles ?? 0) > 0 ? '.several' : '.assets') : (titles ?? 0) > 0 ? '.titles' : '';
   const rows: readonly (readonly [string, number | undefined])[] = [
     [t('import.archive.result.created'), num(applied?.['created'])],
     [t('import.archive.result.existing'), num(applied?.['existing'])],
     [t('import.archive.result.withFile'), num(applied?.['withFile'])],
     [t('import.archive.result.refused'), refused > 0 ? refused : undefined],
     [t('import.archive.result.titles'), titles],
+    [t('import.archive.result.assets'), assets],
   ];
   return (
     <div className="stack" data-testid="import-archive-result">
-      <Alert kind="ok" title={t(onlyTitles ? 'import.archive.finished.title.titles' : 'import.archive.finished.title')}>
+      <Alert kind="ok" title={t(`import.archive.finished.title${outcome}`)}>
         {status.finishedAt !== null && <span>{t('import.run.finished.when', { when: dateTime(status.finishedAt) })}</span>}
         {invoices > 0 && (
           <Link to="/invoices" search={{ tab: 'archive' }}>

@@ -13,8 +13,10 @@ Bank geschieht auf der eigenen Seite Ihrer Bank; MARIE sieht Ihre Anmeldedaten n
 - Der Schlüssel: **Einstellungen**, Gruppe **Bank und Belege**, Zeile **Bankabruf**, Adresse
   `/settings/bank-fetch`. Die Zeile ist nur sichtbar, wenn Sie den Schlüssel lesen dürfen
   (`bank_fetch_key:read`).
-- Die Verbindung und der Abruf: auf der Seite **Bank** im Block **Verbindung zur Bank**, für das gewählte
-  Bankkonto ([bank.md](bank.md)).
+- Die Verbindung und der Abruf: auf der Seite **Bank** hinter der Schaltfläche **Verbindung zur Bank** oben auf
+  der Seite, für das gewählte Bankkonto ([bank.md](bank.md)). Sie öffnet und schließt den Block darunter. Von
+  selbst geöffnet ist er, wenn die Verbindung Sie braucht: Sie muss erneuert werden, die Zustimmung läuft bald ab
+  oder ist abgelaufen, oder der Abruf ist pausiert.
 - Zum Verbinden gibt es außerdem einen Einstieg an jedem Bankkonto mit IBAN unter **Einstellungen**,
   **Bankkonten**, und im Schritt für die Bankkonten des Imports ([import-sevdesk.md](import-sevdesk.md)); nach
   der Bestätigung der Bank landen Sie auf der Seite **Bank**.
@@ -45,7 +47,7 @@ Integrationsumgebung von YAXI mit Demo-Banken ansprechen; die Seite weist dann d
 Voraussetzung ist ein Bankkonto mit IBAN; die Verbindung wird über die IBAN zugeordnet. Ohne IBAN sagt die
 Seite das und verweist auf die Bankkonten.
 
-1. Auf der Seite **Bank** klicken Sie im Block **Verbindung zur Bank** auf **Bank verbinden**.
+1. Auf der Seite **Bank** klicken Sie auf **Verbindung zur Bank** und im Block darunter auf **Bank verbinden**.
 2. Im Dialog **Bank verbinden: …** suchen Sie die Bank (**Bank suchen**: Name, BIC oder Bankleitzahl, mindestens
    zwei Zeichen; jede Suche ist eine Anfrage an den Anbieter) und wählen sie mit **Diese Bank wählen**. Banken,
    bei denen die Anmeldedaten in der Anwendung verlangt werden, sind **Nicht verbindbar**; manche tragen den

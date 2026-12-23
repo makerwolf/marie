@@ -225,6 +225,13 @@ export interface AppliedTitles {
   readonly existing: number;
 }
 
+/** The details of the old asset register stored for the proposals of taken-over assets (ADR-0028 slice 4): new, replaced, or as they were. */
+export interface AppliedAssetDetails {
+  readonly added: number;
+  readonly updated: number;
+  readonly unchanged: number;
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -251,6 +258,8 @@ export interface AppliedSummary {
   readonly invoiceArchive?: AppliedInvoiceArchive;
   /** Only when a planned title belongs to a record of an earlier run. */
   readonly titles?: AppliedTitles;
+  /** Only when the export has details of its asset register for receipts that exist. */
+  readonly assetDetails?: AppliedAssetDetails;
   /** Only when the plan has receipt series. */
   readonly receiptSeries?: AppliedReceiptSeries;
   /** Only when the plan has settlements that can be applied. */
@@ -591,6 +600,10 @@ export function formatReport(report: ImportReport): string {
         const refused = Object.entries(year.refused).map(([reason, count]) => `${reason} ${count}`);
         lines.push(`    ${year.year}: ${year.applied} applied, ${year.existing} already there, ${year.skipped} skipped; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`);
       }
+    }
+    if (applied.assetDetails !== undefined) {
+      const details = applied.assetDetails;
+      lines.push(`  details of the old asset register: ${details.added} added, ${details.updated} replaced, ${details.unchanged} unchanged`);
     }
     if (applied.invoiceArchive !== undefined) {
       const archive = applied.invoiceArchive;

@@ -39,6 +39,7 @@ import {
   toAssetOutput,
   yearOfDate,
 } from './assets-plans.js';
+import { registerAssetImportCommands } from './assets-import.js';
 import { registerAssetQueryCommands } from './assets-queries.js';
 import { carryOverDateOf } from './opening.js';
 import { LEDGER_STORE, LedgerError } from './repository.js';
@@ -451,4 +452,5 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
   );
 
   registerAssetQueryCommands(registry, countries, options);
+  registerAssetImportCommands(registry);
 }

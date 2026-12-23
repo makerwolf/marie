@@ -1809,7 +1809,23 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   and `receipt.list` failed in the Claude desktop app for a receipt on the VM with "must NOT have additional properties" (2026-12-23): probably the
   tool list of before the last `ship.sh`, not looked into further.
 
-- Contact persons and the address for e-invoices (ADR-0071 slice 1, built 2026-12-23, migration 0114, limits in its "As built"): entries of a
+- The asset register of the old system and lists kept in the export (built 2026-12-23, migration 0114, ADR-0028 "As built (2026-12-23, the
+  asset register of the old system)", docs/spikes/0035 "More lists of the old system"): `Asset` and `AssetPos` prefill "Anlage übernehmen"
+  through `asset_candidate_detail`; `VatReport`, `Reminder`, `Letter`, `Discounts`, `Email`, `TextTemplate`, `Project`, `PartUnity` and
+  `OrderLog` are fetched and named in the dry-run report, not imported (the owner, 2026-12-23: fetch them so that others have the data and
+  can build the features). Never run with a real export; the shape of the first three lists is unknown (empty in the owner's account); the
+  remaining value of the old system is a proposal; an export fetched before has none of it; the dialog and the card were not seen in a
+  browser; the sentences were not read by the owner. Unread fields found by the same probe (buyer reference and second name of a contact,
+  debitor numbers, internal notes, tags) are listed in the spike notes and not built.
+
+- The bank connection behind a button (built 2026-12-23, web only, no migration): on the page "Bank" the block "Verbindung zur Bank" is closed
+  and the button of that name in the page header opens and closes it; it is open by itself when the connection needs the person
+  (`needs_person`, consent soon or over, fetch paused) and stays open from then on until the person closes it or changes the account. A block
+  the person closed stays closed, also when a fetch that still runs then fails with "needs person"; a last fetch that failed for another
+  reason (the bank's daily limit) does not open it; the choice is not remembered over a reload. `.stack[hidden]` hides in `base.css` now
+  (the `display` of `.stack` had won over `hidden`). Not seen by eye, with three buttons at phone width, or with a screen reader.
+
+- Contact persons and the address for e-invoices (ADR-0071 slice 1, built 2026-12-23, migration 0115, limits in its "As built"): entries of a
   contact (`contact_person.*`), `eInvoiceAddress` with a scheme and `buyerReference` on the contact, the section "Ansprechpersonen" and the group
   "E-Rechnung" on the contact page. Nothing uses them yet: slices 2 (the person on a document, print, BT-49, BT-10, BG-6 and BG-9 in the XML),
   3 (sending) and 4 (import and catch-up) are open, and so are points 2 to 4 of "For the owner" in the ADR. `contact_person.delete` needs its
@@ -1819,10 +1835,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
-- Contact persons (ADR-0071, 2026-12-23): `pnpm db:migrate` (migration 0114), `pnpm web:build`, restart the server; the VM:
+- Contact persons (ADR-0071, 2026-12-23): `pnpm db:migrate` (migration 0115), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open a company under "Kontakte", add a person and a department under "Ansprechpersonen", fill "Adresse für
   E-Rechnungen" and "Referenz des Kunden", and search the list for the person's name. Read the sentences. Decide points 2 to 4 of "For the
   owner" in the ADR (who receives an invoice by default, "z. Hd." and "Ihre Referenz" printed by default, XRechnung as a format).
+
+- The bank connection behind a button (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. On "Bank" press "Verbindung zur Bank" twice, start "Jetzt abrufen" and close the block meanwhile, and
+  look at the three buttons on the phone. Say whether "Jetzt abrufen" should stand in the header as a button of its own.
+
+- Asset register of sevdesk (2026-12-23): `pnpm db:migrate` (migration 0114), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Fetch the export again (the old one has no assets), choose it, and press "Anlagenangaben nachholen" under
+  "Import starten". Then open a proposal under "Anlagen": the form should be filled; compare the remaining values with the last E 1a. Read the
+  sentences. Say which of the lists that are kept only (docs/spikes/0035) should be imported next.
 
 - Tax code of an e-invoice (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open the
   sevdesk invoice in review: "Reverse Charge – Auslandsleistung" should stand in the tax code with "Bitte prüfen"; read the sentence behind the

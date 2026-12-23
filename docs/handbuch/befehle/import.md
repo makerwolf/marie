@@ -7,6 +7,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Umstieg von sevdesk](../imp
 | Befehl | Scope | Risiko |
 |---|---|---|
 | [`import.account`](#importaccount) | `import:write` | `irreversible` |
+| [`import.asset_details_pending`](#importasset_details_pending) | `ledger:read` | `read` |
 | [`import.bank_account`](#importbank_account) | `import:write` | `irreversible` |
 | [`import.bank_match`](#importbank_match) | `import:write` | `irreversible` |
 | [`import.entry`](#importentry) | `import:write` | `irreversible` |
@@ -14,6 +15,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Umstieg von sevdesk](../imp
 | [`import.finish_run`](#importfinish_run) | `import:write` | `irreversible` |
 | [`import.list_refs`](#importlist_refs) | `ledger:read` | `read` |
 | [`import.list_runs`](#importlist_runs) | `ledger:read` | `read` |
+| [`import.set_asset_details`](#importset_asset_details) | `import:write` | `irreversible` |
 | [`import.set_titles`](#importset_titles) | `import:write` | `irreversible` |
 | [`import.start_run`](#importstart_run) | `import:write` | `irreversible` |
 | [`import.titles_missing`](#importtitles_missing) | `ledger:read` | `read` |
@@ -48,6 +50,41 @@ Eingabe:
 {
   id: string;
   created: boolean;
+}
+```
+
+</details>
+
+## import.asset_details_pending
+
+Of the given details of the old asset register, the keys that import.set_asset_details would store: nothing is stored for them yet or something else is, and no asset was taken over with the key. Read-only.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `ledger:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  items: {
+    key: string;
+    designation: string | null;
+    assetNumber: string | null;
+    acquisitionDate: string | null;
+    cost: number | null;
+    usefulLifeYears: number | null;
+    saleDate: string | null;
+    remainingValue: number | null;
+  }[];
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  keys: string[];
 }
 ```
 
@@ -322,6 +359,44 @@ Eingabe:
     manifestSha256: string | null;
     closedThroughYear: number | null;
   }[];
+}
+```
+
+</details>
+
+## import.set_asset_details
+
+Store what the old system's asset register said about proposals of asset.take_over_candidates, by their key: designation, asset number, acquisition date, cost, useful life, sale date and the remaining value on the cut-over date. A stored value is replaced by a different one while no asset was taken over with the key. The same input twice changes nothing. Posts nothing. At most 500 per call.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `import:write` | `irreversible` (nicht umkehrbar) | – |
+
+Eingabe:
+
+```ts
+{
+  items: {
+    key: string;
+    designation: string | null;
+    assetNumber: string | null;
+    acquisitionDate: string | null;
+    cost: number | null;
+    usefulLifeYears: number | null;
+    saleDate: string | null;
+    remainingValue: number | null;
+  }[];
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  added: number;
+  updated: number;
+  unchanged: number;
+  takenOver: number;
 }
 ```
 

@@ -85,10 +85,86 @@ describe('connection model', () => {
   });
 });
 
+/** The block is closed unless the connection needs the person: opens it where it is closed. */
+async function showPanel(): Promise<HTMLElement> {
+  const toggle = await screen.findByTestId('connection-toggle');
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
+  return toggle;
+}
+
+async function renderPanel() {
+  const view = renderApp('/bank');
+  await showPanel();
+  return view;
+}
+
+describe('the button "Verbindung zur Bank"', () => {
+  it('leaves the block of a healthy connection closed, and a press opens and closes it with the focus on the button', async () => {
+    mockApi(routes({ available: true, connection: connection({ consentUntil: '2099-01-01' }) }));
+    const user = userEvent.setup();
+    renderApp('/bank');
+    const toggle = await screen.findByRole('button', { name: 'Verbindung zur Bank' });
+    const panel = screen.getByTestId('bank-connection');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls', panel.id);
+    expect(screen.getByTestId('connection-facts')).not.toBeVisible();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('connection-facts')).toBeVisible();
+    expect(toggle).toHaveFocus();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).not.toBeVisible();
+    expect(toggle).toHaveFocus();
+  });
+
+  it.each([
+    ['needs the person', () => connection({ status: 'needs_person' })],
+    ['has a consent that ends soon', () => connection({ consentUntil: todayIso(new Date(Date.now() + 5 * 86_400_000)) })],
+  ])('opens by itself where the connection %s, and can be closed', async (_name, make) => {
+    mockApi(routes({ available: true, connection: make() }));
+    const user = userEvent.setup();
+    renderApp('/bank');
+    const toggle = await screen.findByTestId('connection-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('connection-facts')).toBeVisible();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('bank-connection')).not.toBeVisible();
+  });
+
+  it('keeps the result of a fetch while the block is closed', async () => {
+    mockApi(routes({ available: true, connection: connection({ consentUntil: '2099-01-01' }) }, { 'POST /api/commands/bank_connection.fetch': () => ok(fetched()) }));
+    const user = userEvent.setup();
+    renderApp('/bank');
+    const toggle = await showPanel();
+    await user.click(screen.getByRole('button', { name: 'Jetzt abrufen' }));
+    await screen.findByTestId('fetch-result');
+    await user.click(toggle);
+    await user.click(toggle);
+    expect(screen.getByTestId('fetch-result')).toBeVisible();
+  });
+
+  it('is there for a person who may only read', async () => {
+    mockApi(routes({ available: true }, { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read'] })) }));
+    renderApp('/bank');
+    expect(await screen.findByTestId('connection-toggle')).toBeInTheDocument();
+    expect(screen.queryByTestId('statement-upload')).not.toBeInTheDocument();
+  });
+
+  it('is not there while the connections cannot be read', async () => {
+    mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.list': () => ({ status: 403, body: { error: { reason: 'forbidden', code: 'forbidden', message: 'no' } } }) }));
+    renderApp('/bank');
+    await screen.findByTestId('bank-strip');
+    expect(screen.queryByTestId('connection-toggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('bank-connection')).not.toBeInTheDocument();
+  });
+});
+
 describe('the connection on the bank page', () => {
   it('says where the fetch is not set up that it needs the key, with a link to the settings', async () => {
     mockApi(routes({ available: false }, { 'GET /api/auth/session': () => ok(sessionView({ scopes: [...BANK_SCOPES, 'bank_fetch_key:read'] })) }));
-    renderApp('/bank');
+    await renderPanel();
     const note = await screen.findByTestId('connection-unavailable');
     expect(note).toHaveTextContent('nicht eingerichtet');
     expect(within(note).getByRole('link', { name: 'Bankabruf einrichten' })).toHaveAttribute('href', '/settings/bank-fetch');
@@ -97,14 +173,14 @@ describe('the connection on the bank page', () => {
 
   it('shows that line without a link to a person who may not read the key', async () => {
     mockApi(routes({ available: false }));
-    renderApp('/bank');
+    await renderPanel();
     const note = await screen.findByTestId('connection-unavailable');
     expect(within(note).queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('offers to connect a bank where the fetch is set up', async () => {
     mockApi(routes({ available: true }));
-    renderApp('/bank');
+    await renderPanel();
     const panel = await screen.findByTestId('bank-connection');
     expect(within(panel).getByText(/nicht mit der Bank verbunden/u)).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Bank verbinden' })).toBeInTheDocument();
@@ -112,7 +188,7 @@ describe('the connection on the bank page', () => {
 
   it('says why an account without IBAN cannot be connected', async () => {
     mockApi(routes({ available: true }, { 'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [{ ...ACCOUNT, iban: null }] }) }));
-    renderApp('/bank');
+    await renderPanel();
     const panel = await screen.findByTestId('bank-connection');
     expect(await within(panel).findByTestId('connection-no-iban')).toHaveTextContent('Ohne IBAN');
     expect(within(panel).queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
@@ -120,7 +196,7 @@ describe('the connection on the bank page', () => {
 
   it('shows an active connection with bank, first day and consent, and no notice far from the end', async () => {
     mockApi(routes({ available: true, connection: connection({ consentUntil: '2099-01-01' }) }));
-    renderApp('/bank');
+    await renderPanel();
     const facts = await screen.findByTestId('connection-facts');
     expect(facts).toHaveTextContent('Muster Bank');
     expect(facts).toHaveTextContent('Abruf ab');
@@ -188,7 +264,7 @@ describe('the connection on the bank page', () => {
 
   it('shows an ended connection as one quiet line and offers to connect again', async () => {
     mockApi(routes({ available: true, connection: connection({ status: 'ended', lastDay: '2026-09-30' }) }));
-    renderApp('/bank');
+    await renderPanel();
     expect(await screen.findByTestId('connection-ended')).toHaveTextContent('Verbindung beendet, Abruf bis');
     expect(screen.getByRole('button', { name: 'Bank verbinden' })).toBeInTheDocument();
   });
@@ -205,14 +281,14 @@ describe('the connection on the bank page', () => {
 
   it('shows an ended connection without the connect action where the fetch is switched off', async () => {
     mockApi(routes({ available: false, connection: connection({ status: 'ended', lastDay: '2026-09-30' }) }));
-    renderApp('/bank');
+    await renderPanel();
     expect(await screen.findByTestId('connection-ended')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
   });
 
   it('shows no action to a person who may only read', async () => {
     mockApi(routes({ available: true }, { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read'] })) }));
-    renderApp('/bank');
+    await renderPanel();
     await screen.findByTestId('bank-connection');
     expect(screen.queryByRole('button', { name: 'Bank verbinden' })).not.toBeInTheDocument();
   });
@@ -228,7 +304,7 @@ describe('the dialog "Bank verbinden"', () => {
   async function openDialog(extra: Record<string, Handler> = {}) {
     const api = mockApi(routes({ available: true }, { 'POST /api/commands/bank_connection.search_banks': () => ok({ banks, failure: null }), ...extra }));
     const user = userEvent.setup();
-    renderApp('/bank');
+    await renderPanel();
     await user.click(await screen.findByRole('button', { name: 'Bank verbinden' }));
     return { api, user, dialog: await screen.findByTestId('connect-dialog') };
   }
@@ -363,7 +439,7 @@ describe('ending a connection', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/bank');
+    await renderPanel();
     await user.click(await screen.findByRole('button', { name: /Verbindung beenden: Muster Bank/u }));
     const dialog = await screen.findByTestId('end-dialog');
     expect(within(dialog).getByText(/lässt sich nicht rückgängig machen/u)).toBeInTheDocument();
@@ -512,7 +588,7 @@ describe('fetching now', () => {
   async function fetchOnce(result: unknown, extra: Record<string, Handler> = {}) {
     const api = mockApi(routes({ available: true, connection: active() }, { 'POST /api/commands/bank_connection.fetch': () => ok(result), ...extra }));
     const user = userEvent.setup();
-    renderApp('/bank');
+    await renderPanel();
     await user.click(await screen.findByRole('button', { name: 'Jetzt abrufen' }));
     return { api, user, panel: await screen.findByTestId('bank-connection') };
   }
@@ -579,7 +655,7 @@ describe('fetching now', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/bank');
+    await renderPanel();
     const button = await screen.findByRole('button', { name: 'Jetzt abrufen' });
     await user.click(button);
     const busy = await screen.findByRole('button', { name: 'Wird abgerufen …' });
@@ -613,21 +689,21 @@ describe('fetching now', () => {
 
   it('offers no fetch to a person who may only read', async () => {
     mockApi(routes({ available: true, connection: active() }, { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read'] })) }));
-    renderApp('/bank');
+    await renderPanel();
     await screen.findByTestId('connection-facts');
     expect(screen.queryByRole('button', { name: 'Jetzt abrufen' })).not.toBeInTheDocument();
   });
 
   it('shows the last fetch with date, time and result', async () => {
     mockApi(routes({ available: true, connection: active({ lastFetchAt: '2026-12-04T09:30:00.000Z', lastFetchResult: 'nothing_new' }) }));
-    renderApp('/bank');
+    await renderPanel();
     const line = await screen.findByTestId('connection-last-fetch');
     expect(line).toHaveTextContent(/^Letzter Abruf: .*2026.* – nichts Neues$/u);
   });
 
   it('shows no last-fetch line before the first fetch', async () => {
     mockApi(routes({ available: true, connection: active() }));
-    renderApp('/bank');
+    await renderPanel();
     await screen.findByTestId('connection-facts');
     expect(screen.queryByTestId('connection-last-fetch')).not.toBeInTheDocument();
   });

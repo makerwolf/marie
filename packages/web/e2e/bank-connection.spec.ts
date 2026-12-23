@@ -82,8 +82,18 @@ async function enterKey(): Promise<void> {
   searches = 0;
 }
 
+/** The block "Verbindung zur Bank" stands behind a button unless the connection needs the person. */
+async function openBlock(): Promise<void> {
+  const toggle = page.getByTestId('connection-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('bank-connection')).toBeHidden();
+  await toggle.click();
+  await expect(page.getByTestId('bank-connection')).toBeVisible();
+}
+
 test('key: without one the bank page points to the settings; the key is entered there and never shown again', async () => {
   await page.goto('/bank');
+  await openBlock();
   const note = page.getByTestId('connection-unavailable');
   await expect(note).toContainText('nicht eingerichtet');
   await expectAccessible(page, 'bank page without a key');
@@ -108,6 +118,7 @@ test.afterAll(async () => {
 
 test('connect: search, choose a bank, the bank sends the person back, the connection is active', async () => {
   await page.goto('/bank');
+  await openBlock();
   const panel = page.getByTestId('bank-connection');
   await expect(panel).toContainText('nicht mit der Bank verbunden');
   await panel.getByRole('button', { name: 'Bank verbinden' }).click();
@@ -134,6 +145,7 @@ test('connect: search, choose a bank, the bank sends the person back, the connec
 
   await page.getByTestId('return-back').click();
   await expect(page).toHaveURL(/\/bank/u);
+  await openBlock();
   const facts = page.getByTestId('connection-facts');
   await expect(facts).toContainText('Muster Bank');
   await expect(facts).toContainText('Abruf ab');
@@ -143,6 +155,7 @@ test('connect: search, choose a bank, the bank sends the person back, the connec
 
 test('fetch: "Jetzt abrufen" brings the movements and a statement "Abruf"; a second press finds nothing new', async () => {
   await page.goto('/bank');
+  await openBlock();
   const panel = page.getByTestId('bank-connection');
   await expect(panel.getByTestId('connection-last-fetch')).toHaveCount(0);
   await panel.getByRole('button', { name: 'Jetzt abrufen' }).click();
@@ -163,6 +176,7 @@ test('fetch: "Jetzt abrufen" brings the movements and a statement "Abruf"; a sec
   await expectAccessible(page, 'statements after a fetch');
 
   await page.goto('/bank');
+  await openBlock();
   await page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' }).click();
   await expect(page.getByTestId('fetch-result')).toHaveText('Keine neuen Bewegungen (3 schon bekannt, 1 noch nicht gebucht, 1 vor dem ersten Tag).');
   expect(fetches).toBe(2);
@@ -171,11 +185,16 @@ test('fetch: "Jetzt abrufen" brings the movements and a statement "Abruf"; a sec
 test('renew: the bank asks for the person again, "Verbindung erneuern" goes to the bank and back, the connection stays', async () => {
   bankAsksForPerson = true;
   await page.goto('/bank');
+  await openBlock();
   const panel = page.getByTestId('bank-connection');
   await panel.getByRole('button', { name: 'Jetzt abrufen' }).click();
   await expect(panel.getByText('Die Verbindung muss erneuert werden')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Jetzt abrufen' })).toHaveCount(0);
   await expectAccessible(page, 'connection panel that needs the person');
+
+  // A connection that needs the person opens the block by itself.
+  await page.reload();
+  await expect(page.getByTestId('connection-toggle')).toHaveAttribute('aria-expanded', 'true');
 
   bankAsksForPerson = false;
   await panel.getByRole('button', { name: 'Verbindung erneuern' }).click();
@@ -185,6 +204,7 @@ test('renew: the bank asks for the person again, "Verbindung erneuern" goes to t
   await expectAccessible(page, 'return page after renewing');
 
   await page.getByTestId('return-back').click();
+  await openBlock();
   await expect(page.getByTestId('bank-connection').getByText('Die Verbindung muss erneuert werden')).toHaveCount(0);
   await expect(page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
   await expect(page.getByTestId('connection-last-fetch')).toContainText('Verbindung erneuert');
@@ -211,12 +231,14 @@ test('remove the key: the connection stays, its fetch is paused with a link; ent
 
   await enterKey();
   await page.goto('/bank');
+  await openBlock();
   await expect(page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
   await expect(page.getByTestId('connection-paused')).toHaveCount(0);
 });
 
 test('end: the last day, the confirmation, a quiet line and "Bank verbinden" again', async () => {
   await page.goto('/bank');
+  await openBlock();
   await page.getByRole('button', { name: /Verbindung beenden: Muster Bank/u }).click();
   const dialog = page.getByTestId('end-dialog');
   await expect(dialog).toContainText('nicht rückgängig');

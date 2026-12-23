@@ -379,31 +379,44 @@ function LastFetch({ connection }: { connection: BankConnectionInfo }) {
 }
 
 /**
- * The connection of one bank account to its bank, on the bank page. It shows nothing where the installation has no fetch
- * set up and the account never had a connection, so the page stays as it was.
+ * What the installation and one bank account have to show about a connection; undefined while the list is not read (or could
+ * not be read: the connection is a side feature, and the page stays as it was). `attention`: the connection needs the person.
  */
-export function BankConnectionPanel({ account, statements }: { account: BankAccount; statements: Parameters<typeof proposeFetchFrom>[0] }) {
+export function useBankConnection(bankAccountId: string | undefined) {
+  const list = useQuery(commandQuery('bank_connection.list', {}, 10_000));
+  if (list.data === undefined || bankAccountId === undefined) return undefined;
+  const connection = list.data.accounts.find((entry) => entry.bankAccountId === bankAccountId)?.connection ?? null;
+  const available = list.data.available;
+  const open = connection !== null && connection.status !== 'ended';
+  const consent = connection !== null && connection.status === 'active' ? consentState(connection, todayIso()) : ({ kind: 'ok' } as const);
+  // Without the key of the YAXI account the fetch is paused (ADR-0032, section 1): fetching and renewing would be refused.
+  const paused = !available && open;
+  const attention = connection?.status === 'needs_person' || consent.kind !== 'ok' || paused;
+  return { connection, available, open, consent, paused, attention };
+}
+
+/**
+ * The connection of one bank account to its bank, on the bank page. It shows nothing where the installation has no fetch
+ * set up and the account never had a connection, so the page stays as it was. While `hidden` it stays mounted, so a running
+ * fetch and its result are still there when it is opened again.
+ */
+export function BankConnectionPanel({ id, hidden, account, statements }: { id: string; hidden: boolean; account: BankAccount; statements: Parameters<typeof proposeFetchFrom>[0] }) {
   const { t, date } = useI18n();
   const canWrite = useCan('bank_connections:write');
   const canReadKey = useCan('bank_fetch_key:read');
-  const list = useQuery(commandQuery('bank_connection.list', {}, 10_000));
+  const state = useBankConnection(account.id);
   const [connecting, setConnecting] = useState<BankAccount | undefined>(undefined);
   const [ending, setEnding] = useState<BankAccount | undefined>(undefined);
   const headingId = useId();
-  // The connection is a side feature: a failed read leaves the page as it was.
-  if (list.data === undefined) return null;
-  const connection = list.data.accounts.find((entry) => entry.bankAccountId === account.id)?.connection ?? null;
-  const available = list.data.available;
-
+  if (state === undefined) return null;
+  const { connection, available, consent, paused } = state;
+  // Said again here, not taken from the state: TypeScript narrows `connection` through this constant.
   const open = connection !== null && connection.status !== 'ended';
-  const consent = connection !== null && connection.status === 'active' ? consentState(connection, todayIso()) : ({ kind: 'ok' } as const);
   const canConnect = available && canWrite && !open;
-  // Without the key of the YAXI account the fetch is paused (ADR-0032, section 1): fetching and renewing would be refused.
-  const paused = !available && open;
   const canAct = canWrite && available;
 
   return (
-    <section className="card stack" aria-labelledby={headingId} data-testid="bank-connection">
+    <section id={id} hidden={hidden} className="card stack" aria-labelledby={headingId} data-testid="bank-connection">
       <h2 id={headingId} className="h3">
         {t('bankConn.title')}
       </h2>
