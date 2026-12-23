@@ -813,6 +813,8 @@ export interface ReceiptRepository {
    * `HISTORY_RECEIPTS` by document date, then creation, newest first, each with its lines.
    */
   supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]>;
+  /** The stored parsed result of the receipt's latest extraction run when that run is `structured` (ADR-0029), else null. JSON as stored: check its shape. */
+  structuredResult(receiptId: string): Promise<unknown | null>;
   /**
    * The distinct hints of the person for the reading (`extractionHint`) of the organization's receipts, grouped by exact text: most used first,
    * ties by the newest receipt (creation), then by text; at most `limit`. A hint no receipt holds any more is not listed.

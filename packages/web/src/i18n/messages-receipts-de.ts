@@ -231,6 +231,7 @@ export const receiptsDe = {
   'extraction.mark.document': 'Auf dem Dokument steht „innergemeinschaftliche Lieferung“.',
   'extraction.mark.documentRate': 'Auf dem Dokument steht „innergemeinschaftliche Lieferung“: {rate} angenommen. Bücher und Lebensmittel etwa haben andere Sätze.',
   'extraction.mark.foreign': 'Anbieter außerhalb der EU ohne Umsatzsteuer: als Dienstleistung angenommen (Reverse Charge).',
+  'extraction.mark.einvoice': 'Der Steuercode folgt der Steuerkategorie, die die E-Rechnung für diese Zeile nennt.',
   'extraction.mark.noTax': 'Auf dem Beleg steht keine Umsatzsteuer.',
   'extraction.mark.doubt': 'Unsicher',
   'extraction.mark.books': 'Aus Ihren Kontakten oder Belegen',

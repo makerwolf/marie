@@ -977,3 +977,55 @@ describe('a receipt with several files (ADR-0065)', () => {
     expect(JSON.stringify(result)).not.toContain(encodeBase64(samplePdf('late')).slice(0, 60));
   });
 });
+
+describe('the tax code of a line by the VAT category of a stored e-invoice (receipt.line_proposals)', () => {
+  const invoice = (category: string, vatId = 'DE123456789'): StructuredInvoice => ({
+    syntax: 'cii', specification: null, container: 'pdf', creditNote: false, number: 'RE-9', issueDate: '2026-11-20', currency: 'EUR', seller: { name: 'Far Ltd', vatId },
+    deliveryDate: null, servicePeriod: null, dueDate: null, payment: { iban: null, reference: null }, lines: [{ name: 'Service', vatCategory: category, vatRateBp: 0 }],
+    vatBreakdown: [{ category, rateBp: 0, basis: 10000, tax: 0 }], totals: { net: 10000, tax: 0, gross: 10000, payable: 10000 }, problems: [],
+  });
+  const proposalsOf = async (found: StructuredInvoice, history: { car?: boolean; taxCodeKey: string | null }[] = []) => {
+    const env = setup({ readStructured: async () => found });
+    const car = await env.ledger.createAccount({ key: 'car', name: 'car', kind: 'expense', defaultTaxCode: 'XX:vat.excl' });
+    env.receipts.supplierHistory = async () =>
+      history.map((entry, index) => ({
+        id: `h${index}`, issueDate: '2026-10-20', createdAt: '2026-10-21T10:00:00Z', supplierName: null, supplierVatId: found.seller.vatId,
+        lines: [{ position: 1, accountId: entry.car === true ? car.id : null, taxCodeKey: entry.taxCodeKey, net: 5000, tax: 0, description: null }],
+      }));
+    const receipt = (await capture(env, samplePdf('einvoice')))['receipt'];
+    return run(env, 'receipt.line_proposals', { receiptId: receipt['id'] });
+  };
+  const fromDocument = (taxCodeKey: string) => ({ source: null, supplierReceipts: 0, mixed: false, lines: [{ position: 1, accountId: null, taxCodeKey, taxCodeSource: 'document' }] });
+  const NONE = { source: null, supplierReceipts: 0, mixed: false, lines: [] };
+
+  it('gives the usual reverse-charge code for AE of a foreign supplier, without any history', async () => {
+    expect(await proposalsOf(invoice('AE'))).toEqual(fromDocument('XX:vat.foreign'));
+  });
+
+  it('gives an acquisition code for K', async () => {
+    expect(await proposalsOf(invoice('K'))).toEqual(fromDocument('XX:vat.ic'));
+  });
+
+  it('gives nothing for a supplier of the own country and for other categories', async () => {
+    expect(await proposalsOf(invoice('AE', 'XX999999'))).toEqual(NONE);
+    for (const category of ['E', 'Z', 'O', 'S', 'G']) expect(await proposalsOf(invoice(category))).toEqual(NONE);
+  });
+
+  it('takes the reverse-charge code the history agrees on', async () => {
+    expect(await proposalsOf(invoice('AE'), [{ taxCodeKey: 'XX:vat.foreign_excl' }])).toMatchObject({ source: 'history', supplierReceipts: 1, lines: [{ taxCodeKey: 'XX:vat.foreign_excl', taxCodeSource: 'document' }] });
+    // a code of another kind is not taken for AE
+    expect(await proposalsOf(invoice('AE'), [{ taxCodeKey: 'XX:vat.none' }])).toMatchObject({ lines: [{ taxCodeKey: 'XX:vat.foreign' }] });
+  });
+
+  it('takes the code without deduction where the category of the line excludes it', async () => {
+    const result = await proposalsOf(invoice('AE'), [{ car: true, taxCodeKey: null }]);
+    expect(result['lines']).toMatchObject([{ accountId: expect.any(String), taxCodeKey: 'XX:vat.foreign_excl', taxCodeSource: 'document' }]);
+  });
+
+  it('gives a receipt that a model or the rules read no code of this kind', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('read')))['receipt'];
+    await storeRules(env, receipt, reading({ supplierVatId: { value: 'DE123456789', confidence: 0.95, reasons: ['grounded'] }, taxBreakdown: { value: [{ rateBp: 0, base: 10000, tax: 0 }], confidence: 0.9, reasons: ['grounded'] }, tax: { value: 0, confidence: 0.9, reasons: ['grounded'] }, gross: { value: 10000, confidence: 0.9, reasons: ['grounded'] } }));
+    expect(await run(env, 'receipt.line_proposals', { receiptId: receipt['id'] })).toEqual(NONE);
+  });
+});

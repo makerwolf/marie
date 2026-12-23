@@ -98,6 +98,8 @@ interface Stored {
   mergedIntoId?: string;
   lines: ReceiptLineRecord[];
   extraction: ExtractionSummary | null;
+  /** The parsed e-invoice of the structured run, as PostgreSQL keeps it (JSON). */
+  structuredResult?: unknown;
 }
 
 /**
@@ -279,6 +281,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
               fileIds: [file.id],
               createdAt: new Date().toISOString(),
             },
+      ...(input.extraction !== undefined && { structuredResult: JSON.parse(JSON.stringify(input.extraction.result)) as unknown }),
     };
     if (input.proposal !== undefined) {
       Object.assign(stored.record, Object.fromEntries(Object.entries(input.proposal.patch).filter(([, value]) => value !== undefined)));
@@ -414,6 +417,11 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       });
     }
     return pickHistory(input.supplier, candidates);
+  }
+
+  async structuredResult(receiptId: string): Promise<unknown | null> {
+    const stored = await this.#find(receiptId);
+    return stored?.extraction?.method === 'structured' ? (stored.structuredResult ?? null) : null;
   }
 
   async extractionHints(limit: number): Promise<readonly ExtractionHintUse[]> {
