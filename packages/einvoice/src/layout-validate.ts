@@ -227,7 +227,8 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   if (!paper && logoPlaced && contactPlaced && contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
 
   const addressField = bag(input, 'addressField', 'addressField');
-  onlyKeys(addressField, 'addressField', ['form', 'window', 'returnAddressLine', 'foldMarks']);
+  onlyKeys(addressField, 'addressField', ['form', 'window', 'returnAddressLine', 'foldMarks', 'contactPerson']);
+  if (addressField.contactPerson !== undefined) flag(addressField, 'contactPerson', 'addressField.contactPerson');
   oneOf(addressField, 'form', 'addressField.form', ['A', 'B']);
   oneOf(addressField, 'window', 'addressField.window', SIDES);
   flag(addressField, 'returnAddressLine', 'addressField.returnAddressLine');
@@ -244,7 +245,8 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   if (input.infoBlock !== undefined) {
     if (!isBag(input.infoBlock)) add('unknown_value', 'infoBlock');
     else {
-      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'captionSizePt', 'free', 'sellerIdsOnce']);
+      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'captionSizePt', 'free', 'sellerIdsOnce', 'buyerReference']);
+      if (input.infoBlock.buyerReference !== undefined && typeof input.infoBlock.buyerReference !== 'boolean') add('unknown_value', 'infoBlock.buyerReference');
       if (input.infoBlock.arrangement !== undefined) oneOf(input.infoBlock, 'arrangement', 'infoBlock.arrangement', INFO_ARRANGEMENTS);
       if (input.infoBlock.captionSizePt !== undefined) number(input.infoBlock, 'captionSizePt', 'infoBlock.captionSizePt', LAYOUT_RANGES.infoCaptionSizePt.min, LAYOUT_RANGES.infoCaptionSizePt.max);
       if (input.infoBlock.sellerIdsOnce !== undefined && typeof input.infoBlock.sellerIdsOnce !== 'boolean') add('unknown_value', 'infoBlock.sellerIdsOnce');

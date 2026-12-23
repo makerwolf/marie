@@ -178,6 +178,23 @@ const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = 
   ['layout-footer-final-invoice', finalTwoAdvances.invoice, finalPrintable(finalTwoAdvances), footerLayoutCase],
 ];
 
+// Contact persons and electronic addresses (ADR-0071): BT-10, BG-6, BG-9 and BT-49 with a scheme other than EM; a person, and a department only.
+const withContacts = (person: boolean): Invoice => ({
+  ...domesticStandard,
+  buyerReference: '04011000-12345-67',
+  seller: { ...domesticStandard.seller, contact: { personName: 'Erika Muster', phone: '+43 1 234567', email: 'rechnung@example.com' } },
+  buyer: {
+    ...domesticStandard.buyer,
+    electronicAddress: person ? { address: '04011000-12345-67', scheme: '0204' } : { address: 'DE123456789', scheme: '9930' },
+    contact: person ? { personName: 'Łukasz Wiśniewski', phone: '+49 30 123456', email: 'lukasz@example.org' } : { departmentName: 'Einkauf', email: 'einkauf@example.org' },
+  },
+});
+const contactCases: Array<[string, Invoice, PrintableInvoice]> = [true, false].map((person) => {
+  const invoice = withContacts(person);
+  const printable = toPrintable(invoice);
+  return [person ? 'contact-person' : 'contact-department', invoice, { ...printable, buyerReference: invoice.buyerReference, buyer: { ...printable.buyer, attention: person ? 'Łukasz Wiśniewski' : 'Einkauf' } }];
+});
+
 const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
   ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [name, invoice, 'spike']),
   ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [`layout-${name}`, invoice, 'layout']),
@@ -185,7 +202,7 @@ const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
 ];
 
 let failed = false;
-const everything: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice, DocumentLayout?]> = [...cases, ...advanceFinalCases, ...discountCases, ...layoutCases, ...otfCases];
+const everything: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice, DocumentLayout?]> = [...cases, ...advanceFinalCases, ...discountCases, ...contactCases, ...layoutCases, ...otfCases];
 for (const [name, invoice, kind, layout] of everything) {
   const pdfPath = join(out, `${name}.pdf`);
   const xmlPath = join(out, `${name}.xml`);

@@ -44,6 +44,7 @@ export function translateInvoicingDbError(error: unknown): unknown {
     if (pg.constraint === 'document_title_document_fk' || pg.constraint === 'document_title_archived_fk') return new InvoicingError('not_found', 'The document of the title does not exist.');
     if (pg.constraint === 'document_line_item_fk') return new InvoicingError('item_not_found', 'A line refers to an item that does not exist (or an item that a line uses cannot be deleted: archive it).');
     if (pg.constraint === 'item_organization_id_account_id_fkey') return new InvoicingError('account_not_found', 'The account of the item does not exist.');
+    if (pg.constraint === 'document_contact_person_fk') return new InvoicingError('contact_person_not_of_contact', 'The contact person does not belong to the contact of the document (or a person a document names cannot be deleted: archive it).');
     if (pg.constraint === 'document_organization_id_contact_id_fkey') return new InvoicingError('contact_not_found', 'The contact does not exist.');
     if (pg.constraint === 'document_line_organization_id_account_id_fkey') return new InvoicingError('account_not_found', 'A line refers to an account that does not exist.');
     if (pg.constraint === 'organization_profile_organization_id_default_income_account_id_fkey') return new InvoicingError('account_not_found', 'The default income account does not exist.');
@@ -132,6 +133,8 @@ export interface DocumentRow {
   advance_deductions: unknown;
   buyer_address: string | null;
   contact_id: string | null;
+  contact_person_id: string | null;
+  buyer_reference: string | null;
   issue_date: string;
   service_date_from: string;
   service_date_to: string;
@@ -244,6 +247,8 @@ export function toRecord(row: DocumentRow): DocumentRecord {
     deductedBy: [],
     buyerAddress: row.buyer_address,
     contactId: row.contact_id,
+    contactPersonId: row.contact_person_id,
+    buyerReference: row.buyer_reference,
     issueDate: row.issue_date,
     serviceFrom: row.service_date_from,
     serviceTo: row.service_date_to,

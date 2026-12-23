@@ -31,6 +31,8 @@ import {
   materializeLines,
   profileOf,
   requireContact,
+  requireContactPersonOf,
+  germanBuyerWarnings,
   requireDocument,
   supplyContextOf,
   taxEnvironment,
@@ -48,6 +50,7 @@ import { DEFAULT_SEQUENCES } from './commands-master.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import {
   DOCUMENT_KINDS,
+  CONTACT_STORE,
   DOCUMENT_STORE,
   type ContactSnapshot,
   type DocumentDetail,
@@ -66,7 +69,7 @@ import { deliveriesOf } from './commands-mail.js';
 import { deliveryOutput, documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, titleInput, titleValue, totalsOutput } from './schemas.js';
 import { discountOf } from './totals.js';
 import { printsScanToPay, type LayoutFrameReport } from '@marie/einvoice';
-import { advanceFinalOf, en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
+import { advanceFinalOf, contactSnapshotOf, en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
 
 const issuePreviewOutput = z.object({
   issues: z.array(issueOutput),
@@ -106,7 +109,10 @@ function canonicalDeductions(input: readonly { readonly advanceInvoiceId: string
   const byId = new Map(input.map((entry) => [entry.advanceInvoiceId, entry.amount] as const));
   return [...byId.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([advanceInvoiceId, amount]) => ({ advanceInvoiceId, ...(amount !== undefined && { amount }) }));
 }
-const invoiceDraftInput = draftHeaderInput.extend(kindInput);
+const invoiceDraftInput = draftHeaderInput.extend({
+  ...kindInput,
+  buyerReference: z.string().trim().max(200).nullable().optional().describe('The reference the customer wants on the invoice (BT-10, printed as "Ihre Referenz"): a Leitweg-ID, a cost centre, an order number. invoice.draft.create takes the contact\'s buyerReference when the field is left out; null or empty means none. invoice.draft.update stores what is given and leaves it alone when left out.'),
+});
 
 /**
  * What an advance invoice says about the time of supply, from the input and what the draft had: the service period given means `dated`; `noSupplyTimeAgreed` means
@@ -206,6 +212,7 @@ export const profileFields = (profile: OrganizationProfileFields): OrganizationP
   invoiceFooterText: profile.invoiceFooterText,
   defaultPaymentDays: profile.defaultPaymentDays,
   defaultIncomeAccountId: profile.defaultIncomeAccountId,
+  ...(profile.invoiceContactName !== undefined && { invoiceContactName: profile.invoiceContactName }),
   logoFileId: profile.logoFileId ?? null,
   scanToPay: profile.scanToPay ?? false,
 });
@@ -232,6 +239,11 @@ export function recipientOf(contact: { name: string; addressLine1: string | null
     addressLines: [contact.addressLine1, contact.addressLine2, [contact.postalCode, contact.city].filter((part) => part !== null && part !== '').join(' ')].filter((line): line is string => line !== null && line !== ''),
     vatId: contact.vatId,
   };
+}
+
+/** The contact person a document names, as it is today. */
+async function personOf(context: HandlerContext, document: { readonly contactPersonId?: string | null | undefined }) {
+  return document.contactPersonId == null ? undefined : context.tx.get(CONTACT_STORE).getPerson(document.contactPersonId);
 }
 
 export function registerDocumentCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions): void {
@@ -266,7 +278,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const profile = await profileOf(context);
     const plan = await planOf(context, document);
     const view = await draftView(context, document, plan);
-    const checked = await checkDocument(context, countries, view, contact, profile);
+    const base = await checkDocument(context, countries, view, contact, profile);
+    // ADR-0071: what a recipient in Germany who takes XRechnung would miss. Warnings only, and only when a draft is checked (not on a cancellation).
+    const checked: Checked = { ...base, issues: [...base.issues, ...germanBuyerWarnings(contact, view.buyerReference)] };
     const { module } = checked.environment;
     const rulesContext = { sellerScheme: checked.environment.scheme.key, on: document.issueDate };
     const notes: LegalNoteSnapshot[] =
@@ -276,7 +290,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     let embedded = false;
     let skipped: string | null = null;
     if (profile !== undefined) {
-      const xml = en16931Of({ view: { ...view, number: numberToBe }, organization: profile, contact: { ...contact, contactId: contact.id, eInvoiceConsent: contact.eInvoiceConsent }, notes, labels: {}, isDraft: false }, checked.environment.codes);
+      const xml = en16931Of({ view: { ...view, number: numberToBe }, organization: profile, contact: contactSnapshotOf(contact, await personOf(context, document)), notes, labels: {}, isDraft: false }, checked.environment.codes);
       embedded = xml.invoice !== undefined;
       skipped = xml.skippedReason ?? null;
     } else {
@@ -425,6 +439,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         await loadAdvances(context, [...advanceInvoiceIds, ...advanceDeductions.map((entry) => entry.advanceInvoiceId)], { contactId: contact.id, currency: environment.organization.baseCurrency });
         const discount = input.discount ?? null;
         assertDiscountAllowed(discount, kind, advanceDeductions.length > 0);
+        await requireContactPersonOf(context, input.contactPersonId ?? null, contact.id);
         const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, input.lines, profile, [], discount);
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
           kind,
@@ -433,6 +448,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           advanceDeductions,
           type: 'invoice',
           contactId: contact.id,
+          contactPersonId: input.contactPersonId ?? null,
+          buyerReference: input.buyerReference === undefined ? contact.buyerReference : input.buyerReference || null,
           issueDate,
           serviceFrom,
           serviceTo,
@@ -509,6 +526,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const discount = input.discount !== undefined ? input.discount : discountOf(draft);
         assertDiscountAllowed(discount, kind, advanceDeductions.length > 0);
         const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, lineInputs, profile, draft.lines, discount);
+        const contactPersonId = input.contactPersonId !== undefined ? input.contactPersonId : (draft.contactPersonId ?? null);
+        // the person the draft has stays, also archived; with another contact it must be one of that contact
+        await requireContactPersonOf(context, contactPersonId, contactId, draft.contactPersonId);
         const header: HeaderFields = {
           contactId,
           issueDate,
@@ -521,7 +541,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
         };
-        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), ...(input.layoutRef !== undefined && { layoutRef: input.layoutRef }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds, advanceDeductions, ...(input.title !== undefined && { title: titleValue(input.title) }) });
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, contactPersonId, ...(input.buyerReference !== undefined && { buyerReference: input.buyerReference || null }), validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), ...(input.layoutRef !== undefined && { layoutRef: input.layoutRef }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds, advanceDeductions, ...(input.title !== undefined && { title: titleValue(input.title) }) });
         return toDocumentOutput(context, updated);
       },
     }),
@@ -752,7 +772,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const checked = await checkDocument(context, countries, await draftView(context, document), contact, profile);
         const { module } = checked.environment;
         const notes = module.invoiceRules.requiredNotes(checked.facts, { sellerScheme: checked.environment.scheme.key, on: document.issueDate }).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
-        const printable = printableOf({ view: { ...(await draftView(context, document)), number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
+        const printable = printableOf({ view: { ...(await draftView(context, document)), number: await numberToBeOf(context, document) }, organization: profile, contact: contactSnapshotOf(contact, await personOf(context, document)), notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
           // The layout the draft chose, else the standard layout; a reopened invoice without a choice keeps the layout of its snapshot (none: the page as it was).
@@ -823,7 +843,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         if (problem !== undefined) throw new InvoicingError(problem.code, evaluated.plan?.problems.map((entry) => entry.message).join(' ') ?? problem.message);
         requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
-        const contactSnapshot = { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent };
+        const contactSnapshot = contactSnapshotOf(contact, await personOf(context, draft));
         // the title is printed but is no part of the revision (ADR-0068): a changed one is a change
         if (draft.status === 'reopened' && (draft.title ?? undefined) === draft.rendering?.title && (await context.tx.get(DOCUMENT_STORE).sameAsCurrentRevision(draft.id))) {
           // Header and lines are those of the revision; the profile, the contact and the notes decide whether anything else changed.
@@ -1035,7 +1055,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
       const contact = await requireContact(context, contactIdOf(original), { allowArchived: true });
       organization = { ...profileFields(profile), profileId: profile.id };
-      contactSnapshot = { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent };
+      contactSnapshot = contactSnapshotOf(contact, await personOf(context, original));
     }
     if (organization === null || contactSnapshot === null) throw new InvoicingError('nothing_to_cancel', 'The invoice has no issued snapshot.');
     const issueDate = input.issueDate ?? todayOf(context);
@@ -1060,6 +1080,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const draft = {
       type: 'cancellation' as const,
       contactId: contactSnapshot.contactId,
+      contactPersonId: original.contactPersonId ?? null,
+      buyerReference: original.buyerReference ?? null,
       issueDate,
       serviceFrom: original.serviceFrom,
       serviceTo: original.serviceTo,
@@ -1082,6 +1104,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       type: 'cancellation',
       number: null,
       issueDate,
+      buyerReference: draft.buyerReference,
       serviceFrom: draft.serviceFrom,
       serviceTo: draft.serviceTo,
       dueDate: null,
