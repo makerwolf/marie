@@ -4,7 +4,7 @@ Dieses Handbuch beschreibt, was MARIE heute kann: jede Seite der Web-Anwendung, 
 Befehle ein Agent dafür hat. Es ist nach Bereichen geteilt, eine Seite je Bereich.
 
 > **Stand: in Entwicklung, nicht für die echte Buchhaltung bereit.** MARIE wurde mit Testdaten gebaut und
-> geprüft und ist noch nie mit echten Büchern gelaufen. Nichts hier wurde von einer Steuerberaterin oder einem
+> geprüft; mit echten Büchern gibt es erst wenig Erfahrung und noch kein ganzes Steuerjahr. Nichts hier wurde von einer Steuerberaterin oder einem
 > Steuerberater geprüft. Das Handbuch sagt, was die Anwendung tut; es ist keine Steuerberatung. Die Regeln
 > dahinter und ihre Quellen stehen in [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md) (englisch).
 
@@ -26,7 +26,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 
 | Seite | Inhalt |
 |---|---|
-| [Kontakte](kontakte.md) | Kunden und Lieferanten, UID-Prüfung, Archivieren |
+| [Kontakte](kontakte.md) | Kunden und Lieferanten, Ansprechpersonen, Adresse für E-Rechnungen, UID-Prüfung, Archivieren |
 | [Artikel](artikel.md) | Der Katalog der Leistungen und Waren für Angebote und Rechnungen |
 | [Angebote](angebote.md) | Entwurf, Ausstellen, Zustände, Umwandeln in eine Rechnung |
 | [Rechnungen](rechnungen.md) | Entwurf, Prüfung, Ausstellen, PDF mit E-Rechnung, Zahlung, Storno, Wiederöffnen |
