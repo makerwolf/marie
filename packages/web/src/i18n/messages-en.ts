@@ -91,6 +91,9 @@ export const en: Record<keyof typeof de, string> = {
   ...mailEn,
   // --- common
   'common.close': 'Close',
+  'sort.label': 'Sort by',
+  'sort.asc': 'ascending',
+  'sort.desc': 'descending',
   'common.loading': 'Loading …',
   'common.yes': 'Yes',
   'common.no': 'No',

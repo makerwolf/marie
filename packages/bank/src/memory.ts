@@ -288,6 +288,32 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
         return true;
       });
     const direction = filter.order === 'oldest' ? 1 : -1;
+    const sort = filter.sort ?? 'date';
+    if (sort !== 'date') {
+      const keyOf = (t: BankTransactionRecord): string | number | null => {
+        if (sort === 'amount') return t.amount;
+        const name = t.counterpartyName?.trim() || t.counterpartyIban?.trim();
+        return name ? fold(name) : null;
+      };
+      // A transaction without the value comes last in both directions; ties (and the missing ones among themselves) by order of entry.
+      const compare = (a: (typeof matching)[number], b: (typeof matching)[number]): number => {
+        const ka = keyOf(a.transaction);
+        const kb = keyOf(b.transaction);
+        if (ka === null && kb !== null) return 1;
+        if (ka !== null && kb === null) return -1;
+        if (ka !== null && kb !== null && ka !== kb) return (ka < kb ? -1 : 1) * direction;
+        return (a.index - b.index) * direction;
+      };
+      matching.sort(compare);
+      let rows = matching;
+      if (filter.afterId !== undefined) {
+        // The cursor is looked up among all transactions: one that has left the filter still says where to go on.
+        const index = this.#transactions.findIndex((transaction) => transaction.id === filter.afterId);
+        const cursor = this.#transactions[index];
+        rows = cursor === undefined ? [] : matching.filter((row) => compare(row, { transaction: cursor, index }) > 0);
+      }
+      return rows.slice(0, filter.limit).map(({ transaction }) => ({ ...transaction }));
+    }
     matching.sort((a, b) => direction * (a.transaction.bookingDate === b.transaction.bookingDate ? a.index - b.index : a.transaction.bookingDate < b.transaction.bookingDate ? -1 : 1));
     let start = 0;
     if (filter.afterId !== undefined) {

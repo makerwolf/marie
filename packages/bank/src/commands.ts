@@ -676,7 +676,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
     defineCommand({
       name: 'bank_transaction.list',
       description:
-        'List imported bank transactions, oldest first (order newest: newest first), optionally of one bank account, in a state (open: not ignored, not before the start date of its bank account and not yet covered by links to entries; ' +
+        'List imported bank transactions, by booking date, oldest first (order newest: newest first), or sorted by name or amount (sort; then oldest means ascending and newest descending; name is the counterparty name, else the counterparty IBAN, without case and accents, and a transaction with neither comes last either way; amounts are compared with their sign), optionally of one bank account, in a state (open: not ignored, not before the start date of its bank account and not yet covered by links to entries; ' +
         'drafted: covered, an entry is still a draft; matched: covered, every entry posted; ignored; before_start), between two booking dates (inclusive), by direction (in: credits, out: debits), by an amount span (amountFrom, amountTo: minor units, both inclusive, compared without the sign, so a debit of -49,90 is found by 4000 to 5000) and by a text (searches counterparty name, remittance text and counterparty IBAN; a word that reads as an amount, such as 49,90, also matches a transaction of exactly that amount without its sign, and then every word must match, otherwise the text is one phrase) or only the given ids (at most 500), or with automatic: true only those booked by the rule of clear proposals and not reversed (ADR-0020). Page with afterId. ' +
         'Each transaction and link says `automatic`: made by that rule, not by a person. ' +
         'accounts carries, per bank account of the filter (all of them without bankAccountId), the count and sum of its open credits and open debits (the sum is what is still open of them), ' +
@@ -697,6 +697,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest']).default('newest'),
+        sort: z.enum(['date', 'name', 'amount']).default('date'),
       }),
       output: z.object({ transactions: z.array(transactionOutput), nextAfterId: id.nullable(), accounts: z.array(coverageOutput) }),
       scope: 'bank:read',
@@ -722,6 +723,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           limit: input.limit,
           afterId: input.afterId,
           order: input.order,
+          sort: input.sort,
         });
         const ids = input.bankAccountId === undefined ? accounts.map((account) => account.id) : [input.bankAccountId];
         const coverage: readonly BankAccountCoverage[] = await store.coverage(ids, startDates);

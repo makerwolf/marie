@@ -117,7 +117,8 @@ hoch, entsteht ein neuer Kontoauszug.
 
 ## Bewegungen: Liste, Filter, Suche
 
-Der Reiter **Bewegungen** zeigt die Bewegungen des gewählten Bankkontos, die neueste zuerst, je 25; am Ende der Liste
+Der Reiter **Bewegungen** zeigt die Bewegungen des gewählten Bankkontos, zunächst die neueste zuerst (andere Ordnungen: siehe
+„Die Liste sortieren“), je 25; am Ende der Liste
 kommen die nächsten von selbst, **Weitere laden** holt sie auch. Eine Zeile zeigt Datum, Gegenpartei, Verwendungszweck, Stand und den Betrag (**Eingang** oder
 **Ausgang**). Pfeiltasten bewegen sich in der Liste; **Esc** schließt die geöffnete Bewegung.
 
@@ -151,6 +152,17 @@ Verwendungszweck, Ende-zu-Ende-Referenz, Bankreferenz, Bankkonto). Der Text komm
 Text dargestellt. Bei einer Sammelbuchung der Bank stehen die Einzelposten darunter. Unter **Verknüpfte Buchungen**
 stehen die Buchungen dieser Bewegung mit Stand (**Entwurf**, **Gebucht**, **Storniert**) und Betrag, mit Links zur
 Buchung, Rechnung oder zum Beleg.
+
+### Die Liste sortieren
+
+Über den Zeilen stehen die Schaltflächen **Datum**, **Name** und **Betrag**, jede über ihrer Spalte; auf einem schmalen Bildschirm
+oder neben einer geöffneten Bewegung stehen sie in einer Zeile nach „Sortieren nach“. Ein Klick sortiert danach: **Name** aufsteigend
+(A bis Z), **Datum** und **Betrag** absteigend (neueste und größte zuerst). Ein zweiter Klick auf die gewählte Schaltfläche kehrt die
+Richtung um; ein Pfeil zeigt, wonach und wie herum sortiert ist (ein Screenreader liest „aufsteigend“ oder „absteigend“ dazu). Der
+Name ist der der Gegenpartei, ohne ihn ihre IBAN, verglichen ohne Rücksicht auf Groß- und Kleinschreibung und auf Akzente; Bewegungen
+ohne beides stehen in jeder Richtung am Ende. Beträge werden mit Vorzeichen verglichen: Absteigend steht der größte Eingang oben und die
+größte Ausgabe unten. Die Wahl steht in der Adresse (`sort` und `order`, ohne sie gilt das Datum, neueste oben) und bleibt beim
+Wechsel des Kontos oder des Stands und beim Filtern und Suchen erhalten.
 
 ## Eine Bewegung zuordnen
 
