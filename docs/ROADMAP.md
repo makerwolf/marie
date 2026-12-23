@@ -76,6 +76,11 @@ Built on 2026-12-05, before the owner's first real import:
   the period in which it arises
   ([ADR-0070](adr/0070-tax-owed-by-the-recipient-is-booked-when-it-arises.md),
   "As built" has the limits). Never run with real books
+- Contact persons of a contact (a person or a department with an address of
+  its own), and the contact's address for e-invoices and buyer reference
+  ([ADR-0071](adr/0071-contact-persons-and-electronic-addresses.md), slice
+  1). Open: the person on a document and in the e-invoice, sending, the
+  import
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
