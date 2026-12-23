@@ -108,7 +108,17 @@ export function DatePicker({ about, iso, min, max, onPick, children }: { /** The
   const weeks = Array.from({ length: WEEKS }, (_, week) => Array.from({ length: 7 }, (_day, day) => addDaysIso(start, week * 7 + day)));
   const weekdayName = (day: string, style: 'short' | 'long'): string => new Intl.DateTimeFormat(locale, { weekday: style, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
   const step = (name: 'previousYear' | 'previousMonth' | 'nextMonth' | 'nextYear', icon: IconName, months: number) => (
-    <button type="button" className={styles['step']} aria-label={t(`date.picker.${name}`)} title={t(`date.picker.${name}`)} onClick={() => go(addMonthsIso(active, months), false)}>
+    <button
+      type="button"
+      className={styles['step']}
+      aria-label={t(`date.picker.${name}`)}
+      title={t(`date.picker.${name}`)}
+      onClick={(event) => {
+        // The day that had the focus goes with its month; Safari does not focus a clicked button by itself.
+        event.currentTarget.focus();
+        go(addMonthsIso(active, months), false);
+      }}
+    >
       <Icon name={icon} size={18} />
     </button>
   );
@@ -163,6 +173,9 @@ export function DatePicker({ about, iso, min, max, onPick, children }: { /** The
           aria-label={t('date.picker.label')}
           className={styles['panel']}
           style={place}
+          // A press inside leaves the focus where it is. Otherwise Safari (for a button) and every browser (for the name of the month) give it
+          // to the page around the calendar, which reads as leaving the calendar and closes it before the click arrives.
+          onMouseDown={(event) => event.preventDefault()}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.stopPropagation();
             if (event.key !== 'Escape') return;
