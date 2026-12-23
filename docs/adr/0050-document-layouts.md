@@ -837,3 +837,21 @@ One thing beyond the field: the page number stands at the right edge, about thre
 Limits: the footer text below the columns (when no column holds it) stays left across the page; a right-aligned column in a free frame, or a wide
 centred column, can still meet the page number; an older MARIE refuses a layout file with this field; no e2e; the editor and a printed page were not
 looked at by eye, on a phone, in dark mode or in English; the sentences were not read by the owner.
+
+## As built (2026-12-23, the information block at the top or the bottom)
+
+The owner wants to choose whether the information block sticks to the top of its room, as before, or to the bottom and grows upwards.
+`infoBlock.verticalAlign` is `top` or `bottom`; absent is `top` and gives the same bytes. No migration and no new schema version.
+
+- Free frame, `bottom`: the facts end at the lower edge of the frame; with several columns each column ends there. A block that does not fit the frame
+  grows upwards, up to the top of the page; a frame below the address field (and beside it horizontally) stops at its lower edge. From that limit on the
+  block grows down as with `top`. The title stands below the lower edge of the block. The reported frame stays the frame.
+- In its place, `bottom`: the last fact ends at the lower edge of the address field (the envelope window, 90 mm in form B, 72 mm in form A). A block
+  higher than the room between its start with `top` and that edge starts where it starts with `top` and grows down.
+
+The editor has a select "Vertikale Ausrichtung" and, in its place, a sentence about the room. The fast preview needs nothing of its own.
+
+Limits: in its place the room is about 39 mm (form B), so with "untereinander" and five or six facts `bottom` changes nothing; it shows with the lower
+arrangements, with few facts or in a free frame. A block growing upwards can meet the logo, the contact block or another element above its frame, and
+reaches into the unprintable top edge when it is very high; `checkLayout` checks the frame only. An older MARIE refuses a layout file with this field;
+no e2e; the editor and a printed page were not looked at by eye, on a phone, in dark mode or in English; the sentences were not read by the owner.

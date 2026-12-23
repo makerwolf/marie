@@ -76,10 +76,19 @@ export const INFO_CAPTION_STANDARD_PT = 7.5;
 export const INFO_ARRANGEMENTS = ['above', 'beside', 'spread'] as const;
 export type InfoArrangement = (typeof INFO_ARRANGEMENTS)[number];
 
+/** Where the information block sits in its room: at the top (the standard) or at the bottom, growing upwards. */
+export const INFO_VERTICAL_ALIGNS = ['top', 'bottom'] as const;
+export type InfoVerticalAlign = (typeof INFO_VERTICAL_ALIGNS)[number];
+
 /** The block with the number, the dates and the tax numbers. */
 export interface InfoBlockSettings {
   /** Absent: `above`. */
   readonly arrangement?: InfoArrangement | undefined;
+  /**
+   * Absent: `top`. `bottom`: in a free frame the facts (each column) end at its lower edge and a block that does not fit grows upwards; in its place the
+   * last fact ends at the lower edge of the address field, and a block higher than the room starts where it starts with `top` and grows down.
+   */
+  readonly verticalAlign?: InfoVerticalAlign | undefined;
   /** The size of the small caption in points as printed (`above`, `beside`; not used by `spread`). Absent: 7.5 points times the scale of the block. */
   readonly captionSizePt?: number | undefined;
   /**

@@ -8,7 +8,7 @@ import {
   DOCUMENT_KINDS,
   EXTRA_AREAS,
   EXTRA_TEXT_SIZES,
-  INFO_ARRANGEMENTS,
+  INFO_ARRANGEMENTS, INFO_VERTICAL_ALIGNS,
   SIZED_BLOCKS,
   MAX_EXTRAS,
   MAX_GUIDES,
@@ -245,9 +245,10 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   if (input.infoBlock !== undefined) {
     if (!isBag(input.infoBlock)) add('unknown_value', 'infoBlock');
     else {
-      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'captionSizePt', 'free', 'sellerIdsOnce', 'buyerReference']);
+      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'captionSizePt', 'free', 'sellerIdsOnce', 'buyerReference', 'verticalAlign']);
       if (input.infoBlock.buyerReference !== undefined && typeof input.infoBlock.buyerReference !== 'boolean') add('unknown_value', 'infoBlock.buyerReference');
       if (input.infoBlock.arrangement !== undefined) oneOf(input.infoBlock, 'arrangement', 'infoBlock.arrangement', INFO_ARRANGEMENTS);
+      if (input.infoBlock.verticalAlign !== undefined) oneOf(input.infoBlock, 'verticalAlign', 'infoBlock.verticalAlign', INFO_VERTICAL_ALIGNS);
       if (input.infoBlock.captionSizePt !== undefined) number(input.infoBlock, 'captionSizePt', 'infoBlock.captionSizePt', LAYOUT_RANGES.infoCaptionSizePt.min, LAYOUT_RANGES.infoCaptionSizePt.max);
       if (input.infoBlock.sellerIdsOnce !== undefined && typeof input.infoBlock.sellerIdsOnce !== 'boolean') add('unknown_value', 'infoBlock.sellerIdsOnce');
       if (input.infoBlock.free !== undefined) freeObject(input.infoBlock.free, 'infoBlock.free', true);

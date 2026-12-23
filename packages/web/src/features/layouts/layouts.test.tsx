@@ -636,6 +636,20 @@ describe('free positions in the panel', () => {
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout).not.toHaveProperty('infoBlock'), { timeout: 3000 });
   });
 
+  it('writes the vertical alignment of the document data and leaves top out', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const group = await openSection(user, 'info');
+    const select = within(group).getByLabelText('Vertikale Ausrichtung');
+    expect(select).toHaveValue('top');
+    await user.selectOptions(select, 'bottom');
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.infoBlock).toEqual({ verticalAlign: 'bottom' }), { timeout: 3000 });
+    expect(within(group).getByText(/Ohne freie Position endet der Block/)).toBeInTheDocument();
+    await user.selectOptions(select, 'top');
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout).not.toHaveProperty('infoBlock'), { timeout: 3000 });
+  });
+
   it('offers three arrangements of the document data and a size of the small caption, which spread does not use', async () => {
     const user = userEvent.setup();
     const api = mockApi(routes());
