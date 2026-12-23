@@ -34,8 +34,8 @@ sondern aus dem Datum **Gültig bis** und dem heutigen Tag errechnet; ein Angebo
 
 Jeder Spaltenkopf ist eine Schaltfläche. Ein Klick sortiert danach: **Nummer**, **Kunde** und **Gültig bis** aufsteigend, **Datum** und
 **Brutto** absteigend. Ein zweiter Klick kehrt die Richtung um; ein Pfeil zeigt, wonach und wie herum sortiert ist. Nummern werden nach
-ihrem Zahlenwert verglichen, Namen ohne Rücksicht auf Groß- und Kleinschreibung und auf Akzente. Angebote ohne den Wert stehen am Ende;
-nur beim Datum, neueste oben, stehen Angebote ohne Datum wie bisher vorne. Die Wahl steht in der Adresse (`sort` und `order`) und
+ihrem Zahlenwert verglichen, Namen ohne Rücksicht auf Groß- und Kleinschreibung und auf Akzente. Angebote ohne den Wert stehen am Ende.
+Die Wahl steht in der Adresse (`sort` und `order`) und
 bleibt beim Wechsel des Reiters und beim Filtern und Suchen erhalten.
 
 ## Angebot anlegen und bearbeiten

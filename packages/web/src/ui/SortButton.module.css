@@ -43,6 +43,11 @@ th .sortButton[data-active='true'] {
 
 .arrowSlot {
   display: inline-flex;
+  align-items: center;
   width: 14px;
-  height: 14px;
+}
+
+/* A line of text without width: before a number's label the slot comes first and gives the button its baseline. */
+.arrowSlot::before {
+  content: '\200b';
 }

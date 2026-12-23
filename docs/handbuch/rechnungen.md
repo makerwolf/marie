@@ -56,7 +56,7 @@ Jeder Spaltenkopf ist eine Schaltfläche. Ein Klick sortiert danach: **Nummer**,
 **Brutto** und **Offen** absteigend (neueste und größte zuerst). Ein zweiter Klick auf denselben Kopf kehrt die Richtung um; ein Pfeil
 zeigt, wonach und wie herum sortiert ist (ein Screenreader liest es beim Spaltenkopf). Nummern werden nach ihrem Zahlenwert verglichen
 (9 vor 10), Namen ohne Rücksicht auf Groß- und Kleinschreibung und auf Akzente. Zeilen ohne den Wert (etwa Entwürfe ohne Nummer)
-stehen am Ende; nur beim Datum, neueste oben, stehen Rechnungen ohne Datum wie bisher vorne. Beträge in verschiedenen Währungen werden
+stehen am Ende; nur wenn das **Zahlungsdatum** zählt, stehen unbezahlte Rechnungen bei „neueste oben“ zuerst. Beträge in verschiedenen Währungen werden
 nicht umgerechnet. Die Wahl steht in der Adresse (`sort` und `order`, ohne sie gilt das Datum, neueste oben) und bleibt beim Wechsel
 des Reiters und beim Filtern und Suchen erhalten. Das Archiv hat **Fällig** und **Offen** nicht; ist danach sortiert, ordnet es nach
 dem Datum.

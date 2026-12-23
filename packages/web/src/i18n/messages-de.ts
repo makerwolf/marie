@@ -262,7 +262,7 @@ export const de = {
 
   // --- journal
   'journal.title': 'Journal',
-  'journal.lead': 'Alle Buchungen. Zuerst stehen die mit dem spätesten Buchungsdatum; die Spaltenköpfe ordnen anders.',
+  'journal.lead': 'Alle Buchungen mit Datum, Beschreibung und Betrag.',
   'journal.caption': 'Buchungen',
   'journal.filter.label': 'Anzeigen',
   'journal.filter.all': 'Alle',
