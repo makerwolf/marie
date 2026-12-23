@@ -184,7 +184,8 @@ describe('the information block at the bottom (2026-12-23)', () => {
     expect(lowest(facts(low.drawn, inFrame))).toBeGreaterThan(title - 3);
   });
 
-  it('never moves what follows the block (the owner, 2026-12-23)', async () => {
+  // Draws 26 pages: over 5 s on a slow CI machine.
+  it('never moves what follows the block (the owner, 2026-12-23)', { timeout: 20_000 }, async () => {
     // A frame that ends shortly above the title and is not full: the facts end at its lower edge.
     const short: FreeFrame = { ...right, yMm: 40, maxHeightMm: 57 };
     const top = await texts(info(short, 'spread'));
