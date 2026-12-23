@@ -9,6 +9,7 @@ import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { BANK_FILTER_OPTIONS, BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankAccount, type BankView, type TxFilter } from './bankModel';
 import { useBankAccounts } from './bankQueries';
+import { bankSortToSearch, parseBankSort, type BankSort, type BankSortDirection } from './bankSort';
 import { isBatchOfXml } from './batchModel';
 import { BankConnectionPanel, BankFetchButton, BankFetchResult, useBankConnection, useBankFetch } from './BankConnection';
 import { StatementBatchImport } from './StatementBatchImport';
@@ -26,6 +27,9 @@ export interface BankSearch extends ListFilterSearch {
   state?: TxFilter;
   q?: string;
   tx?: string;
+  /** Any string here (another list has other columns under the same key); `parseBankSort` reads it. */
+  sort?: string;
+  order?: BankSortDirection;
   /** Set by the command palette: the upload button takes the focus. */
   upload?: true;
 }
@@ -439,6 +443,11 @@ export function BankPage({ search }: { search: BankSearch }) {
                 onFilters={(next: ListFilters) => update({ ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])), ...listFiltersToSearch(next), tx: null } as Parameters<typeof update>[0])}
                 onFilter={(next) => update({ state: next === 'open' ? null : next, tx: null })}
                 onSearch={(text) => update({ q: text === '' ? null : text }, { replace: true })}
+                sort={parseBankSort({ ...search })}
+                onSort={(next: BankSort) => {
+                  const { sort = null, order = null } = bankSortToSearch(next);
+                  void update({ sort, order });
+                }}
               />
               {showPanel && search.tx !== undefined && (
                 <aside

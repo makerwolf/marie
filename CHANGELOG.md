@@ -2,6 +2,13 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- The list of bank movements can be sorted by date, name or amount.
+  `bank_transaction.list` takes `sort`.
+
 ## 2026.12.0-alpha.7 (2026-12-23)
 
 The seventh alpha: VAT you owe yourself on purchases from abroad is booked

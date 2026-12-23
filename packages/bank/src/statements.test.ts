@@ -315,6 +315,46 @@ describe('bank statement commands (in memory)', () => {
     expect((await listAll({ bankAccountId: dated.id, state: 'before_start' })).map((t) => t['bankReference'])).toEqual(['B-1']);
   });
 
+  it('sorts by name and by amount, transactions without name and IBAN last in both orders, and pages without loss or repeat', async () => {
+    const csv =
+      'Buchungsdatum;Betrag;Partner;IBAN;Verwendungszweck\n' +
+      '05.02.2025;500,00;Émile;;a\n' +
+      '06.02.2025;300,00;emile;;b\n' +
+      '07.02.2025;500,00;Zeta;;c\n' +
+      '08.02.2025;-100,00;;AA99FAKE1;d\n' +
+      '09.02.2025;-900,00;Straße;;e\n' +
+      '10.02.2025;10,00;;;f\n' +
+      '11.02.2025;10,00;;;g\n' +
+      '12.02.2025;20,00;Strasser;;h\n';
+    const uploaded = await upload(csv, account.id, user, 'sort.csv');
+    const csvMapping = { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 0, amount: 1, counterpartyName: 2, counterpartyIban: 3, remittance: [4] } };
+    await run(env, 'bank_statement.import', { id: uploaded['statement'].id, csvMapping });
+    const texts = async (extra: Record<string, unknown>) => (await listAll(extra)).map((x) => x['remittance'] as string).join('');
+    // Folded: Émile = emile (tie by order of entry), "Straße" = "strasse" before "strasser"; the IBAN stands for a missing name.
+    const expected = {
+      name: { oldest: 'dabehcfg', newest: 'chebadgf' },
+      amount: { oldest: 'edfghbac', newest: 'cabhgfde' },
+    } as const;
+    for (const sort of ['name', 'amount'] as const) {
+      for (const order of ['oldest', 'newest'] as const) {
+        expect(await texts({ sort, order }), `${sort} ${order}`).toBe(expected[sort][order]);
+        for (const limit of [1, 2, 3]) {
+          let paged = '';
+          let afterId: string | null = null;
+          for (let guard = 0; guard < 20; guard += 1) {
+            const page: Record<string, any> = await run(env, 'bank_transaction.list', { sort, order, limit, ...(afterId !== null && { afterId }) });
+            paged += page['transactions'].map((x: { remittance: string }) => x.remittance).join('');
+            afterId = page['nextAfterId'];
+            if (afterId === null) break;
+          }
+          expect(paged, `${sort} ${order} by ${limit}`).toBe(expected[sort][order]);
+        }
+      }
+    }
+    // a filter beside a sort
+    expect(await texts({ sort: 'name', order: 'oldest', direction: 'out' })).toBe('de');
+  });
+
   describe('CSV', () => {
     const csv = 'Buchungsdatum;Betrag;Partner;IBAN;Verwendungszweck\n05.02.2025;-12,30;Bäckerei Beispiel;XX99FAKE1;Brot\n06.02.2025;100,00;Kundin Zwei;XX99FAKE2;Rechnung 7\n';
     const mapping = {

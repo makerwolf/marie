@@ -310,6 +310,12 @@ export interface BankTransactionFilter {
   /** Continue after this transaction in the order of `order`. */
   readonly afterId?: string | undefined;
   readonly order: 'oldest' | 'newest';
+  /**
+   * What `order` applies to (absent: the booking date). `name` is the counterparty name, else the counterparty IBAN, without
+   * case and accents; `amount` is signed. For these two `oldest` is ascending, `newest` descending, and a transaction without
+   * name and IBAN comes last in both directions.
+   */
+  readonly sort?: 'date' | 'name' | 'amount' | undefined;
 }
 
 export interface BankAccountCoverage {

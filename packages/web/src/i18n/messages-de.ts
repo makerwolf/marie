@@ -92,6 +92,9 @@ export const de = {
   ...mailDe,
   // --- common
   'common.close': 'Schließen',
+  'sort.label': 'Sortieren nach',
+  'sort.asc': 'aufsteigend',
+  'sort.desc': 'absteigend',
   'common.loading': 'Wird geladen …',
   'common.yes': 'Ja',
   'common.no': 'Nein',

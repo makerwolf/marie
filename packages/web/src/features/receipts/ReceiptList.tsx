@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { SortButton } from '../../ui/SortButton';
 import { JustBookedNotice } from './JustBookedNotice';
 import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
 import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilters, type SecondDate } from '../filters';
@@ -101,21 +102,13 @@ const SORT_COLUMNS: readonly ReceiptSortKey[] = ['name', 'number', 'date', 'amou
  */
 function SortBar({ sort, onSort, dateLabel }: { sort: ReceiptSort; onSort: (next: ReceiptSort) => void; dateLabel: string }) {
   const { t } = useI18n();
-  const button = (key: ReceiptSortKey) => {
-    const active = sort.key === key;
-    const label = key === 'date' ? dateLabel : t(`receipts.sort.${key}`);
-    return (
-      <button key={key} type="button" className={styles['sortButton']} aria-pressed={active} data-sort={key} onClick={() => onSort(clickSort(sort, key))}>
-        <span>{label}</span>
-        {active && <Icon name={sort.dir === 'asc' ? 'chevronUp' : 'chevronDown'} size={14} />}
-        {active && <span className="visually-hidden">: {t(`receipts.sort.${sort.dir}`)}</span>}
-      </button>
-    );
-  };
+  const button = (key: ReceiptSortKey) => (
+    <SortButton key={key} sortKey={key} label={key === 'date' ? dateLabel : t(`receipts.sort.${key}`)} active={sort.key === key} dir={sort.dir} onClick={() => onSort(clickSort(sort, key))} />
+  );
   return (
     <div className={styles['sortBar']} role="group" aria-labelledby="receipts-sort-label" data-testid="receipts-sort">
       <span id="receipts-sort-label" className={styles['sortLabel']}>
-        {t('receipts.sort.label')}
+        {t('sort.label')}
       </span>
       <span className={styles['sortSpacer']} aria-hidden="true" />
       <span className={styles['sortMain']}>
