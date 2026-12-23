@@ -6,7 +6,7 @@ import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type Com
 import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
-import { registerReceiptCommands, type StructuredInvoice } from '@marie/receipts';
+import { RECEIPT_STORE, registerReceiptCommands, type StructuredInvoice } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
@@ -89,6 +89,13 @@ describe.skipIf(!databaseTestsEnabled)('extraction runs on PostgreSQL', () => {
     expect(runs[0].result).toMatchObject({ number: 'RE-77', lines: [{ name: 'Printer paper' }] });
     expect(runs[0].problems).toEqual([{ code: 'amount_precision', message: 'an amount had three decimals' }]);
     expect((await run('main', 'receipt.get', { id: receipt['id'] }))['extraction']).toMatchObject({ syntax: 'ubl' });
+  });
+
+  it('gives the stored result of a structured run, to its organization only', async () => {
+    const receiptId = (await capture('main', 'result'))['receipt'].id as string;
+    const read = (key: 'main' | 'other') => new PgUnitOfWork(t.db, []).run(ctx(key), async (scope) => scope.tx.get(RECEIPT_STORE).structuredResult(receiptId));
+    expect(await read('main')).toMatchObject({ number: 'RE-77', vatBreakdown: [{ category: 'S', basis: 100_00, tax: 20_00 }] });
+    expect(await read('other')).toBeNull();
   });
 
   it('keeps a run: no change, no deletion', async () => {

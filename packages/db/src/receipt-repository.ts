@@ -969,6 +969,18 @@ export class PgReceiptRepository implements ReceiptRepository {
     return rows.flatMap((row) => (row.supplier_name === null || row.supplier_name.trim() === '' ? [] : [{ supplierName: row.supplier_name, supplierVatId: row.supplier_vat_id }]));
   }
 
+  async structuredResult(receiptId: string): Promise<unknown | null> {
+    const run = await this.#db
+      .selectFrom('extraction_run')
+      .select(['method', 'result'])
+      .where('organization_id', '=', this.#organizationId)
+      .where('receipt_id', '=', receiptId)
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return run?.method === 'structured' ? (run.result ?? null) : null;
+  }
+
   async modelUsageSince(since: Date): Promise<{ runs: number; prompt: number; cached: number; completion: number; reasoning: number }> {
     const row = await this.#db
       .selectFrom('extraction_run')

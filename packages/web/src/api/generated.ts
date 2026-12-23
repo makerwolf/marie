@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "e4bb6641d9b7f683";
+export const GENERATED_COMMANDS_VERSION = "74b55289e502dd52";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -15689,7 +15689,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** Proposals for the category (accountId) and the tax code (taxCodeKey) of the lines of a receipt, from the SUPPLIER HISTORY: the booked and imported receipts of the same supplier and direction (the last five; the same supplier is the VAT id, or without one the name without case, accents and legal form). The category is proposed when the earlier receipts agree (one or two: all; three or more: at least three and the newest among them), per line by the line of the same rate, else the largest. An earlier receipt whose category cannot be proposed today (archived, or not of the receipt's direction) does not vote; one without a category still does. The tax code is the one earlier lines with that category and rate had, else the default code of the category when its rate fits the line; never for a line without tax. These are proposals only: NOTHING IS STORED, the receipt is not changed. Apply them with receipt.update if you agree; a field of a line that already holds a value should keep it. The lines are those stored on the receipt, matched by position; accountId and taxCodeKey are null where nothing is proposed. source is null (and lines empty) for a receipt of a receipt series (its template decides), for a receipt without supplier VAT id and name, and when no earlier receipt of the supplier counts; mixed says that earlier receipts of the supplier had different categories. Read-only. */
+  /** Proposals for the category (accountId) and the tax code (taxCodeKey) of the lines of a receipt, from the SUPPLIER HISTORY: the booked and imported receipts of the same supplier and direction (the last five; the same supplier is the VAT id, or without one the name without case, accents and legal form). The category is proposed when the earlier receipts agree (one or two: all; three or more: at least three and the newest among them), per line by the line of the same rate, else the largest. An earlier receipt whose category cannot be proposed today (archived, or not of the receipt's direction) does not vote; one without a category still does. The tax code is the one earlier lines with that category and rate had, else the default code of the category when its rate fits the line; the history never gives one for a line without tax (taxCodeSource history). A line without tax of an EXPENSE receipt read from a structured E-INVOICE can take a code from the VAT category the file states for it (taxCodeSource document), also without any history: only for a supplier VAT id of another country, only for AE (reverse charge: the one reverse-charge code the earlier receipts agree on, else the country's usual code for a service from abroad) and K (intra-Community supply: an acquisition code); where the default code of the category does not deduct input tax, the code without deduction. Other categories give none. These are proposals only: NOTHING IS STORED, the receipt is not changed. Apply them with receipt.update if you agree; a field of a line that already holds a value should keep it. The lines are those stored on the receipt, matched by position; accountId, taxCodeKey and taxCodeSource are null where nothing is proposed. source is null for a receipt of a receipt series (its template decides), for a receipt without supplier VAT id and name, and when no earlier receipt of the supplier counts; lines is then empty unless the e-invoice gives a code. mixed says that earlier receipts of the supplier had different categories. Read-only. */
   "receipt.line_proposals": {
     input: {
       receiptId: string;
@@ -15702,6 +15702,7 @@ export interface CommandTypes {
         position: number;
         accountId: string | null;
         taxCodeKey: string | null;
+        taxCodeSource: ("history" | "document") | null;
       }[];
     };
   };

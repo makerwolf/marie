@@ -79,7 +79,7 @@ export interface AmountBlockProps {
    * Values the supplier history proposed (ADR-0057 section 6), by the key of the line: while a field still holds the proposed value, it carries the
    * mark of the history. The values are in the form already; this only says where they came from.
    */
-  readonly proposed?: ReadonlyMap<string, { readonly accountId?: string | undefined; readonly taxCodeKey?: string | undefined }> | undefined;
+  readonly proposed?: ReadonlyMap<string, { readonly accountId?: string | undefined; readonly taxCodeKey?: string | undefined; readonly codeFromDocument?: boolean | undefined }> | undefined;
   /**
    * The marks of a model's proposal per line, by the key of the line (ADR-0057 section 6): the category from the content of the document, the tax code from the category's
    * default, or the quiet history mark that stands instead. The history values just filled in (`proposed`) win over these.
@@ -197,7 +197,10 @@ export function AmountBlock(props: AmountBlockProps) {
     const text = description === line.description ? {} : { description };
     // A code that was proposed (by the reading, the supplier history or an earlier category default) and not chosen by the person follows the new category: its
     // default when that code is valid here and its rate fits the amounts of the line, else it is cleared. A code the person chose is never touched.
+    // A code from the tax category of the e-invoice is what the file states, like one from a note on the document: the default of a category never replaces it.
+    const fromFile = line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey && props.proposed.get(line.key)?.codeFromDocument === true;
     const proposedCode =
+      !fromFile &&
       line.taxCodeKey !== null &&
       accountId !== null &&
       accountId !== line.accountId &&
@@ -212,7 +215,7 @@ export function AmountBlock(props: AmountBlockProps) {
       accountId !== null &&
       accountId !== line.accountId &&
       !handCodes.has(line.key) &&
-      (proposedCode || siblingCodes.has(line.key) || ['document', 'foreign'].includes(props.lineMarks?.get(line.key)?.code ?? ''));
+      (proposedCode || fromFile || siblingCodes.has(line.key) || ['document', 'foreign'].includes(props.lineMarks?.get(line.key)?.code ?? ''));
     const fromDefault = autoCodes.has(line.key) || props.lineMarks?.get(line.key)?.code === 'category';
     if (owedProposal && !isOwedCode(usualCode) && (!fromDefault || usualCode?.inputDeductible === false)) {
       const sibling = owedSiblingOf(taxCodes, current, usualCode);
@@ -331,7 +334,7 @@ export function AmountBlock(props: AmountBlockProps) {
             categoryKey={props.accounts.find((account) => account.id === line.accountId)?.templateKey ?? null}
             categoryDefault={categoryDefaultOf(props.accounts.find((account) => account.id === line.accountId))}
             accountMark={line.accountId !== null && props.proposed?.get(line.key)?.accountId === line.accountId ? 'history' : line.accountId === null ? undefined : props.lineMarks?.get(line.key)?.account}
-            codeMark={line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey ? 'history' : line.taxCodeKey === null ? undefined : props.lineMarks?.get(line.key)?.code}
+            codeMark={line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey ? (props.proposed.get(line.key)?.codeFromDocument === true ? 'einvoice' : 'history') : line.taxCodeKey === null ? undefined : props.lineMarks?.get(line.key)?.code}
           />
         ))}
       </ol>
@@ -550,7 +553,7 @@ function LineEditor({
   categoryDefault: CategoryDefault | null;
   /** The category / the tax code is a proposal nobody changed: from the supplier history (quiet), from the content of the document, or from the category's default. */
   accountMark: 'history' | 'content' | undefined;
-  codeMark: 'history' | 'category' | 'document' | 'noTax' | 'foreign' | undefined;
+  codeMark: 'history' | 'category' | 'document' | 'noTax' | 'foreign' | 'einvoice' | undefined;
   onSplit: PrivateSplitProps['onSplit'];
   takeFocus: boolean;
   onFocused: () => void;
