@@ -1896,6 +1896,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   Before the push the commits since alpha.6 were rewritten with invented data in place of a real purchase in tests and documents: branches and
   worktrees made before that evening hold the old commits. Never merge them into `main` and never push them; the old state is the local branch
   `backup/main-before-rewrite-2026-12-23`. Tests and documents take invented names, amounts and bank texts, also when a real case led to them.
+  In one of three full e2e runs of that evening `invoices.spec.ts` "a draft: several rates and a discount" lacked the amount of line 2 in the total
+  after the save, as on 2026-12-17 and in `estimates.spec.ts` on 2026-12-19: probably a real fault of both editors (typed input lost while a save
+  runs), not a fault of the test only; the save path did not change in this release, the cause was not looked into.
 
 ## Waiting for the owner
 
