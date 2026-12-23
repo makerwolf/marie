@@ -1889,6 +1889,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file with the field; issued documents do not change. Not seen by eye, the frame handles not in a browser; no e2e; the sentences were not
   read by the owner.
 
+- Review before 2026.12.0-alpha.7 (2026-12-23, two read-only passes over the changes since alpha.6; nothing held the release back). Open, read from
+  the code only: an invoice issued before this release, reopened and issued again without a change, is no longer refused with `nothing_changed`
+  (the new fields `invoiceContactName` and `electronicAddress` are missing in the old snapshots), so a revision with the same content is made;
+  `invoice.draft.update` with another `contactId` and no `buyerReference` keeps the reference of the customer before (the web editor replaces it).
+  Before the push the commits since alpha.6 were rewritten with invented data in place of a real purchase in tests and documents: branches and
+  worktrees made before that evening hold the old commits. Never merge them into `main` and never push them; the old state is the local branch
+  `backup/main-before-rewrite-2026-12-23`. Tests and documents take invented names, amounts and bank texts, also when a real case led to them.
+
 ## Waiting for the owner
 
 - Information block at the bottom (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
