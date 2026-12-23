@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "5dc15aab652ff482";
+export const GENERATED_COMMANDS_VERSION = "241fc2587e16fd00";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4006,7 +4006,7 @@ export interface CommandTypes {
       attachmentName: string;
     };
   };
-  /** Read only: what sending an issued invoice, cancellation or estimate by e-mail would use by default: the recipients (to, cc), the addresses that can be chosen (choices), the subject and the text (by document type and language), the name of the attached PDF, and the warnings that must be acknowledged (acknowledgedWarnings) in document.send. Recipients of an invoice or cancellation: to is the contact's address for e-invoices if it is an e-mail address (scheme EM), else the contact persons marked forInvoices, else the contact person the document names, else the contact's email; cc is the document's contact person when not among to. Of an estimate: to is the document's contact person, else the persons marked forEstimates, else the contact's email; no cc. Contact and persons are read as they are now; archived persons never count. If the document's person has no address now or is archived, the address it had at the issue is taken. document.send does not apply these defaults by itself: pass to and cc. */
+  /** Read only: what sending an issued invoice, cancellation or estimate by e-mail would use by default: the recipients (to, cc), the addresses that can be chosen (choices), the subject and the text (by document type and language), the name of the attached PDF, and the warnings that must be acknowledged (acknowledgedWarnings) in document.send. Recipients of an invoice or cancellation: to is the contact's address for e-invoices if it is an e-mail address (scheme EM), else the contact persons marked forInvoices, else the contact person the document names, else the contact's email; cc is the document's contact person when not among to. Of an estimate: to is the document's contact person, else the persons marked forEstimates, else the contact's email; no cc. Contact and persons are read as they are now; archived persons never count, the document's person included; the address a person had at the issue is not used. document.send does not apply these defaults by itself: pass to and cc. */
   "document.send.defaults": {
     input: {
       id: string;
