@@ -11,6 +11,7 @@
  * remembers about problems: never a value of a record.
  */
 import { deriveRate } from '@marie/core';
+import { assetRegisterOf, type PlannedAssetDetails } from './asset-details.js';
 import { archivedInvoiceOf, type PlannedArchivedInvoice } from './archive-plan.js';
 import { titleOf } from './titles.js';
 import { reconcileSums } from './sums-rounding.js';
@@ -18,7 +19,7 @@ import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './alloca
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import { discountedPositions, scanEstimates, type EstimateCandidate, type EstimateCounts, type PlannedEstimate } from './estimates.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
-import { ESSENTIAL_RESOURCES } from './export-reader.js';
+import { ESSENTIAL_RESOURCES, KEPT_ONLY_RESOURCES } from './export-reader.js';
 import { invoiceCombinationKey } from './combination-key.js';
 import { exceptionKey, choicesFor, sortExceptions, type PlanException, type VoucherTemplate } from './exceptions.js';
 import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
@@ -83,6 +84,8 @@ export interface PlannedReceiptLine {
   readonly rateBp: number;
   /** The old system marked the position as an asset (`isAsset`); kept on the receipt line for the proposals of ADR-0028 slice 4. */
   readonly asset: boolean;
+  /** What the old system's asset register says about this position; absent when the export says nothing or nothing unambiguous. */
+  readonly oldSystem?: PlannedAssetDetails;
 }
 
 export interface PlannedReceipt {
@@ -986,6 +989,18 @@ class Local {
   }
 }
 
+const KEPT_ONLY_REASONS = {
+  VatReport: 'kept_only_vat_report',
+  Reminder: 'kept_only_reminder',
+  Letter: 'kept_only_letter',
+  Discounts: 'kept_only_discounts',
+  Email: 'kept_only_email',
+  TextTemplate: 'kept_only_text_template',
+  Project: 'kept_only_project',
+  PartUnity: 'kept_only_part_unity',
+  OrderLog: 'kept_only_order_log',
+} as const satisfies Record<(typeof KEPT_ONLY_RESOURCES)[number], ReasonCode>;
+
 export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, FileCheck>, options: PlanOptions): ImportPlan {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(options.cutover) || calendarDate(options.cutover) === null) {
     throw new PlanOptionsError('The cut-over date must be a calendar date (YYYY-MM-DD).');
@@ -1167,6 +1182,17 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
 
   const entries: PlannedEntry[] = [];
   const receipts: PlannedReceipt[] = [];
+  const oldAssets = data.extras?.assets === undefined ? undefined : assetRegisterOf(data.extras.assets.assets, data.extras.assets.positions, cutover);
+  /** The details of the old asset register for a position of a closed year that is marked as an asset; a position without exactly one is counted. */
+  const assetDetailsOf = (position: ParsedPosition): { readonly oldSystem?: PlannedAssetDetails } => {
+    if (!position.asset || oldAssets === undefined) return {};
+    const found = oldAssets(idOf(position.row['id']));
+    if (found === 'missing' || found === 'ambiguous') {
+      problems.add(found === 'missing' ? 'asset_details_missing' : 'asset_details_ambiguous', 'position');
+      return {};
+    }
+    return { oldSystem: found };
+  };
   /** Documents whose payment links were looked at; links of any other document point at nothing that is imported. */
   const consumedLinks = new Set<string>();
   const seenFiles = new Set<string>();
@@ -1889,6 +1915,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       tax: (position.foreign ?? position.amounts).tax,
       rateBp: position.rateBp,
       asset: position.asset,
+      ...assetDetailsOf(position),
     }));
     const built = headerOf(row, issueDate, prepared.currency, direction, prepared.foreignTotals === null ? prepared.positions : prepared.positions.map((position) => ({ ...position, amounts: position.foreign as Amounts })), supplierName, documentNumber, vatId);
     if (foreignVoucher) problems.add('currency_foreign_closed', 'voucher');
@@ -2224,6 +2251,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     });
   }
   problems.add('invoice_archive_undatable', 'invoice', undatable);
+
+  for (const resource of KEPT_ONLY_RESOURCES) problems.add(KEPT_ONLY_REASONS[resource], 'resource', data.extras?.keptOnly[resource] ?? 0);
 
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {

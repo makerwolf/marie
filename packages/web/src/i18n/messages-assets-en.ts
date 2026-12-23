@@ -155,6 +155,8 @@ export const assetsEn = {
   'asset.takeOver.note.noExpense': 'The remaining value is no expense. It only opens the asset and does not change the profit.',
   'asset.takeOver.note.noEarlier': 'Nothing is depreciated before the carry-over date. Depreciation starts in the year of the carry-over.',
   'asset.takeOver.note.zero': 'A fully depreciated asset that you still use is taken over with the remaining value 0.',
+  'asset.takeOver.oldSystem': 'Designation, dates, cost, useful life and remaining value come from the old system, where it has them. Please compare them with your last tax return.',
+  'asset.takeOver.oldSystem.sold': 'The old system notes this asset as sold on {date}. Check whether to take it over at all.',
   'asset.takeOver.foreign': 'The receipt is in {currency}. Please enter the cost in euro.',
   'asset.takeOver.supplierName': 'Name of the supplier',
   'asset.takeOver.cost': 'Cost, net',

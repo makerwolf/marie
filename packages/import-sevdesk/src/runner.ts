@@ -18,6 +18,7 @@ import type { ExecutionResult } from '@marie/core';
 import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { applyInvoiceArchive, entryRefKey } from './runner-archive.js';
+import { fillAssetDetails } from './runner-assets.js';
 import { fillTitles } from './runner-titles.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
 import { applyDraftVouchers } from './runner-drafts.js';
@@ -298,6 +299,8 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       }
     }
     log(`receipts: ${counts.receipts.created} created, ${counts.receipts.existing} already there`);
+    // what the old asset register says about the positions marked as assets, for the proposals (ADR-0028 slice 4)
+    const assetDetails = await fillAssetDetails(plan, call, receiptIds);
 
     // entries; accounts that an earlier run archived are reopened for the entries that need them
     const closed = new Set(((await call('fiscal_year.list', {}))['years'] as Array<{ year: number; status: string }>).filter((year) => year.status === 'closed').map((year) => year.year));
@@ -588,6 +591,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       ...(taxOffice !== undefined && { taxOffice }),
       ...(invoiceArchive !== undefined && { invoiceArchive }),
       ...(titles !== undefined && { titles }),
+      ...(assetDetails !== undefined && { assetDetails }),
       ...(taxTreatments.length > 0 && { taxTreatments }),
       problems: problems.list(),
     };
@@ -629,6 +633,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     ...(summary.taxOffice !== undefined && { taxOffice: summary.taxOffice }),
     ...(summary.invoiceArchive !== undefined && { invoiceArchive: summary.invoiceArchive }),
     ...(summary.titles !== undefined && { titles: summary.titles }),
+    ...(summary.assetDetails !== undefined && { assetDetails: summary.assetDetails }),
     problems: Object.fromEntries(summary.problems.map((problem) => [`${problem.reason}:${problem.kind}`, problem.count])),
   };
 }

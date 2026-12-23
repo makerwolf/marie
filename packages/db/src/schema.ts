@@ -602,6 +602,21 @@ export interface AssetCandidateDismissalTable {
   created_by_actor_id: Generated<string>;
 }
 
+export interface AssetCandidateDetailTable {
+  organization_id: string;
+  candidate_key: string;
+  designation: string | null;
+  asset_number: string | null;
+  acquisition_date: ColumnType<string | null, string | null, string | null>;
+  cost: number | null;
+  useful_life_years: number | null;
+  sale_date: ColumnType<string | null, string | null, string | null>;
+  remaining_value: number | null;
+  updated_at: Generated<Date>;
+  updated_by_actor_type: Generated<string>;
+  updated_by_actor_id: Generated<string>;
+}
+
 export interface ImportRunTable {
   id: Generated<string>;
   organization_id: string;
@@ -1447,6 +1462,7 @@ export interface Database {
   extraction_field: ExtractionFieldTable;
   fixed_asset: FixedAssetTable;
   asset_candidate_dismissal: AssetCandidateDismissalTable;
+  asset_candidate_detail: AssetCandidateDetailTable;
   import_run: ImportRunTable;
   import_draft: ImportDraftTable;
   import_decision: ImportDecisionTable;

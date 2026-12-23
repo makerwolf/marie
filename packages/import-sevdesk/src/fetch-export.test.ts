@@ -66,6 +66,22 @@ describe('fetchExport', () => {
     expect(progress.some((p) => p.resource === 'vouchers')).toBe(true);
   });
 
+  it('keeps the asset register and the lists that are not taken over; an empty one is fine', async () => {
+    const lists = ['Asset', 'AssetPos', 'VatReport', 'Reminder', 'Letter', 'Discounts', 'Email', 'TextTemplate', 'Project', 'PartUnity', 'OrderLog'];
+    const fake = fakeSevdeskFetch({
+      token: TOKEN,
+      override: (url) => {
+        const name = url.pathname.replace('/api/v1/', '');
+        const objects = name === 'Asset' ? [{ id: '1', objectName: 'Asset' }] : [];
+        return lists.includes(name) ? new Response(JSON.stringify({ total: String(objects.length), objects }), { headers: { 'content-type': 'application/json' } }) : undefined;
+      },
+    });
+    const result = await fetchExport(options(fake, { allFiles: false }));
+    const paths = result.manifest.files.map((file) => file.path);
+    for (const name of lists) expect(paths).toContain(`undocumented_${name}.json`);
+    expect(JSON.parse(await readFile(join(work, 'out', 'undocumented_Asset.json'), 'utf8')).objects).toHaveLength(1);
+  });
+
   it('pages through a list, and asks per parent for positions the unfiltered list lacks', async () => {
     const exported = syntheticExport();
     // 250 vouchers' worth of rows: three pages of 100

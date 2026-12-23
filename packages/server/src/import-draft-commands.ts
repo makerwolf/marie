@@ -83,7 +83,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       description:
         'The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings ' +
         '(bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). ' +
-        '`configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone; `titlesMissing`: how many imported records lack the title that command would add. Read-only.',
+        '`configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone; `titlesMissing`: how many imported records lack the title that command would add; `assetDetailsMissing`: how many asset proposals lack the details of the old asset register that command would store. Read-only.',
       input: z.object({ checkSeal: z.boolean().default(false) }),
       output: z.object({
         configured: z.boolean(),

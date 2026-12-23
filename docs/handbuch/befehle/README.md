@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 303 Befehle in 52 Gruppen.
+Stand: 305 Befehle in 52 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -51,7 +51,7 @@ Stand: 303 Befehle in 52 Gruppen.
 | [`fx_rate.*`](fx_rate.md) | 3 | [Fremdwährung](../fremdwaehrung.md) |
 | [`handover.*`](handover.md) | 1 | – |
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
-| [`import.*`](import.md) | 11 | [Umstieg von sevdesk](../import-sevdesk.md) |
+| [`import.*`](import.md) | 13 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`import_draft.*`](import_draft.md) | 28 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`inquiry.*`](inquiry.md) | 13 | – |
 | [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
@@ -105,7 +105,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `filings:write` | 7 | ja | ja | – | ja |
 | `handover:export` | 1 | ja | ja | ja | ja |
 | `import:read` | 13 | ja | ja | ja | ja |
-| `import:write` | 33 | ja | ja | – | – |
+| `import:write` | 34 | ja | ja | – | – |
 | `inquiries:read` | 6 | ja | ja | ja | ja |
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
@@ -114,7 +114,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 13 | ja | ja | – | ja |
-| `ledger:read` | 39 | ja | ja | ja | ja |
+| `ledger:read` | 40 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
@@ -271,6 +271,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`import_draft.start_run`](import_draft.md#import_draftstart_run) | `import:write` | `irreversible` |
 | [`import_draft.undecide`](import_draft.md#import_draftundecide) | `import:write` | `draft` |
 | [`import.account`](import.md#importaccount) | `import:write` | `irreversible` |
+| [`import.asset_details_pending`](import.md#importasset_details_pending) | `ledger:read` | `read` |
 | [`import.bank_account`](import.md#importbank_account) | `import:write` | `irreversible` |
 | [`import.bank_match`](import.md#importbank_match) | `import:write` | `irreversible` |
 | [`import.entry`](import.md#importentry) | `import:write` | `irreversible` |
@@ -278,6 +279,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`import.finish_run`](import.md#importfinish_run) | `import:write` | `irreversible` |
 | [`import.list_refs`](import.md#importlist_refs) | `ledger:read` | `read` |
 | [`import.list_runs`](import.md#importlist_runs) | `ledger:read` | `read` |
+| [`import.set_asset_details`](import.md#importset_asset_details) | `import:write` | `irreversible` |
 | [`import.set_titles`](import.md#importset_titles) | `import:write` | `irreversible` |
 | [`import.start_run`](import.md#importstart_run) | `import:write` | `irreversible` |
 | [`import.titles_missing`](import.md#importtitles_missing) | `ledger:read` | `read` |

@@ -196,7 +196,7 @@ const POSITIONS: ReadonlyArray<readonly [string, string, string, string, string]
 ];
 
 // UNDOCUMENTED collection GETs (not in the API description): probe once each
-const UNDOCUMENTED = ['CostCentre', 'Unity', 'AccountingType', 'AccountDatev', 'SevClient', 'Category', 'TaxSet', 'TaxRule', 'PaymentMethod', 'Document', 'SevSequence', 'CheckAccountTransactionLog', 'Country', 'Currency'] as const;
+const UNDOCUMENTED = ['CostCentre', 'Unity', 'AccountingType', 'AccountDatev', 'SevClient', 'Category', 'TaxSet', 'TaxRule', 'PaymentMethod', 'Document', 'SevSequence', 'CheckAccountTransactionLog', 'Country', 'Currency', 'Asset', 'AssetPos', 'VatReport', 'Reminder', 'Letter', 'Discounts', 'Email', 'TextTemplate', 'Project', 'PartUnity', 'OrderLog'] as const;
 
 /** Resources and probes that count as steps of the progress. */
 const RESOURCES_TOTAL = CORE.length + POSITIONS.length + 1 + UNDOCUMENTED.length;

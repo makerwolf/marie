@@ -3,6 +3,7 @@ export * from './annual-report-export.js';
 export * from './annual-report-model.js';
 export * from './asset-register-export.js';
 export * from './assets.js';
+export * from './assets-import.js';
 export * from './balance.js';
 export * from './bank-account.js';
 export * from './booking.js';
