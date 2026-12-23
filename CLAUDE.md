@@ -1904,7 +1904,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   conversion; a journal entry in several currencies counts with its largest debit total; no button for the state and the roles. The number,
   open amount and payment date are computed per row without an index; not measured with many documents. On a phone the tables of invoices,
   estimates and contacts scroll sideways, so the right columns' buttons are reached by scrolling. PostgreSQL's `unaccent` folds some letters (ø, æ)
-  that the in-memory stores do not. Items, series and inquiries have no sort buttons. Seen in e2e screenshots with invented data; the
+  that the in-memory stores do not. Items, series and inquiries have no sort buttons. In one of two full e2e
+  runs of that evening `advance-part.spec.ts` "a second ordinary invoice deducts what is left" kept 0,00 as the deducted amount after `save-state`
+  said saved (passed three times alone; the editor was not touched): the same family as the typed input lost in both editors, not looked into. Seen in e2e screenshots with invented data; the
   handbook sentences were not read by the owner.
 
 - Review before 2026.12.0-alpha.7 (2026-12-23, two read-only passes over the changes since alpha.6; nothing held the release back). Open, read from
