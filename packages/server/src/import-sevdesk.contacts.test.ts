@@ -60,10 +60,10 @@ describe('the contacts through the command line', () => {
     const reportFile = join(work, 'report.json');
     const result = await cli(['--report', reportFile]);
     expect(result).toMatchObject({ code: 0, err: '' });
-    expect(result.out).toContain('contacts: 5 (planned, nothing is written)');
+    expect(result.out).toContain('contacts: 4 (planned, nothing is written)');
     for (const line of [
       'contact_name_missing [skipped] contact: 1',
-      'contact_person_of_organisation [flagged] contact: 1',
+      'contact_person_entry [info] contact: 1',
       'contact_country_unresolved [flagged] contact: 5',
       // the Austrian check refuses the short number
       'contact_vat_id_refused [flagged] contact: 1',
@@ -73,7 +73,7 @@ describe('the contacts through the command line', () => {
       expect(result.out, line).toContain(line);
     }
     const report = JSON.parse(await readFile(reportFile, 'utf8'));
-    expect(report.planned.contacts).toBe(5);
+    expect(report.planned.contacts).toBe(4);
     expect(report.mode).toBe('dry_run');
     // nothing of a contact: no name, address, e-mail, phone number, VAT number or customer number
     const visible = result.out + JSON.stringify(report);

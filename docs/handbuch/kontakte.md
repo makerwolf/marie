@@ -116,6 +116,8 @@ Beim [Import aus sevdesk](import-sevdesk.md) kommen alle Kontakte des Exports mi
 ob eine Rechnung sie benutzt. Sie sind danach gewöhnliche Kontakte: Sie können sie ändern,
 archivieren und verwenden. Dazu gilt:
 
+- Personen einer Firma und weitere Adressen kommen als [Ansprechpersonen](#ansprechpersonen)
+  ([Einzelheiten](import-sevdesk.md#personen-einer-firma-und-weitere-adressen)).
 - Ein späterer Import mit einem neueren Export fügt neue Kontakte hinzu und überschreibt nie einen
   Kontakt, den MARIE schon angelegt hat; ein Kontakt, den Sie selbst angelegt haben, wird nie
   angetastet oder zusammengelegt.

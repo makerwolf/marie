@@ -2,6 +2,7 @@
  * Shared setup of the tests of the import draft: a folder of synthetic exports, an in-memory draft store, and an executor over the real
  * command registry. The data is invented (packages/import-sevdesk/src/testing.ts).
  */
+import { ARCHIVED_INVOICE_STORE, CONTACT_STORE, DOCUMENT_STORE, createInMemoryArchive, createInMemoryInvoicing } from '@marie/invoicing';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -116,6 +117,8 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
   const imports = new InMemoryImportRepository();
   const accessLog = new InMemoryFileAccessLog(ORG);
   const vehicles = new InMemoryVehicleRepository();
+  const invoicing = createInMemoryInvoicing({ entryState: async () => 'gone', constraints: {} as never });
+  const archive = createInMemoryArchive();
   // a tax profile for the open year of the exports (the run is refused without one); `taxProfile: false` leaves the organization without
   const taxProfiles = new InMemoryTaxProfileRepository();
   if (options.taxProfile !== false) {
@@ -127,7 +130,7 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
       transaction.open = true;
       let result: Awaited<ReturnType<typeof work>>;
       try {
-        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })], [TAX_PROFILE_STORE, taxProfiles], [VEHICLE_STORE, vehicles], [FILE_ACCESS_LOG, accessLog], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
+        result = await work({ audit, pending, tx: new StoreRegistryHandle([[IMPORT_DRAFT_STORE, repository], [IMPORT_STORE, imports], [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })], [TAX_PROFILE_STORE, taxProfiles], [VEHICLE_STORE, vehicles], [FILE_ACCESS_LOG, accessLog], [CONTACT_STORE, invoicing.contacts], [DOCUMENT_STORE, invoicing.documents], [ARCHIVED_INVOICE_STORE, archive], [COMMIT_HOOKS, hooks]]), newId: () => randomUUID(), actAs: () => undefined });
       } catch (error) {
         transaction.open = false;
         hooks.rolledBack();

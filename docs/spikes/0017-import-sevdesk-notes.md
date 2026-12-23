@@ -681,3 +681,19 @@ Context: the profit follows the VAT treatment of the tax profile (`packages/ledg
 - **Probably the tax account.** `plan.probablyTaxAccount`: transactions before the cut-over on a check account of the export whose payee name contains "Finanzamt" or whose IBAN has the form `AT.. 0100 0000 0550 ....`, not linked to a voucher with a position on a VAT payment account; flagged `probably_tax_account` (kind payment), listed in the report with date and signed amount only (no name, no IBAN).
 - **Amounts in the report.** `planned.taxOffice` holds amounts and dates (only the person reads the report, never a repository file); the other parts of the report stay counts and codes.
 - **Limits.** A voucher is booked whole: a part payment, several payments or a payment that differs from the voucher's total are `open_tax_office_payment_unusable` and left to bank matching. The surcharges and interest on VAT (part `vat_charges`) and income tax are not recognised by name: a voucher on an income tax account is `not_an_expense`. The IBAN pattern is read from the owner's description, not checked at the source. Not tried with a real export.
+
+## Contact persons (ADR-0071, slice 4)
+
+A person with `parent` becomes a contact person of its organisation unless a planned invoice, estimate or archived invoice names it; further e-mail
+addresses and telephone numbers become entries without a name, one per kind and pair. `packages/import-sevdesk/src/contacts.ts`.
+
+Read from the public API description of the old system (`https://api.sevdesk.de/openapi.yaml`, read on 2026-12-23), never seen in a real export:
+
+- `communicationWayKeys.json`: `id`, `name` (German words such as "Arbeit", "Rechnungsadresse", "Fax", or a single space), `translationCode`
+  (`COMM_WAY_KEY_WORK`). The kind for invoices and fax are told by "rechnung", "invoic" or "fax" in name or code, never by the id.
+- `CommunicationWay.key` (`{id, objectName}`) and `type` (`EMAIL`, `PHONE`, `WEB`, `MOBILE`).
+- `Contact.buyerReference`, taken as the buyer reference of MARIE's contact.
+
+Unknown: which kinds a real export holds; whether `key` is filled on every way; the translation code of the invoice kind; whether `titel` ("a
+non-academic title") is used as a function in practice (it is not taken). The export holds no department or function field that the description names.
+An export whose ways have no `key`, or without the key list, gives entries labelled "Weitere Adresse" and no address for e-invoices.
