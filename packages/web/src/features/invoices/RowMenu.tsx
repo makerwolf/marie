@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useDismiss } from '../../lib/hooks';
+import { useFocusAfterRender } from '../../lib/useFocusAfterRender';
 import { Icon } from '../../ui/Icon';
 import styles from './Invoices.module.css';
 
@@ -23,6 +24,7 @@ export function RowMenu({ label, items, marker, markerLabel }: { label: string; 
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  const focusAfterRender = useFocusAfterRender();
 
   useDismiss(root, open, () => {
     setOpen(false);
@@ -32,10 +34,10 @@ export function RowMenu({ label, items, marker, markerLabel }: { label: string; 
   const enabled = (): HTMLButtonElement[] => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []);
   const openAndFocus = (last = false): void => {
     setOpen(true);
-    window.setTimeout(() => {
+    focusAfterRender(() => {
       const list = enabled();
       (last ? list.at(-1) : list[0])?.focus();
-    }, 0);
+    });
   };
   const onTriggerKey = (event: KeyboardEvent): void => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -90,9 +92,9 @@ export function RowMenu({ label, items, marker, markerLabel }: { label: string; 
               disabled={item.disabled}
               onClick={() => {
                 setOpen(false);
+                // The focus goes back to the button first: an action that puts it somewhere else (the copy of a line) has the last word.
+                trigger.current?.focus();
                 item.onSelect();
-                // The row may be re-rendered by the action; the focus goes back to the button when it still exists.
-                window.setTimeout(() => trigger.current?.focus(), 0);
               }}
             >
               {item.label}
