@@ -679,3 +679,8 @@
 .autoMark {
   margin-inline-start: var(--space-2);
 }
+
+/* The live region of "Jetzt abrufen" is on the page before there is a result; empty, it takes no gap of the stack. */
+.fetchResult:empty {
+  position: absolute;
+}

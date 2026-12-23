@@ -155,11 +155,12 @@ test('connect: search, choose a bank, the bank sends the person back, the connec
 
 test('fetch: "Jetzt abrufen" brings the movements and a statement "Abruf"; a second press finds nothing new', async () => {
   await page.goto('/bank');
+  // The fetch needs no opening of the block.
+  await page.getByRole('button', { name: 'Jetzt abrufen' }).click();
+  await expect(page.getByTestId('fetch-result')).toHaveText('3 neue Bewegungen (1 noch nicht gebucht, 1 vor dem ersten Tag).');
+  await expect(page.getByTestId('connection-toggle')).toHaveAttribute('aria-expanded', 'false');
   await openBlock();
   const panel = page.getByTestId('bank-connection');
-  await expect(panel.getByTestId('connection-last-fetch')).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Jetzt abrufen' }).click();
-  await expect(panel.getByTestId('fetch-result')).toHaveText('3 neue Bewegungen (1 noch nicht gebucht, 1 vor dem ersten Tag).');
   await expect(panel.getByTestId('connection-last-fetch')).toContainText('neue Bewegungen abgerufen');
   expect(fetches).toBe(1);
   await expectAccessible(page, 'connection panel after a fetch');
@@ -176,8 +177,7 @@ test('fetch: "Jetzt abrufen" brings the movements and a statement "Abruf"; a sec
   await expectAccessible(page, 'statements after a fetch');
 
   await page.goto('/bank');
-  await openBlock();
-  await page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' }).click();
+  await page.getByRole('button', { name: 'Jetzt abrufen' }).click();
   await expect(page.getByTestId('fetch-result')).toHaveText('Keine neuen Bewegungen (3 schon bekannt, 1 noch nicht gebucht, 1 vor dem ersten Tag).');
   expect(fetches).toBe(2);
 });
@@ -187,9 +187,9 @@ test('renew: the bank asks for the person again, "Verbindung erneuern" goes to t
   await page.goto('/bank');
   await openBlock();
   const panel = page.getByTestId('bank-connection');
-  await panel.getByRole('button', { name: 'Jetzt abrufen' }).click();
+  await page.getByRole('button', { name: 'Jetzt abrufen' }).click();
   await expect(panel.getByText('Die Verbindung muss erneuert werden')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Jetzt abrufen' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Jetzt abrufen' })).toHaveCount(0);
   await expectAccessible(page, 'connection panel that needs the person');
 
   // A connection that needs the person opens the block by itself.
@@ -206,7 +206,7 @@ test('renew: the bank asks for the person again, "Verbindung erneuern" goes to t
   await page.getByTestId('return-back').click();
   await openBlock();
   await expect(page.getByTestId('bank-connection').getByText('Die Verbindung muss erneuert werden')).toHaveCount(0);
-  await expect(page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
   await expect(page.getByTestId('connection-last-fetch')).toContainText('Verbindung erneuert');
   await expect(page.getByTestId('connection-facts')).toContainText('Muster Bank');
 });
@@ -224,7 +224,7 @@ test('remove the key: the connection stays, its fetch is paused with a link; ent
   const panel = page.getByTestId('bank-connection');
   await expect(panel.getByTestId('connection-paused')).toContainText('Der Abruf ist pausiert');
   await expect(panel.getByTestId('connection-facts')).toContainText('Muster Bank');
-  await expect(panel.getByRole('button', { name: 'Jetzt abrufen' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Jetzt abrufen' })).toHaveCount(0);
   await expectAccessible(page, 'connection panel with a paused fetch');
   await panel.getByRole('link', { name: 'Bankabruf einrichten' }).click();
   await expect(page).toHaveURL(/\/settings\/bank-fetch$/u);
@@ -232,7 +232,7 @@ test('remove the key: the connection stays, its fetch is paused with a link; ent
   await enterKey();
   await page.goto('/bank');
   await openBlock();
-  await expect(page.getByTestId('bank-connection').getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
   await expect(page.getByTestId('connection-paused')).toHaveCount(0);
 });
 
