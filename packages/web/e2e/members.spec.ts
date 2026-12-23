@@ -108,7 +108,7 @@ test('the advisor signs in, sees Belege with its upload button, but no way to is
 
   await advisorPage.goto('/receipts');
   await expect(advisorPage.getByRole('heading', { name: 'Belege', level: 1 })).toBeVisible();
-  await expect(advisorPage.getByRole('button', { name: 'Belege hochladen' })).toBeVisible();
+  await expect(advisorPage.getByRole('button', { name: 'Beleg hochladen' })).toBeVisible();
 
   await advisorPage.goto('/invoices');
   await expect(advisorPage.getByRole('heading', { name: 'Rechnungen', level: 1 })).toBeVisible();

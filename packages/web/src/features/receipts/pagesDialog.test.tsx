@@ -30,7 +30,7 @@ async function start() {
     }),
   );
   renderApp('/receipts');
-  await screen.findByTestId('upload-hint');
+  await screen.findByTestId('file-input');
   return api;
 }
 const drop = (...files: File[]) => fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files } });
@@ -53,10 +53,9 @@ describe('which files raise the question', () => {
 });
 
 describe('the question before the upload', () => {
-  it('asks first, sends nothing on cancel and keeps the hint', async () => {
+  it('asks first and sends nothing on cancel', async () => {
     const user = userEvent.setup();
     await start();
-    await user.type(screen.getByTestId('upload-hint'), 'Parken');
     drop(jpeg('a.jpg'), jpeg('b.jpg'), jpeg('c.jpg'));
     expect(await screen.findByRole('heading', { name: '3 Dateien: ein Beleg oder mehrere?' })).toBeInTheDocument();
     expect(screen.getByTestId('pages-title')).toHaveFocus();
@@ -65,14 +64,12 @@ describe('the question before the upload', () => {
     await user.click(screen.getByTestId('pages-cancel'));
     await waitFor(() => expect(screen.queryByTestId('pages-dialog')).not.toBeInTheDocument());
     expect(uploadReceipt).not.toHaveBeenCalled();
-    expect(screen.getByTestId('upload-hint')).toHaveValue('Parken');
   });
 
-  it('one receipt: the pages in the order shown, the first with morePages, then one reading; the hint is emptied', async () => {
+  it('one receipt: the pages in the order shown, the first with morePages, then one reading', async () => {
     const user = userEvent.setup();
     vi.mocked(uploadReceipt).mockImplementation(async (sent) => stored(sent.name));
     const api = await start();
-    await user.type(screen.getByTestId('upload-hint'), 'Parken');
     drop(jpeg('a.jpg'), jpeg('b.jpg'));
     await screen.findByTestId('pages-dialog');
     // b moves to the top; the focus stays with the moved row
@@ -81,9 +78,8 @@ describe('the question before the upload', () => {
     await waitFor(() => expect(within(screen.getAllByTestId('pages-row')[0]!).getByTestId('pages-down')).toHaveFocus());
     await user.click(screen.getByTestId('pages-one'));
     await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(1));
-    expect(vi.mocked(uploadReceipt).mock.calls.map(([sent, options]) => [sent.name, options?.morePages, options?.extractionHint])).toEqual([['b.jpg', true, 'Parken']]);
+    expect(vi.mocked(uploadReceipt).mock.calls.map(([sent, options]) => [sent.name, options?.morePages, options?.extractionHint])).toEqual([['b.jpg', true, undefined]]);
     expect(api.callsTo('POST /api/commands/receipt.attach_file').map((call) => (call.body as { file: { fileName: string } }).file.fileName)).toEqual(['a.jpg']);
-    expect(screen.getByTestId('upload-hint')).toHaveValue('');
     expect(await screen.findByTestId('upload-item-pages')).toHaveTextContent('Beleg mit 2 Seiten');
   });
 
