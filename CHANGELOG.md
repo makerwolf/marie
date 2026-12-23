@@ -2,85 +2,144 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
-## Unreleased
+## 2026.12.0-alpha.7 (2026-12-23)
+
+The seventh alpha: VAT you owe yourself on purchases from abroad is booked
+when it arises, foreign card payments and bank charges find their receipt,
+and contacts have contact persons.
+
+**Still an alpha.** Nothing has been reviewed by a tax advisor, and many
+screens were not yet tried with real books; what is open is listed in
+[docs/ROADMAP.md](docs/ROADMAP.md) and
+[docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md).
+
+**Did you book purchases from other EU countries, or services from
+abroad?** Read the first two points under "Fixed": earlier bookings and
+VAT returns may be wrong, and MARIE does not change them by itself.
 
 ### New
 
-- **A menu bar helper for macOS** (`macos/`, built with `macos/build-app.sh`): start, stop, restart, migration, status and logs for the
-  development server, an installation on this Mac and one on a server reached through SSH, with a dot that shows whether each answers. It
-  runs what a terminal would run and is not needed to operate MARIE.
-
-- **The questions of an upload come with the upload**: the page "Belege" no longer shows the choice between expense and income and the field
-  "Was ist das für ein Beleg?" above the list. Files dragged onto the page are dropped on one of two areas, "Als Ausgabe ablegen" or "Als
-  Einnahme ablegen"; without dragging, "Einnahme hochladen" stands beside "Beleg hochladen". What the document is for is asked per file after
-  the upload, where a model reads it. A hint for all files of one upload is gone.
-
-- **Contact persons**: a contact now holds the people and departments you work with, each with a function, an e-mail address and a telephone
-  number of its own, and the search of the contacts finds the company by them. A contact also takes the address at which the customer wants
-  e-invoices and the reference the customer wants on every invoice. An invoice or an estimate names its contact person ("z. Hd." in the
-  address block), an invoice the customer's reference ("Ihre Referenz"), both switches of the layout; the e-invoice carries the buyer's
-  electronic address, the reference and the contact persons of both sides ("Ansprechperson für Rechnungen" in the company data). A
-  business customer in Germany without an address for e-invoices or a reference gets a note before the issue. Sending proposes the
-  recipients from them: an invoice goes to the address for e-invoices with the document's person in copy, an estimate to its person, and
-  the dialog offers every other address of the contact. The import from sevdesk brings the persons of an organization as its contact
-  persons and further e-mail addresses and telephone numbers as entries; an installation that imported before gets them with
-  "Ansprechpersonen nachholen" on the step "Import starten" (ADR-0071; migrations 0115 to 0117).
-
-- **The asset register of sevdesk** (migration 0114): the export now holds the assets of the old system with their depreciation, and the
-  form "Anlage übernehmen" starts with designation, acquisition date, cost, useful life and the remaining value on the cut-over date. Compare
-  them with your last tax return. After an import made before: fetch the export again and press "Anlagenangaben nachholen" in the import
-  step "Import starten" (ADR-0028).
-- **More of the old system is kept in the export**: filed VAT returns, reminders, letters, discounts, emails, text templates, projects, units
-  of items and the history of estimates. MARIE does not import them yet; the dry-run report names what your export holds, and the data is
-  there for whoever builds the feature (docs/spikes/0035).
-- **The bank connection stands behind a button**: on the page "Bank" the button "Verbindung zur Bank" opens and closes the block. It is open
-  by itself when the connection needs you (renewal, consent ending or ended, fetch paused). "Jetzt abrufen" stands at the top of the page, and
-  its result shows below the buttons without opening the block.
-- **A tax code from the tax category of an e-invoice**: a received e-invoice of a supplier abroad that states reverse charge (AE) or an
-  intra-Community supply (K) for a line now gets the matching tax code proposed on the review page, marked "Bitte prüfen", also for receipts
-  captured before. `receipt.line_proposals` names it with `taxCodeSource` (ADR-0029).
-
-- **A foreign-currency receipt is found by its amount in the bank's text**: a card payment abroad names the original amount with its
-  currency code ("50,00 USD"). A receipt over that amount is now proposed for the movement like one with an equal amount, also without its
-  number in the text, and booked with the charges the bank names; the reason says what the bank's rate makes of it (ADR-0020).
-- **Charges the bank names in its text** ("SPESEN: 2,30"): a receipt or invoice that adds up with them is proposed like an equal amount, and one
-  entry books the document and the charges ("Bankspesen und Kontoführung"). `bank_transaction.match` takes `charges` for it (ADR-0020).
-- **Money in and money out on the overview** (ADR-0069, no migration): what came in and went out on bank and cash over a period, as figures and
-  a chart, with the year before; by account and without private money, a click leads into the month and the day. Above it the receipts in
-  review and the open invoices with their amount. The command is `overview.money_flow`.
-- **Tax codes for intra-Community acquisitions at 10, 13, 4.9 and 19 %**, and for every rate one without input tax deduction; one without
-  deduction for services from abroad too, such as the leasing of a car (ADR-0070). A category such as "Kfz-Kosten" now takes the code without
-  deduction by itself, and the page warns when you keep the other one.
+- **Tax on unpaid purchases from abroad** (ADR-0070): the page of a VAT
+  period names purchases whose tax you owe yourself and which are not paid
+  yet, and books their tax with one press. The later payment then books the
+  net amount only.
+- **Tax codes for intra-Community acquisitions at 10, 13, 4.9 and 19 %**
+  (ADR-0070), and for every rate one without input tax deduction; one
+  without deduction for services from abroad too, such as the leasing of a
+  car. A category such as "Kfz-Kosten" takes the code without deduction by
+  itself, and the page warns when you keep the other one.
+- **A tax code from the tax category of an e-invoice** (ADR-0029): when the
+  e-invoice of a supplier abroad states reverse charge or an
+  intra-Community supply, the review page proposes the matching code,
+  marked "Bitte prüfen", also for receipts captured before.
+- **Bank charges in the text of a movement** (ADR-0020), such as "SPESEN:
+  2,30": a receipt or invoice that adds up with them is proposed like an
+  equal amount, and one entry books the document and the charges.
+- **A foreign-currency receipt is found by its amount in the bank's text**
+  (ADR-0020): a card payment that names "50,00 USD" is proposed for the
+  receipt over that amount, and the reason says which rate the bank used.
+- **Money in and money out on the overview** (ADR-0069): what came in and
+  went out on bank and cash over a period, as figures and a chart, with the
+  year before; by account and without private money. A click leads into the
+  month and the day. Above it stand the receipts in review and the open
+  invoices with their amount.
+- **Contact persons** (ADR-0071): a contact holds the people and departments
+  you work with, each with a function, an e-mail address and a telephone
+  number, and the search of the contacts finds the company by them. An
+  invoice or an estimate names its contact person ("z. Hd."), an invoice
+  the customer's reference too ("Ihre Referenz"); the layout switches both
+  off.
+- **Data for e-invoices** (ADR-0071): a contact takes the address at which
+  the customer wants e-invoices and the customer's reference, the company
+  data take a contact person for invoices, and the e-invoice carries them.
+  A business customer in Germany without that address or reference gets a
+  note before the issue.
+- **Recipients proposed when sending** (ADR-0071): an invoice goes to the
+  address for e-invoices with the document's person in copy, an estimate to
+  its person; the dialog offers every other address of the contact.
+- **More from sevdesk:** the import brings the persons of an organization
+  and further addresses as contact persons (ADR-0071), and the asset
+  register of the old system fills the form "Anlage übernehmen" (ADR-0028).
+  Both can be added after an import that is done. The export also keeps
+  filed VAT returns, reminders, letters, discounts, emails, text templates,
+  projects, units and the history of estimates; MARIE does not import these
+  yet.
+- **Alignment in a layout** (ADR-0050): the text of each footer column
+  stands left, centred or right, and the block with the document data at
+  the top or at the bottom of its frame.
+- **A menu bar helper for macOS** (`macos/`, built with
+  `macos/build-app.sh`): starts, stops and updates a development server, an
+  installation on this Mac and one on a server reached through SSH, and
+  shows whether each answers. It is not needed to operate MARIE.
 
 ### Changed
 
-- Before and after booking a receipt MARIE shows the payment: bank account, movement, the bank's text, what of it is the receipt, what the
-  charges, and what stays open. A booking on a bank account that is linked to no movement now says so as a warning.
-- The page of a journal entry names the bank account, the movement and the text of the bank.
-- Every date field has a calendar, beside typing the date. The dates of a custom period above a list stand in one row with the other filters.
-- The navigation follows the order of the work: estimates, invoices, receipts, bank, then the rest.
-- The field that asks what a receipt is for shows the four hints used most as buttons; its list opens only once something is typed, so it no
-  longer covers "Beleg lesen lassen". After an upload a press on such a button starts the reading at once.
-- The fields of a receipt take less room: what a field is for and why a proposed value asks for a look stand behind an "i" beside the label, and
-  "Bitte prüfen" stands at the right edge of the same row, in the amounts too (there also when bank bookings and series are entered). A category
-  or tax code taken from earlier receipts says "Wie bisher". Errors and warnings stay in sight.
+- **Uploading a receipt:** files dragged onto the page "Belege" are dropped
+  on one of two areas, "Als Ausgabe ablegen" or "Als Einnahme ablegen";
+  without dragging, "Einnahme hochladen" stands beside "Beleg hochladen".
+  What a document is for is asked per file after the upload, where a model
+  reads it; one hint for all files of an upload is gone.
+- **Hints for reading a receipt:** the four used most stand as buttons, and
+  after an upload one press starts the reading.
+- **The fields of a receipt take less room:** what a field is for and why a
+  proposed value asks for a look stand behind an "i" beside the label. A
+  category or tax code taken from earlier receipts says "Wie bisher".
+  Errors and warnings stay in sight.
+- **Booking says what it does with the bank account:** before and after,
+  MARIE shows the movement, the bank's text, what of it is the receipt,
+  what the charges, and what stays open. A booking on a bank account that
+  is linked to no movement is marked with a warning.
+- **Every date field has a calendar,** beside typing the date; the dates of
+  a custom period above a list stand in one row with the other filters.
+- **The bank connection stands behind the button "Verbindung zur Bank"** and
+  opens by itself when it needs you; "Jetzt abrufen" stands at the top of
+  the page.
+- **The navigation follows the order of the work:** estimates, invoices,
+  receipts, bank, then the rest.
+- **For agents:** new commands, among them `contact_person.*`,
+  `receipt.owed_tax_open`, `receipt.book_owed_tax` and
+  `overview.money_flow`; `bank_transaction.match` takes `charges`.
+  `contact.update` clears the address for e-invoices and the buyer
+  reference when they are left out.
 
 ### Fixed
 
-- Changing a filter no longer makes the list page jump to its top.
-- The VAT return lacked purchases from other EU countries and services from abroad that were not paid yet, although their tax arises with the
-  supply and the invoice, also when you pay VAT on payments received (ADR-0070, migration 0113). The page of a VAT period now names them and
-  books their tax with one press; the later payment then books the net amount only. The commands are `receipt.owed_tax_open` and
-  `receipt.book_owed_tax`. Returns already submitted and entries already booked are not changed: look at purchases you paid in a later period
-  than the one of the invoice, and at such purchases for a car or at a reduced rate.
-- A purchase whose VAT you owe yourself (reverse charge, intra-Community acquisition) no longer gets the rate of the tax code written into the
-  line. That took the tax out of the amount: 100.00 was booked as 83.33 plus 16.67, and as a payment of 83.33. Such a line now has tax 0, and the
-  page says what MARIE computes for the VAT return instead of showing rate and tax. A line saved the old way is not changed by itself; marking
-  ready and booking refuse it until you set the tax to 0 or, if the invoice does show VAT, choose another tax code. Entries booked before are not
-  changed: look at them and reverse and book again where the tax is wrong.
-- An approval shows why the agent asks ("Begründung des Agenten") at the top of the card, for reversing an entry, cancelling or reopening an
-  invoice and withdrawing a VAT return recorded as filed elsewhere. The text of the first two stood only in the technical block.
-- A refused upload of a backup could leave an empty `.partial` file behind on a busy machine.
+- **VAT return without unpaid purchases from abroad** (ADR-0070): the tax on
+  purchases from other EU countries and services from abroad arises with
+  the supply and the invoice, also when you pay VAT on payments received.
+  MARIE counted it only with the payment.
+- **Reverse charge and intra-Community acquisitions with tax in the line:**
+  the rate of the tax code was taken out of the amount, so 100.00 was
+  booked as 83.33 plus 16.67, and as a payment of 83.33. Such a line now
+  has tax 0, and the page says what MARIE computes for the VAT return.
+- **An approval shows why the agent asks** ("Begründung des Agenten") at the
+  top of the card, for reversing an entry, cancelling or reopening an
+  invoice and withdrawing a VAT return recorded as filed elsewhere.
+- **"Beleg buchen" after a discarded draft** no longer replaces the bank
+  account you chose with an answer from before.
+- **Changing a filter** no longer makes a list jump to its top.
+- **A refused upload of a backup** no longer leaves a partial file behind.
+
+### When updating
+
+- Update with `deploy/marie update`; it applies five database migrations
+  (0113 to 0117). On a VM with the update service the page "Aktualisierung"
+  offers this release.
+- Look at purchases from other EU countries and services from abroad booked
+  before: at a line that shows tax, at purchases paid in a later period
+  than the one of the invoice, and at those for a car or at a reduced rate.
+  Reverse and book again what is wrong; a VAT return that was submitted
+  needs a correction. If in doubt, ask your tax advisor.
+- A receipt in review that has such a tax code and a tax in its line cannot
+  be booked until the tax is 0 or, if the invoice does show VAT, another
+  tax code is chosen.
+- After an import that is done: fetch the export again, then press
+  "Ansprechpersonen nachholen" and "Anlagenangaben nachholen" in its last
+  step. Compare the remaining values of the assets with your last tax
+  return.
+- New e-invoices name the customer's e-mail address as electronic address
+  when the contact has no address for e-invoices.
+- For development: `pnpm db:migrate`, `pnpm web:build`.
 
 ## 2026.12.0-alpha.6 (2026-12-22)
 
