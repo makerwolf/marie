@@ -130,7 +130,7 @@ describe.skipIf(!databaseTestsEnabled)('the supplier history on PostgreSQL (ADR-
   it('receipt.line_proposals proposes the category and the code, and stores nothing', async () => {
     await booked({ supplierName: 'Delta e.U.', supplierVatId: 'ATU33333333' }, '2026-03-01', office);
     const receiptId = await open({ supplierName: 'delta', supplierVatId: 'atu33333333' });
-    expect(await run('receipt.line_proposals', { receiptId })).toEqual({ source: 'history', supplierReceipts: 1, mixed: false, lines: [{ position: 1, accountId: office, taxCodeKey: STD }] });
+    expect(await run('receipt.line_proposals', { receiptId })).toEqual({ source: 'history', supplierReceipts: 1, mixed: false, lines: [{ position: 1, accountId: office, taxCodeKey: STD, taxCodeSource: 'history' }] });
     expect((await run('receipt.get', { id: receiptId }))['lines'][0]).toMatchObject({ accountId: null, taxCodeKey: null });
   });
 });

@@ -26,8 +26,11 @@ Was MARIE einträgt, wenn es eine E-Rechnung findet:
 
 - Kopf: Lieferant, UID, Belegnummer, Belegdatum, Leistungszeitraum, Fälligkeit, Währung, die drei Summen, IBAN und
   Zahlungsreferenz.
-- Eine Zeile je Zeile der Steuerübersicht der Rechnung, mit Basis und Steuer. **Kategorie und Steuercode bleiben
-  leer**; die wählen Sie.
+- Eine Zeile je Zeile der Steuerübersicht der Rechnung, mit Basis und Steuer. **Kategorie und Steuercode werden
+  dabei nicht gespeichert.** Auf der Prüfseite schlägt MARIE sie aus früheren Belegen desselben Lieferanten vor. Bei
+  einem Ausgabebeleg eines Lieferanten mit ausländischer UID kommt der Steuercode einer Zeile ohne Steuer außerdem
+  aus der Steuerkategorie der Datei: bei Reverse Charge (AE) und bei einer innergemeinschaftlichen Lieferung (K).
+  Er ist mit **Bitte prüfen** markiert. Andere Kategorien ergeben keinen Steuercode.
 - Die Art **Gutschrift** bei Typ 381, einer UBL-`CreditNote` oder einem ebInterface-`CreditMemo` (und bei einer
   Rechnung mit durchwegs negativen Beträgen, die dann positiv eingetragen werden).
 - Den Stand **Zu prüfen**.

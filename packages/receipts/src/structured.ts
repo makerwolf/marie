@@ -154,3 +154,26 @@ export function proposeFromStructured(invoice: StructuredInvoice, defaultKind: R
   }
   return { patch, lines, kind, extraProblems: [] };
 }
+
+const sameAmounts = (row: { readonly basis: number; readonly tax: number }, line: { readonly net: number; readonly tax: number }): boolean =>
+  // a negative document is turned at capture, so the amounts match with both signs turned too
+  (row.basis === line.net && row.tax === line.tax) || (-row.basis === line.net && -row.tax === line.tax);
+
+/**
+ * The VAT category (UNCL 5305, upper case) that a stored e-invoice names for a line of the receipt made from it: the category of the rows of
+ * the VAT breakdown whose basis and tax are the line's net and tax. Null when no row matches, or the matching rows name different categories
+ * or none. `invoiceResult` is the stored result of the extraction run, JSON from the database: anything of another shape gives null.
+ */
+export function vatCategoryOfLine(invoiceResult: unknown, line: { readonly net: number; readonly tax: number }): string | null {
+  const breakdown = (invoiceResult as { vatBreakdown?: unknown } | null | undefined)?.vatBreakdown;
+  if (!Array.isArray(breakdown)) return null;
+  const found = new Set<string | null>();
+  for (const row of breakdown as unknown[]) {
+    const { category, basis, tax } = (row ?? {}) as { category?: unknown; basis?: unknown; tax?: unknown };
+    if (typeof basis !== 'number' || typeof tax !== 'number' || !sameAmounts({ basis, tax }, line)) continue;
+    const code = typeof category === 'string' ? category.trim().toUpperCase() : '';
+    found.add(code === '' ? null : code);
+  }
+  const [only] = [...found];
+  return found.size === 1 ? (only ?? null) : null;
+}

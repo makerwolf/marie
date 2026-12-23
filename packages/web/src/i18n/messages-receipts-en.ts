@@ -232,6 +232,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.mark.document': 'The document says "intra-Community supply".',
   'extraction.mark.documentRate': 'The document says "intra-Community supply": {rate} assumed. Books and food, for example, have other rates.',
   'extraction.mark.foreign': 'Supplier outside the EU, no VAT shown: taken as a service (reverse charge).',
+  'extraction.mark.einvoice': 'The tax code follows the tax category the e-invoice states for this line.',
   'extraction.mark.noTax': 'The document shows no VAT.',
   'extraction.mark.doubt': 'Uncertain',
   'extraction.mark.books': 'From your contacts or receipts',
