@@ -6,6 +6,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **Charges the bank names in its text** ("SPESEN: 2,30"): a receipt or invoice that adds up with them is proposed like an equal amount, and one
+  entry books the document and the charges ("Bankspesen und Kontoführung"). `bank_transaction.match` takes `charges` for it (ADR-0020).
 - **Money in and money out on the overview** (ADR-0069, no migration): what came in and went out on bank and cash over a period, as figures and
   a chart, with the year before; by account and without private money, a click leads into the month and the day. Above it the receipts in
   review and the open invoices with their amount. The command is `overview.money_flow`.
@@ -15,6 +17,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Changed
 
+- Before and after booking a receipt MARIE shows the payment: bank account, movement, the bank's text, what of it is the receipt, what the
+  charges, and what stays open. A booking on a bank account that is linked to no movement now says so as a warning.
+- The page of a journal entry names the bank account, the movement and the text of the bank.
 - Every date field has a calendar, beside typing the date. The dates of a custom period above a list stand in one row with the other filters.
 - The navigation follows the order of the work: estimates, invoices, receipts, bank, then the rest.
 - The field that asks what a receipt is for shows the four hints used most as buttons; its list opens only once something is typed, so it no

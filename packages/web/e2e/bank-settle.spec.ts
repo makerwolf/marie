@@ -236,7 +236,7 @@ test('case 1, the entry page, the invoice page and the reversal dialog name all 
   const block = page.getByTestId('settlement-block');
   await expect(block).toBeVisible();
   await expect(block.getByTestId('settle-doc-invoice')).toHaveCount(3);
-  await expect(block.getByTestId('settle-doc-bank')).toContainText('400,00');
+  await expect(page.getByTestId('payment-movement')).toContainText('400,00');
   await expect(block.getByTestId('settle-doc-invoice').nth(1)).toContainText('Zahlung 220,00');
   await captureScreen(page, '132-settle-sum-entry', { fullPage: false });
 
@@ -486,7 +486,8 @@ test('case 7: "Beleg buchen" finds the bank movement of the receipt, preselects 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   // The movement is clear, so the draft is made by itself and the dialog opens at the preview; "Zahlung ändern" goes back to the form.
-  await expect(dialog.getByTestId('book-via')).toContainText('Kontobewegung vom 27.03.2026 über 90,00');
+  await expect(dialog.getByTestId('payment-movement')).toContainText('27.03.2026');
+  await expect(dialog.getByTestId('payment-movement')).toContainText('90,00');
   await dialog.getByTestId('change-payment').click();
   const movements = dialog.getByRole('group', { name: 'Passende Kontobewegungen' });
   const movement = movements.getByRole('radio', { name: /Passt sehr wahrscheinlich/u });
@@ -510,7 +511,8 @@ test('case 7: "Beleg buchen" finds the bank movement of the receipt, preselects 
 
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
   await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
-  await expect(dialog.getByTestId('book-via')).toContainText('Kontobewegung vom 27.03.2026 über 90,00');
+  await expect(dialog.getByTestId('payment-movement')).toContainText('27.03.2026');
+  await expect(dialog.getByTestId('payment-movement')).toContainText('90,00');
   await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
   await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
   expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');
@@ -578,4 +580,69 @@ test('case 8: a receipt booked on the bank account before its statement came: th
   expect(transactions.transactions.map((transaction) => [transaction.state, transaction.links.map((link) => [link.entryId, link.entryStatus])])).toEqual([['matched', [[booked.journalEntryId, 'posted']]]]);
   const entriesAfter = (await owner.command<{ entries: { description: string }[] }>('journal.list', { limit: 200 })).entries.filter((entry) => entry.description.includes('Früh')).length;
   expect(entriesAfter).toBe(1);
+});
+
+test('case 9: a payment abroad is debited with the bank\'s charges: "Beleg buchen" books both, and the entry names account and text', async () => {
+  const receiptId = await readyExpenseReceipt('Example Voice', 'ER-EXV-1', 11_500, 2_300);
+  const text = 'E-COMM 138,00 US K2 20.03. 12:00 EXAMPLE VOICE SPRINGFIELD 00000 840 SPESEN: 2,30';
+  await page.goto('/bank');
+  await page.getByTestId('statement-input').setInputFiles({ name: 'Auszug-9.xml', mimeType: 'application/xml', buffer: camt([{ amount: '140.30', date: '2026-03-20', name: 'Example Voice', text, reference: 'S9', debit: true }]) });
+  await page.getByTestId('import-run').click();
+  await page.getByTestId('import-result').getByTestId('show-open').click();
+  await expect(row('EXAMPLE VOICE SPRINGFIELD')).toBeVisible();
+
+  await page.goto(`/receipts/${receiptId}`);
+  await expect(page.getByTestId('payment-card')).toContainText('davon 2,30');
+  await page.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  const payment = dialog.getByTestId('entry-payment');
+  await expect(payment.getByTestId('payment-document')).toContainText('138,00');
+  await expect(payment.getByTestId('payment-part')).toContainText('2,30');
+  await expect(payment.getByTestId('payment-text')).toContainText('SPESEN: 2,30');
+  await expect(payment.getByRole('link', { name: 'Girokonto' })).toBeVisible();
+  await expect(dialog.getByRole('alert').filter({ hasText: 'Kontobewegung' })).toHaveCount(0);
+  await captureScreen(page, '144-book-charges', { fullPage: false });
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await captureScreen(page, 'phone-145-book-charges', { fullPage: false });
+
+  // The form: the checkbox, and without it the rest that stays open.
+  await dialog.getByTestId('change-payment').click();
+  const box = dialog.getByRole('checkbox', { name: /Spesen der Bank mitbuchen/u });
+  await expect(box).toBeChecked();
+  await box.scrollIntoViewIfNeeded();
+  await captureScreen(page, 'phone-146-book-charges-form', { fullPage: false });
+  await box.uncheck();
+  await expect(dialog.getByTestId('book-rest')).toContainText('2,30');
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+  await expect(payment.getByTestId('payment-rest')).toBeVisible();
+  await captureScreen(page, 'phone-147-book-charges-rest', { fullPage: false });
+  await page.setViewportSize(size);
+  await dialog.getByRole('button', { name: 'Entwurf verwerfen' }).click();
+
+  // Without a movement: the warning, and the way back to the search.
+  await dialog.getByRole('radio', { name: /Girokonto/u }).check();
+  await dialog.getByLabel('Bezahlt am').fill('10.03.2026');
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Ohne Kontobewegung');
+  await captureScreen(page, '148-book-no-movement', { fullPage: false });
+  await dialog.getByTestId('payment-search').click();
+  await expect(dialog.getByLabel('Suche nach Name, Verwendungszweck, IBAN oder Betrag')).toBeFocused();
+  await dialog.getByTestId('book-search-results').getByRole('radio', { name: /Example Voice/u }).check();
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+  await expect(payment.getByTestId('payment-part')).toContainText('2,30');
+  await dialog.getByTestId('post-only').or(dialog.getByTestId('post-entry')).last().click();
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+  await expect(payment.getByTestId('payment-movement')).toContainText('140,30');
+
+  await dialog.getByRole('link', { name: 'Buchung im Journal ansehen' }).click();
+  await expect(page.getByTestId('payment-text')).toContainText(text);
+  await expect(page.getByTestId('payment-movement')).toContainText('140,30');
+  await expect(page.getByRole('link', { name: 'Girokonto' })).toBeVisible();
+  await captureScreen(page, '149-charges-entry');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await noSideways(page);
+  await captureScreen(page, 'phone-150-charges-entry');
+  await page.setViewportSize(size);
 });

@@ -153,3 +153,9 @@ describe('a nearly equal amount (step 6)', () => {
     expect(isStrongForReceipt(both, true)).toBe(true);
   });
 });
+
+describe('rankMovementsForReceipt: charges of the bank', () => {
+  it('finds the movement that is the receipt with its own charges, each movement its own', () => {
+    expect(order(receipt(), [movement('with', { remaining: 122_30, charges: 2_30 }), movement('without', { remaining: 122_30 })])).toEqual([['with', 5]]);
+  });
+});

@@ -9,9 +9,11 @@ interface MadeEntry {
   readonly entry: { readonly id: string; readonly status: 'draft' | 'posted' };
 }
 
+type ProposalTarget = { invoiceId: string; charges?: { amount: number } } | { receiptId: string; charges?: { amount: number } } | { entryId: string };
+
 /** The three calls of the sequence; a test hands in its own. */
 export interface ProposalCalls {
-  readonly match: (transactionId: string, target: { invoiceId: string } | { receiptId: string } | { entryId: string }) => Promise<MadeEntry>;
+  readonly match: (transactionId: string, target: ProposalTarget) => Promise<MadeEntry>;
   readonly settle: (transactionId: string, parts: Array<{ invoiceId: string } | { receiptId: string }>) => Promise<MadeEntry>;
   readonly post: (entryId: string) => Promise<unknown>;
 }
@@ -39,10 +41,17 @@ export const errorOf = (error: unknown): unknown => (error instanceof DraftKeptE
 /** What one click does, in the words of the button: an entry that is posted already is only linked. */
 export const buttonKindOf = (row: StrongRow): 'assign' | 'link' => (row.kind === 'entry' && row.entry.status === 'posted' ? 'link' : 'assign');
 
+/** The bank's charges a row books beside its document (`bank_transaction.match {…, charges}`). */
+export function chargesOfRow(row: StrongRow): number | undefined {
+  return row.kind === 'document' && typeof row.suggestion.charges === 'number' ? row.suggestion.charges : undefined;
+}
+
 /** The target of the match of a document or an entry; a settlement has parts instead. */
-export function matchTargetOf(row: Exclude<StrongRow, { kind: 'settlement' }>): { invoiceId: string } | { receiptId: string } | { entryId: string } {
+export function matchTargetOf(row: Exclude<StrongRow, { kind: 'settlement' }>): ProposalTarget {
   if (row.kind === 'entry') return { entryId: row.entry.entryId };
-  return row.suggestion.kind === 'invoice' ? { invoiceId: row.suggestion.id } : { receiptId: row.suggestion.id };
+  const charges = chargesOfRow(row);
+  const extra = charges === undefined ? {} : { charges: { amount: charges } };
+  return row.suggestion.kind === 'invoice' ? { invoiceId: row.suggestion.id, ...extra } : { receiptId: row.suggestion.id, ...extra };
 }
 
 /**

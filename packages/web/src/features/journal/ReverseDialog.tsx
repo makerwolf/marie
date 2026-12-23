@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { periodName, periodParams } from '../vat/vatModel';
-import { EntryLines } from './JournalDetail';
+import { EntryLines } from './EntryLines';
 import { periodRefOf } from './lock';
 import { documentNames, isSettlement, useEntryDocuments } from './SettlementParts';
 import { hiddenAreas, mirroredEntry, reasonRoom, reversalDescription, severalThings, vatPeriodsOf, type Blocker, type ReversePreview } from './reverseModel';

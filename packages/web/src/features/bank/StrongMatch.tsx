@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { reasonsOf, type Transaction } from './bankModel';
-import { reasonText, targetWith, useMatch, useMatchRights, type MatchResult } from './Matching';
+import { ChargesLine, chargesOfSuggestion, reasonText, targetWith, useMatch, useMatchRights, type MatchResult } from './Matching';
 import { useStrongView } from './strongView';
 import styles from './Bank.module.css';
 
@@ -26,6 +26,7 @@ export function StrongMatch({ transaction, onMatched }: { transaction: Transacti
   const others = view.suggestions.some((suggestion) => suggestion.openAmount === strong.openAmount && suggestion.currency === strong.currency);
   const allowed = strong.kind === 'invoice' ? rights.invoice : rights.receipt;
   const label = strong.number ?? strong.name ?? '';
+  const charges = chargesOfSuggestion(strong, rights);
   const titleId = `strong-match-${transaction.id}`;
   return (
     <section className={styles['strong']} aria-labelledby={titleId} data-testid="strong-match">
@@ -48,6 +49,12 @@ export function StrongMatch({ transaction, onMatched }: { transaction: Transacti
           <p>
             <span className={`num ${styles['strongAmount']}`}>{money(strong.openAmount, strong.currency)}</span>
             {strong.date !== null && <span className="muted"> · {date(strong.date)}</span>}
+            {charges !== undefined && (
+              <>
+                {' · '}
+                <ChargesLine charges={charges} currency={transaction.currency} credit={transaction.amount > 0} />
+              </>
+            )}
           </p>
           <ul className={styles['reasons']} aria-label={t('bankSuggest.reasons')}>
             {reasonsOf(strong).map((reason, index) => (
@@ -74,7 +81,7 @@ export function StrongMatch({ transaction, onMatched }: { transaction: Transacti
             aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${strong.kind}`), name: label })}
             onClick={() => {
               setPressed(true);
-              match.mutate(targetWith(strong.kind, strong.id, undefined));
+              match.mutate(targetWith(strong.kind, strong.id, undefined, charges));
             }}
             data-testid="strong-assign"
           >

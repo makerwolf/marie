@@ -224,6 +224,9 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
   const strongSuggestion = { transaction: movement('t-1'), step: 1, reasons: [{ code: 'number_in_remittance', number: 'ER-1' }, { code: 'amount_equal', amount: 120_00 }], strong: true };
   const booked = { transaction: {}, entry: { ...ENTRY, id: 'e-new', status: 'draft', sequenceNo: null }, warnings: [] };
   const invoice = { ...receipt('r-1', '2026-05-03', 'Papier Müller GmbH'), kind: 'invoice', paymentHints: {} };
+  const linked = (extra: Record<string, unknown> = {}) => ({ id: 't-1', bankAccountId: 'ba-2', bankAccountName: 'PayPal', bookingDate: '2026-05-12', amount: -120_00, currency: 'EUR', linkedAmount: -120_00, openAmount: 0, counterpartyName: 'Papier Müller GmbH', counterpartyIban: null, remittance: 'ER-1 Papier', ...extra });
+  const bankPart = (extra: Record<string, unknown> = {}) => ({ id: 'ba-2', name: 'PayPal', iban: null, amount: -120_00, linkedAmount: -120_00, lastBookingDate: '2026-05-20', ...extra });
+  const documents = (extra: Record<string, unknown> = {}) => ({ entryId: 'e-new', settlement: false, invoices: [], archivedInvoices: [], receipts: [{ id: 'r-1', documentNumber: 'ER-1', supplierName: 'Papier Müller GmbH', grossTotal: 120_00, direction: 'expense' }], bankTransactions: [linked()], bankAccounts: [bankPart()], movements: [], ...extra });
 
   function routes(overrides: Record<string, Handler> = {}, scopes = BANK_SCOPES, doc: Record<string, unknown> = invoice): Record<string, Handler> {
     return signedInRoutes({
@@ -234,6 +237,8 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
       'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [account('ba-1', 'Girokonto', 'AT611904300234573201'), account('ba-2', 'PayPal', null), account('ba-3', 'Altes Konto', null, false)] }),
       'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer()),
+      'POST /api/commands/journal.documents': () => ok(documents()),
+      'POST /api/commands/account.list': () => ok({ accounts: [{ id: 'a-fees', key: 'AT:ea.bank_fees', templateKey: 'AT:ea.bank_fees', name: 'Bankspesen und Kontoführung', kind: 'expense', defaultTaxCode: null }] }),
       ...overrides,
     });
   }
@@ -251,7 +256,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/journal.draft.discard': () => ok({}) }));
     const { user, dialog } = await openDialog();
     // The payment is clear: the draft is made by itself and the dialog stands at the preview, with the movement named.
-    expect(await within(dialog).findByTestId('book-via')).toHaveTextContent('Gebucht auf der Kontobewegung vom 12.05.2026');
+    expect(await within(dialog).findByTestId('payment-movement')).toHaveTextContent('12.05.2026');
     const call = api.callsTo('POST /api/commands/bank_transaction.match')[0];
     expect(call?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1' } });
     expect(api.callsTo('POST /api/commands/receipt.book')).toHaveLength(0);
@@ -274,7 +279,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
   it('discards the draft it made by itself when the dialog is closed, and keeps the draft of the person', async () => {
     const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked), 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }), 'POST /api/commands/journal.draft.discard': () => ok({}) }));
     const { user, dialog } = await openDialog();
-    await within(dialog).findByTestId('book-via');
+    await within(dialog).findByTestId('entry-payment');
     await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(api.callsTo('POST /api/commands/journal.draft.discard')).toHaveLength(1));
@@ -283,7 +288,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     await new Promise((resolve) => setTimeout(resolve, 100));
     await user.click(await screen.findByTestId('book'));
     const again = await screen.findByRole('dialog');
-    await within(again).findByTestId('book-via');
+    await within(again).findByTestId('entry-payment');
     await user.click(within(again).getByTestId('change-payment'));
     await user.click(await within(again).findByRole('radio', { name: /Girokonto/u }));
     await user.click(within(again).getByRole('button', { name: /Entwurf erstellen/u }));
@@ -469,7 +474,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     // the search stays open while one of its results is chosen
     expect(within(dialog).getByTestId('book-search')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
-    await within(dialog).findByTestId('book-via');
+    await within(dialog).findByTestId('entry-payment');
     expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toMatchObject({ id: 't-9' });
     const search = api.callsTo('POST /api/commands/bank_transaction.list').at(-1)?.body;
     expect(search).toMatchObject({ state: 'open', direction: 'out', order: 'newest', limit: 20, text: 'Müller' });
@@ -499,7 +504,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(radio).toBeChecked();
     expect(within(dialog).getByRole('list', { name: 'Dokumente der Sammelzahlung' })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
-    await within(dialog).findByTestId('book-via');
+    await within(dialog).findByTestId('entry-payment');
     expect(api.callsTo('POST /api/commands/bank_transaction.settle')[0]?.body).toEqual({ id: 't-g', parts: [{ receiptId: 'r-1' }, { receiptId: 'r-2' }] });
   });
 
@@ -519,11 +524,105 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(within(dialog).queryByLabelText(/Bezahlter Betrag/u)).not.toBeInTheDocument();
     expect(within(dialog).getByTestId('book-fx-from-movement')).toHaveTextContent('92,00');
     await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
-    await within(dialog).findByTestId('book-via');
+    await within(dialog).findByTestId('entry-payment');
     const body = api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body;
     expect(body).toMatchObject({ id: 't-usd', target: { receiptId: 'r-usd' } });
     expect(JSON.stringify(body)).not.toContain('amount');
   });
+  describe('charges of the bank, and what the preview says about the payment', () => {
+    const doc = { ...invoice, grossTotal: 138_00, netTotal: 115_00, taxTotal: 23_00 };
+    const abroad = movement('t-c', { amount: -140_30, openAmount: -140_30, charges: 2_30, remittance: 'E-COMM 138,00 SPESEN: 2,30' });
+    const suggestion = { transaction: abroad, step: 1, charges: 2_30, strong: true, reasons: [{ code: 'number_in_remittance', number: 'ER-1' }, { code: 'amount_equal_with_charges', amount: 138_00, charges: 2_30, remaining: -140_30 }] };
+    const withCharges = documents({
+      settlement: true,
+      bankTransactions: [linked({ id: 't-c', amount: -140_30, linkedAmount: -140_30, remittance: 'E-COMM 138,00 SPESEN: 2,30' })],
+      bankAccounts: [bankPart({ amount: -140_30, linkedAmount: -140_30 })],
+      movements: [{ accountId: 'a-fees', amount: 2_30 }],
+    });
+    const api = (extra: Record<string, Handler> = {}, scopes = BANK_SCOPES) =>
+      mockApi(
+        routes(
+          {
+            'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [suggestion] })),
+            'POST /api/commands/bank_transaction.match': () => ok(booked),
+            'POST /api/commands/journal.draft.discard': () => ok({}),
+            'POST /api/commands/journal.documents': () => ok(withCharges),
+            ...extra,
+          },
+          scopes,
+          doc,
+        ),
+      );
+
+    it('makes the draft with the charges, and the preview shows the split', async () => {
+      const calls = api();
+      const { dialog } = await openDialog();
+      expect(await within(dialog).findByTestId('payment-document')).toHaveTextContent(/138,00\s€/u);
+      expect(within(dialog).getByTestId('payment-part')).toHaveTextContent(/2,30\s€ · Bankspesen und Kontoführung/u);
+      expect(within(dialog).getByText('Spesen')).toBeInTheDocument();
+      expect(within(dialog).getByTestId('payment-text')).toHaveTextContent('SPESEN: 2,30');
+      expect(within(dialog).queryByRole('alert')).toBeNull();
+      expect(calls.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toMatchObject({ target: { receiptId: 'r-1', charges: { amount: 2_30 } } });
+    });
+
+    it('sends none when the checkbox is taken off', async () => {
+      const calls = api();
+      const { user, dialog } = await openDialog();
+      await user.click(await within(dialog).findByTestId('change-payment'));
+      const box = await within(dialog).findByRole('checkbox', { name: /Spesen der Bank mitbuchen: 2,30\s€/u });
+      expect(box).toBeChecked();
+      expect(within(dialog).queryByTestId('book-rest')).toBeNull();
+      await user.click(box);
+      expect(within(dialog).getByTestId('book-rest')).toHaveTextContent(/2,30\s€ offen/u);
+      await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+      await within(dialog).findByTestId('post-entry');
+      expect(calls.callsTo('POST /api/commands/bank_transaction.match')[1]?.body).not.toHaveProperty('target.charges');
+    });
+
+    it('offers and sends no charges without the right to write the books', async () => {
+      const calls = api({}, BANK_SCOPES.filter((scope) => scope !== 'ledger:write'));
+      const { user, dialog } = await openDialog();
+      await user.click(await within(dialog).findByTestId('change-payment'));
+      await within(dialog).findByRole('radio', { name: /Passt sehr wahrscheinlich/u });
+      expect(within(dialog).queryByRole('checkbox', { name: /Spesen/u })).toBeNull();
+      expect(calls.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).not.toHaveProperty('target.charges');
+    });
+
+    it('warns of a rest that stays open and does not call the payment clear', async () => {
+      api({ 'POST /api/commands/journal.documents': () => ok(documents({ bankTransactions: [linked({ amount: -140_30, openAmount: -2_30 })] })) });
+      const { dialog } = await openDialog();
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/2,30\s€ dieser Kontobewegung bleiben offen/u);
+      expect(dialog).not.toHaveTextContent('Die Zahlung ist eindeutig');
+    });
+
+    it('warns of a booking without a movement; the button discards the draft and opens the search', async () => {
+      const bankless = documents({ bankTransactions: [], bankAccounts: [bankPart({ id: 'ba-1', name: 'Girokonto', linkedAmount: 0, lastBookingDate: '2026-05-20' })] });
+      const calls = mockApi(
+        routes({ 'POST /api/commands/receipt.book': () => ok({ entry: { ...booked.entry, entryDate: '2026-05-10' }, warnings: [] }), 'POST /api/commands/journal.draft.discard': () => ok({}), 'POST /api/commands/journal.documents': () => ok(bankless), 'POST /api/commands/bank_transaction.list': () => ok({ transactions: [], nextAfterId: null, accounts: [] }) }),
+      );
+      const { user, dialog } = await openDialog();
+      await user.click(await within(dialog).findByRole('button', { name: /Entwurf erstellen/u }));
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert).toHaveTextContent('Ohne Kontobewegung');
+      expect(alert).toHaveTextContent('Diese Buchung liegt auf „Girokonto“ mit dem Datum 10.05.2026');
+      expect(alert).toHaveTextContent('bis 20.05.2026 importiert. Steht die Zahlung schon auf dem Konto');
+      await user.click(within(alert).getByRole('button', { name: 'Kontobewegung suchen' }));
+      const field = await within(dialog).findByLabelText('Suche nach Name, Verwendungszweck, IBAN oder Betrag');
+      await waitFor(() => expect(field).toHaveFocus());
+      expect(within(dialog).getByRole('radio', { name: /Andere Kontobewegung suchen/u })).toBeChecked();
+      expect(calls.callsTo('POST /api/commands/journal.draft.discard')[0]?.body).toMatchObject({ id: 'e-new' });
+    });
+
+    it('says when the movements may still be missing, as information', async () => {
+      const bankless = documents({ bankTransactions: [], bankAccounts: [bankPart({ linkedAmount: 0, lastBookingDate: '2026-05-01' })] });
+      mockApi(routes({ 'POST /api/commands/receipt.book': () => ok({ entry: { ...booked.entry, entryDate: '2026-05-10' }, warnings: [] }), 'POST /api/commands/journal.documents': () => ok(bankless) }));
+      const { user, dialog } = await openDialog();
+      await user.click(await within(dialog).findByRole('button', { name: /Entwurf erstellen/u }));
+      expect(await within(dialog).findByTestId('payment-no-movement')).toHaveTextContent('erst bis 01.05.2026 importiert, die Zahlung kann also noch fehlen');
+      expect(within(dialog).queryByRole('alert')).toBeNull();
+    });
+  });
+
   describe('the booking text', () => {
     const DEFAULT = 'Papier Müller GmbH DOC-r-1';
 
@@ -561,7 +660,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       await within(dialog).findByRole('radio', { name: /Passt sehr wahrscheinlich/u });
       await user.type(within(dialog).getByLabelText('Buchungstext (freiwillig)'), ' neu');
       await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
-      await within(dialog).findByTestId('book-via');
+      await within(dialog).findByTestId('entry-payment');
       expect(api.callsTo('POST /api/commands/bank_transaction.match')[1]?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1', description: `${DEFAULT} neu` } });
     });
 
@@ -573,7 +672,7 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
       expect(within(dialog).queryByLabelText('Buchungstext (freiwillig)')).not.toBeInTheDocument();
       expect(within(dialog).getByTestId('book-text-collective')).toHaveTextContent('von der Kontobewegung');
       await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
-      await within(dialog).findByTestId('book-via');
+      await within(dialog).findByTestId('entry-payment');
       expect(JSON.stringify(api.callsTo('POST /api/commands/bank_transaction.settle')[0]?.body)).not.toContain('description');
     });
   });

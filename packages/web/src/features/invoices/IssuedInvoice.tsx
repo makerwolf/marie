@@ -17,7 +17,7 @@ import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { addressLines } from '../contacts/model';
 import { FromEstimate } from '../estimates/FromEstimate';
-import { EntryLines } from '../journal/JournalDetail';
+import { EntryLines } from '../journal/EntryLines';
 import { periodName, periodParams } from '../vat/vatModel';
 import { periodRefOf, useSubmittedFilings } from '../journal/lock';
 import { SettlementNote } from '../journal/SettlementParts';

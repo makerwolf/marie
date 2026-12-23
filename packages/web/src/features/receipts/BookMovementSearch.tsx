@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { commandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n/translator';
 import { ErrorNotice } from '../../ui/Alert';
 import type { BankAccount } from '../bank/bankModel';
 import { MovementOption } from './MovementOption';
-import { movementFits, type Movement, type Payable } from './bookPaymentModel';
+import { movementTakes, type Movement, type Payable } from './bookPaymentModel';
 import { paidOf } from './paymentDifferenceModel';
 import { useDebounced } from './useDebounced';
 import styles from './Book.module.css';
@@ -20,6 +20,8 @@ export function BookMovementSearch({
   credit,
   receipt,
   foreign,
+  mayCharge,
+  focusField,
   accounts,
   chosenId,
   onPick,
@@ -28,6 +30,10 @@ export function BookMovementSearch({
   credit: boolean;
   receipt: Payable;
   foreign: boolean;
+  /** The bank's charges of a movement can be booked beside the receipt. */
+  mayCharge: boolean;
+  /** Focus the field when the search appears. */
+  focusField: boolean;
   accounts: readonly BankAccount[];
   chosenId: string | undefined;
   onPick: (movement: Movement) => void;
@@ -36,6 +42,10 @@ export function BookMovementSearch({
   const { t } = useI18n();
   const fieldId = useId();
   const [text, setText] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusField) input.current?.focus();
+  }, [focusField]);
   const settled = useDebounced(text.trim(), 300);
   const query = useQuery({
     ...commandQuery('bank_transaction.list', { state: 'open', direction: credit ? 'in' : 'out', order: 'newest', limit: 20, ...(settled === '' ? {} : { text: settled }) }, 0),
@@ -48,7 +58,7 @@ export function BookMovementSearch({
     <div className="stack-sm" data-testid="book-search">
       <div className="field">
         <label htmlFor={fieldId}>{t('bookPay.search.label')}</label>
-        <input id={fieldId} className="input" type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} aria-describedby={`${fieldId}-hint`} />
+        <input ref={input} id={fieldId} className="input" type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} aria-describedby={`${fieldId}-hint`} />
         <div id={`${fieldId}-hint`} className="hint">
           {w('bookPay.search.hint')}
         </div>
@@ -60,7 +70,7 @@ export function BookMovementSearch({
       </p>
       <ul className={styles['results']} aria-label={t('bookPay.search.results')} data-testid="book-search-results">
         {rows.map((transaction) => {
-          const fits = movementFits(transaction, receipt, foreign);
+          const fits = movementTakes(transaction, receipt, foreign, mayCharge);
           return (
             <li key={transaction.id}>
               <MovementOption

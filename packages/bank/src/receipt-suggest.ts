@@ -7,6 +7,7 @@
 import { defineCommand, type CommandRegistry, type CountryRegistry } from '@marie/core';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { z } from 'zod';
+import { chargesOf } from './charges.js';
 import { forwardSuggestion, loadCandidatePool, receiptIsCredit, receiptToCandidate, requireScopes, reasonOutput, settleProposalDocumentOutput, settleProposalView, settlementProposals, type CandidatePool } from './matching.js';
 import { isStrongForReceipt, rankMovementsForReceipt, type MovementForRanking } from './receipt-suggest-rank.js';
 import { BankError, type BankTransactionRecord } from './repository.js';
@@ -36,6 +37,8 @@ const movementOutput = z.object({
   counterpartyName: z.string().nullable(),
   counterpartyIban: z.string().nullable(),
   remittance: z.string().nullable(),
+  /** What the bank's text names as its charges, positive; null when none or partly linked. */
+  charges: minor.nullable(),
 });
 
 const output = z.object({
@@ -79,6 +82,7 @@ const viewOfMovement = (movement: Movement) => ({
   counterpartyName: movement.record.counterpartyName,
   counterpartyIban: movement.record.counterpartyIban,
   remittance: movement.record.remittance,
+  charges: movement.charges ?? null,
 });
 
 export function registerBankReceiptSuggestCommands(registry: CommandRegistry, countries: CountryRegistry): void {
@@ -87,7 +91,7 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
       name: 'bank_transaction.suggest_for_receipt',
       description:
         'The open bank movements that may have paid a ready, not yet booked receipt: the other direction of bank_transaction.suggest, with the same rules, steps and reasons (1: its number is in the remittance and the amount is equal; 2: number, amount differs; 3: amount equal and IBAN known; 4: amount equal and name close; 5: amount equal; 6: amount nearly equal, for an expense receipt that is no credit note: it differs by 1 to 10 minor units and the IBAN, the name or the date speaks for it, reason amount_near; never strong, and no rival of the other steps). ' +
-        'The amount compared is paidTotal of the receipt (grossTotal plus a payment-difference line). For a step 6 movement enter the difference on the receipt first (receipt.update, a line with paymentDifference). ' +
+        'The amount compared is paidTotal of the receipt (grossTotal plus a payment-difference line). A movement whose text names charges of the bank ("SPESEN: 2,30") also counts as equal when the receipt and the charges add up to it (reason amount_equal_with_charges; on money received the receipt less the charges): then pass `charges` of the movement to bank_transaction.match, which books both in one entry. For a step 6 movement enter the difference on the receipt first (receipt.update, a line with paymentDifference). ' +
         'Movements are the open ones of all active bank accounts, in the direction of the receipt (an expense receipt: money paid out; an income receipt or credit note: money received), newest first, at most 2000 read (cut says more exist). Order: step, then how close the dates are, then the newer booking first. ' +
         'A receipt in a foreign currency is found by its number only. A receipt in review is looked at as if it were ready (the review page shows its payment before it is marked ready); anything but a ready or reviewed, unbooked receipt with a positive gross amount and a currency returns no suggestions (an unknown receipt is refused). ' +
         'The date distance is the shorter of the days to the receipt date and to its service period (date_distance with basis service). `strong` is a hint, at most the first suggestion: very likely the payment. It holds only when bank_transaction.suggest for that very movement also marks this receipt strong, and no other movement is a rival (step 1: no second movement at step 1; step 3 or 4: no other movement of step 3 or 4 at the same date distance; step 5: no other movement at the same date distance). ' +
@@ -131,6 +135,8 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
               counterpartyIban: record.counterpartyIban,
               remittances: [record.remittance, ...record.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null),
               currency: record.currency,
+              charges: chargesOf(record, derived.openAmount),
+              credit,
               record,
               openAmount: derived.openAmount,
             });

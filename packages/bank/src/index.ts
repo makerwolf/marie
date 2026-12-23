@@ -27,6 +27,7 @@ export * from './memory.js';
 export * from './repository.js';
 export * from './imports.js';
 export * from './matching.js';
+export { chargesInText, chargesOf, type ChargedTransaction } from './charges.js';
 export * from './search-terms.js';
 export { registerBankReceiptSuggestCommands } from './receipt-suggest.js';
 export { registerBankEntrySuggestCommands } from './entry-suggest.js';

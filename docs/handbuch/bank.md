@@ -201,6 +201,11 @@ fremder Währung, keine Teilzahlung):
   oder vom Buchungstag ist, und nicht bei einer Zahlung, die als Finanzamt oder privat erkannt wurde.
 - Nur der gleiche Betrag: nie.
 
+Nennt die Bank im Buchungstext Spesen („SPESEN: 2,30“), gilt der Betrag auch dann als gleich, wenn Beleg und Spesen zusammen die Abbuchung
+ergeben (bei einem Eingang: Rechnung weniger Spesen). **Zuordnen** bucht dann beides in einer Buchung, die Spesen auf **Bankspesen und
+Kontoführung**; Karte und Vorschlag nennen sie ([belege.md](belege.md#die-bank-hat-spesen-dazugerechnet)). Von selbst bucht MARIE einen
+solchen Fall nie, auch nicht mit **Eindeutige Zuordnungen automatisch buchen**.
+
 ### Sammelzahlung: passt sehr wahrscheinlich
 
 Nennt der Verwendungszweck die Nummern von zwei oder mehr Rechnungen oder Belegen, und ergeben ihre offenen Beträge
@@ -429,7 +434,8 @@ Manchmal erklärt eine Bewegung mehrere Dokumente zugleich. Das heißt Verrechnu
 - Ein Kunde zahlt mehrere Rechnungen in einer Summe.
 - Der Zahler hat etwas einbehalten, etwa eine Provision, für die Sie einen Beleg haben: die Rechnung in voller
   Höhe, der Ausgabenbeleg in Gegenrichtung, die Bewegung ist die Differenz.
-- Die Bank oder ein Zahlungsdienst hat eine Gebühr ohne eigenen Beleg abgezogen.
+- Die Bank oder ein Zahlungsdienst hat eine Gebühr ohne eigenen Beleg abgezogen, und der Buchungstext nennt sie nicht (sonst schlägt MARIE sie
+  mit dem Dokument vor, siehe oben).
 - Ein Zahlungsdienst zahlt viele Rechnungen auf einmal aus, abzüglich seiner Gebühren.
 
 So gehen Sie vor:
