@@ -89,7 +89,10 @@ Limits and choices to know:
   second dates) shows no hint of the date the period counts by.
 - The search label is for screen readers only; the placeholder carries the meaning. The own clear button replaces the browsers'
   different ones.
-- The period labels (and the year, month fields) are hidden labels too; the custom day fields keep a visible label.
+- The period labels (and the year, month fields) are hidden labels too; the custom day fields keep a visible label (since
+  2026-12-23 "von" and "bis" beside the input, so that the row keeps one height; each has a calendar, `ui/DatePicker.tsx`).
+- A change of a filter no longer scrolls the page to its top (2026-12-23, `resetScroll: false` in `navigateFilters.ts`): the jump
+  took a click on the toolbar from under the pointer.
 - Phone: search on its own row, period and "Filter" below, the panel full width; checked in the e2e screenshots of invoices and
   receipts. The other pages were not looked at on a phone, in dark mode or in English by eye.
 - The panel hint ("Eingaben gelten, sobald Sie ein Feld verlassen") is a plain line, not a live region.

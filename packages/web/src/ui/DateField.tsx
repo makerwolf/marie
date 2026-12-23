@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { parseDateText, isoToInput } from '../lib/dateInput';
 import { useI18n } from '../i18n';
+import { DatePicker } from './DatePicker';
 import { FieldHead, isShown } from './FieldHead';
 
 /**
@@ -24,8 +25,10 @@ export function DateField({
   max,
   name,
   id: idProp,
+  picker = false,
+  onPick,
 }: {
-  label: string;
+  label: ReactNode;
   text: string;
   onTextChange: (text: string) => void;
   hint?: string;
@@ -43,6 +46,10 @@ export function DateField({
   name?: string;
   /** A fixed id, for a place that links to the field (the validation panel). */
   id?: string;
+  /** A button in the field that opens a calendar. */
+  picker?: boolean;
+  /** A day chosen in the calendar (after `onTextChange`), for a form that takes a typed date over only when the field is left. */
+  onPick?: (iso: string) => void;
 }) {
   const { t, date } = useI18n();
   const generated = useId();
@@ -61,29 +68,45 @@ export function DateField({
   // the placeholder and in the help overlay, so a finished date carries no helper sentence.
   const showReading = parsed.ok && shownErrorless(error, problem) && text !== isoToInput(parsed.iso);
   const describedBy = [isShown(mark) ? `${id}-mark` : undefined, isShown(info) ? `${id}-info` : undefined, hint === undefined ? undefined : `${id}-hint`, showReading ? `${id}-reading` : undefined, shownError === undefined ? undefined : `${id}-error`].filter(Boolean).join(' ');
+  const input = (
+    <input
+      id={id}
+      className="input"
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      spellCheck={false}
+      placeholder={t('date.placeholder')}
+      value={text}
+      readOnly={readOnly}
+      {...(name !== undefined && { name })}
+      {...(shownError !== undefined && { 'aria-invalid': true })}
+      aria-describedby={describedBy}
+      aria-required={required}
+      onChange={(event) => onTextChange(event.target.value)}
+      onBlur={() => {
+        const result = parseDateText(text);
+        if (result.ok && text !== isoToInput(result.iso)) onTextChange(isoToInput(result.iso));
+      }}
+    />
+  );
   return (
     <div className="field">
       <FieldHead htmlFor={id} label={label} info={info} infoId={`${id}-info`} mark={mark} markId={`${id}-mark`} />
-      <input
-        id={id}
-        className="input"
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={t('date.placeholder')}
-        value={text}
-        readOnly={readOnly}
-        {...(name !== undefined && { name })}
-        {...(shownError !== undefined && { 'aria-invalid': true })}
-        aria-describedby={describedBy}
-        aria-required={required}
-        onChange={(event) => onTextChange(event.target.value)}
-        onBlur={() => {
-          const result = parseDateText(text);
-          if (result.ok && text !== isoToInput(result.iso)) onTextChange(isoToInput(result.iso));
-        }}
-      />
+      {picker && !readOnly ? (
+        <DatePicker
+          about={label}
+          iso={parsed.ok ? parsed.iso : undefined}
+          onPick={(iso) => {
+            onTextChange(isoToInput(iso));
+            onPick?.(iso);
+          }}
+        >
+          {input}
+        </DatePicker>
+      ) : (
+        input
+      )}
       {hint !== undefined && (
         <div className="hint" id={`${id}-hint`}>
           {hint}

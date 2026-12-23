@@ -90,6 +90,40 @@ test('receipts: "Dieser Monat" and an amount narrow the list, the chips take the
   await expect(page.locator('[data-receipt-row]')).toHaveCount(3);
 });
 
+test('receipts: a period of one\'s own stands in one row and has a calendar', async () => {
+  const desktop = page.viewportSize() ?? { width: 1280, height: 800 };
+  await page.goto('/receipts?status=booked');
+  const select = page.getByLabel('Zeitraum', { exact: true });
+  await select.selectOption('custom');
+  const from = page.getByLabel('Zeitraum von');
+  const boxes = await Promise.all([page.locator('#receipt-search'), select, from, page.getByLabel('Zeitraum bis'), page.getByTestId('filter-button')].map((control) => control.boundingBox()));
+  expect(new Set(boxes.map((box) => Math.round(box?.y ?? -1))).size, JSON.stringify(boxes)).toBe(1);
+  expect(new Set(boxes.map((box) => Math.round(box?.height ?? -1))).size, JSON.stringify(boxes)).toBe(1);
+
+  await captureScreen(page, '139a-receipts-period-custom');
+
+  await from.fill('15.01.2026');
+  await page.getByRole('button', { name: 'Kalender öffnen: Zeitraum von' }).click();
+  const calendar = page.getByRole('dialog', { name: 'Kalender' });
+  await expect(calendar.getByRole('grid', { name: 'Jänner 2026' })).toBeVisible();
+  await expectAccessible(page, 'receipts with the calendar of the period');
+  await captureScreen(page, '139b-receipts-period-calendar', { fullPage: false });
+  // On a phone the calendar stays inside the window.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect
+    .poll(async () => {
+      const box = await calendar.boundingBox();
+      return box !== null && box.x >= 0 && box.x + box.width <= 360 && box.y >= 0 && box.y + box.height <= 740;
+    })
+    .toBe(true);
+  await captureScreen(page, '139c-receipts-period-calendar-phone', { fullPage: false, locales: ['de-AT'] });
+  await page.setViewportSize(desktop);
+  await calendar.getByRole('button', { name: /^Dienstag, 20\. Jänner 2026/u }).click();
+  await expect(calendar).toBeHidden();
+  await expect(from).toHaveValue('20.01.2026');
+  await expect(page).toHaveURL(/2026-01-20/u);
+});
+
 test('receipts: the direction choice sits in the bar and stays in the address', async () => {
   await page.goto('/receipts?status=booked');
   await openFilterPanel(page);
