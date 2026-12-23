@@ -111,7 +111,7 @@ const DOC = {
 };
 const DELIVERY = { id: 'd-1', sentAt: '2026-11-27T09:30:00.000Z', to: ['kunde@example.test'], cc: ['kopie@example.test'], subject: 'Angebot AN-2026-0001', revision: 1, actor: { type: 'user', id: 'u-1' } };
 const WARNING = { id: 'estimate_expired@document', severity: 'warning', path: 'document', messageKey: 'estimate_expired', message: { 'de-AT': 'Das Angebot ist seit 2026-12-26 abgelaufen.', en: 'The estimate expired.' }, source: null };
-const DEFAULTS = (overrides: Record<string, unknown> = {}) => ({ to: ['kunde@example.test'], subject: 'Angebot AN-2026-0001', body: 'Guten Tag,\nanbei unser Angebot.', attachmentName: 'AN-2026-0001.pdf', warnings: [], mailConfigured: true, ...overrides });
+const DEFAULTS = (overrides: Record<string, unknown> = {}) => ({ to: ['kunde@example.test'], cc: [], toSource: 'contact', choices: [], subject: 'Angebot AN-2026-0001', body: 'Guten Tag,\nanbei unser Angebot.', attachmentName: 'AN-2026-0001.pdf', warnings: [], mailConfigured: true, ...overrides });
 
 describe('sending an issued document', () => {
   const routes = (state: { deliveries: unknown[]; defaults: Record<string, unknown> }, extra: Record<string, Handler> = {}, scopes = [...OWNER_SCOPES, 'estimates:read']) =>
@@ -177,6 +177,45 @@ describe('sending an issued document', () => {
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByTestId('deliveries')).toHaveTextContent('kunde@example.test');
+  });
+
+  it('shows where the proposal came from and offers the addresses that are not used yet, for "An" and for "Kopie"', async () => {
+    const user = userEvent.setup();
+    const choice = (email: string, label: string, detail: string | null = null) => ({ email, label, detail, source: 'person' });
+    const defaults = DEFAULTS({
+      to: ['rechnung@example.test'],
+      cc: ['anna@example.test'],
+      toSource: 'e_invoice_address',
+      choices: [choice('rechnung@example.test', 'Muster GmbH'), choice('anna@example.test', 'Anna Berger', 'Einkauf'), choice('carl@example.test', 'Carl'), choice('dora@example.test', 'Dora', 'Lager')],
+    });
+    const api = mockApi(routes({ deliveries: [], defaults }, { 'POST /api/commands/document.send': () => ok({ deliveryId: 'd-1' }) }));
+    renderApp('/estimates/est-1');
+    await user.click(await screen.findByTestId('send-document'));
+    const dialog = await screen.findByRole('dialog');
+    const to = await within(dialog).findByTestId('send-to');
+    const cc = within(dialog).getByTestId('send-cc');
+    expect(to).toHaveValue('rechnung@example.test');
+    expect(cc).toHaveValue('anna@example.test');
+    expect(within(dialog).getByTestId('send-proposal')).toHaveTextContent('Vorgeschlagen: die Adresse für E-Rechnungen dieses Kunden. Die Ansprechperson des Belegs steht in Kopie.');
+    const offered = within(dialog).getByTestId('send-choices');
+    expect(offered).not.toHaveTextContent('anna@example.test');
+    expect(offered).not.toHaveTextContent('rechnung@example.test');
+
+    within(offered).getByRole('button', { name: '+ Carl, carl@example.test, zu „An“ hinzufügen' }).focus();
+    await user.keyboard('{Enter}');
+    expect(to).toHaveValue('rechnung@example.test, carl@example.test');
+    expect(within(offered).getByRole('button', { name: '+ Dora (Lager), dora@example.test, zu „An“ hinzufügen' })).toHaveFocus();
+    await user.click(within(offered).getByRole('button', { name: 'Kopie an Dora (Lager), dora@example.test' }));
+    expect(cc).toHaveValue('anna@example.test, dora@example.test');
+    expect(within(dialog).queryByTestId('send-choices')).not.toBeInTheDocument();
+    expect(cc).toHaveFocus();
+
+    // Taken out by hand, an address is offered again.
+    await user.clear(cc);
+    expect(within(dialog).getByTestId('send-choices')).toHaveTextContent('anna@example.test');
+    await user.click(within(dialog).getByTestId('confirm-send'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/document.send')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/document.send')[0]?.body).toMatchObject({ to: ['rechnung@example.test', 'carl@example.test'], cc: [] });
   });
 
   it('says so when mail is not configured: a link for owners, a sentence for everyone else', async () => {

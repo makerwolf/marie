@@ -212,6 +212,21 @@ hr {
   font-size: var(--text-sm);
 }
 
+/* The addresses a send dialog offers (ADR-0071). */
+.send-choices {
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.send-choice {
+  gap: var(--space-1) var(--space-2);
+}
+.send-choice-address {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 /* Forms */
 .field {
   display: flex;
