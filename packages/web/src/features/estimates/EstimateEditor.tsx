@@ -7,6 +7,7 @@ import { useI18n, type Locale } from '../../i18n';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { addDaysIso, daysBetweenIso } from '../../lib/dates';
 import { readStored, writeStored } from '../../lib/storage';
+import { useFocusAfterRender } from '../../lib/useFocusAfterRender';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
@@ -19,6 +20,7 @@ import { TaxSuggestionNote } from '../invoices/InvoiceEditor';
 import { useItemChoices } from '../items/model';
 import { LineEditor } from '../invoices/LineEditor';
 import { SplitView } from '../invoices/SplitView';
+import { useDraftEditor, type DraftInput, type DraftSave } from '../invoices/useDraftEditor';
 import { ValidationPanel } from '../invoices/ValidationPanel';
 import { DiscountTotalsRows, DocumentDiscountField } from '../invoices/DocumentDiscount';
 import { blankRow, discountFieldOf, readDocumentDiscount, readRow, restoreRows, rowFromLine, type DiscountMode, type Doc, type DocLine, type IssueTarget, type Row, type Validation } from '../invoices/model';
@@ -27,8 +29,6 @@ import { LayoutChoice } from '../layouts/LayoutChoice';
 import { EstimateIssueDialog } from './EstimateIssueDialog';
 import { FromEstimate } from './FromEstimate';
 import styles from '../invoices/Invoices.module.css';
-
-type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'invalid';
 
 interface Header {
   contactId: string;
@@ -107,7 +107,70 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   const id = initial.id;
 
   const [doc, setDoc] = useState<Doc>(initial);
-  const [header, setHeader] = useState<Header>(() => headerOf(initial, locale));
+  // Runs when a save starts, long after this rendering: the tax suggestion below depends on the header and is known by then.
+  const prepare = ({ header: h, rows: current }: DraftInput<Header>): DraftSave<Doc> | undefined => {
+    const storedLayout = doc.layoutRef ?? null;
+    const issue = parseDateText(h.issueDate);
+    const until = parseDateText(h.validUntil);
+    if (!issue.ok || h.contactId === '' || !suggestionKnown) {
+      return undefined;
+    }
+    if (h.validUntil.trim() !== '' && (!until.ok || until.iso < issue.iso)) {
+      return undefined;
+    }
+    const discount = readDocumentDiscount(h.discountMode, h.discountText);
+    if (discount === undefined) {
+      return undefined;
+    }
+    const read = current.map((row) => ({ row, read: readRow(row, defaultCode) }));
+    const sendable = read.filter((entry) => entry.read.input !== undefined);
+    return {
+      send: () =>
+        callCommand('estimate.draft.update', {
+          id,
+          contactId: h.contactId,
+          contactPersonId: h.contactPersonId || null,
+          issueDate: issue.iso,
+          ...(h.validSource === 'date' && { validUntil: h.validUntil.trim() === '' ? null : until.ok ? until.iso : null }),
+          language: h.language,
+          priceMode: h.priceMode,
+          title: orNull(h.title),
+          headerText: orNull(h.headerText),
+          footerText: orNull(h.footerText),
+          paymentTerms: orNull(h.paymentTerms),
+          // Only a change is sent: a layout that was deleted since stays as it is until the person chooses another.
+          ...(h.layoutRef !== storedLayout && { layoutRef: h.layoutRef }),
+          discount,
+          lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
+        }),
+      received: (result) => {
+        setDoc(result);
+        const map = new Map<string, DocLine>();
+        sendable.forEach((entry, index) => {
+          const line = result.lines[index];
+          if (line !== undefined) map.set(entry.row.key, line);
+        });
+        setComputed(map);
+        setSentKeys(sendable.map((entry) => entry.row.key));
+        setPreviewVersion((value) => value + 1);
+      },
+      refresh: async () => {
+        await client.invalidateQueries({ queryKey: ['command', 'estimate.get'] });
+        await client.invalidateQueries({ queryKey: ['command', 'estimate.list'] });
+      },
+    };
+  };
+  const draft = useDraftEditor<Header, Doc>({
+    initial: () => {
+      const first = initial.lines[0];
+      const stored = initial.lines.map((line) => rowFromLine(line, locale, { taxCodeKey: first?.taxCodeKey, accountId: first?.accountId }));
+      return { header: headerOf(initial, locale), rows: [...stored, ...readSessionRows(initial.id)] };
+    },
+    canWrite,
+    prepare,
+  });
+  const { header, rows, latest, editHeader, editRows, touch, save, saveState, saveError, unsaved } = draft;
+  const focusAfterRender = useFocusAfterRender();
   const accounts = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
   const itemChoices = useItemChoices();
   const incomeAccounts = useMemo(() => (accounts.data?.accounts ?? []).filter((account) => account.kind === 'income').map((account) => ({ id: account.id, name: account.name })), [accounts.data]);
@@ -120,11 +183,6 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   const defaultCode = suggestion.data?.suggestions.find((entry) => entry.isDefault)?.taxCodeKey;
   const suggestionKnown = suggestion.data !== undefined;
 
-  const [rows, setRows] = useState<Row[]>(() => {
-    const first = initial.lines[0];
-    const stored = initial.lines.map((line) => rowFromLine(line, locale, { taxCodeKey: first?.taxCodeKey, accountId: first?.accountId }));
-    return [...stored, ...readSessionRows(initial.id)];
-  });
   const [restored, setRestored] = useState(0);
   useEffect(() => {
     setRestored(readSessionRows(id).length);
@@ -132,8 +190,6 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   }, []);
   const [computed, setComputed] = useState<ReadonlyMap<string, DocLine>>(() => new Map());
   const [sentKeys, setSentKeys] = useState<readonly string[]>(() => rows.map((row) => row.key));
-  const [saveState, setSaveState] = useState<SaveState>('saved');
-  const [saveError, setSaveError] = useState<unknown>(undefined);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [pane, setPane] = useState<'form' | 'preview'>('form');
   const [previewOn, setPreviewOnState] = useState<boolean>(() => {
@@ -149,16 +205,6 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   const [issueOpen, setIssueOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | undefined>(undefined);
-  const version = useRef(0);
-  const savedVersion = useRef(0);
-  const failedVersion = useRef<number | null>(null);
-  const [changeTick, setChangeTick] = useState(0);
-  const touch = useCallback(() => {
-    version.current += 1;
-    failedVersion.current = null;
-    setChangeTick((n) => n + 1);
-    setSaveState((state) => (state === 'saving' ? state : 'dirty'));
-  }, []);
 
   useEffect(() => {
     const map = new Map<string, DocLine>();
@@ -170,125 +216,14 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const latest = useRef({ header, rows, defaultCode, suggestionKnown, layoutRef: doc.layoutRef ?? null });
-  latest.current = { header, rows, defaultCode, suggestionKnown, layoutRef: doc.layoutRef ?? null };
-  const saving = useRef(false);
-  const again = useRef(false);
-
-  const save = useCallback(async (): Promise<void> => {
-    if (saving.current) {
-      again.current = true;
-      return;
-    }
-    const { header: h, rows: current, defaultCode: code, suggestionKnown: known, layoutRef: storedLayout } = latest.current;
-    const issue = parseDateText(h.issueDate);
-    const until = parseDateText(h.validUntil);
-    if (!issue.ok || h.contactId === '' || !known) {
-      setSaveState('invalid');
-      return;
-    }
-    if (h.validUntil.trim() !== '' && (!until.ok || until.iso < issue.iso)) {
-      setSaveState('invalid');
-      return;
-    }
-    const discount = readDocumentDiscount(h.discountMode, h.discountText);
-    if (discount === undefined) {
-      setSaveState('invalid');
-      return;
-    }
-    const read = current.map((row) => ({ row, read: readRow(row, code) }));
-    const sendable = read.filter((entry) => entry.read.input !== undefined);
-    const started = version.current;
-    failedVersion.current = null;
-    saving.current = true;
-    setSaveState('saving');
-    try {
-      const result = await callCommand('estimate.draft.update', {
-        id,
-        contactId: h.contactId,
-        contactPersonId: h.contactPersonId || null,
-        issueDate: issue.iso,
-        ...(h.validSource === 'date' && { validUntil: h.validUntil.trim() === '' ? null : until.ok ? until.iso : null }),
-        language: h.language,
-        priceMode: h.priceMode,
-        title: orNull(h.title),
-        headerText: orNull(h.headerText),
-        footerText: orNull(h.footerText),
-        paymentTerms: orNull(h.paymentTerms),
-        // Only a change is sent: a layout that was deleted since stays as it is until the person chooses another.
-        ...(h.layoutRef !== storedLayout && { layoutRef: h.layoutRef }),
-        discount,
-        lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
-      });
-      setDoc(result);
-      const map = new Map<string, DocLine>();
-      sendable.forEach((entry, index) => {
-        const line = result.lines[index];
-        if (line !== undefined) map.set(entry.row.key, line);
-      });
-      setComputed(map);
-      setSentKeys(sendable.map((entry) => entry.row.key));
-      savedVersion.current = started;
-      failedVersion.current = null;
-      setSaveError(undefined);
-      setSaveState(version.current === started ? 'saved' : 'dirty');
-      if (version.current > started) setChangeTick((n) => n + 1);
-      setPreviewVersion((value) => value + 1);
-      await client.invalidateQueries({ queryKey: ['command', 'estimate.get'] });
-      await client.invalidateQueries({ queryKey: ['command', 'estimate.list'] });
-    } catch (error) {
-      failedVersion.current = started;
-      setSaveError(error);
-      setSaveState('error');
-    } finally {
-      saving.current = false;
-      if (again.current) {
-        again.current = false;
-        void save();
-      }
-    }
-  }, [client, id]);
-
-  // Autosave: shortly after the last change, skipping the current version once it failed until another change or explicit retry.
-  useEffect(() => {
-    if (version.current === savedVersion.current || failedVersion.current === version.current || !canWrite) return;
-    const timer = setTimeout(() => void save(), 800);
-    return () => clearTimeout(timer);
-  }, [changeTick, canWrite, save]);
-
   // A suggestion that arrives later makes rows saveable that were waiting for it.
   useEffect(() => {
-    if (suggestionKnown && version.current !== savedVersion.current) touch();
+    if (suggestionKnown && draft.isUnsaved()) touch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suggestionKnown, defaultCode]);
 
-  // Leaving: what is not saved is saved first, and the browser asks before the page is closed with unsaved work.
-  useEffect(() => {
-    const onBefore = (event: BeforeUnloadEvent): void => {
-      if (version.current !== savedVersion.current || saving.current) event.preventDefault();
-    };
-    window.addEventListener('beforeunload', onBefore);
-    return () => {
-      window.removeEventListener('beforeunload', onBefore);
-      if (version.current !== savedVersion.current) void save();
-    };
-  }, [save]);
-
-  // Ctrl+S saves at once.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        void save();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [save]);
-
   const setH = (patch: Partial<Header>): void => {
-    setHeader((state) => ({ ...state, ...patch }));
-    touch();
+    editHeader((state) => ({ ...state, ...patch }));
   };
   /** A new estimate date moves the validity along, keeping its length. */
   const setIssue = (text: string): void => {
@@ -299,19 +234,17 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
     else setH({ issueDate: text });
   };
   const setRow = (index: number, patch: Partial<Row>): void => {
-    setRows((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
-    touch();
+    editRows((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
   };
   const move = (from: number, to: number): void => {
     if (to < 0 || to >= rows.length || from === to) return;
-    setRows((current) => {
+    editRows((current) => {
       const next = [...current];
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item as Row);
       return next;
     });
-    touch();
-    window.setTimeout(() => document.getElementById(`line-${to}-name`)?.focus(), 0);
+    focusAfterRender(() => document.getElementById(`line-${to}-name`)?.focus());
   };
 
   // `p` shows or hides the preview (not while typing, not in a dialog).
@@ -344,7 +277,6 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
           },
     [check.data],
   );
-  const unsaved = version.current !== savedVersion.current;
   const problemsByRow = rows.map((row) => readRow(row, defaultCode));
   const unfinishedKey = JSON.stringify(rows.filter((_, index) => problemsByRow[index]?.blank === false && (problemsByRow[index]?.problems.length ?? 0) > 0));
   useEffect(() => {
@@ -360,10 +292,10 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
     }
     const element = elementId === undefined ? null : document.getElementById(elementId);
     setPane('form');
-    window.setTimeout(() => {
+    focusAfterRender(() => {
       element?.scrollIntoView({ block: 'center' });
       element?.focus();
-    }, 0);
+    });
   };
 
   const errorCount = validation?.issues.filter((issue) => issue.severity === 'error').length ?? 0;
@@ -388,7 +320,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   const discard = useMutation({
     mutationFn: () => callCommand('estimate.draft.discard', { id }),
     onSuccess: async () => {
-      savedVersion.current = version.current;
+      draft.settle();
       await client.invalidateQueries({ queryKey: ['command', 'estimate.list'] });
       await navigate({ to: '/estimates' });
     },
@@ -399,10 +331,10 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   const gotoPanel = (): void => {
     const panel = document.getElementById('estimate-validation');
     setPane('form');
-    window.setTimeout(() => {
+    focusAfterRender(() => {
       panel?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       document.getElementById('validation-title')?.focus();
-    }, 0);
+    });
   };
   const recipient = recipientQuery.data?.contact;
   const amountChars = Math.max(24, ...[...computed.values()].map((line) => t('invoice.line.result.vatGross', { tax: money(line.tax, doc.currency), gross: money(line.gross, doc.currency) }).length));
@@ -537,17 +469,15 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
                     onChange={(patch) => setRow(index, patch)}
                     onMove={(delta) => move(index, index + delta)}
                     onDuplicate={() => {
-                      setRows((current) => {
+                      editRows((current) => {
                         const next = [...current];
                         next.splice(index + 1, 0, { ...row, key: blankRow().key });
                         return next;
                       });
-                      touch();
-                      window.setTimeout(() => document.getElementById(`line-${index + 1}-name`)?.focus(), 0);
+                      focusAfterRender(() => document.getElementById(`line-${index + 1}-name`)?.focus());
                     }}
                     onRemove={() => {
-                      setRows((current) => current.filter((_, position) => position !== index));
-                      touch();
+                      editRows((current) => current.filter((_, position) => position !== index));
                     }}
                     onDragStart={() => setDragFrom(index)}
                     onDrop={() => {
@@ -576,9 +506,8 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
                 className="btn"
                 data-testid="add-line"
                 onClick={() => {
-                  setRows((current) => [...current, blankRow()]);
-                  touch();
-                  window.setTimeout(() => document.getElementById(`line-${rows.length}-name`)?.focus(), 0);
+                  editRows((current) => [...current, blankRow()]);
+                  focusAfterRender(() => document.getElementById(`line-${latest.current.rows.length - 1}-name`)?.focus());
                 }}
               >
                 {t('invoice.line.add')}
@@ -716,7 +645,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
           acknowledged={[...liveAcknowledged]}
           onClose={() => setIssueOpen(false)}
           onIssued={async () => {
-            savedVersion.current = version.current;
+            draft.settle();
             await client.invalidateQueries({ queryKey: ['command', 'estimate.get'] });
             await client.invalidateQueries({ queryKey: ['command', 'estimate.list'] });
             await client.invalidateQueries({ queryKey: ['command', 'number_sequence.list'] });

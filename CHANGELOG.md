@@ -2,6 +2,18 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### Fixed
+
+- **Input in the editors of invoices and estimates went into the wrong
+  field or was not saved.** After "Position hinzufügen" the cursor could
+  jump back to the name of the line a moment later, so that an amount or a
+  discount typed quickly landed in the name and was missing from the total.
+  And a change of a line's description at the very moment of a save could
+  be shown as saved without being stored. If you have drafts written in a
+  hurry, look at the names and amounts of their lines before you issue them.
+
 ## 2026.12.0-alpha.7 (2026-12-23)
 
 The seventh alpha: VAT you owe yourself on purchases from abroad is booked
