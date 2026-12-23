@@ -32,7 +32,7 @@ import {
   type ReviewForm,
 } from './reviewForm';
 import { parsePercentText } from '../../lib/moneyInput';
-import { bookingEntryOf, useTaxCodes } from './taxCodes';
+import { bookingEntryOf, useTaxCodes, isOwedCode, owedSiblingOf } from './taxCodes';
 import { useRememberAutoBooked } from '../bank/AutoBookedNotice';
 import { useDebounced } from './useDebounced';
 import { PaymentCard, usePaymentChoice } from './PaymentCard';
@@ -267,6 +267,16 @@ export function ReviewFields({
           change = { accountId: account.id, ...privateShareAfterCategoryOf(i18n, !income, line, account, account.id), ...(description === line.description ? {} : { description }) };
         }
       }
+      // an owed code from a note on the document follows the category that arrives now (ADR-0070 section 2)
+      const owed = taxCodes.find((code) => code.key === line.taxCodeKey);
+      if (values.accountId !== undefined && owed !== undefined && isOwedCode(owed) && ['document', 'foreign'].includes(lineMarkByKey.get(line.key)?.code ?? '')) {
+        const usual = accounts.find((candidate) => candidate.id === accountNow)?.defaultTaxCode;
+        const sibling = owedSiblingOf(taxCodes, owed, taxCodes.find((code) => code.key === usual));
+        if (sibling !== undefined) {
+          values.taxCodeKey = sibling.key;
+          change = { ...change, taxCodeKey: sibling.key };
+        }
+      }
       // the code goes with the category that was proposed with it, never with another one
       if (line.taxCodeKey === null && proposal.taxCodeKey !== null && accountNow === proposal.accountId && taxCodes.some((code) => code.key === proposal.taxCodeKey)) {
         values.taxCodeKey = proposal.taxCodeKey;
@@ -282,7 +292,7 @@ export function ReviewFields({
     setForm(next);
     setProposed(marks);
     setProposedSignature(signature(next));
-  }, [proposals.data, readOnly, formIsStored, accountsQuery.data, taxCodeList.isPending, form, accounts, taxCodes, income, i18n, documentLines.length]);
+  }, [proposals.data, readOnly, formIsStored, accountsQuery.data, taxCodeList.isPending, form, accounts, taxCodes, income, i18n, documentLines.length, lineMarkByKey]);
   // Earlier receipts of the supplier disagreed and nothing could be proposed: one sentence, while a line still lacks its category.
   const historyNote =
     !readOnly && proposals.data?.mixed === true && proposals.data.lines.every((line) => line.accountId === null) && form.lines.some((line) => line.accountId === null && !whollyPrivate(line))
@@ -399,7 +409,8 @@ export function ReviewFields({
   }, [readOnly, dirty, save]);
 
   const canMarkReady = !readOnly && (receipt.status === 'needs_review' || receipt.status === 'inbox' || (receipt.status === 'ready' && dirty));
-  const canBook = !readOnly && receipt.status === 'ready' && !dirty;
+  // With the owed tax booked (ADR-0070) the data is frozen, and the payment can still be booked.
+  const canBook = (!readOnly || (frozen === 'owedTax' && !locked)) && receipt.status === 'ready' && !dirty;
   const paymentChoice = usePaymentChoice(receipt, dirty, receipt.currency !== null && receipt.currency !== session.organization.baseCurrency, canMarkReady || canBook, differenceAllowed(receipt, baseCurrency));
   const bookNow = () => (canMarkReady ? markReady.mutate(true) : onBook());
   const bookOther = () => (canMarkReady ? markReady.mutate('form') : onBook({ autoDraft: false }));
@@ -578,7 +589,7 @@ export function ReviewFields({
         )}
       </fieldset>
     </form>
-      {!readOnly && (
+      {(!readOnly || canBook) && (
         <div className={styles['dock']}>
         {(paymentChoice.chosen !== undefined || paymentChoice.near !== undefined) && (
           <PaymentCard choice={paymentChoice} busy={markReady.isPending || save.isPending} ready={!canMarkReady} onBook={bookNow} onOther={bookOther} onDifference={takeDifference} />
@@ -593,17 +604,19 @@ export function ReviewFields({
                 {t('review.book')} <kbd>{isMacKey() ? '⌘↵' : 'Ctrl ↵'}</kbd>
               </button>
             )}
-            <button type="submit" form={formId} className="btn btn-sm" disabled={save.isPending || !dirty} data-testid="save">
+            {!readOnly && <button type="submit" form={formId} className="btn btn-sm" disabled={save.isPending || !dirty} data-testid="save">
               {t('review.save')} <kbd>{isMacKey() ? '⌘S' : 'Ctrl S'}</kbd>
-            </button>
+            </button>}
             {canMarkReady && (
               <button type="button" className="btn btn-sm" disabled={markReady.isPending || save.isPending} onClick={() => markReady.mutate(false)} data-testid="mark-ready">
                 {t('review.markReady')}
               </button>
             )}
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
-              {t('review.reject')}
-            </button>
+            {!readOnly && (
+              <button type="button" className="btn btn-sm btn-danger" onClick={() => setRejectOpen(true)} data-testid="reject">
+                {t('review.reject')}
+              </button>
+            )}
           </div>
         </div>
         </div>

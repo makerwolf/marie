@@ -10,6 +10,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Belege](../belege.md). Zur√
 | [`receipt.arrange_files`](#receiptarrange_files) | `receipts:write` | `draft` |
 | [`receipt.attach_file`](#receiptattach_file) | `receipts:write` | `draft` |
 | [`receipt.book`](#receiptbook) | `receipts:write` | `draft` |
+| [`receipt.book_owed_tax`](#receiptbook_owed_tax) | `ledger:post` | `book` |
 | [`receipt.capture`](#receiptcapture) | `receipts:write` | `draft` |
 | [`receipt.derive_amounts`](#receiptderive_amounts) | `receipts:read` | `read` |
 | [`receipt.detach_file`](#receiptdetach_file) | `receipts:write` | `draft` |
@@ -24,6 +25,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Belege](../belege.md). Zur√
 | [`receipt.list`](#receiptlist) | `receipts:read` | `read` |
 | [`receipt.mark_ready`](#receiptmark_ready) | `receipts:write` | `draft` |
 | [`receipt.merge`](#receiptmerge) | `receipts:write` | `draft` |
+| [`receipt.owed_tax_open`](#receiptowed_tax_open) | `receipts:read` | `read` |
 | [`receipt.reject`](#receiptreject) | `receipts:write` | `draft` |
 | [`receipt.reopen`](#receiptreopen) | `receipts:write` | `draft` |
 | [`receipt.split`](#receiptsplit) | `receipts:write` | `draft` |
@@ -92,6 +94,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -145,6 +148,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -310,6 +314,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -363,6 +368,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -529,6 +535,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -582,6 +589,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -758,6 +766,7 @@ Eingabe:
       id: string;
     };
     journalEntryId: string | null;
+    owedTaxEntryId: string | null;
     fx: {
       vatRate: string;
       vatRateDate: string;
@@ -811,6 +820,267 @@ Eingabe:
       status: "draft" | "posted";
       sequenceNo: number | null;
       reversesEntryId: string | null;
+      owedTax: boolean;
+    }[];
+    extraction: ({
+      method: "structured";
+      syntax: "cii" | "ubl" | "ebinterface";
+      specification: string | null;
+      container: "xml" | "pdf";
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fileIds: string[];
+      createdAt: string;
+    } | {
+      method: "model";
+      outcome: "applied" | "not_applied" | "failed";
+      provider: string;
+      model: string;
+      modelDigest: string | null;
+      providerHost: string | null;
+      tokens: {
+        prompt: number | null;
+        cached: number | null;
+        completion: number | null;
+        reasoning: number | null;
+      } | null;
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      fileIds: string[];
+      createdAt: string;
+    } | {
+      method: "rules";
+      outcome: "applied" | "not_applied" | "failed";
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      fileIds: string[];
+      documentRanges?: {
+        pageFrom: number;
+        pageTo: number;
+      }[];
+      createdAt: string;
+    }) | null;
+    checks: {
+      code: string;
+      severity: "error" | "warning";
+      message: string;
+      line?: number;
+    }[];
+    duplicates: {
+      receiptId: string;
+      reason: "same_number" | "same_values";
+      status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      supplierName: string | null;
+      documentNumber: string | null;
+      issueDate: string | null;
+      grossTotal: number | null;
+      currency: string | null;
+    }[];
+    importedFrom: {
+      sourceSystem: string;
+      sourceKind: string;
+    } | null;
+    extractionState: {
+      providerOn: boolean;
+      provider: string | null;
+      model: string | null;
+      providerHost: string | null;
+      setting: "undecided" | "off" | "ollama" | "openai_compatible";
+      jobRunning: boolean;
+    };
+  };
+  entry: {
+    id: string;
+    entryDate: string;
+    description: string;
+    sourceType: "manual" | "allocation" | "receipt" | "document" | "fixed_asset" | "opening" | "import";
+    status: "draft" | "posted";
+    sequenceNo: number | null;
+    postedAt: string | null;
+    reversesEntryId: string | null;
+    /** The id of the posted entry that reverses this one; null while nothing does. */
+    reversedByEntryId: string | null;
+    lines: {
+      accountId: string;
+      amount: number;
+      currency: string;
+      tax?: {
+        code: string;
+        rateBp: number;
+        baseAmount: number;
+        amount: number;
+        pointDate?: string;
+      };
+      contactId?: string;
+      receiptId?: string;
+      documentId?: string;
+      /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+      purpose?: "income_tax" | "income_tax_charges" | "private_share";
+      original?: {
+        amount: number;
+        currency: string;
+      };
+    }[];
+  };
+  warnings: {
+    code: string;
+    lineIndex: number;
+    message: string;
+  }[];
+}
+```
+
+</details>
+
+## receipt.book_owed_tax
+
+Book and post the tax of a ready expense receipt that is not paid yet and whose tax the recipient owes (reverse charge, intra-community acquisition): the tax owed, the input tax where it may be deducted (else the tax goes to the category), dated at the tax point. No expense of the net and no payment: receipt.book books those once the receipt is paid, without the tax. The receipt is frozen while this entry stands; journal.reverse of the entry releases it (refused with owed_tax_in_use while the receipt has a booking of its payment). Refused: already_booked, wrong_status, not_ready, owed_tax_nothing_to_book (no line owes a tax), owed_tax_on_asset_without_deduction, period_filed (the period of the tax point is submitted: correct it first). Warnings: tax_point_assumed. A receipt in a foreign currency uses the rate of the day of the supply (or vatRate).
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `ledger:post` | `book` (bucht) | [`journal.reverse`](journal.md#journalreverse) |
+
+Eingabe:
+
+```ts
+{
+  id: string;
+  /** A receipt in a foreign currency only: units of the receipt currency for 1 unit of the base currency, instead of the stored or fetched rate of the supply day. */
+  vatRate?: string;
+  /** The text of the entry, in the language of the books; default an English one with supplier and number. */
+  description?: string;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  receipt: {
+    id: string;
+    status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+    origin: "capture" | "import" | "series";
+    kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+    direction: "expense" | "income";
+    supplierName: string | null;
+    supplierVatId: string | null;
+    documentNumber: string | null;
+    issueDate: string | null;
+    serviceDateFrom: string | null;
+    serviceDateTo: string | null;
+    dueDate: string | null;
+    currency: string | null;
+    netTotal: number | null;
+    taxTotal: number | null;
+    grossTotal: number | null;
+    paidTotal: number | null;
+    statedTaxBase: number | null;
+    extractionHint: string | null;
+    paymentHints: {
+      iban?: string;
+      reference?: string;
+      alreadyPaid?: boolean;
+      note?: string;
+    };
+    rejectedReason: string | null;
+    reviewedAt: string | null;
+    reviewedBy: {
+      type: string;
+      id: string;
+    } | null;
+    createdAt: string;
+    createdBy: {
+      type: string;
+      id: string;
+    };
+    journalEntryId: string | null;
+    owedTaxEntryId: string | null;
+    fx: {
+      vatRate: string;
+      vatRateDate: string;
+      vatRateSource: "ecb" | "manual" | "import";
+      paidBase: number;
+    } | null;
+    series: {
+      id: string;
+      name: string;
+    } | null;
+    files: {
+      id: string;
+      sha256: string;
+      size: number;
+      mimeType: string;
+      originalName: string;
+      source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+      retainUntil: string;
+      createdAt: string;
+      role: "page" | "attachment";
+      addedLate: boolean;
+      addedAt: string | null;
+      pageFrom: number | null;
+      pageTo: number | null;
+    }[];
+    mergedInto: string | null;
+    unreadPages: number;
+    lines: {
+      position: number;
+      description: string;
+      accountId: string | null;
+      taxCodeKey: string | null;
+      net: number;
+      tax: number;
+      rateBpSnapshot: number | null;
+      asset: {
+        designation: string;
+        assetClass: string;
+        inServiceDate: string;
+        usefulLifeYears: number;
+        supplierAddress?: string | null;
+      } | null;
+      importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
+      paymentDifference: boolean;
+    }[];
+    entries: {
+      id: string;
+      entryDate: string;
+      status: "draft" | "posted";
+      sequenceNo: number | null;
+      reversesEntryId: string | null;
+      owedTax: boolean;
     }[];
     extraction: ({
       method: "structured";
@@ -1022,6 +1292,7 @@ Eingabe:
       id: string;
     };
     journalEntryId: string | null;
+    owedTaxEntryId: string | null;
     fx: {
       vatRate: string;
       vatRateDate: string;
@@ -1075,6 +1346,7 @@ Eingabe:
       status: "draft" | "posted";
       sequenceNo: number | null;
       reversesEntryId: string | null;
+      owedTax: boolean;
     }[];
     extraction: ({
       method: "structured";
@@ -1324,6 +1596,7 @@ Eingabe:
       id: string;
     };
     journalEntryId: string | null;
+    owedTaxEntryId: string | null;
     fx: {
       vatRate: string;
       vatRateDate: string;
@@ -1377,6 +1650,7 @@ Eingabe:
       status: "draft" | "posted";
       sequenceNo: number | null;
       reversesEntryId: string | null;
+      owedTax: boolean;
     }[];
     extraction: ({
       method: "structured";
@@ -1542,6 +1816,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -1595,6 +1870,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -1810,6 +2086,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -1863,6 +2140,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -2243,6 +2521,7 @@ Eingabe:
       id: string;
     };
     journalEntryId: string | null;
+    owedTaxEntryId: string | null;
     fx: {
       vatRate: string;
       vatRateDate: string;
@@ -2321,6 +2600,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -2374,6 +2654,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -2545,6 +2826,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -2598,6 +2880,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -2702,6 +2985,43 @@ Eingabe:
 
 </details>
 
+## receipt.owed_tax_open
+
+The unpaid expense receipts (needs_review or ready, without a booking) whose tax the recipient owes (reverse charge, intra-community acquisition) and whose tax point lies from `from` to `to`, not booked yet. That tax belongs into the VAT return of the tax point, whether the receipt is paid or not. base and tax are in the base currency (null in a foreign currency without a stored rate); assumed: a date of the document is missing and another stands in. At most 200, oldest tax point first; cut says there are more. Book a ready one with receipt.book_owed_tax; a receipt in needs_review is for the person to check first. A receipt without the owed tax code, or one never captured, cannot be found. Read-only.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:read` | `read` (liest nur) | ‚Äì |
+
+Eingabe:
+
+```ts
+{
+  from: string;
+  to: string;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  receipts: {
+    receiptId: string;
+    supplierName: string | null;
+    documentNumber: string | null;
+    status: "needs_review" | "ready";
+    taxPointDate: string;
+    assumed: boolean;
+    base: number | null;
+    tax: number | null;
+  }[];
+  cut: boolean;
+}
+```
+
+</details>
+
 ## receipt.reject
 
 Set a receipt aside with a reason (not a business document, wrong organization, unreadable). It is kept; receipt.reopen brings it back.
@@ -2760,6 +3080,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -2813,6 +3134,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -2974,6 +3296,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -3027,6 +3350,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";
@@ -3194,6 +3518,7 @@ Eingabe:
       id: string;
     };
     journalEntryId: string | null;
+    owedTaxEntryId: string | null;
     fx: {
       vatRate: string;
       vatRateDate: string;
@@ -3247,6 +3572,7 @@ Eingabe:
       status: "draft" | "posted";
       sequenceNo: number | null;
       reversesEntryId: string | null;
+      owedTax: boolean;
     }[];
     extraction: ({
       method: "structured";
@@ -3452,6 +3778,7 @@ Eingabe:
     id: string;
   };
   journalEntryId: string | null;
+  owedTaxEntryId: string | null;
   fx: {
     vatRate: string;
     vatRateDate: string;
@@ -3505,6 +3832,7 @@ Eingabe:
     status: "draft" | "posted";
     sequenceNo: number | null;
     reversesEntryId: string | null;
+    owedTax: boolean;
   }[];
   extraction: ({
     method: "structured";

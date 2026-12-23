@@ -6,7 +6,7 @@
  * come from the organization's country module through the `CountryRegistry`;
  * the ledger only sums (`report-lines.ts`).
  */
-import { DomainError, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { DomainError, type CountryRegistry, type HandlerContext, storeKey } from '@marie/core';
 import { FormError, OutsideKnowledgeError, returnPeriodDates, type CountryModule, type FormParameter, type FormVersion, type ReturnPeriod } from '@marie/country-api';
 import { z } from 'zod';
 import { FILING_STORE, type Filing } from './filing-repository.js';
@@ -253,6 +253,16 @@ export function formStatusOf(form: FormVersion): { formStatus: 'published' | 'as
   return { formStatus: form.status, ...(form.status === 'assumed' && form.assumedFrom !== undefined && { assumedFrom: form.assumedFrom }) };
 }
 
+/**
+ * A port the receipts package fills in (ADR-0070): how many unpaid purchases owe a tax in the period that is not booked yet. The
+ * ledger knows nothing of receipts; without the port in the unit of work there is no such warning.
+ */
+export interface OwedTaxPort {
+  countOpen(context: HandlerContext, range: { readonly from: string; readonly to: string }): Promise<number>;
+}
+
+export const OWED_TAX_PORT = storeKey<OwedTaxPort>('owedTaxPort');
+
 export async function computeVatReturn(
   period: ReturnPeriod,
   context: HandlerContext,
@@ -361,6 +371,10 @@ export async function computeVatReturn(
 
   const cutover = await cutoverWarning(dates, context);
   if (cutover !== undefined) warnings.push(cutover);
+  const owed = (await context.tx.tryGet?.(OWED_TAX_PORT)?.countOpen(context, dates)) ?? 0;
+  if (owed > 0) {
+    warnings.push({ code: 'owed_tax_not_booked', message: `${owed} unpaid purchase(s) owe tax in this period that is not booked; see receipt.owed_tax_open and receipt.book_owed_tax.` });
+  }
 
   return {
     formKey: form.formKey,

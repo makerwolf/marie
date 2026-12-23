@@ -439,14 +439,18 @@ mit 10 % oder 13 %. Liest das Modell doch eine Steuer, gelten seine Beträge.
 Steht im Text eines PDF-Belegs, dass es sich um eine steuerfreie **innergemeinschaftliche Lieferung** handelt (zum
 Beispiel „Steuerfrei - Innergemeinschaftliche Lieferung - Artikel 138 Richtlinie 2006/112/EC“, auch englisch,
 französisch, italienisch, spanisch oder niederländisch), schlägt MARIE für die Zeilen **ohne Steuer** den Steuercode des
-**innergemeinschaftlichen Erwerbs** Ihres Landes vor (in Österreich zu 20 %). Das gilt nur für Ausgabenbelege, nicht
+**innergemeinschaftlichen Erwerbs** Ihres Landes vor. Die Rechnung nennt keinen österreichischen Satz; MARIE nimmt
+den höchsten (in Österreich 20 %). Haben sich die früheren Belege desselben Lieferanten auf einen Code des Erwerbs
+festgelegt (zum Beispiel 10 %), nimmt MARIE diesen. Schließt die Kategorie der Zeile den Vorsteuerabzug aus, nimmt
+MARIE den Code ohne Abzug. Das gilt nur für Ausgabenbelege, nicht
 für einen Lieferanten mit der UID-Nummer Ihres eigenen Landes, und es braucht keine Kategorie. Der Code trägt die Marke
-**Bitte prüfen** (hinter dem **i**: **Auf dem Dokument steht „innergemeinschaftliche Lieferung“.**); sie bleibt auch, wenn Sie eine Kategorie
+**Bitte prüfen** (hinter dem **i**: **Auf dem Dokument steht „innergemeinschaftliche Lieferung“: 20 % angenommen. Bücher und
+Lebensmittel etwa haben andere Sätze.**); sie bleibt auch, wenn Sie eine Kategorie
 wählen, und verschwindet, wenn Sie den Code ändern. Die Beträge der Zeile bleiben, wie sie gelesen wurden.
 Grenzen: der Hinweis wird auch im erkannten Text eines Fotos oder Scans gefunden und trägt dann die Marke „bitte prüfen“, die Regeln lesen ihn auch ohne Modell; steht zugleich ein Hinweis auf
 „Steuerschuldnerschaft des Leistungsempfängers“ (Reverse Charge) oder ein Dreiecksgeschäft auf dem Dokument, ist der
 Fall nicht eindeutig und MARIE schlägt nichts vor; bei Waren zu einem ermäßigten Satz ist der Code mit 20 % falsch, bis
-Sie ihn ändern; eine strukturierte E-Rechnung bekommt keinen solchen Vorschlag.
+Sie ihn ändern (außer die früheren Belege des Lieferanten haben den ermäßigten Code); eine strukturierte E-Rechnung bekommt keinen solchen Vorschlag.
 
 ### Ein Hinweis von Ihnen
 

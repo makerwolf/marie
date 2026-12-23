@@ -523,6 +523,10 @@ export function PreviewView({ command, input, preview }: { command: string; inpu
         const entry = asEntry(preview['wouldPost']);
         if (entry !== undefined) return <PostPreview entry={entry} />;
       }
+      if (command === 'receipt.book_owed_tax') {
+        const entry = asEntry(preview['wouldBook']);
+        if (entry) return <EntryLines entry={entry} />;
+      }
       if (command === 'journal.reverse') {
         const entry = asEntry(preview['wouldReverse']);
         if (entry !== undefined) return <ReversePreview entry={entry} preview={preview} />;

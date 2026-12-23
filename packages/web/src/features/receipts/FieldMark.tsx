@@ -83,9 +83,13 @@ function ContentMark({ source }: { source: LineMarkSource }) {
 /** Where the category or the tax code of a line was proposed from: the earlier receipts of the supplier, or something that asks for a look. */
 type LineMarkSource = 'content' | 'category' | 'document' | 'noTax' | 'foreign';
 
-/** The mark of a category or tax code and the sentence behind the "i" of its field that says where the proposal comes from. */
-export function lineMark(source: 'history' | LineMarkSource | undefined, t: Translator['t']): { mark: ReactNode; info: string | undefined } {
+/**
+ * The mark of a category or tax code and the sentence behind the "i" of its field that says where the proposal comes from. `rate`: the rate of the
+ * proposed code, named where the document does not state it (`document`).
+ */
+export function lineMark(source: 'history' | LineMarkSource | undefined, t: Translator['t'], rate?: string): { mark: ReactNode; info: string | undefined } {
   if (source === undefined) return { mark: undefined, info: undefined };
   if (source === 'history') return { mark: <HistoryMark />, info: t('amounts.history.info') };
-  return { mark: <ContentMark source={source} />, info: t(`extraction.mark.${source}`) };
+  const info = source === 'document' && rate !== undefined ? t('extraction.mark.documentRate', { rate }) : t(`extraction.mark.${source}`);
+  return { mark: <ContentMark source={source} />, info };
 }

@@ -38,7 +38,7 @@ export function labelFiles(files: readonly ReceiptFile[]): FileLabel[] {
  */
 export type FileMode = 'open' | 'late' | 'none';
 
-export function fileModeOf(receipt: Pick<ReceiptDetail, 'status' | 'journalEntryId'>): FileMode {
+export function fileModeOf(receipt: Pick<ReceiptDetail, 'status' | 'journalEntryId'> & Partial<Pick<ReceiptDetail, 'owedTaxEntryId'>>): FileMode {
   if (receipt.status === 'rejected' || receipt.status === 'duplicate') return 'none';
   return frozenReason(receipt) === undefined ? 'open' : 'late';
 }

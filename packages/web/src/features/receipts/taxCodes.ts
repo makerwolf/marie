@@ -48,8 +48,9 @@ export function useTaxCodes(on: string, direction: 'expense' | 'income' = 'expen
 }
 
 /** The booking entry of a receipt that stands now: not a reversal, not reversed by a posted entry; a draft first. */
-export function bookingEntryOf(entries: ReadonlyArray<{ id: string; status: string; entryDate: string; reversesEntryId: string | null }>): { status: 'draft' | 'posted'; entryDate: string } | null {
-  const standing = entries.filter((entry) => entry.reversesEntryId === null && !entries.some((other) => other.reversesEntryId === entry.id && other.status === 'posted'));
+export function bookingEntryOf(entries: ReadonlyArray<{ id: string; status: string; entryDate: string; reversesEntryId: string | null; owedTax?: boolean }>): { status: 'draft' | 'posted'; entryDate: string } | null {
+  // The entry of a tax booked before the payment (ADR-0070) is no booking of the receipt.
+  const standing = entries.filter((entry) => entry.owedTax !== true && entry.reversesEntryId === null && !entries.some((other) => other.reversesEntryId === entry.id && other.status === 'posted'));
   const entry = standing.find((candidate) => candidate.status === 'draft') ?? standing.find((candidate) => candidate.status === 'posted');
   return entry === undefined ? null : { status: entry.status === 'draft' ? 'draft' : 'posted', entryDate: entry.entryDate };
 }
@@ -92,6 +93,17 @@ export function rateFitsLine(rateBp: number, line: { readonly net: number | null
  */
 export function isOwedCode(code: Pick<TaxCodeInfo, 'category'> | undefined): boolean {
   return code?.category === 'reverse_charge' || code?.category === 'intra_community';
+}
+
+/**
+ * The owed code a line with this category takes in place of `code` (ADR-0070 section 2): where the category's default tax code is not deductible, the
+ * sibling without deduction of the same tax category and rate, else the deductible one. Undefined: `code` fits already, or there is no sibling.
+ * `categoryDefault` is the category's default code, when it has one the list knows.
+ */
+export function owedSiblingOf(codes: readonly TaxCodeInfo[], code: TaxCodeInfo, categoryDefault: TaxCodeInfo | undefined): TaxCodeInfo | undefined {
+  const deductible = categoryDefault?.inputDeductible !== false;
+  if ((code.inputDeductible !== false) === deductible) return undefined;
+  return codes.find((other) => other.category === code.category && other.rateBp === code.rateBp && (other.inputDeductible !== false) === deductible);
 }
 
 /** The rate the document shows for a line with this code, basis points: 0 for an owed code, else the rate of the code. */

@@ -375,7 +375,8 @@ export type LedgerErrorCode =
   | 'private_share_note_without_share'
   | 'no_annual_report'
   | 'tax_office_charges_missing'
-  | 'outside_knowledge';
+  | 'outside_knowledge'
+  | 'owed_tax_in_use';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class LedgerError extends DomainError<LedgerErrorCode> {

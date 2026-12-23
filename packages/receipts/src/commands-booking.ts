@@ -17,6 +17,7 @@ import {
   type BookingPlan,
 } from '@marie/ledger';
 import {
+  codesOwedByRecipient,
   receiptChecks,
   repository,
   requireReceipt,
@@ -124,6 +125,20 @@ function statedTaxWarning(receipt: ReceiptDetail, plan: BookingPlan, base: strin
   };
 }
 
+/** The payment would give another tax point than the one the tax was booked with (ADR-0070 section 3): said, the entry of the tax stays. */
+async function owedTaxPointWarning(context: HandlerContext, receipt: ReceiptDetail, lines: readonly BookingLine[], plan: BookingPlan): Promise<{ code: 'owed_tax_point_differs'; lineIndex: number; message: string } | undefined> {
+  if (receipt.owedTaxEntryId === null) return undefined;
+  const booked = await context.tx.get(LEDGER_STORE).getEntry(receipt.owedTaxEntryId);
+  const points = new Set(booked?.lines.flatMap((line) => (line.tax?.pointDate === undefined ? [] : [line.tax.pointDate])));
+  const lineIndex = lines.findIndex((line, index) => line.owedTaxBooked === true && !points.has(plan.result.categories[index]?.taxPointDate ?? ''));
+  if (lineIndex < 0) return undefined;
+  return {
+    code: 'owed_tax_point_differs',
+    lineIndex,
+    message: `The tax of this receipt was booked with the tax point ${[...points].join(', ')}; with this payment it would be ${plan.result.categories[lineIndex]?.taxPointDate}. The entry of the tax stays; if it is wrong, discard this booking, reverse the entry of the tax and book again.`,
+  };
+}
+
 /**
  * The first half of `receipt.book`: checks that the receipt can be booked and works out the entry (posting policy, nothing stored).
  * Commands that book a receipt for a reason of their own (a bank transaction) look at the plan before they store it.
@@ -169,6 +184,8 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   // receipt; the screens put that in the user's language). Without both, the name of the file.
   const named = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' ');
   const description = input.description ?? (named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)).slice(0, 500);
+  // The tax of these lines is in the ledger already (ADR-0070): the payment books what was paid, without it.
+  const owedBooked = receipt.owedTaxEntryId === null ? undefined : await codesOwedByRecipient(context, countries, supplyDate ?? input.paymentDate);
   const lines: BookingLine[] = receipt.lines.map((line) => ({
     accountId: line.accountId ?? undefined,
     taxCodeKey: line.taxCodeKey as string,
@@ -176,6 +193,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     tax: sign * line.tax,
     ...(line.asset !== null && { capitalise: true }),
     ...(line.privateShareBp > 0 && { privateShareBp: line.privateShareBp }),
+    ...(owedBooked?.has(line.taxCodeKey as string) === true && { owedTaxBooked: true }),
   }));
   const capitalised = receipt.lines.some((line) => line.asset !== null);
   if (capitalised) {
@@ -224,7 +242,9 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   );
   if (!income) await assertLowValueWithinLimit(context, countries, receipt, plan, input.paymentDate);
   const stated = fx !== undefined && income ? statedTaxWarning(receipt, plan, organization.baseCurrency) : undefined;
-  return { receipt, plan: stated === undefined ? plan : { ...plan, warnings: [...plan.warnings, stated] }, input, fx };
+  const differs = await owedTaxPointWarning(context, receipt, lines, plan);
+  const added = [stated, differs].filter((warning) => warning !== undefined);
+  return { receipt, plan: added.length === 0 ? plan : { ...plan, warnings: [...plan.warnings, ...added] }, input, fx };
 }
 
 /**
@@ -240,8 +260,9 @@ export async function attachReceiptBooking(context: HandlerContext, countries: C
   await repo.snapshotRates(
     receipt.id,
     receipt.lines.map((line, index) => {
-      const at = plan.result.categories[index]?.lineIndex;
-      return (at === undefined ? undefined : plan.result.lines[at]?.tax?.rateBp) ?? 0;
+      const category = plan.result.categories[index];
+      // A line whose tax was booked before carries no tax fields; its rate is that of its code all the same.
+      return category?.lineIndex === undefined ? 0 : category.rateBp;
     }),
   );
   await repo.linkEntry(receipt.id, entryId, planned.fx);

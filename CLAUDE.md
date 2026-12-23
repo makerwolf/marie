@@ -110,6 +110,13 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm auth:reset <email>` | Reset a person's sign-in |
 | `pnpm import:sevdesk -- --export-dir … --until 2026-01-01 --closed-through 2025 --assume-eur-if-currency-missing --dry-run` | Dry run of the sevdesk import |
 
+One test run at a time on this machine (2026-12-23, `scripts/test-lock.mjs`): vitest and Playwright wait at their start
+until the run before has ended, over all worktrees and sessions, however they are started. Whoever waits sees
+`[test-lock] Another test run is going (process …)`: do not start it again and do not stop the other run. The waiting
+counts against the time limit of a tool call, so start full suites in the background. `MARIE_TEST_LOCK=off` runs without
+it; watch mode never takes it. A worktree has the lock only once it contains this commit. Not covered: `tsc -b` and
+builds, `deploy/smoke-test.sh`, the validators.
+
 E-invoice validation: `MARIE_VALIDATE_OUT=<dir> pnpm --filter @marie/einvoice validate`
 (validators are downloaded to `.tools/`).
 
@@ -1235,8 +1242,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - A tax note on the document (ADR-0057 "A tax note on the document", built
   2026-12-16, no migration): PDFs with a text layer only; needs the model run
-  (nothing with extraction off); Austria has one acquisition code at 20 %, so
-  goods at a reduced rate get the wrong code until the person changes it; a
+  (nothing with extraction off); the proposal takes the highest acquisition rate, so
+  goods at a reduced rate get the wrong code until the person changes it (codes per rate since 2026-12-23, ADR-0070); a
   structured e-invoice gets none; reverse charge, export and other notes are
   not read; the phrase list (six languages) was tried on the text
   of one real invoice (German) only; never run against a real model; the sentence was not
@@ -1743,7 +1750,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   recipient owes it)"): with a reverse-charge or intra-Community code the review page fixes the tax of a line at 0 and shows a sentence in place
   of rate and tax; marking ready, booking and the posting policy refuse such a line with tax (`line_tax_on_recipient_owed`,
   `tax_on_recipient_owed`). The account mapping of the import still accepts such a code for a source rate of 20 % (the receipt stays in review);
-  one acquisition code at 20 % only (goods at 10, 13 or 4.9 % have none; asked, not decided); the deduction named follows the tax profile of
+  codes for the other rates came on 2026-12-23 (ADR-0070); the deduction named follows the tax profile of
   today; seen in e2e screenshots only (German, light); the sentences were not read by the owner. Three entries booked the wrong way in 2026
   were reversed and booked again on 2026-12-22; years to 2024 were not searched. At a load
   average of 30 to 89 (another session's e2e run) `backup-archive-service.test.ts`, `extraction-openai-job.test.ts` and
@@ -1767,19 +1774,34 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Calendar in the custom period of the lists (built 2026-12-23, web only, no migration, `ui/DatePicker.tsx`, prop `picker` of `DateField`, ADR-0055):
   the period filter only, all other date fields are typed as before; days outside a field's `min` and `max` are not greyed out (the field says so);
   the two dates are chosen one after the other, not as a range; one more stop for Tab per field. A filter change keeps the scroll position on every
-  list since then. Seen in e2e screenshots (light, dark, English, phone width), not in Safari, on a real phone or with a screen reader.
+  list since then. Seen in e2e screenshots (light, dark, English, phone width), not in Safari, on a real phone or with a screen reader. Other date fields
+  that stand level by their lower edge sit 4 px above their neighbours (the empty line for the reading keeps the gap of the field); taking it
+  away for all of them put a control of the advance invoice editor under the sticky bar (`advance-final.spec.ts`), so only the filter has it.
+
+- Tax owed by the recipient (ADR-0070, built 2026-12-23, migration 0113, limits in its "As built"): acquisition codes per rate and without
+  deduction, `receipt.owed_tax_open`, `receipt.book_owed_tax`, the box on the page of a VAT period. Entries booked before are not changed and
+  nothing searches for wrong ones (paid in a later period than the invoice, a car, a reduced rate). Left from the audit of that day, not
+  ordered: a cent between 065 and the tax of the form (sum of rounded lines); a missing delivery date is replaced by the issue date. The list
+  cannot tell a paid but unbooked receipt from an unpaid one; no line on the overview; the box never ran with real books; the sentences were
+  not read by the owner or a tax advisor (Q-09).
 
 ## Waiting for the owner
 
 - Calendar in the custom period (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On "Bank" choose "Benutzerdefiniert" and pick both days with the calendar, on the phone too. Say whether all date fields should have it.
 
+- Tax owed by the recipient (ADR-0070, 2026-12-23): `pnpm db:migrate` (migration 0113), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open the last periods under "Umsatzsteuer": the box "Noch nicht bezahlt, Steuer aber schon fällig" names
+  unpaid purchases from abroad. On a receipt look at the new codes and choose "Kfz-Kosten" with an acquisition. Read the sentences. Look at
+  earlier acquisitions (car, reduced rate, paid in a later month than the invoice): wrong ones are to be reversed and booked again, in a
+  submitted period through a correction. Q-09 goes to the tax advisor.
+
 - Explanations behind an "i" (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open a
   receipt with "Bitte prüfen", press the "i" with the mouse and on the phone. Look at the amounts too: a category from earlier receipts says "Wie bisher".
 
 - No VAT with reverse charge and intra-Community acquisition (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On a receipt in review choose "Innergemeinschaftlicher Erwerb": rate and tax give way to a sentence and
-  the amount stays. Read the sentences. Say whether codes for acquisitions at 10, 13 and 4.9 % should follow.
+  the amount stays. Read the sentences.
 
 - Reason of the agent (2026-12-22): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Let an agent
   propose a reversal and look at "Freigaben": its text should stand at the top of the card. Say whether every waiting action should carry a reason.

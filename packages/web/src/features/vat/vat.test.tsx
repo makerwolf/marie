@@ -636,3 +636,46 @@ describe('VAT period', () => {
     expect(await screen.findByRole('heading', { name: 'Seite nicht gefunden' })).toBeInTheDocument();
   });
 });
+
+describe('VAT period: unpaid purchases whose tax is due (ADR-0070)', () => {
+  const item = (receiptId: string, status: 'ready' | 'needs_review', extra: Record<string, unknown> = {}) => ({
+    receiptId, supplierName: `Lieferant ${receiptId}`, documentNumber: 'R-1', status, taxPointDate: '2026-07-10', assumed: false, base: 898, tax: 180, ...extra,
+  });
+  const WARNING = { code: 'owed_tax_not_booked', message: '2 unpaid purchase(s) owe tax.' };
+
+  it('lists them once, books the ready ones one after the other and shows a failure per receipt', async () => {
+    const booked: string[] = [];
+    mockApi(routes({
+      'GET /api/auth/session': () => ok(sessionView({ role: 'owner', scopes: ['ledger:read', 'ledger:post', 'filings:write', 'receipts:read'] })),
+      'POST /api/commands/vat_return.compute': () => ok(COMPUTED({ warnings: [WARNING] })),
+      'POST /api/commands/receipt.owed_tax_open': () => ok({ receipts: [item('a', 'ready'), item('b', 'ready', { assumed: true }), item('c', 'needs_review', { base: null, tax: null })], cut: false }),
+      'POST /api/commands/receipt.book_owed_tax': ({ body }) => {
+        const { id, description } = body as { id: string; description: string };
+        expect(description).toBe(`Umsatzsteuer vor der Zahlung: Lieferant ${id} · R-1`);
+        booked.push(id);
+        return id === 'b' ? fail(409, 'period_filed', 'filed') : ok({});
+      },
+    }));
+    renderApp('/vat/month/2026/7');
+    const box = await screen.findByTestId('vat-owed-tax');
+    expect(within(box).getByRole('link', { name: 'Lieferant a · R-1' })).toHaveAttribute('href', '/receipts/a');
+    expect(box).toHaveTextContent(/Beleg noch zu prüfen/u);
+    expect(screen.queryByTestId('vat-warnings')).not.toBeInTheDocument();
+    await userEvent.click(within(box).getByTestId('vat-owed-book'));
+    await waitFor(() => expect(booked).toEqual(['a', 'b']));
+    expect(await within(box).findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('has no button for a submitted period', async () => {
+    mockApi(routes({
+      'GET /api/auth/session': () => ok(sessionView({ role: 'owner', scopes: ['ledger:read', 'ledger:post', 'filings:write', 'receipts:read'] })),
+      'POST /api/commands/vat_return.list': () => ok({ filings: [FILING('submitted')], nextAfterId: null }),
+      'POST /api/commands/vat_return.get': () => ok({ ...FILING('submitted'), lines: LINES, summary: SUMMARY, parameters: {} }),
+      'POST /api/commands/receipt.owed_tax_open': () => ok({ receipts: [item('a', 'ready')], cut: false }),
+    }));
+    renderApp('/vat/month/2026/7');
+    const box = await screen.findByTestId('vat-owed-tax');
+    expect(within(box).getByTestId('vat-owed-submitted')).toBeInTheDocument();
+    expect(within(box).queryByTestId('vat-owed-book')).not.toBeInTheDocument();
+  });
+});
