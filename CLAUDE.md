@@ -1837,7 +1837,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   mirrors and BT-49 as mandatory in XRechnung was not found in the rule files; seen in e2e screenshots (German, light), the sentences were not
   read by the owner.
 
+- The questions of an upload come with the upload (built 2026-12-23, web only, no migration, `DropZones.tsx`): the page "Belege" shows neither
+  the choice expense/income nor the hint field at rest; a drag of files shows two areas that fill the window (expense about two thirds, income
+  one third) and the area of the drop is the direction; the header has "Beleg hochladen" and "Einnahme hochladen"; the hint is asked per file
+  after the upload only (the existing question, so only where a model would read the receipt). Gone: one hint for all files of an upload, and
+  any hint at the upload without a model (the rules read at once; "Noch einmal lesen lassen" takes one). A drop on the wrong area uploads with
+  the wrong direction (the mark "Einnahme" in the upload list shows it); a drop before the areas are drawn counts as an expense; a click on the
+  areas closes them. The message "Hinweis nicht übernommen, der Beleg war schon da" of `UploadPanel` can no longer occur and was left in the
+  code. A real drag from the desktop was tried in no browser (dispatched events in tests only); the areas one above the other in a narrow
+  window were not seen; the sentences, also of the handbook, were not read by the owner.
+
 ## Waiting for the owner
+
+- Upload on the page "Belege" (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
+  Drag a PDF onto "Belege" and drop it on each of the two areas once, in Safari too; press "Einnahme hochladen"; with the model on answer
+  "Wofür ist dieser Beleg?" after the upload. Say whether the income area is too large or too small and whether a hint for several files at
+  once is missed.
 
 - Contact persons (ADR-0071, 2026-12-23): `pnpm db:migrate` (migration 0115), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open a company under "Kontakte", add a person and a department under "Ansprechpersonen", fill "Adresse für

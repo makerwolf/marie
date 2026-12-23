@@ -76,8 +76,7 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
   await page.getByTestId('file-input').setInputFiles([{ name: 'virus.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ this is not a pdf') }]);
   await expect(uploads.getByRole('alert')).toContainText('Abgelehnt');
 
-  // Drag and drop anywhere on the page. The hint goes with the file and is shown there; its field is empty again.
-  await page.getByTestId('upload-hint').fill('Tankrechnung Firmenauto');
+  // Dragging a file over the page shows two zones, one for an expense and one for income; the drop on a zone says which it is.
   const dropped = makePng(320, 240, 5).toString('base64');
   await page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -86,17 +85,16 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
     for (const type of ['dragenter', 'dragover']) document.body.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
   }, dropped);
   await expect(page.getByTestId('drop-overlay')).toBeVisible();
+  await expect(page.getByTestId('drop-income')).toContainText('nicht Ihre eigenen Rechnungen');
   await captureScreen(page, '21-inbox-drop-overlay', { fullPage: false });
-  await page.evaluate(async (base64) => {
+  await page.getByTestId('drop-expense').evaluate((zone, base64) => {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
     const data = new DataTransfer();
     data.items.add(new File([bytes], 'abgelegt.png', { type: 'image/png' }));
-    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    zone.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
   }, dropped);
   await expect(uploads.getByText('Neu im Eingang')).toHaveCount(2);
   await expect(page.getByTestId('drop-overlay')).toBeHidden();
-  await expect(uploads.getByTestId('upload-item-hint')).toHaveText(['Hinweis beim Beleg gespeichert: „Tankrechnung Firmenauto“']);
-  await expect(page.getByTestId('upload-hint')).toHaveValue('');
   await captureScreen(page, '22-inbox-uploads');
 
   // The list: newest first, with the file type and what is missing.
@@ -657,12 +655,9 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   const payoutPdf = makePdf(['Plattform Ltd', 'Auszahlungsabrechnung GS-2026-7 vom 10.04.2026', 'Summe 12,00 EUR inkl. 20 % USt']);
 
   await page.goto('/receipts');
-  // The choice before the upload: two radio buttons, "Ausgabe" is the default, each with its sentence.
-  const choice = page.getByTestId('direction-choice');
-  await expect(choice.getByRole('radio', { name: /Ausgabe/u })).toBeChecked();
-  await expect(choice).toContainText('Nicht Ihre eigenen Rechnungen');
-  await choice.getByRole('radio', { name: /Einnahme/u }).check();
-  await page.getByTestId('file-input').setInputFiles([{ name: 'auszahlung-plattform.pdf', mimeType: 'application/pdf', buffer: payoutPdf }]);
+  // Without dragging, a second button says that the file is income.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('upload-income').click()]);
+  await chooser.setFiles([{ name: 'auszahlung-plattform.pdf', mimeType: 'application/pdf', buffer: payoutPdf }]);
   const uploads = page.getByTestId('uploads');
   await expect(uploads.getByText('Gelesen, jetzt unter „Zu prüfen“')).toBeVisible();
   await expect(uploads).toContainText('Einnahme');
