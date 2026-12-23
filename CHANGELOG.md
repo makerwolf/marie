@@ -6,6 +6,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **A tax code from the tax category of an e-invoice**: a received e-invoice of a supplier abroad that states reverse charge (AE) or an
+  intra-Community supply (K) for a line now gets the matching tax code proposed on the review page, marked "Bitte prüfen", also for receipts
+  captured before. `receipt.line_proposals` names it with `taxCodeSource` (ADR-0029).
+
 - **Charges the bank names in its text** ("SPESEN: 2,30"): a receipt or invoice that adds up with them is proposed like an equal amount, and one
   entry books the document and the charges ("Bankspesen und Kontoführung"). `bank_transaction.match` takes `charges` for it (ADR-0020).
 - **Money in and money out on the overview** (ADR-0069, no migration): what came in and went out on bank and cash over a period, as figures and
