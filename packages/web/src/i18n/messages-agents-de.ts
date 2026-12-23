@@ -131,6 +131,7 @@ export const agentsDe = {
   'approvals.profile.field.invoiceFooterText': 'Fußzeile der Rechnung',
   'approvals.profile.field.defaultPaymentDays': 'Zahlungsziel in Tagen',
   'approvals.profile.field.defaultIncomeAccountId': 'Erlöskonto für neue Zeilen',
+  'approvals.profile.field.invoiceContactName': 'Ansprechperson für Rechnungen',
   'approvals.profile.field.logoFileId': 'Logo',
   'approvals.profile.field.scanToPay': 'Zahlen mit Code auf Rechnungen',
   'approvals.generic.yes': 'ja',

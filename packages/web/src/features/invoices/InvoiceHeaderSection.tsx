@@ -4,6 +4,7 @@ import { isoToInput } from '../../lib/dateInput';
 import { addDaysIso } from '../../lib/dates';
 import { DateField } from '../../ui/DateField';
 import { Field } from '../../ui/Field';
+import { ContactPersonChoice } from '../contacts/ContactPersonChoice';
 import { ContactPicker } from '../contacts/ContactPicker';
 import { addressLines } from '../contacts/model';
 import { KINDS, type Doc, type Kind } from './model';
@@ -25,6 +26,7 @@ interface Props {
   dueDays: string;
   setH: <K extends keyof Header>(patch: Pick<Header, K>) => void;
   setIssue: (text: string) => void;
+  setContact: (contactId: string) => void;
   setKind: (kind: Kind) => void;
   setPeriodOpen: (open: boolean) => void;
 }
@@ -44,6 +46,7 @@ export function InvoiceHeaderSection({
   dueDays,
   setH,
   setIssue,
+  setContact,
   setKind,
   setPeriodOpen,
 }: Props) {
@@ -68,7 +71,7 @@ export function InvoiceHeaderSection({
       </div>
       <section className={styles['topRow']} aria-label={t('invoice.head')}>
         <div className={styles['recipient']} id="invoice-contact">
-          <ContactPicker value={header.contactId} current={{ id: doc.contactId ?? '', name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
+          <ContactPicker value={header.contactId} current={{ id: doc.contactId ?? '', name: doc.contactName }} onChange={setContact} disabled={!canWrite} />
           {recipient !== undefined && (
             <address className={styles['address']} data-testid="recipient-address">
               {addressLines(recipient).map((line) => (
@@ -80,6 +83,7 @@ export function InvoiceHeaderSection({
               </Link>
             </address>
           )}
+          <ContactPersonChoice contactId={header.contactId} value={header.contactPersonId} onChange={(contactPersonId) => setH({ contactPersonId })} disabled={!canWrite} />
         </div>
         <div className={styles['info']} aria-label={t('invoice.info')} role="group">
           <div className={styles['numberRow']}>
@@ -164,6 +168,9 @@ export function InvoiceHeaderSection({
               />
             </div>
           </div>
+          <Field label={t('invoice.buyerReference')}>
+            {(aria) => <input className="input" {...aria} data-testid="buyer-reference" data-field="invoice-buyerReference" value={header.buyerReference} disabled={!canWrite} onChange={(event) => setH({ buyerReference: event.target.value })} maxLength={200} autoComplete="off" />}
+          </Field>
           <Field label={t('invoice.language')}>
             {(aria) => (
               <select className="select" {...aria} value={header.language} disabled={!canWrite} onChange={(event) => setH({ language: event.target.value as Header['language'] })}>

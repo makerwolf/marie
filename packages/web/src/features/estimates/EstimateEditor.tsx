@@ -12,6 +12,7 @@ import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { Field, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { ContactPersonChoice } from '../contacts/ContactPersonChoice';
 import { ContactPicker } from '../contacts/ContactPicker';
 import { addressLines, localized } from '../contacts/model';
 import { TaxSuggestionNote } from '../invoices/InvoiceEditor';
@@ -31,6 +32,8 @@ type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'invalid';
 
 interface Header {
   contactId: string;
+  /** The contact person (ADR-0071); empty: none. */
+  contactPersonId: string;
   issueDate: string;
   validUntil: string;
   /** `date`: the person set the validity (or changed the estimate date, which moves it): it goes to the server as it is; otherwise the server keeps the length. */
@@ -53,6 +56,7 @@ function headerOf(doc: Doc, locale: Locale): Header {
   return {
     ...discountFieldOf(doc, locale),
     contactId: doc.contactId ?? '',
+    contactPersonId: doc.contactPersonId ?? '',
     issueDate: isoToInput(doc.issueDate),
     validUntil: doc.validUntil === null ? '' : isoToInput(doc.validUntil),
     validSource: 'stored',
@@ -202,6 +206,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
       const result = await callCommand('estimate.draft.update', {
         id,
         contactId: h.contactId,
+        contactPersonId: h.contactPersonId || null,
         issueDate: issue.iso,
         ...(h.validSource === 'date' && { validUntil: h.validUntil.trim() === '' ? null : until.ok ? until.iso : null }),
         language: h.language,
@@ -422,7 +427,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
       )}
       <section className={styles['topRow']} aria-label={t('estimate.head')}>
         <div className={styles['recipient']} id="estimate-contact">
-          <ContactPicker value={header.contactId} current={{ id: doc.contactId ?? '', name: doc.contactName }} onChange={(contactId) => setH({ contactId })} disabled={!canWrite} />
+          <ContactPicker value={header.contactId} current={{ id: doc.contactId ?? '', name: doc.contactName }} onChange={(contactId) => contactId !== header.contactId && setH({ contactId, contactPersonId: '' })} disabled={!canWrite} />
           {recipient !== undefined && (
             <address className={styles['address']} data-testid="recipient-address">
               {addressLines(recipient).map((line) => (
@@ -434,6 +439,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
               </Link>
             </address>
           )}
+          <ContactPersonChoice contactId={header.contactId} value={header.contactPersonId} onChange={(contactPersonId) => setH({ contactPersonId })} disabled={!canWrite} />
         </div>
         <div className={styles['info']} aria-label={t('estimate.info')} role="group">
           <Field label={t('estimate.number')} hint={t('estimate.number.hint')}>

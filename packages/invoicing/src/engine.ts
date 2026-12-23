@@ -38,7 +38,8 @@ import {
   type RenderInput,
 } from './repository.js';
 import { effectiveLayoutOf } from './layout-choice.js';
-import { buyerParty, factsOf, sellerParty, type DocumentView } from './snapshot.js';
+import { buyerParty, electronicAddressOf, factsOf, sellerParty, type DocumentView } from './snapshot.js';
+import { mayDemandXRechnung } from '@marie/einvoice';
 import { computeDocumentAmounts, discountOf, type DocumentDiscountInput, type LineInput, type PriceMode } from './totals.js';
 import { LINE_NAME_MAX, documentOutput, lineInput, parseQuantity, quantityString, totalsOutput, type issueOutput } from './schemas.js';
 
@@ -404,6 +405,23 @@ export async function checkDocument(
   return { issues, environment, facts };
 }
 
+/**
+ * ADR-0071: a business customer in Germany who takes XRechnung refuses a file without an electronic address of the buyer and a buyer reference. The file MARIE
+ * writes (Factur-X, EN 16931) is valid without them, so these are warnings.
+ */
+export function germanBuyerWarnings(contact: Pick<ContactRecord, 'isBusiness' | 'country' | 'email' | 'eInvoiceAddress' | 'eInvoiceAddressScheme'>, buyerReference: string | null | undefined): IssueOutput[] {
+  if (!contact.isBusiness || contact.country === null || !mayDemandXRechnung(contact.country)) return [];
+  const missing = [
+    ...(electronicAddressOf(contact) !== undefined ? [] : [technical('warning', 'buyer', 'buyer_electronic_address_missing',
+      'Für den Kunden in Deutschland ist keine elektronische Adresse erfasst (Adresse für E-Rechnungen oder E-Mail-Adresse). Empfänger, die XRechnung verlangen, weisen die Datei ohne sie ab.',
+      'No electronic address is stored for the customer in Germany (address for e-invoices or e-mail address). Recipients who take XRechnung refuse a file without one.')]),
+    ...((buyerReference ?? '').trim() !== '' ? [] : [technical('warning', 'buyerReference', 'buyer_reference_missing',
+      'Die Referenz des Kunden („Ihre Referenz“) fehlt. Empfänger in Deutschland, die XRechnung verlangen, weisen die Datei ohne sie ab.',
+      "The customer's reference (\"Your reference\") is missing. Recipients in Germany who take XRechnung refuse a file without it.")]),
+  ];
+  return missing.map((issue) => ({ ...issue, advisory: true }));
+}
+
 export const hasErrors = (issues: readonly IssueOutput[]): boolean => issues.some((issue) => issue.severity === 'error');
 
 export function describeIssues(issues: readonly IssueOutput[]): string {
@@ -445,6 +463,9 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
   const deducted = deductions.reduce((sum, row) => sum + row.net + row.tax, 0);
   const open = estimate || document.status === 'draft' || document.status === 'cancelled' || document.status === 'reopened' || document.status === 'settled' ? 0 : document.grossTotal - deducted - paid;
   const link = (detail.links ?? []).map((entry) => ({ ...entry }));
+  // frozen on an issued document; live on a draft and on a reopened one (the next issue takes the person as they are then)
+  const frozen = document.status === 'draft' || document.status === 'reopened' ? undefined : document.contactSnapshot?.contactPerson;
+  const person = frozen ?? (document.contactPersonId == null ? undefined : await context.tx.get(CONTACT_STORE).getPerson(document.contactPersonId));
   return documentOutput.parse({
     id: document.id,
     type: document.type,
@@ -456,6 +477,9 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     revision: document.revision,
     contactId: document.contactId,
     contactName: document.contactSnapshot?.name ?? contact?.name ?? document.buyerAddress?.split('\n')[0] ?? '',
+    contactPersonId: document.contactPersonId ?? null,
+    contactPersonName: person?.name ?? person?.department ?? null,
+    buyerReference: document.buyerReference ?? null,
     origin: document.origin,
     kind: document.kind,
     expectedSupply: document.expectedSupply,
@@ -504,6 +528,25 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     links: link,
     createdAt: document.createdAt,
   });
+}
+
+/**
+ * The contact person a draft newly names or keeps (ADR-0071): an entry of `contactId`; an archived one can stay (`kept`, the person the draft already has), it
+ * cannot be chosen.
+ */
+export async function requireContactPersonOf(context: HandlerContext, personId: string | null, contactId: string, kept?: string | null): Promise<void> {
+  if (personId === null) return;
+  const person = await context.tx.get(CONTACT_STORE).getPerson(personId);
+  if (person === undefined) throw new InvoicingError('contact_person_not_found', `No contact person ${personId}.`);
+  if (person.contactId !== contactId) throw new InvoicingError('contact_person_not_of_contact', 'The contact person does not belong to the contact of the document. Choose one of its own (contact.get), or null.');
+  if (person.archivedAt !== null && personId !== kept) throw new InvoicingError('contact_person_archived', 'The contact person is archived. Choose another one, or restore it (contact_person.restore).');
+}
+
+/** The person a copy of a document takes over: an archived one is not newly chosen, so the copy has none. */
+export async function carriedContactPerson(context: HandlerContext, personId: string | null | undefined): Promise<string | null> {
+  if (personId == null) return null;
+  const person = await context.tx.get(CONTACT_STORE).getPerson(personId);
+  return person === undefined || person.archivedAt !== null ? null : personId;
 }
 
 export const profileOf = async (context: HandlerContext): Promise<OrganizationProfile | undefined> => context.tx.get(ORGANIZATION_PROFILE_STORE).current();

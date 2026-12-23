@@ -45,6 +45,8 @@ export const profileFieldsInput = z.object({
   invoiceFooterText: optionalText(500).default(null),
   defaultPaymentDays: z.int().min(0).max(365).nullable().default(null),
   defaultIncomeAccountId: id.nullable().default(null),
+  /** "Ansprechperson für Rechnungen": who the buyer asks about an invoice (BT-41 of the e-invoice, with the profile's telephone and e-mail address); null: the legal name. */
+  invoiceContactName: optionalText(200).default(null),
   /** A file stored with `organization_logo.store`; null: no logo. */
   logoFileId: id.nullable().default(null),
   /** Print the payment code "Zahlen mit Code" (a QR code a banking app reads as a transfer) on issued invoices (ADR-0039). Can be on only with an IBAN (`scan_to_pay_needs_iban`). */
@@ -245,6 +247,8 @@ export const issueOutput = z.object({
   /** `messageKey@path`: what to pass in `acknowledgedWarnings`. */
   id: z.string(),
   severity: z.enum(['error', 'warning']),
+  /** A warning that is for information only: issuing does not ask for it in `acknowledgedWarnings`. */
+  advisory: z.boolean().optional(),
   path: z.string(),
   messageKey: z.string(),
   /** By locale. */
@@ -290,6 +294,10 @@ const contactSnapshotOutput = z.object({
   country: z.string().nullable(),
   vatId: z.string().nullable(),
   eInvoiceConsent: z.boolean(),
+  /** The contact person the document names (ADR-0071); absent without one. */
+  contactPerson: z.object({ id, name: z.string().nullable(), department: z.string().nullable(), email: z.string().nullable(), phone: z.string().nullable() }).optional(),
+  /** Where the buyer receives invoices electronically (BT-49); absent without one. */
+  electronicAddress: z.object({ address: z.string(), scheme: z.string() }).optional(),
 });
 
 /**
@@ -328,6 +336,12 @@ export const documentOutput = z.object({
   /** Null only for an invoice issued in another system whose contact is not known: `buyerAddress` is then all there is. */
   contactId: id.nullable(),
   contactName: z.string(),
+  /** The contact person the document names (ADR-0071), an entry of the contact; null: none. An issued document prints what `contactSnapshot.contactPerson` holds. */
+  contactPersonId: id.nullable(),
+  /** The name (else the department) of that person, as frozen on an issued document, as it is now on a draft; null: none. */
+  contactPersonName: z.string().nullable(),
+  /** The reference the customer wants on the document (BT-10); invoices and cancellation documents. */
+  buyerReference: z.string().nullable(),
   /** `marie`: issued by MARIE (rendered by it, with snapshots). `import`: issued in another system; the PDF is the original, MARIE did not render it and took no snapshots. */
   origin: z.enum(['marie', 'import']),
   /** `regular`, `advance` (an advance invoice, also one issued in another system) or `final`. Chosen in the draft, never changes once the invoice has a number. */
@@ -425,6 +439,8 @@ export const titleValue = <T extends string | null | undefined>(title: T): T | n
 
 export const draftHeaderInput = z.object({
   contactId: id,
+  /** The contact person (contact.get lists them), an entry of this contact, printed as "z. Hd." and written into the e-invoice; `null`: none. Another contact's person is refused (contact_person_not_of_contact), an archived one cannot be newly chosen (contact_person_archived). */
+  contactPersonId: id.nullable().optional(),
   /** Default: today. */
   issueDate: isoDate.optional(),
   /** Default: the issue date. */

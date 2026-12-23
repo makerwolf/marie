@@ -153,6 +153,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
                       {doc.contactSnapshot?.name ?? doc.contactName}
                     </Link>
                   )}
+                  {doc.contactSnapshot?.contactPerson !== undefined && <div data-testid="issued-contact-person">{t('contactPersons.attention', { name: doc.contactSnapshot.contactPerson.name ?? doc.contactSnapshot.contactPerson.department ?? '' })}</div>}
                   {doc.contactSnapshot !== null && addressLines(doc.contactSnapshot).map((line) => <div key={line}>{line}</div>)}
                   {doc.contactSnapshot?.vatId != null && <div className="mono">{doc.contactSnapshot.vatId}</div>}
                   {imported && doc.buyerAddress !== null && (

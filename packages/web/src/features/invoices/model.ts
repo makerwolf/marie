@@ -184,8 +184,9 @@ export function issueTarget(path: string): IssueTarget {
   if (path.startsWith('advance:') || path === 'advanceInvoiceIds') return { kind: 'field', id: 'invoice-advance' };
   if (path === 'dueDate') return { kind: 'field', id: 'invoice-dueDate' };
   if (path === 'contactId') return { kind: 'field', id: 'invoice-contact' };
+  if (path === 'buyerReference') return { kind: 'field', id: 'invoice-buyerReference' };
   if (path.startsWith('seller.') || path === 'organization') return { kind: 'company' };
-  if (path.startsWith('buyer.')) return { kind: 'contact' };
+  if (path === 'buyer' || path.startsWith('buyer.')) return { kind: 'contact' };
   const line = /^lines\[(\d+)\]\.(\w+)/u.exec(path);
   if (line !== null) return { kind: 'line', index: Number(line[1]), field: line[2] === 'tax' || line[2] === 'taxCode' ? 'taxCode' : 'name' };
   if (path.startsWith('taxCode:')) return { kind: 'line', index: -1, field: 'taxCode' };

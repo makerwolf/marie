@@ -529,7 +529,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     doc.moveTo(m.window.x, m.returnY + 9 * k.returnAddress).lineTo(m.window.x + m.window.width, m.returnY + 9 * k.returnAddress).lineWidth(0.3).strokeColor(RULE).stroke();
     frame('returnAddress', m.window.x, m.returnY, m.window.width, 9 * k.returnAddress);
   }
-  const recipientHeight = text([invoice.buyer.name, ...invoice.buyer.addressLines].join('\n'), m.window.x, m.recipientY, { k: k.recipient, size: 10, width: m.window.width, lineGap: 1.5 });
+  // ADR-0071: "z. Hd." below the name of the recipient; a layout without the switch prints it.
+  const attention = invoice.buyer.attention === undefined || layout?.addressField.contactPerson === false ? [] : [`${label(labels, 'attention')} ${invoice.buyer.attention}`];
+  const recipientHeight = text([invoice.buyer.name, ...attention, ...invoice.buyer.addressLines].join('\n'), m.window.x, m.recipientY, { k: k.recipient, size: 10, width: m.window.width, lineGap: 1.5 });
   frame('addressField', m.window.x, m.recipientY, m.window.width, recipientHeight);
 
   // Information block (125 mm from the left edge; at the left margin when the window is on the right).
@@ -553,6 +555,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     }
     if (invoice.dueDate !== undefined) facts.push([label(labels, 'dueDate'), formatDateText(invoice.dueDate, locale)]);
   }
+  if (invoice.buyerReference !== undefined && layout?.infoBlock?.buyerReference !== false) facts.push([label(labels, 'yourReference'), invoice.buyerReference]);
   if (invoice.buyer.vatId !== undefined) facts.push([label(labels, 'customerVatId'), invoice.buyer.vatId]);
   // The footer shows the business's own ids too (with `sellerIdsOnce` the block then leaves them out); a letter paper prints no footer.
   if (seller.vatId !== undefined && infoBlockShowsSellerId(layout, 'vatId', !paper)) facts.push([label(labels, 'sellerVatId'), seller.vatId]);

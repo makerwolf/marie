@@ -90,8 +90,11 @@ Eintrag Name oder Abteilung, Funktion, E-Mail-Adresse, Telefon, **Standard für:
 | **Archivieren** / **Wiederherstellen** | Archivierte Einträge sieht man nur mit **Archivierte anzeigen**; die Suche der Kontaktliste findet sie nicht. |
 | **Löschen** | Löscht den Eintrag nach einer Rückfrage endgültig. |
 
-Die Häkchen **Rechnungen** und **Angebote** werden gespeichert; Rechnungen, Angebote und der Versand
-verwenden die Ansprechpersonen noch nicht.
+Im Entwurf einer [Rechnung](rechnungen.md#ansprechperson-und-ihre-referenz) oder eines [Angebots](angebote.md)
+wählen Sie eine Ansprechperson; sie steht dann als „z. Hd.“ auf dem Beleg. Die Häkchen **Rechnungen** und
+**Angebote** werden gespeichert, wählen aber noch niemanden von selbst aus, und der Versand verwendet die
+Ansprechpersonen noch nicht. Eine Ansprechperson, die ein Entwurf oder ein ausgestellter Beleg nennt, lässt
+sich nicht löschen, nur archivieren.
 
 ## Prüfung der UID-Nummer
 
@@ -149,8 +152,7 @@ Siehe [befehle/contact.md](befehle/contact.md), [befehle/contact_person.md](befe
 
 - Es gibt keine Verknüpfung zwischen Kontakten. Beim Import aus sevdesk wird eine Person eines
   Unternehmens ein eigener Kontakt, keine Ansprechperson.
-- Ansprechpersonen und die beiden Felder zur E-Rechnung stehen noch auf keinem Dokument, in keiner
-  E-Rechnung und nicht im Versand.
+- Der Versand verwendet die Ansprechpersonen und die Adresse für E-Rechnungen noch nicht.
 - Die Formatprüfung der UID-Nummer fragt nicht online nach (kein VIES).
 - Beim Import fehlt das Land (siehe oben); in der Importvorschau gibt es noch keine Zuordnung der
   Länder.

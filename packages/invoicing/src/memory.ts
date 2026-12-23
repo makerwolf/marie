@@ -406,6 +406,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const { lines, totals, discount, title, ...header } = input;
       const record: DocumentRecord = {
         ...header,
+        contactPersonId: header.contactPersonId ?? null,
+        buyerReference: header.buyerReference ?? null,
         title: title ?? null,
         scanToPay: header.scanToPay ?? null,
         layoutRef: header.layoutRef ?? null,
@@ -451,7 +453,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         titledDocuments.add(documentId);
       }
       if (!contactRows.has(header.contactId)) throw new InvoicingError('contact_not_found', `No contact ${header.contactId}.`);
-      const { advanceDeductions: _ignored, ...headerFields } = header;
+      const { advanceDeductions: _ignored, contactPersonId, buyerReference, ...headerFields } = header;
+      stored.record = { ...stored.record, ...(contactPersonId !== undefined && { contactPersonId }), ...(buyerReference !== undefined && { buyerReference }) };
       stored.record = { ...stored.record, ...headerFields, ...(scanToPay !== undefined && { scanToPay }), ...(layoutRef !== undefined && { layoutRef }), ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
       stored.record = { ...stored.record, advanceDeductions: [...(header.advanceDeductions ?? stored.record.advanceDeductions)] };
       if (lines !== undefined) stored.lines = [...lines];
@@ -780,6 +783,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         deductions: [],
         deductedBy: [],
         contactId: input.contactId,
+        contactPersonId: null,
+        buyerReference: null,
         buyerAddress: input.buyerAddress,
         issueDate: input.issueDate,
         serviceFrom: input.serviceFrom,
@@ -1001,9 +1006,14 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const episode = stored?.episodes.find((candidate) => candidate.state === 'open');
       if (stored === undefined || episode === undefined) return false;
       const frozen = (stored.revisions[episode.revision - 1] as StoredRevision).frozen;
-      const header = (record: DocumentRecord) => [record.contactId, record.issueDate, record.serviceFrom, record.serviceTo, record.dueDate, record.currency, record.language, record.priceMode, record.headerText, record.footerText, record.paymentTerms, record.totals, record.discountBp, record.discountAmount];
+      const header = (record: DocumentRecord) => [record.contactId, record.issueDate, record.serviceFrom, record.serviceTo, record.dueDate, record.currency, record.language, record.priceMode, record.headerText, record.footerText, record.paymentTerms, record.totals, record.discountBp, record.discountAmount, record.contactPersonId ?? null, record.buyerReference ?? null];
       const named = (record: DocumentRecord) => JSON.stringify([[...record.advanceInvoiceIds].sort(), record.advanceDeductions]);
       return JSON.stringify(header(stored.record)) === JSON.stringify(header(frozen.record)) && JSON.stringify(stored.lines) === JSON.stringify(frozen.lines) && named(stored.record) === named(frozen.record);
+    },
+
+    async contactPersonInUse(personId) {
+      const names = (record: DocumentRecord): boolean => record.contactPersonId === personId || record.contactSnapshot?.contactPerson?.id === personId;
+      return [...documentRows.values()].some((stored) => names(stored.record) || stored.revisions.some((revision) => names(revision.frozen.record)));
     },
 
     async contactInUse(contactId) {
