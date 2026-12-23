@@ -200,7 +200,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
                 )}
                 {suggestion.currency !== transaction.currency && (
                   <p className="hint" data-testid="suggestion-foreign">
-                    {t('bankSuggest.foreign', { currency: suggestion.currency, base: transaction.currency })}
+                    {t(charges === undefined ? 'bankSuggest.foreign' : transaction.amount > 0 ? 'bankSuggest.foreign.charges.credit' : 'bankSuggest.foreign.charges', { currency: suggestion.currency, base: transaction.currency })}
                   </p>
                 )}
                 <ul className={styles['reasons']} aria-label={t('bankSuggest.reasons')}>

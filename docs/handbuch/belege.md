@@ -528,6 +528,18 @@ Gebucht wird beides in einer Buchung: der Beleg mit seinem Betrag und die Spesen
 Vorsteuer. Am Beleg ändert sich nichts. Im Formular steht dafür das Häkchen **Spesen der Bank mitbuchen**, es ist gesetzt. Nehmen Sie es weg,
 bleiben die Spesen auf der Bankseite offen. Bei einem Beleg in fremder Währung gilt als bezahlt, was nach Abzug der Spesen bleibt.
 
+### Die Bank nennt den Betrag in fremder Währung
+
+Bei einer Kartenzahlung in fremder Währung nennt die Bank im Buchungstext meist den ursprünglichen Betrag mit dem Kürzel der Währung,
+dazu ihren Kurs und ihre Spesen, zum Beispiel „E-COMM 50,00 USD … SPESEN: 1,39 KURS: 1,25000“. Steht der Betrag Ihres Belegs so im Text,
+mit demselben Währungskürzel, zählt das wie ein gleicher Betrag: Die Bewegung wird vorgeschlagen, auch wenn die Belegnummer nicht im Text
+steht, und unter denselben Bedingungen vorab gewählt oder als sehr wahrscheinlich bezeichnet wie bei einem Beleg in Euro. Der Grund nennt
+den Betrag und, wenn der Kurs der Bank die Abbuchung erklärt, auch die Umrechnung.
+
+Als bezahlt gilt, was von der Abbuchung nach Abzug der Spesen bleibt. Die Spesen bucht MARIE wie oben in derselben Buchung mit. Ein
+zweistelliges Kürzel wie in „138,00 US“ ist kein Währungskürzel, sondern das Land des Händlers: Der Betrag ist dann einer in Euro und wird
+mit einem Beleg in Euro verglichen. Von selbst bucht MARIE einen Beleg in fremder Währung nie.
+
 ### Was die Vorschau zur Zahlung sagt
 
 Vorschau und letzter Schritt zeigen unter **Zahlung** das **Bankkonto**, die **Kontobewegung** mit Tag und Betrag, den **Buchungstext der Bank**
