@@ -155,6 +155,8 @@ export const assetsDe = {
   'asset.takeOver.note.noExpense': 'Der Restwert ist kein Aufwand. Er wird nur als Anlage eröffnet und ändert den Gewinn nicht.',
   'asset.takeOver.note.noEarlier': 'Vor dem Übernahmedatum wird nichts abgeschrieben. Die Abschreibung beginnt im Jahr der Übernahme.',
   'asset.takeOver.note.zero': 'Eine voll abgeschriebene Anlage, die Sie noch nutzen, übernehmen Sie mit dem Restwert 0.',
+  'asset.takeOver.oldSystem': 'Bezeichnung, Daten, Kosten, Nutzungsdauer und Restwert stammen, soweit vorhanden, aus dem alten System. Bitte vergleichen Sie sie mit Ihrer letzten Steuererklärung.',
+  'asset.takeOver.oldSystem.sold': 'Das alte System hat diese Anlage als am {date} verkauft vermerkt. Prüfen Sie, ob Sie sie überhaupt übernehmen.',
   'asset.takeOver.foreign': 'Der Beleg lautet auf {currency}. Bitte tragen Sie die Anschaffungskosten in Euro ein.',
   'asset.takeOver.supplierName': 'Name des Lieferanten',
   'asset.takeOver.cost': 'Anschaffungskosten, netto',

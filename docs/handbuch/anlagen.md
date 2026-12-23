@@ -163,10 +163,30 @@ Der Import merkt sich Positionen, die das alte System als Anlage führte, in Bel
 im Abschnitt **Vorschläge aus dem Import** auf dem Anlageverzeichnis, mit Datum, Netto, Lieferant und dem Link
 **Beleg**:
 
-- **Übernehmen** öffnet das Formular, vorbefüllt aus dem Vorschlag.
+- **Übernehmen** öffnet das Formular, vorbefüllt aus dem Vorschlag. Kennt MARIE das Anlageverzeichnis des alten
+  Systems (siehe unten), stehen dort auch Bezeichnung, Anschaffungsdatum, Anschaffungskosten, Nutzungsdauer und der
+  Restwert zum Übernahmedatum.
 - **Verwerfen**, wenn es keine Anlage ist, zum Beispiel ein geringwertiges Wirtschaftsgut, das sofort abgesetzt wurde.
   Verworfene stehen eingeklappt (**# verworfene Vorschläge**); **Verwerfen rückgängig** holt den Vorschlag zurück.
 - Übernommene Vorschläge zeigen **übernommen** mit dem Link **Anlage öffnen**.
+
+### Angaben aus dem Anlageverzeichnis des alten Systems
+
+Ein Export aus sevdesk, der ab dem 23.12.2026 abgeholt wurde, enthält das Anlageverzeichnis des alten Systems mit
+seinen Abschreibungszeilen. Der Import legt daraus zu jedem Vorschlag ab: Bezeichnung, Anlagennummer,
+Anschaffungsdatum, Anschaffungskosten, Nutzungsdauer, ein Verkaufsdatum und den Restwert zum Übernahmedatum (der
+letzte Restwert eines Monats vor dem Übernahmedatum; ohne Abschreibung davor die Anschaffungskosten).
+
+- Das Formular sagt dann: **Bezeichnung, Daten, Kosten, Nutzungsdauer und Restwert stammen, soweit vorhanden, aus dem
+  alten System. Bitte vergleichen Sie sie mit Ihrer letzten Steuererklärung.** Maßgeblich bleibt, was Sie erklärt
+  haben; Sie können jedes Feld ändern. Die Anlagenklasse wählen Sie selbst.
+- Das Anschaffungsdatum steht auch im Feld **In Betrieb genommen am**. War das ein anderer Tag, ändern Sie ihn.
+- Eine Nutzungsdauer von 0 Jahren (im alten System sofort abgeschrieben) lässt das Feld leer.
+- Hat das alte System einen Verkauf vermerkt, warnt das Formular mit dem Datum.
+- Bei einem Beleg in Fremdwährung bleiben Kosten und Restwert leer.
+- Haben Sie vor diesem Stand importiert: Holen Sie den Export neu ab und drücken Sie in Schritt 9 des Imports
+  **Anlagenangaben nachholen** ([import-sevdesk.md](import-sevdesk.md#angaben-zu-anlagen-nachholen)).
+- Gebucht wird aus diesen Angaben nichts. Solange eine Anlage nicht übernommen ist, ersetzt ein neuerer Export sie.
 
 ### Anlage übernehmen
 

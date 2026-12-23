@@ -1,4 +1,4 @@
--- 0114 contact persons of a contact, and the contact's address for e-invoices (docs/adr/0071-contact-persons-and-electronic-addresses.md, slice 1).
+-- 0115 contact persons of a contact, and the contact's address for e-invoices (docs/adr/0071-contact-persons-and-electronic-addresses.md, slice 1).
 --
 --   * contact_person: an entry of a contact, not a contact of its own: a name or a department (at least one), a function, an e-mail address and a
 --     telephone number, what it is used for by default, a note. It can be archived, and deleted (no document names a person yet).

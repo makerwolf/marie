@@ -124,6 +124,39 @@ describe('assets taken over from the old system', () => {
     });
   });
 
+  it('fills the form from what the old system says, says where it comes from and warns for a sold asset', async () => {
+    const user = userEvent.setup();
+    const oldSystem = { designation: 'Kamera Zzyzx', assetNumber: 'A-7', acquisitionDate: '2024-03-05', cost: 300_000, usefulLifeYears: 7, saleDate: '2025-07-01', remainingValue: 72_000 };
+    const api = mockApi(routes({ ...WITH_DATE([CANDIDATE({ oldSystem })]), 'POST /api/commands/asset.take_over': () => ok(DONE) }));
+    renderApp('/assets?year=2026');
+    await user.click(await screen.findByRole('button', { name: '„Laptop“ als Anlage übernehmen' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByTestId('take-over-old-system')).toHaveTextContent('Steuererklärung');
+    expect(within(dialog).getByText(/am 01\.07\.2025 verkauft/u)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Kamera Zzyzx');
+    expect(within(dialog).getByLabelText('Anschaffungskosten, netto')).toHaveValue('3000,00');
+    expect(within(dialog).getByLabelText('Restwert am 01.01.2026')).toHaveValue('720,00');
+    // the class stays the person's choice and does not overwrite the life of the old system
+    await user.selectOptions(within(dialog).getByLabelText('Anlagenklasse'), 'AT:asset.camera');
+    expect(within(dialog).getByLabelText(/Nutzungsdauer in Jahren/u)).toHaveValue('7');
+    await user.click(within(dialog).getByRole('button', { name: 'Übernehmen' }));
+    expect(api.callsTo('POST /api/commands/asset.take_over')[0]?.body).toMatchObject({
+      designation: 'Kamera Zzyzx', acquisitionDate: '2024-03-05', inServiceDate: '2024-03-05', cost: 300_000, usefulLifeYears: 7, remainingValue: 72_000, candidateKey: 'sevdesk:77:1',
+    });
+  });
+
+  it('leaves the life empty for an asset written off at once', async () => {
+    const user = userEvent.setup();
+    const oldSystem = { designation: null, assetNumber: null, acquisitionDate: null, cost: null, usefulLifeYears: 0, saleDate: null, remainingValue: 0 };
+    mockApi(routes(WITH_DATE([CANDIDATE({ oldSystem })])));
+    renderApp('/assets?year=2026');
+    await user.click(await screen.findByRole('button', { name: '„Laptop“ als Anlage übernehmen' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Laptop');
+    expect(within(dialog).getByLabelText(/Nutzungsdauer in Jahren/u, { selector: '[name="take-over-life"]' })).toHaveValue('');
+    expect(within(dialog).getByLabelText('Restwert am 01.01.2026')).toHaveValue('0,00');
+  });
+
   it('dismisses a proposal and takes the dismissal back from the collapsed list', async () => {
     const user = userEvent.setup();
     const api = mockApi(routes({

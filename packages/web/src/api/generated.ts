@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "cf28c868d19b7826";
+export const GENERATED_COMMANDS_VERSION = "28576e71a78fa5b6";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -714,7 +714,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The proposals for assets taken over from the old system (ADR-0027 section 4): the voucher positions the old system marked as assets (reason position_asset) of the receipts the import brought in as booked (closed years), with a stable key, description, net cost, date, the supplier name and the receipt. `status`: open, taken_over (an asset was made with this key, `assetId`) or dismissed. Add the useful life and the remaining value and call asset.take_over with the key, or dismiss it (asset.dismiss_candidate: a low-value asset that was expensed at once). Asset positions of open imported years are not here (they go through the register like a purchase). Refused with assets_not_supported where the country module has no asset rules. */
+  /** The proposals for assets taken over from the old system (ADR-0027 section 4): the voucher positions the old system marked as assets (reason position_asset) of the receipts the import brought in as booked (closed years), with a stable key, description, net cost, date, the supplier name and the receipt, and where the old system had an asset register `oldSystem` with what it said. `status`: open, taken_over (an asset was made with this key, `assetId`) or dismissed. Add the useful life and the remaining value and call asset.take_over with the key, or dismiss it (asset.dismiss_candidate: a low-value asset that was expensed at once). Asset positions of open imported years are not here (they go through the register like a purchase). Refused with assets_not_supported where the country module has no asset rules. */
   "asset.take_over_candidates": {
     input: Record<string, unknown>;
     output: {
@@ -731,6 +731,15 @@ export interface CommandTypes {
         documentNumber: string | null;
         status: "open" | "taken_over" | "dismissed";
         assetId: string | null;
+        oldSystem?: {
+          designation: string | null;
+          assetNumber: string | null;
+          acquisitionDate: string | null;
+          cost: number | null;
+          usefulLifeYears: number | null;
+          saleDate: string | null;
+          remainingValue: number | null;
+        };
       }[];
     };
   };
@@ -6687,6 +6696,24 @@ export interface CommandTypes {
       created: boolean;
     };
   };
+  /** Of the given details of the old asset register, the keys that import.set_asset_details would store: nothing is stored for them yet or something else is, and no asset was taken over with the key. Read-only. */
+  "import.asset_details_pending": {
+    input: {
+      items: {
+        key: string;
+        designation: string | null;
+        assetNumber: string | null;
+        acquisitionDate: string | null;
+        cost: number | null;
+        usefulLifeYears: number | null;
+        saleDate: string | null;
+        remainingValue: number | null;
+      }[];
+    };
+    output: {
+      keys: string[];
+    };
+  };
   /** Make sure a payment account of another system has a bank account in MARIE, and remember which one (an external reference, source kind of the caller, target type bank_account). In this order: the bank account the reference names; else the existing bank account with the same IBAN (the reference is added to it); else a new bank account is created (name, IBAN, start date, as bank_account.create does, with its own ledger account for every one after the first). Asking again changes nothing. The seam date is not set here: set it with bank_account.update. The bank account and its ledger account are not imported accounts and are never archived by an import. */
   "import.bank_account": {
     input: {
@@ -6840,6 +6867,27 @@ export interface CommandTypes {
         manifestSha256: string | null;
         closedThroughYear: number | null;
       }[];
+    };
+  };
+  /** Store what the old system's asset register said about proposals of asset.take_over_candidates, by their key: designation, asset number, acquisition date, cost, useful life, sale date and the remaining value on the cut-over date. A stored value is replaced by a different one while no asset was taken over with the key. The same input twice changes nothing. Posts nothing. At most 500 per call. */
+  "import.set_asset_details": {
+    input: {
+      items: {
+        key: string;
+        designation: string | null;
+        assetNumber: string | null;
+        acquisitionDate: string | null;
+        cost: number | null;
+        usefulLifeYears: number | null;
+        saleDate: string | null;
+        remainingValue: number | null;
+      }[];
+    };
+    output: {
+      added: number;
+      updated: number;
+      unchanged: number;
+      takenOver: number;
     };
   };
   /** Fill the titles (ADR-0068) of imported documents and archived invoices with what the old system said, only where there is none: a title that a record has, or had removed by a person, stays as it is. At most 500 of each per call. */
@@ -7026,7 +7074,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries and missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing. */
+  /** Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries, missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed) and what the asset register of the old system says about the asset proposals of receipts imported before (ADR-0028 slice 4; replaced while no asset was taken over): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing. */
   "import_draft.archive_invoices": {
     input: {
       allowUnsealed?: boolean;
@@ -7180,7 +7228,7 @@ export interface CommandTypes {
       exportName: string | null;
     };
   };
-  /** The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone; `titlesMissing`: how many imported records lack the title that command would add. Read-only. */
+  /** The import draft of the organization (import from sevdesk): the export chosen and its seal, the cut-over date and the last closed year, the state of the three mappings (bank, booking accounts, issued invoices: missing, incomplete with problem codes and counts, ok, or unchecked while there is no plan) and how many documents that fall out are still undecided (null without a plan). `configured` is false when the server has no import folder (MARIE_IMPORT_DIR). The seal is checked against the files only when `checkSeal` is true (it reads every file of the export). Mapping bodies are not part of it. `invoiceArchive`: how many invoices the plan puts into the invoice archive, how many of them are there, and whether `import_draft.archive_invoices` can write it alone; `titlesMissing`: how many imported records lack the title that command would add; `assetDetailsMissing`: how many asset proposals lack the details of the old asset register that command would store. Read-only. */
   "import_draft.get": {
     input: {
       checkSeal?: boolean;
@@ -7249,6 +7297,7 @@ export interface CommandTypes {
         planned: number | null;
         archived: number;
         titlesMissing: number | null;
+        assetDetailsMissing: number | null;
         available: boolean;
       };
     };
@@ -19406,6 +19455,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "handover.preview": { scope: "handover:export", risk: "read", inverse: null },
   "identifier.check": { scope: "contacts:read", risk: "read", inverse: null },
   "import.account": { scope: "import:write", risk: "irreversible", inverse: null },
+  "import.asset_details_pending": { scope: "ledger:read", risk: "read", inverse: null },
   "import.bank_account": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.bank_match": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.entry": { scope: "import:write", risk: "irreversible", inverse: null },
@@ -19413,6 +19463,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.finish_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.list_refs": { scope: "ledger:read", risk: "read", inverse: null },
   "import.list_runs": { scope: "ledger:read", risk: "read", inverse: null },
+  "import.set_asset_details": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.set_titles": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.titles_missing": { scope: "ledger:read", risk: "read", inverse: null },

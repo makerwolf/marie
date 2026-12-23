@@ -233,7 +233,7 @@ not each employee.
 
 ## As built (2026-12-23, slice 1)
 
-Migration 0114: the table `contact_person` and the columns
+Migration 0115: the table `contact_person` and the columns
 `e_invoice_address`, `e_invoice_address_scheme` and `buyer_reference` of
 `contact`. Commands `contact_person.create | update | archive | restore |
 delete | list`; `contact.get` returns the persons that are not archived;

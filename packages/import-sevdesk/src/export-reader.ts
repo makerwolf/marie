@@ -41,7 +41,23 @@ export const RESOURCE_NAMES = Object.keys(RESOURCE_FILES) as ResourceName[];
  */
 export const ESSENTIAL_RESOURCES: readonly ResourceName[] = ['vouchers', 'voucherPositions', 'invoices', 'invoicePositions', 'checkAccounts', 'checkAccountTransactions', 'transactionLog'];
 
+/** Lists the export keeps that the import does not take over: the report names those that hold rows. */
+export const KEPT_ONLY_RESOURCES = ['VatReport', 'Reminder', 'Letter', 'Discounts', 'Email', 'TextTemplate', 'Project', 'PartUnity', 'OrderLog'] as const;
+export type KeptOnlyResource = (typeof KEPT_ONLY_RESOURCES)[number];
+
+/**
+ * Lists that an export of an earlier version does not have. They are read when they are there and are never counted as missing, so that such an export
+ * imports exactly as before.
+ */
+export interface ExportExtras {
+  /** `undefined`: the export has no list of assets of the old system (or it cannot be read). */
+  readonly assets?: { readonly assets: readonly unknown[]; readonly positions: readonly unknown[] };
+  /** Rows per list that is kept and not taken over; only the lists with rows. */
+  readonly keptOnly: Partial<Record<KeptOnlyResource, number>>;
+}
+
 export interface ExportData {
+  readonly extras?: ExportExtras;
   readonly rows: Readonly<Record<ResourceName, readonly unknown[]>>;
   /** Resources whose file is not in the directory. */
   readonly missing: readonly ResourceName[];
@@ -72,6 +88,27 @@ async function readInside(exportDir: string, ...parts: string[]): Promise<Buffer
 
 function isMissing(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'ENOENT';
+}
+
+/** The objects of a probed list, or `undefined` when the file is not there or is not of the shape. */
+async function readOptional(exportDir: string, resource: string): Promise<unknown[] | undefined> {
+  try {
+    const parsed: unknown = JSON.parse((await readInside(exportDir, `undocumented_${resource}.json`)).toString('utf8'));
+    const objects = Array.isArray(parsed) ? parsed : (parsed as { objects?: unknown } | null)?.objects;
+    return Array.isArray(objects) ? objects : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function loadExtras(exportDir: string): Promise<ExportExtras> {
+  const assets = await readOptional(exportDir, 'Asset');
+  const keptOnly: Partial<Record<KeptOnlyResource, number>> = {};
+  for (const resource of KEPT_ONLY_RESOURCES) {
+    const rows = await readOptional(exportDir, resource);
+    if (rows !== undefined && rows.length > 0) keptOnly[resource] = rows.length;
+  }
+  return { keptOnly, ...(assets !== undefined && { assets: { assets, positions: (await readOptional(exportDir, 'AssetPos')) ?? [] } }) };
 }
 
 export async function loadExport(exportDir: string): Promise<ExportData> {
@@ -113,7 +150,7 @@ export async function loadExport(exportDir: string): Promise<ExportData> {
   } catch {
     // no files folder: every voucher is imported without a file and counted so
   }
-  return { rows, missing, unreadable, voucherFiles, invoiceFiles, orderFiles };
+  return { rows, missing, unreadable, voucherFiles, invoiceFiles, orderFiles, extras: await loadExtras(exportDir) };
 }
 
 export type FileCheck =

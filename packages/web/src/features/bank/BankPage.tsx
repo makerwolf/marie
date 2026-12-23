@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { LIST_FILTER_KEYS, listFiltersToSearch, parseListFilters, type ListFilterSearch, type ListFilters } from '../filters';
@@ -10,7 +10,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { BANK_FILTER_OPTIONS, BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankAccount, type BankView, type TxFilter } from './bankModel';
 import { useBankAccounts } from './bankQueries';
 import { isBatchOfXml } from './batchModel';
-import { BankConnectionPanel } from './BankConnection';
+import { BankConnectionPanel, useBankConnection } from './BankConnection';
 import { StatementBatchImport } from './StatementBatchImport';
 import { StatementImport, WarningList, type ImportSource } from './StatementImport';
 import { StatementList } from './StatementList';
@@ -104,9 +104,9 @@ function HeadStrip({ bankAccountId, currency }: { bankAccountId: string; currenc
 }
 
 /** The connection to the bank of one account; it reads the statements for the proposal of the first day. */
-function ConnectionSection({ account }: { account: BankAccount }) {
+function ConnectionSection({ id, hidden, account }: { id: string; hidden: boolean; account: BankAccount }) {
   const statements = useQuery(commandQuery('bank_statement.list', { bankAccountId: account.id }, 10_000));
-  return <BankConnectionPanel account={account} statements={statements.data?.statements} />;
+  return <BankConnectionPanel id={id} hidden={hidden} account={account} statements={statements.data?.statements} />;
 }
 
 /** "Bank": statements in, transactions to work through, one transaction beside the list. */
@@ -130,6 +130,14 @@ export function BankPage({ search }: { search: BankSearch }) {
   // A running import belongs to the account it started on: switching the account ends it instead of carrying it over.
   const shownAccountId = account?.id;
   useEffect(() => setFlow(undefined), [shownAccountId]);
+  // The block "Verbindung zur Bank" is closed unless the person opens it or the connection needs them. The choice belongs to
+  // one account. Opening by itself counts as open from then on: the block does not vanish under a person who has just renewed.
+  const connectionId = useId();
+  const connection = useBankConnection(shownAccountId);
+  const [connectionChoice, setConnectionChoice] = useState<{ accountId: string | undefined; open?: boolean }>({ accountId: shownAccountId });
+  if (connectionChoice.accountId !== shownAccountId) setConnectionChoice({ accountId: shownAccountId });
+  else if (connectionChoice.open === undefined && connection?.attention === true) setConnectionChoice({ accountId: shownAccountId, open: true });
+  const connectionShown = connectionChoice.accountId === shownAccountId && (connectionChoice.open ?? connection?.attention ?? false);
   const view: BankView = search.view ?? 'transactions';
   const filter: TxFilter = search.state ?? 'open';
 
@@ -300,27 +308,43 @@ export function BankPage({ search }: { search: BankSearch }) {
         title={t('nav.bank')}
         lead={t('bank.lead')}
         actions={
-          canWrite ? (
+          canWrite || connection !== undefined ? (
             <>
-              <input
-                ref={picker}
-                type="file"
-                accept={ACCEPT}
-                multiple
-                className="visually-hidden"
-                tabIndex={-1}
-                aria-hidden="true"
-                data-testid="statement-input"
-                onChange={(event) => {
-                  start(Array.from(event.target.files ?? []));
-                  event.target.value = '';
-                }}
-              />
-              <button ref={uploadButton} type="button" className="btn btn-primary" onClick={() => picker.current?.click()} data-testid="statement-upload">
-                <Icon name="download" />
-                <span>{t('bank.upload')}</span>
-              </button>
-              {canTransfer && <TaxAccountTransferButton />}
+              {canWrite && (
+                <>
+                  <input
+                    ref={picker}
+                    type="file"
+                    accept={ACCEPT}
+                    multiple
+                    className="visually-hidden"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    data-testid="statement-input"
+                    onChange={(event) => {
+                      start(Array.from(event.target.files ?? []));
+                      event.target.value = '';
+                    }}
+                  />
+                  <button ref={uploadButton} type="button" className="btn btn-primary" onClick={() => picker.current?.click()} data-testid="statement-upload">
+                    <Icon name="download" />
+                    <span>{t('bank.upload')}</span>
+                  </button>
+                  {canTransfer && <TaxAccountTransferButton />}
+                </>
+              )}
+              {connection !== undefined && (
+                <button
+                  type="button"
+                  className="btn"
+                  aria-expanded={connectionShown}
+                  aria-controls={connectionId}
+                  onClick={() => setConnectionChoice({ accountId: shownAccountId, open: !connectionShown })}
+                  data-testid="connection-toggle"
+                >
+                  {t('bankConn.title')}
+                </button>
+              )}
             </>
           ) : undefined
         }
@@ -348,8 +372,8 @@ export function BankPage({ search }: { search: BankSearch }) {
             <span>{t('bank.inactive')}</span>
           </Alert>
         )}
+        <ConnectionSection key={account.id} id={connectionId} hidden={!connectionShown} account={account} />
         <HeadStrip bankAccountId={account.id} currency={account.currency} />
-        <ConnectionSection key={account.id} account={account} />
         {note === 'one' && (
           <Alert kind="info" live={false}>
             <span>{t('bankImport.oneAtATime')}</span>

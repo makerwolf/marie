@@ -131,6 +131,10 @@ hr {
   flex-direction: column;
   gap: var(--space-4);
 }
+/* The `display` above would otherwise win over the `hidden` attribute. */
+.stack[hidden] {
+  display: none;
+}
 .stack-sm {
   display: flex;
   flex-direction: column;

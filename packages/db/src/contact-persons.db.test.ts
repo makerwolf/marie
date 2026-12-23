@@ -1,5 +1,5 @@
 /**
- * Contact persons and the e-invoice fields of a contact on PostgreSQL (migration 0114, ADR-0071): the stored rows, the search,
+ * Contact persons and the e-invoice fields of a contact on PostgreSQL (migration 0115, ADR-0071): the stored rows, the search,
  * the constraints and tenant isolation.
  */
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
