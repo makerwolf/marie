@@ -130,3 +130,38 @@ struct StatusPill: View {
         }
     }
 }
+
+/// MARIE's mark (packages/web/public/mark.svg): the M over a line, white on the accent colour.
+struct MarieMark: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let unit = min(proxy.size.width, proxy.size.height) / 64
+            ZStack {
+                RoundedRectangle(cornerRadius: 14 * unit, style: .continuous).fill(Theme.accent)
+                MarkShape.letter(unit: unit)
+                    .stroke(Theme.onAccent, style: StrokeStyle(lineWidth: 6 * unit, lineCap: .round, lineJoin: .round))
+                MarkShape.line(unit: unit)
+                    .stroke(Theme.onAccent.opacity(0.7), style: StrokeStyle(lineWidth: 3 * unit, lineCap: .round))
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The two strokes of the mark, in its 64-unit square.
+enum MarkShape {
+    static let letterPoints: [CGPoint] = [
+        CGPoint(x: 17, y: 42), CGPoint(x: 17, y: 17), CGPoint(x: 32, y: 34), CGPoint(x: 47, y: 17), CGPoint(x: 47, y: 42),
+    ]
+    static let linePoints: [CGPoint] = [CGPoint(x: 17, y: 51), CGPoint(x: 47, y: 51)]
+
+    static func letter(unit: CGFloat) -> Path { path(letterPoints, unit: unit) }
+    static func line(unit: CGFloat) -> Path { path(linePoints, unit: unit) }
+
+    private static func path(_ points: [CGPoint], unit: CGFloat) -> Path {
+        var path = Path()
+        path.addLines(points.map { CGPoint(x: $0.x * unit, y: $0.y * unit) })
+        return path
+    }
+}
