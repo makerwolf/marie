@@ -15,6 +15,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- **"Nächster Beleg" was missing after booking a receipt from the tab
+  "Bereit".** Receipts that are ready now count as well, after those in
+  review and in the inbox. When no other receipt waits, the window "Gebucht"
+  leads back to the list.
 - **Input in the editors of invoices and estimates went into the wrong
   field or was not saved.** After "Position hinzufügen" the cursor could
   jump back to the name of the line a moment later, so that an amount or a

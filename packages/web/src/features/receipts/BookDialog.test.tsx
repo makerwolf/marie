@@ -831,4 +831,39 @@ describe('fewer clicks: "Buchen" marks ready and opens the booking, "Buchen und 
     expect(await within(dialog).findByTestId('next-receipt')).toBeInTheDocument();
     expect(history.location.pathname).toBe('/receipts/r-1');
   });
+
+  it.each([
+    ['only receipts that are ready wait: the next of them', 'post-entry', ['r-1', 'r-2'], '/receipts/r-2'],
+    ['"Nur buchen", then "Nächster Beleg": the next one that is ready', 'post-only', ['r-1', 'r-2'], '/receipts/r-2'],
+    ['nothing waits: the done step leads to the list', 'post-entry', ['r-1'], '/receipts'],
+  ])('booking a receipt that is ready, %s', async (_, button, ids, target) => {
+    const all = [
+      { ...receipt('r-1', '2026-04-01', 'Alpha GmbH'), journalEntryId: 'e-draft', entries: [{ id: 'e-draft', status: 'draft', entryDate: '2026-04-01', sequenceNo: null }] },
+      receipt('r-2', '2026-05-15', 'Beta GmbH'),
+    ].filter((entry) => ids.includes(entry.id));
+    let posted = false;
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': (call) => ok(all.find((entry) => entry.id === call.body.id)),
+        // The booked receipt leaves the list of those that are ready.
+        'POST /api/commands/receipt.list': (call) => ok({ receipts: call.body.status === 'ready' ? all.filter((entry) => !(posted && entry.id === 'r-1')) : [] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok(derived),
+        'POST /api/commands/asset.classes': () => noAssets,
+        'POST /api/commands/journal.get': () => ok({ ...ENTRY, id: 'e-draft', status: 'draft' }),
+        'POST /api/commands/journal.post': () => {
+          posted = true;
+          return ok({ ...ENTRY, id: 'e-draft', status: 'posted', sequenceNo: 79 });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/receipts/r-1');
+    if (ids.length > 1) await screen.findByTestId('next');
+    await user.click(await screen.findByTestId('open-draft'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByTestId(button));
+    if (button === 'post-only') await user.click(await within(dialog).findByTestId('next-receipt'));
+    if (ids.length === 1) await user.click(await within(dialog).findByTestId('to-receipts'));
+    await waitFor(() => expect(history.location.pathname).toBe(target));
+  });
 });

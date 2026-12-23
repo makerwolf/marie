@@ -66,7 +66,7 @@ export function BookDialog({
   receipt: ReceiptDetail;
   /** The receipt has a draft entry from an earlier attempt: start at the preview. */
   existingDraft: string | undefined;
-  /** On to the next receipt; `booked` is the entry "Buchen und weiter" just posted (the next page names it). */
+  /** On to the next receipt, or to the list when there is none; `booked` is the entry "Buchen und weiter" just posted (the next page names it). */
   onNext: (booked?: { id: string; sequenceNo: number | null }) => void;
   nextAvailable: boolean;
 }) {
@@ -434,9 +434,13 @@ export function BookDialog({
       </div>
     ) : step === 'done' && draftId !== undefined ? (
       <div className="cluster">
-        {nextAvailable && (
+        {nextAvailable ? (
           <button type="button" className="btn btn-primary" onClick={() => onNext()} data-testid="next-receipt">
             {t('book.next')} <kbd>n</kbd>
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary" onClick={() => onNext()} data-testid="to-receipts">
+            {t('book.toReceipts')}
           </button>
         )}
         <Link to="/journal/$entryId" params={{ entryId: draftId }} className="btn" onClick={onClose}>

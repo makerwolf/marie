@@ -1944,7 +1944,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   width only. An old series whose numbers went past their width has the wider one as its format in the import, so a series set by hand with the
   narrower width is reported as `open_invoice_sequence_format_differs` and not moved (read from the code, no test).
 
+- The next receipt after a booking (built 2026-12-24, web only, no migration, ADR-0020 "The next receipt (2026-12-24)", `useNextReceipt.ts`):
+  receipts that are ready count too, after review and inbox; the place in the row is the one of the opening; without another receipt the done
+  step leads to the list ("Zu den Belegen"). The order is oldest first, not that of the list the person came from (its sort and filters
+  are not known to the page); a ready receipt that waits for its payment is offered too; at most 200 receipts per state are read.
+
 ## Waiting for the owner
+
+- The next receipt after a booking (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Book a receipt from the tab "Bereit": the preview should offer "Buchen und weiter", and after "Nur buchen"
+  the window "Gebucht" should offer "Nächster Beleg". Say whether the next one should follow the order of the list (newest first) instead, and whether
+  receipts that still wait for their payment are in the way.
 
 - Sorting the bank list (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On
   "Bank" click "Datum", "Name" and "Betrag" above the rows, each twice, also with a movement open. Say whether "Betrag" should rather ignore the

@@ -601,7 +601,8 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'book.done.title': 'Booked',
   'book.done.lead': 'Booked as entry {number}',
   'book.next': 'Next receipt',
-  'book.noNext': 'There is no further receipt to review.',
+  'book.noNext': 'No other receipt is waiting.',
+  'book.toReceipts': 'To the receipts',
   'book.toEntry': 'View the entry in the journal',
 
   'shortcuts.review.title': 'Reviewing a receipt',

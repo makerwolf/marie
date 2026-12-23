@@ -462,11 +462,15 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
    nach dem Zahltag richtet. Dann:
    - **Buchen und weiter** (Strg/⌘ Enter) bucht den Entwurf und öffnet gleich den nächsten Beleg; dort steht ganz oben
      **Der vorige Beleg (<Lieferant>) wurde gebucht, Buchung Nr. <Nummer>.** mit einem Link zur Buchung und dem Knopf
-     **Schließen** (beim nächsten Beleg oder nach dem Neuladen ist der Hinweis weg). Gibt es keinen weiteren Beleg, heißt der Knopf **Buchen** und führt zu Schritt 3.
+     **Schließen** (beim nächsten Beleg oder nach dem Neuladen ist der Hinweis weg). Wartet kein weiterer Beleg, heißt der Knopf **Buchen** und führt zu Schritt 3.
    - **Nur buchen** bucht den Entwurf und zeigt Schritt 3 (nur wenn es einen nächsten Beleg gibt).
    - **Entwurf verwerfen** löscht ihn; der Beleg bleibt bereit.
    - **Später entscheiden** schließt den Dialog und lässt den Entwurf stehen.
-3. **Gebucht**: **Gebucht als Buchung <Nummer>**, mit **Nächster Beleg** (`n`) und **Buchung im Journal ansehen**.
+3. **Gebucht**: **Gebucht als Buchung <Nummer>**, mit **Nächster Beleg** (`n`) und **Buchung im Journal ansehen**. Wartet kein
+   weiterer Beleg, steht dort statt **Nächster Beleg** der Knopf **Zu den Belegen**.
+
+Der nächste Beleg ist der, der in der Reihe nach diesem kommt: zuerst die Belege unter **Zu prüfen**, dann die im **Eingang**, dann
+die unter **Bereit**, jeweils der älteste zuerst. Haben Sie den Beleg unter **Bereit** geöffnet, geht es dort weiter.
 
 Klappt das Buchen nicht, bleibt der Entwurf bestehen (**Nicht gebucht**) und der Dialog verweist auf ihn
 (**Entwurf im Journal ansehen**). Ein Beleg mit Entwurf zeigt **Buchungsentwurf vorhanden**: Seine Angaben bleiben
