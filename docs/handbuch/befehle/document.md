@@ -50,7 +50,7 @@ Eingabe:
 
 ## document.send.defaults
 
-Read only: what sending an issued invoice, cancellation or estimate by e-mail would use by default: the contact's address, the subject and the text (by document type and language), the name of the attached PDF, and the warnings that must be acknowledged (acknowledgedWarnings) in document.send.
+Read only: what sending an issued invoice, cancellation or estimate by e-mail would use by default: the recipients (to, cc), the addresses that can be chosen (choices), the subject and the text (by document type and language), the name of the attached PDF, and the warnings that must be acknowledged (acknowledgedWarnings) in document.send. Recipients of an invoice or cancellation: to is the contact's address for e-invoices if it is an e-mail address (scheme EM), else the contact persons marked forInvoices, else the contact person the document names, else the contact's email; cc is the document's contact person when not among to. Of an estimate: to is the document's contact person, else the persons marked forEstimates, else the contact's email; no cc. Contact and persons are read as they are now; archived persons never count, the document's person included; the address a person had at the issue is not used. document.send does not apply these defaults by itself: pass to and cc.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -69,6 +69,14 @@ Eingabe:
 ```ts
 {
   to: string[];
+  cc: string[];
+  toSource: ("e_invoice_address" | "marked_persons" | "document_person" | "contact") | null;
+  choices: {
+    email: string;
+    label: string;
+    detail: string | null;
+    source: "e_invoice_address" | "contact" | "person";
+  }[];
   subject: string;
   body: string;
   attachmentName: string;

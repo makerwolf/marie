@@ -54,8 +54,9 @@ Findet die Liste nichts, steht **Keine Kontakte gefunden**.
    | **E-Rechnung**, **Referenz des Kunden** | Was der Kunde auf jeder Rechnung genannt haben möchte, etwa Leitweg-ID, Kostenstelle oder Lieferantennummer. |
    | **Notizen** | Freier Text, bis 2000 Zeichen. |
 
-   Die Adresse und die Referenz für E-Rechnungen werden beim Kontakt gespeichert. Rechnungen, die
-   E-Rechnung und der Versand verwenden sie noch nicht.
+   Die Adresse und die Referenz stehen auf neuen Rechnungen und in der E-Rechnung
+   ([Rechnungen](rechnungen.md#ansprechperson-und-ihre-referenz)). Ist die Adresse eine E-Mail-Adresse, schlägt der
+   [Versand per E-Mail](versand-per-e-mail.md#wer-vorgeschlagen-wird) sie für Rechnungen zuerst vor.
 
 7. **Speichern**. MARIE öffnet danach den Kontakt.
 
@@ -92,9 +93,9 @@ Eintrag Name oder Abteilung, Funktion, E-Mail-Adresse, Telefon, **Standard für:
 
 Im Entwurf einer [Rechnung](rechnungen.md#ansprechperson-und-ihre-referenz) oder eines [Angebots](angebote.md)
 wählen Sie eine Ansprechperson; sie steht dann als „z. Hd.“ auf dem Beleg. Die Häkchen **Rechnungen** und
-**Angebote** werden gespeichert, wählen aber noch niemanden von selbst aus, und der Versand verwendet die
-Ansprechpersonen noch nicht. Eine Ansprechperson, die ein Entwurf oder ein ausgestellter Beleg nennt, lässt
-sich nicht löschen, nur archivieren.
+**Angebote** wählen im Beleg niemanden aus; sie bestimmen, wen der
+[Versand per E-Mail](versand-per-e-mail.md#wer-vorgeschlagen-wird) vorschlägt. Eine Ansprechperson, die ein Entwurf oder
+ein ausgestellter Beleg nennt, lässt sich nicht löschen, nur archivieren.
 
 ## Prüfung der UID-Nummer
 
@@ -152,7 +153,6 @@ Siehe [befehle/contact.md](befehle/contact.md), [befehle/contact_person.md](befe
 
 - Es gibt keine Verknüpfung zwischen Kontakten. Beim Import aus sevdesk wird eine Person eines
   Unternehmens ein eigener Kontakt, keine Ansprechperson.
-- Der Versand verwendet die Ansprechpersonen und die Adresse für E-Rechnungen noch nicht.
 - Die Formatprüfung der UID-Nummer fragt nicht online nach (kein VIES).
 - Beim Import fehlt das Land (siehe oben); in der Importvorschau gibt es noch keine Zuordnung der
   Länder.
