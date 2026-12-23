@@ -98,6 +98,21 @@ export interface AssetCandidateRow {
   readonly date: string | null;
   readonly supplierName: string | null;
   readonly documentNumber: string | null;
+  /** What the old system's asset register said about the position (`import.set_asset_details`); null when nothing was stored. */
+  readonly oldSystem: AssetOldSystemDetails | null;
+}
+
+/** The details of the old system's asset register for a proposal. They prefill the form; nothing is booked from them. Money in minor units. */
+export interface AssetOldSystemDetails {
+  readonly designation: string | null;
+  readonly assetNumber: string | null;
+  readonly acquisitionDate: string | null;
+  readonly cost: number | null;
+  /** 0: written off at once. */
+  readonly usefulLifeYears: number | null;
+  readonly saleDate: string | null;
+  /** On the cut-over date of the import. */
+  readonly remainingValue: number | null;
 }
 
 /** The supplier of an asset by a contact of the organization. */
@@ -157,12 +172,24 @@ export interface AssetRepository {
   candidates(): Promise<readonly AssetCandidateRow[]>;
   /** Slice 4: the keys of the proposals a person dismissed. */
   dismissedCandidates(): Promise<ReadonlySet<string>>;
+  /** The stored details of the old asset register for those of the keys that have any. */
+  candidateDetails(keys: readonly string[]): Promise<ReadonlyMap<string, AssetOldSystemDetails>>;
+  /** Stores or replaces the details of one key. */
+  saveCandidateDetails(key: string, details: AssetOldSystemDetails): Promise<void>;
   dismissCandidate(key: string): Promise<void>;
   undismissCandidate(key: string): Promise<void>;
 }
 
 /** An empty register for tests that do not look at assets. */
 export class InMemoryAssetRepository implements AssetRepository {
+  readonly #details = new Map<string, AssetOldSystemDetails>();
+  candidateDetails(keys: readonly string[]): Promise<ReadonlyMap<string, AssetOldSystemDetails>> {
+    return Promise.resolve(new Map(keys.flatMap((key) => { const found = this.#details.get(key); return found === undefined ? [] : [[key, found] as const]; })));
+  }
+  saveCandidateDetails(key: string, details: AssetOldSystemDetails): Promise<void> {
+    this.#details.set(key, details);
+    return Promise.resolve();
+  }
   create(): Promise<FixedAsset> {
     return Promise.reject(new Error('InMemoryAssetRepository does not create assets.'));
   }

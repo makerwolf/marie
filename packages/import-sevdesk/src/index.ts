@@ -6,6 +6,8 @@ import { inspectFiles, loadExport } from './export-reader.js';
 import { buildPlan, PlanOptionsError, type ImportPlan, type PlanOptions } from './plan.js';
 
 export * from './runner-archive.js';
+export * from './asset-details.js';
+export * from './runner-assets.js';
 export * from './archive-plan.js';
 export * from './account-mapping.js';
 export * from './account-mapping-fill.js';

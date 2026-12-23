@@ -449,7 +449,7 @@ Eingabe:
 
 ## asset.take_over_candidates
 
-The proposals for assets taken over from the old system (ADR-0027 section 4): the voucher positions the old system marked as assets (reason position_asset) of the receipts the import brought in as booked (closed years), with a stable key, description, net cost, date, the supplier name and the receipt. `status`: open, taken_over (an asset was made with this key, `assetId`) or dismissed. Add the useful life and the remaining value and call asset.take_over with the key, or dismiss it (asset.dismiss_candidate: a low-value asset that was expensed at once). Asset positions of open imported years are not here (they go through the register like a purchase). Refused with assets_not_supported where the country module has no asset rules.
+The proposals for assets taken over from the old system (ADR-0027 section 4): the voucher positions the old system marked as assets (reason position_asset) of the receipts the import brought in as booked (closed years), with a stable key, description, net cost, date, the supplier name and the receipt, and where the old system had an asset register `oldSystem` with what it said. `status`: open, taken_over (an asset was made with this key, `assetId`) or dismissed. Add the useful life and the remaining value and call asset.take_over with the key, or dismiss it (asset.dismiss_candidate: a low-value asset that was expensed at once). Asset positions of open imported years are not here (they go through the register like a purchase). Refused with assets_not_supported where the country module has no asset rules.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -478,6 +478,15 @@ Record<string, unknown>
     documentNumber: string | null;
     status: "open" | "taken_over" | "dismissed";
     assetId: string | null;
+    oldSystem?: {
+      designation: string | null;
+      assetNumber: string | null;
+      acquisitionDate: string | null;
+      cost: number | null;
+      usefulLifeYears: number | null;
+      saleDate: string | null;
+      remainingValue: number | null;
+    };
   }[];
 }
 ```
