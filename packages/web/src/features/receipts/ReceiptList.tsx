@@ -13,8 +13,7 @@ import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFi
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import { ExtractionListHint } from '../extraction/ExtractionHint';
-import { DirectionChoice } from './DirectionChoice';
-import { ExtractionHintField } from './ExtractionHintField';
+import { DropZones } from './DropZones';
 import { RECEIPT_FILTER_OPTIONS, RECEIPT_TABS, SEARCH_MAX, fileMarkOf, missingOf, type ReceiptTab, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
@@ -30,6 +29,12 @@ const ACCEPT = 'application/pdf,image/png,image/jpeg,application/xml,text/xml,.p
 
 function hasFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+}
+
+/** The drop zone under an event, if the event is over one. */
+function zoneOf(target: EventTarget | null): ReceiptDirection | undefined {
+  const zone = target instanceof Element ? target.closest('[data-drop-direction]') : null;
+  return zone === null ? undefined : (zone.getAttribute('data-drop-direction') as ReceiptDirection);
 }
 
 function Row({ receipt, tabIndex, onFocusRow, marks, bySupply, withStatus }: { receipt: ReceiptListItem; tabIndex: 0 | -1; onFocusRow: () => void; marks: ReadonlyMap<string, number>; bySupply: boolean; withStatus: boolean }) {
@@ -252,7 +257,7 @@ function Items({ status, search, searchAll, filters, sort, onSort, offered, with
   );
 }
 
-/** The inbox: upload by button or by dropping files anywhere on the page, and the receipts by status. */
+/** The inbox: upload by button or by dropping files on one of two zones (expense, income), and the receipts by status. */
 export function ReceiptList({ status, search, filters, sort }: { status: ReceiptTab; search: string; filters: ListFilters; sort: ReceiptSort }) {
   const { t } = useI18n();
   const changeFilters = useRouteFilterChange('/receipts');
@@ -307,73 +312,80 @@ export function ReceiptList({ status, search, filters, sort }: { status: Receipt
   const canWrite = useCan('receipts:write');
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  // What the next files are uploaded as; the choice stays until the person changes it.
   const [withInquiry, setWithInquiry] = useState(false);
   const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry);
-  const [uploadDirection, setUploadDirection] = useState<ReceiptDirection>('expense');
-  // What the person says about the documents of the next upload (Belegerkennung): it goes with every file of that upload and is emptied after it.
-  const [uploadHint, setUploadHint] = useState('');
+  // What the files of the picker are uploaded as: set by the button that opened it.
+  const pickedAs = useRef<ReceiptDirection>('expense');
+  const pick = (direction: ReceiptDirection): void => {
+    pickedAs.current = direction;
+    picker.current?.click();
+  };
   const queue = useUploadQueue(() => {
     void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
   });
 
-  // Files that wait for the answer "one receipt or several?" (ADR-0065 section 6); the direction and the hint are those of the moment they were chosen.
-  const [asking, setAsking] = useState<{ files: File[]; direction: ReceiptDirection; hint: string } | undefined>(undefined);
+  // Files that wait for the answer "one receipt or several?" (ADR-0065 section 6); the direction is that of the moment they were chosen.
+  const [asking, setAsking] = useState<{ files: File[]; direction: ReceiptDirection } | undefined>(undefined);
   const askingRef = useRef(asking);
   askingRef.current = asking;
   const offer = useCallback(
-    (files: File[], hint: string): void => {
+    (files: File[], direction: ReceiptDirection): void => {
       if (asksAboutPages(files, usesTouch())) {
-        setAsking({ files, direction: uploadDirection, hint });
+        setAsking({ files, direction });
         return;
       }
-      queue.add(files, uploadDirection, hint);
-      setUploadHint('');
+      queue.add(files, direction);
     },
-    [queue.add, uploadDirection],
+    [queue.add],
   );
   const offerRef = useRef(offer);
   offerRef.current = offer;
 
-  // Files dropped anywhere on the page, not only on a drop zone: the page is the target.
+  // Files dragged anywhere over the page show the two zones, which cover the window; the zone of the drop says what the files are.
+  const [over, setOver] = useState<ReceiptDirection | undefined>(undefined);
+  const depth = useRef(0);
+  const endDrag = useCallback((): void => {
+    depth.current = 0;
+    setDragging(false);
+    setOver(undefined);
+  }, []);
   useEffect(() => {
     if (!canWrite) return;
-    let depth = 0;
     const enter = (event: DragEvent): void => {
       if (!hasFiles(event)) return;
-      depth += 1;
+      depth.current += 1;
       setDragging(true);
     };
-    const over = (event: DragEvent): void => {
-      if (hasFiles(event)) event.preventDefault();
+    const move = (event: DragEvent): void => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setOver(zoneOf(event.target));
     };
     const leave = (event: DragEvent): void => {
       if (!hasFiles(event)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) setDragging(false);
+      depth.current = Math.max(0, depth.current - 1);
+      if (depth.current === 0) endDrag();
     };
     const drop = (event: DragEvent): void => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      depth = 0;
-      setDragging(false);
+      endDrag();
       // A drop while the question is open changes nothing: the question is about the files it was opened with.
       if (askingRef.current !== undefined) return;
-      offerRef.current(Array.from(event.dataTransfer?.files ?? []), uploadHintRef.current);
+      // Before the zones are drawn a drop has none: it is an expense, the usual case.
+      offerRef.current(Array.from(event.dataTransfer?.files ?? []), zoneOf(event.target) ?? 'expense');
     };
     document.addEventListener('dragenter', enter);
-    document.addEventListener('dragover', over);
+    document.addEventListener('dragover', move);
     document.addEventListener('dragleave', leave);
     document.addEventListener('drop', drop);
     return () => {
       document.removeEventListener('dragenter', enter);
-      document.removeEventListener('dragover', over);
+      document.removeEventListener('dragover', move);
       document.removeEventListener('dragleave', leave);
       document.removeEventListener('drop', drop);
     };
-  }, [canWrite, queue.add, uploadDirection]);
-  const uploadHintRef = useRef(uploadHint);
-  uploadHintRef.current = uploadHint;
+  }, [canWrite, endDrag]);
 
   // Tabs: arrows move between them and open the tab (automatic activation: the list is only a query away).
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -406,13 +418,16 @@ export function ReceiptList({ status, search, filters, sort }: { status: Receipt
                 aria-hidden="true"
                 data-testid="file-input"
                 onChange={(event) => {
-                  offer(Array.from(event.target.files ?? []), uploadHint);
+                  offer(Array.from(event.target.files ?? []), pickedAs.current);
                   event.target.value = '';
                 }}
               />
-              <button type="button" className="btn btn-primary" onClick={() => picker.current?.click()}>
+              <button type="button" className="btn btn-primary" onClick={() => pick('expense')}>
                 <Icon name="download" />
                 <span>{t('receipts.upload')}</span>
+              </button>
+              <button type="button" className="btn" title={t('receipts.direction.income.hint')} data-testid="upload-income" onClick={() => pick('income')}>
+                <span>{t('receipts.upload.income')}</span>
               </button>
             </>
           ) : undefined
@@ -424,20 +439,13 @@ export function ReceiptList({ status, search, filters, sort }: { status: Receipt
         onCancel={() => setAsking(undefined)}
         onSend={(files, asOne) => {
           if (asking === undefined) return;
-          if (asOne) queue.addAsOne(files, asking.direction, asking.hint);
-          else queue.add(files, asking.direction, asking.hint);
+          if (asOne) queue.addAsOne(files, asking.direction);
+          else queue.add(files, asking.direction);
           setAsking(undefined);
-          setUploadHint('');
         }}
       />
-      {dragging && (
-        <div className={styles['drop']} role="presentation" data-testid="drop-overlay">
-          <p>{t('receipts.drop')}</p>
-        </div>
-      )}
+      {dragging && <DropZones over={over} onDismiss={endDrag} />}
       <div className="stack">
-        {canWrite && <DirectionChoice value={uploadDirection} onChange={setUploadDirection} />}
-        {canWrite && <ExtractionHintField value={uploadHint} onChange={setUploadHint} label={t('receipts.hint.upload.label')} help={t('receipts.hint.upload.help')} testId="upload-hint" />}
         <ExtractionListHint />
         <UploadPanel items={queue.items} onDismiss={queue.dismiss} onClear={queue.clearFinished} onAnswer={queue.setAnswer} onRead={queue.read} />
         <div role="tablist" aria-label={t('receipts.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
