@@ -25,8 +25,9 @@ import {
   type NonDeductibleTaxLine,
   type VatLine,
 } from '@marie/ledger';
-import { sql, type Kysely, type Selectable } from 'kysely';
+import { sql, type Kysely, type Selectable, type RawBuilder } from 'kysely';
 import { parseSafeInteger } from './connection.js';
+import { sortedAfter, sortedOrder, textSortSql, type SortKeyType } from './list-sort.js';
 import { translateDbError } from './errors.js';
 import type { AccountTable, Database, JournalEntryTable, JournalLineTable } from './schema.js';
 
@@ -135,6 +136,17 @@ function mirror(line: JournalLine): JournalLine {
     amount: -line.amount,
     ...(tax !== undefined && { tax: { ...tax, baseAmount: -tax.baseAmount, amount: -tax.amount } }),
     ...(original !== undefined && { original: { ...original, amount: -original.amount } }),
+  };
+}
+
+/** The value a journal entry is sorted by (`EntryFilter.sort`), as SQL over `journal_entry`. */
+function journalSortKey(sort: NonNullable<EntryFilter['sort']>): { key: RawBuilder<unknown>; type: SortKeyType } {
+  if (sort === 'date') return { key: sql`journal_entry.entry_date`, type: 'date' };
+  if (sort === 'number') return { key: sql`journal_entry.sequence_no::bigint`, type: 'bigint' };
+  if (sort === 'description') return { key: textSortSql(sql`journal_entry.description`), type: 'text' };
+  return {
+    key: sql`(SELECT max(t.total) FROM (SELECT sum(l.amount) AS total FROM journal_line l WHERE l.entry_id = journal_entry.id AND l.amount > 0 GROUP BY l.currency) t)::bigint`,
+    type: 'bigint',
   };
 }
 
@@ -669,10 +681,13 @@ export class PgLedgerRepository implements LedgerRepository {
   }
 
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
-    const byDate = filter.order === 'date';
+    const byDate = filter.sort === undefined && filter.order === 'date';
     const newest = filter.order === 'newest';
+    const descending = filter.order === 'newest' || filter.order === 'date';
+    const sorted = filter.sort === undefined ? undefined : journalSortKey(filter.sort);
     let query = this.#db.selectFrom('journal_entry').selectAll().limit(filter.limit);
-    query = byDate ? query.orderBy('entry_date', 'desc').orderBy('id', 'desc') : query.orderBy('id', newest ? 'desc' : 'asc');
+    if (sorted !== undefined) query = query.orderBy(sortedOrder(sorted.key, sql`journal_entry.id`, descending));
+    else query = byDate ? query.orderBy('entry_date', 'desc').orderBy('id', 'desc') : query.orderBy('id', newest ? 'desc' : 'asc');
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);
     if (filter.from !== undefined) query = query.where('entry_date', '>=', filter.from);
     if (filter.to !== undefined) query = query.where('entry_date', '<=', filter.to);
@@ -686,7 +701,11 @@ export class PgLedgerRepository implements LedgerRepository {
         sql<boolean>`exists (select 1 from journal_line l where l.entry_id = journal_entry.id and l.amount > 0 group by l.currency having sum(l.amount) >= ${from}${to === undefined ? sql`` : sql` and sum(l.amount) <= ${to}`})`,
       );
     }
-    if (filter.afterId !== undefined) {
+    if (filter.afterId !== undefined && sorted !== undefined) {
+      const found = await this.#db.selectFrom('journal_entry').select(sql<string | null>`${sorted.key}::text`.as('key')).where('id', '=', filter.afterId).executeTakeFirst();
+      if (found === undefined) return [];
+      query = query.where(sortedAfter(sorted.key, sorted.type, sql`journal_entry.id`, { key: found.key, id: filter.afterId }, descending));
+    } else if (filter.afterId !== undefined) {
       query = byDate
         ? query.where(sql<boolean>`(entry_date, id) < (select entry_date, id from journal_entry where id = ${filter.afterId})`)
         : query.where('id', newest ? '<' : '>', filter.afterId);

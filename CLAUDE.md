@@ -181,6 +181,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   form since 2026-12-19; four full runs passed after, the failure was not
   reproduced on purpose.
 
+- Tests of the invoice and estimate editors now and then found an amount of 0,00 after `save-state` said saved (2026-12-17 to 2026-12-23, thought
+  to be input lost by the editors). "Position hinzufügen" moved the focus to the name of the new line in a `setTimeout`; Playwright's `fill`
+  selects a field and then inserts the text where the focus is, so on a busy machine the price landed in the name ("Leistung1.000,00", price
+  empty). Shown on 2026-12-23 by delaying that timer; some 240 invoices with slow answers and slow pages lost nothing. A person could meet it too:
+  the editors move the focus without a timer since the same evening ("Typed input in the draft editors" in the backlog). The tests still wait for
+  `toBeFocused()` after `add-line`, which is no longer needed. That the older cases (a discount, the second line) had this cause is likely, not shown.
+
 ## After moving the repository to another folder
 
 - `git worktree prune` (old agent worktrees under `.claude/worktrees/` point
@@ -1888,6 +1895,25 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file with the field; issued documents do not change. Not seen by eye, the frame handles not in a browser; no e2e; the sentences were not
   read by the owner.
 
+- Sorting the bank list (built 2026-12-23, no migration, `sort` of `bank_transaction.list`: date, name, amount; web: `bankSort.ts`, the shared
+  `lib/listSort.ts` and `ui/SortButton.tsx`, used by the receipt list too): amounts signed, so the largest debit stands last; the name is the
+  counterparty, else its IBAN; no button for the state (the filter "Stand" does that); three more stops for Tab above the rows. On a list wider
+  than 64rem a row with a proposal beside it is narrower, so its amount does not stand under "Betrag". The proposals above the list and
+  "Alle ansehen und buchen" keep their own order. Seen in e2e screenshots with three invented movements; the handbook sentences were not read by
+  the owner.
+
+- Sorting invoices, estimates, journal and contacts (built 2026-12-23, no migration, `sort` and `order` of `invoice.list`, `estimate.list`,
+  `archived_invoice.list`, `journal.list`, `contact.list`; `packages/core/src/list-sort.ts` and its twin `packages/db/src/list-sort.ts`; web:
+  `ui/SortHeader.tsx`, `<list>Sort.ts`): the buttons are the column headers (the journal on a phone has a line above the rows); document numbers
+  by their value (RE-2026-9 before RE-2026-10); a missing value last both ways, except the default order by payment date (unpaid first, as
+  before). The order of contacts by name is folded now (accents, case) and no longer that of the database's collation. Amounts without
+  conversion; a journal entry in several currencies counts with its largest debit total; no button for the state and the roles. The number,
+  open amount and payment date are computed per row without an index; not measured with many documents. On a phone the tables of invoices,
+  estimates and contacts scroll sideways, so the right columns' buttons are reached by scrolling. PostgreSQL's `unaccent` folds some letters (ø, æ)
+  that the in-memory stores do not. Items, series and inquiries have no sort buttons.
+  Seen in e2e screenshots with invented data; the
+  handbook sentences were not read by the owner.
+
 - Review before 2026.12.0-alpha.7 (2026-12-23, two read-only passes over the changes since alpha.6; nothing held the release back). Open, read from
   the code only: an invoice issued before this release, reopened and issued again without a change, is no longer refused with `nothing_changed`
   (the new fields `invoiceContactName` and `electronicAddress` are missing in the old snapshots), so a revision with the same content is made;
@@ -1910,7 +1936,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   In the first of two full e2e runs after the fix `bank-settle.spec.ts` "case 8" failed its phone accessibility check (`target-size` of the primary
   button, load average above 20); it passed with the file alone and in the second run: not looked into.
 
+- A counter wider than its pattern (fixed 2026-12-23, migration 0118): the SQL function `number_format` cut the counter to N digits of `{seq:N}`
+  (`lpad`), while the preview named the whole number. Issuing failed with `number_conflict`, or gave out the cut number silently where it was free:
+  likely after an import, whose takeover proposes `{seq:1}` when the old next number has one digit and no older number fits. Nothing searches for
+  documents issued with a cut number (they keep it); this counts them, read only: `SELECT count(*) FROM document WHERE sequence_value IS NOT NULL AND
+  position(sequence_value::text IN number) = 0`. The length limit of a number (40 characters in Austria) is checked for a counter that fills its
+  width only. An old series whose numbers went past their width has the wider one as its format in the import, so a series set by hand with the
+  narrower width is reported as `open_invoice_sequence_format_differs` and not moved (read from the code, no test).
+
 ## Waiting for the owner
+
+- Sorting the bank list (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On
+  "Bank" click "Datum", "Name" and "Betrag" above the rows, each twice, also with a movement open. Say whether "Betrag" should rather ignore the
+  sign (largest movement first, whether in or out). The same steps bring the sorting of invoices (with "Archiv"), estimates, journal and
+  contacts: click the column headers there, change the tab (the sort must stay), and look at the journal on the phone.
 
 - Information block at the bottom (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. In a layout with the "Belegdaten" at a free position choose "Vertikale Ausrichtung: Unten", look at the

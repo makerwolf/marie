@@ -608,6 +608,11 @@ legend {
 }
 
 /* Tables and numbers */
+/* A header that only a screen reader reads stays inside its cell: without this it widens the page beside a table that scrolls sideways. */
+.table-wrap th:has(> .visually-hidden) {
+  position: relative;
+}
+
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--line);

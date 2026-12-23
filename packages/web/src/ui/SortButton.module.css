@@ -1,0 +1,53 @@
+/* The button over a column of a sortable list; where it stands is up to the list. */
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  /* The label, not the edge of the button, stands over the text of the column. */
+  margin-inline: calc(-1 * var(--space-2));
+}
+
+.sortButton:hover {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.sortButton[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 650;
+}
+
+/* In a table header: the weight of the header (no column changes its width), the arrow's place always there. */
+th .sortButton {
+  font-weight: inherit;
+}
+
+th .sortButton[data-active='true'] {
+  color: var(--text);
+}
+
+/* Numbers stand at the right edge, so does their label: the arrow comes before it. */
+:global(th.num) .sortButton {
+  flex-direction: row-reverse;
+}
+
+.arrowSlot {
+  display: inline-flex;
+  align-items: center;
+  width: 14px;
+}
+
+/* A line of text without width: before a number's label the slot comes first and gives the button its baseline. */
+.arrowSlot::before {
+  content: '\200b';
+}

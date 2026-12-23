@@ -173,6 +173,41 @@
   gap: var(--space-3);
 }
 
+/* The sort buttons over the rows, with the columns and paddings of .txRow (and the 1px border of the list). */
+.sortWrap {
+  container-type: inline-size;
+  margin-bottom: calc(-1 * var(--space-2));
+}
+
+.sortBar {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) 9.5rem 9rem;
+  gap: var(--space-4);
+  align-items: center;
+  padding: 0 calc(var(--space-4) + 1px);
+}
+
+.sortLabel {
+  display: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.sort-date {
+  grid-column: 1;
+}
+
+.sort-name {
+  grid-column: 2;
+  justify-self: start;
+}
+
+/* The third column, the state, has no button. */
+.sort-amount {
+  grid-column: 4;
+  justify-self: end;
+}
+
 .txList {
   container-type: inline-size;
   list-style: none;
@@ -471,6 +506,17 @@
 }
 
 @container (max-width: 44rem) {
+  .sortBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-5);
+    padding: 0 var(--space-2);
+  }
+
+  .sortLabel {
+    display: inline;
+  }
+
   .txRow {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:

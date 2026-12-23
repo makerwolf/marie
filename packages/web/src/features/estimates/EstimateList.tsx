@@ -13,6 +13,9 @@ import { todayIso } from '../../i18n/format';
 import styles from '../invoices/Invoices.module.css';
 import { RowTitle } from '../invoices/RowTitle';
 import { MoreButton } from '../../ui/MoreButton';
+import { SortHeader } from '../../ui/SortHeader';
+import { useSortNavigation } from '../../lib/useSortNavigation';
+import { estimateSort, type EstimateSort, type EstimateSortKey } from './estimateSort';
 
 export const ESTIMATE_TABS = ['draft', 'issued', 'accepted', 'declined', 'expired'] as const;
 export type EstimateTab = (typeof ESTIMATE_TABS)[number];
@@ -24,12 +27,15 @@ type Row = CommandOutput<'estimate.list'>['documents'][number];
 export const ESTIMATE_FILTER_OPTIONS: ListFilterOptions = { amount: true };
 
 /** Estimates by state; "Abgelaufen" is a filter the server derives from the validity, not a state. */
-export function EstimateList({ tab, search, filters }: { tab: EstimateTab; search: string; filters: ListFilters }) {
+export function EstimateList({ tab, search, filters, sort = estimateSort.defaultSort }: { tab: EstimateTab; search: string; filters: ListFilters; sort?: EstimateSort }) {
   const { t, money, date } = useI18n();
   const navigate = useNavigate();
   const changeFilters = useRouteFilterChange('/estimates');
   const params = filterParams(filters, []);
   const filterSearch = listFiltersToSearch(filters);
+  // The sort goes along with every change of tab, filter and search.
+  const sortSearch = estimateSort.toSearch(sort);
+  const toSort = useSortNavigation('/estimates');
   const barOptions: ListFilterBarOptions = { ...ESTIMATE_FILTER_OPTIONS, dateLabel: t('estimates.filter.dateLabel') };
   const canWrite = useCan('estimates:write');
   const [query, setQuery] = useState(search);
@@ -47,10 +53,10 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
   const ids = withInquiry ? open.data?.ids : undefined;
   const list = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'estimate.list', 'pages', tab, searched, params, ids ?? null],
+    queryKey: ['command', 'estimate.list', 'pages', tab, searched, params, ids ?? null, sort],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...params, ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...estimateSort.params(sort), ...params, ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -65,7 +71,7 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? ESTIMATE_TABS.length - 1 : (Math.max(current, 0) + delta + ESTIMATE_TABS.length) % ESTIMATE_TABS.length;
     const value = ESTIMATE_TABS[next] as EstimateTab;
-    void navigate({ to: '/estimates', search: { ...(value !== 'issued' && { tab: value }), ...(search !== '' && { q: search }), ...filterSearch } }).then(() => document.getElementById(`estimates-tab-${value}`)?.focus());
+    void navigate({ to: '/estimates', search: { ...(value !== 'issued' && { tab: value }), ...(search !== '' && { q: search }), ...filterSearch, ...sortSearch } }).then(() => document.getElementById(`estimates-tab-${value}`)?.focus());
   };
 
   const onRowKey = (event: KeyboardEvent<HTMLTableSectionElement>): void => {
@@ -77,6 +83,10 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
     event.preventDefault();
     links[next]?.focus();
   };
+
+  const header = (key: EstimateSortKey, label: string, numeric = false) => (
+    <SortHeader sortKey={key} label={label} numeric={numeric} active={sort.key === key} dir={sort.dir} onClick={() => toSort(estimateSort.toSearch(estimateSort.click(sort, key)))} />
+  );
 
   return (
     <>
@@ -102,7 +112,7 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
               aria-controls="estimates-panel"
               tabIndex={value === tab ? 0 : -1}
               to="/estimates"
-              search={{ ...(value !== 'issued' && { tab: value }), ...(query.trim() !== '' && { q: query.trim() }), ...filterSearch }}
+              search={{ ...(value !== 'issued' && { tab: value }), ...(query.trim() !== '' && { q: query.trim() }), ...filterSearch, ...sortSearch }}
               className={styles['tab']}
               data-active={value === tab}
             >
@@ -143,13 +153,11 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
                 <caption className="visually-hidden">{t(`estimates.tab.${tab}`)}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">{t('estimates.col.number')}</th>
-                    <th scope="col">{t('estimates.col.customer')}</th>
-                    <th scope="col">{t('estimates.col.date')}</th>
-                    <th scope="col">{t('estimates.col.validUntil')}</th>
-                    <th scope="col" className="num">
-                      {t('estimates.col.gross')}
-                    </th>
+                    {header('number', t('estimates.col.number'))}
+                    {header('name', t('estimates.col.customer'))}
+                    {header('date', t('estimates.col.date'))}
+                    {header('validUntil', t('estimates.col.validUntil'))}
+                    {header('amount', t('estimates.col.gross'), true)}
                   </tr>
                 </thead>
                 <tbody ref={body} onKeyDown={onRowKey}>
@@ -180,7 +188,7 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
               </table>
             </div>
           )}
-          {list.hasNextPage && (
+          {list.hasNextPage && !list.isPlaceholderData && (
             <div>
               <MoreButton query={list} label={t('estimates.more')} />
             </div>

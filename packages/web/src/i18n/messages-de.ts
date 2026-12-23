@@ -92,6 +92,9 @@ export const de = {
   ...mailDe,
   // --- common
   'common.close': 'Schließen',
+  'sort.label': 'Sortieren nach',
+  'sort.asc': 'aufsteigend',
+  'sort.desc': 'absteigend',
   'common.loading': 'Wird geladen …',
   'common.yes': 'Ja',
   'common.no': 'Nein',
@@ -259,7 +262,7 @@ export const de = {
 
   // --- journal
   'journal.title': 'Journal',
-  'journal.lead': 'Alle Buchungen, nach Buchungsdatum geordnet: das späteste zuerst.',
+  'journal.lead': 'Alle Buchungen mit Datum, Beschreibung und Betrag.',
   'journal.caption': 'Buchungen',
   'journal.filter.label': 'Anzeigen',
   'journal.filter.all': 'Alle',

@@ -306,7 +306,7 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
     defineCommand({
       name: 'journal.list',
       description:
-        'List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. `amountFrom`/`amountTo` (minor units, inclusive) keep entries whose debit total in any one currency lies in the range (filtered before paging). Page with afterId. Each entry carries what it is worth ' +
+        'List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. `amountFrom`/`amountTo` (minor units, inclusive) keep entries whose debit total in any one currency lies in the range (filtered before paging). With sort the list is ordered by a column instead: date, number (the sequence number, a draft has none), description (as text without case and accents, empty counts as missing) or amount (the largest debit total in any one currency, not converted); order then only gives the direction (oldest: ascending; newest and date: descending), a missing value comes last in both directions and ties go by id. Page with afterId. Each entry carries what it is worth ' +
         '(debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt).',
       input: z.object({
         status: entryStatus.optional(),
@@ -318,6 +318,7 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest', 'date']).default('oldest'),
+        sort: z.enum(['date', 'number', 'description', 'amount']).optional(),
       }),
       output: z.object({ entries: z.array(listItemOutput), nextAfterId: id.nullable() }),
       scope: 'ledger:read',
@@ -333,6 +334,7 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
           ...(input.amountTo !== undefined && { amountTo: input.amountTo }),
           ...(input.afterId !== undefined && { afterId: input.afterId }),
           order: input.order,
+          ...(input.sort !== undefined && { sort: input.sort }),
         });
         const totals = await repository(context).debitTotals(entries.map((entry) => entry.id));
         return {

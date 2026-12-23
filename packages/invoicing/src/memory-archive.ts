@@ -1,5 +1,5 @@
 /** The invoice archive in memory, for tests and the in-memory server. */
-import { searchAmountOf } from '@marie/core';
+import { naturalSortKey, searchAmountOf, sortedPage, textSortKey } from '@marie/core';
 import type { ImportRepository } from '@marie/ledger';
 import { DOCUMENT_SOURCE_KIND, type ArchivedInvoice, type ArchivedInvoiceQuery, type ArchivedInvoiceRepository, type NewArchivedInvoice } from './archive.js';
 import { foldInvoicingSearch as fold } from './memory.js';
@@ -91,6 +91,16 @@ export function createInMemoryArchive(options: MemoryArchiveOptions = {}): InMem
       for (const row of rows.values()) {
         const full = await named(row);
         if (matches(full, query) && !((await options.isDocument?.(row.id)) ?? false)) found.push(full);
+      }
+      const sortBy = query.sort ?? 'date';
+      const descending = query.order !== 'oldest';
+      if (sortBy !== 'date' || !descending) {
+        const keyOf = (row: ArchivedInvoice) => (sortBy === 'date' ? row.issueDate : sortBy === 'amount' ? row.grossTotal : sortBy === 'number' ? naturalSortKey(row.number) : textSortKey(row.contactName ?? row.customerName));
+        const stored = query.afterId === undefined ? undefined : rows.get(query.afterId);
+        if (query.afterId !== undefined && stored === undefined) return { rows: [], total: found.length };
+        const cursor = stored === undefined ? undefined : await named(stored);
+        const keyed = found.map((row) => ({ id: row.id, key: keyOf(row), row }));
+        return { rows: sortedPage(keyed, { descending, limit: query.limit, after: cursor === undefined ? undefined : { id: cursor.id, key: keyOf(cursor) } }), total: found.length };
       }
       found.sort((a, b) => (a.issueDate !== b.issueDate ? (a.issueDate < b.issueDate ? 1 : -1) : a.id < b.id ? 1 : -1));
       let start = 0;

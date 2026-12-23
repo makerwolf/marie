@@ -199,6 +199,12 @@ export interface EntryFilter {
    * previous page and the position is the stable pair (entry date, id).
    */
   readonly order?: 'oldest' | 'newest' | 'date';
+  /**
+   * Sorted by a column instead: `order` then only says the direction (`oldest` ascending, `newest` and `date` descending). `number` is the sequence number
+   * (a draft has none), `description` as text (empty is missing), `amount` the largest debit total of the entry in any one currency. A missing value comes
+   * last in both directions, ties go by id in the direction of the order.
+   */
+  readonly sort?: 'date' | 'number' | 'description' | 'amount';
   /** Only entries of this source type, and of this source record (`sourceId`). */
   readonly sourceType?: EntrySourceType;
   readonly sourceId?: string;

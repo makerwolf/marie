@@ -4,6 +4,15 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ## Unreleased
 
+### New
+
+- The list of bank movements can be sorted by date, name or amount.
+  `bank_transaction.list` takes `sort`.
+- The lists of invoices (with the archive), estimates, journal entries and
+  contacts can be sorted by their columns. `invoice.list`, `estimate.list`,
+  `archived_invoice.list`, `journal.list` and `contact.list` take `sort` and
+  `order`.
+
 ### Fixed
 
 - **Input in the editors of invoices and estimates went into the wrong
@@ -13,6 +22,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   And a change of a line's description at the very moment of a save could
   be shown as saved without being stored. If you have drafts written in a
   hurry, look at the names and amounts of their lines before you issue them.
+- **A document number is no longer cut when the counter outgrows its
+  pattern** (migration 0118): with `{seq:4}` the number after 9999 is 10000,
+  with `{seq:1}` the number after 9 is 10. Before, the counter lost its last
+  digits (`RE-2026-1000` for 10000), so issuing an invoice, an estimate or a
+  cancellation failed with `number_conflict`, or gave out the cut number once
+  where it was still free. Documents issued before keep their number.
+- The list of contacts was wider than a phone screen because of a header only
+  screen readers read.
 
 ## 2026.12.0-alpha.7 (2026-12-23)
 
