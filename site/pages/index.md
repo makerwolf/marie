@@ -24,7 +24,7 @@ titleTemplate: MARIE · Open-Source-Buchhaltung für Selbständige
 
 <p class="m-status"><strong>Stand: Alpha, nicht für die echte Buchhaltung bereit.</strong> Der größte Teil der ersten Phase (Österreich) ist gebaut und mit Testdaten geprüft. Nichts hier wurde von einer Steuerberaterin oder einem Steuerberater geprüft. MARIE ist keine Steuerberatung.</p>
 
-<Shot name="uebersicht" alt="Die Übersicht von MARIE: was noch einzurichten ist, was zu tun ist und der Stand der Umsatzsteuer" />
+<Shot name="uebersicht" alt="Die Übersicht von MARIE: was noch einzurichten ist und was heute offen ist" />
 
 </section>
 
