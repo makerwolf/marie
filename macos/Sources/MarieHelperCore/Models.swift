@@ -18,7 +18,9 @@ public enum MarieAction: String, CaseIterable, Sendable {
 
     public func isAvailable(in environment: MarieEnvironment) -> Bool {
         switch self {
-        case .migrate, .start, .stop, .restart, .status, .logs: true
+        case .start, .stop, .restart, .status, .logs: true
+        // A remote installation gets its migrations with "ship": `marie up` there applies only what its image already holds.
+        case .migrate: environment != .remoteProduction
         case .buildWeb: environment == .development
         case .update: environment != .development
         case .ship: environment == .remoteProduction

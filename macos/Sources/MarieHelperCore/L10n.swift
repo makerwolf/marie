@@ -18,6 +18,9 @@ public struct L10n: Sendable {
         }
     }
 
+    /// The button of the panel; `name(.ship, …)` is the long form of the confirmation and the output.
+    public var shipShort: String { t("Senden (ship)", "Ship") }
+
     public func name(_ action: MarieAction, in environment: MarieEnvironment) -> String {
         switch action {
         case .migrate:

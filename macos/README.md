@@ -25,7 +25,7 @@ installation folder; remote commands run as
 
 | Action | Development | Production (local) | Production (remote) |
 |---|---|---|---|
-| Migration | `pnpm db:up && pnpm db:migrate` | `marie up` | `marie up` |
+| Migration | `pnpm db:up && pnpm db:migrate` | `marie up` | (none: "ship" brings the migrations) |
 | Start | port check, `pnpm db:up`, `MARIE_WEB_DIR=packages/web/dist pnpm server` | `marie up` | `marie up` |
 | Stop | SIGTERM to the process listening on the port of the URL | `marie down` | `marie down` |
 | Restart | stop, wait for the port (15 s), start | `marie down`, `marie up` | `marie down`, `marie up` |
@@ -35,6 +35,7 @@ installation folder; remote commands run as
 | Aktualisieren | | `marie update` | `marie update` |
 | Senden (ship) | | | `deploy/proxmox/ship.sh <host>` with `MARIE_TARGET_DIR=<folder>` |
 
+"Senden (ship)" is the prominent button of the remote installation and stands where the other two have "Migration".
 Stop, restart, update and ship of a production installation ask first. "Status" in the panel is
 `GET <url>/api/health`, every 10 seconds.
 
