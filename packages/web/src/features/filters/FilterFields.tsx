@@ -201,10 +201,13 @@ function CustomDays({ value, onChange }: { value: ListFilters; onChange: (next: 
   const to = readDay(toText);
   const unreadable = (text: string, day: IsoDate | undefined): boolean => text.trim() !== '' && day === undefined;
   const reversed = from !== undefined && to !== undefined && to < from;
-  const commit = (): void => {
-    if (unreadable(fromText, from) || unreadable(toText, to) || reversed) return;
+  const take = (from: IsoDate | undefined, to: IsoDate | undefined): void => {
+    if (from !== undefined && to !== undefined && to < from) return;
     const next: Period = { kind: 'custom', ...(from !== undefined && { from }), ...(to !== undefined && { to }) };
     if (!periodsEqual(next, value.period)) onChange({ ...value, period: next });
+  };
+  const commit = (): void => {
+    if (!unreadable(fromText, from) && !unreadable(toText, to)) take(from, to);
   };
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Enter') {
@@ -212,13 +215,37 @@ function CustomDays({ value, onChange }: { value: ListFilters; onChange: (next: 
       commit();
     }
   };
+  // "von" and "bis" stand beside the field, so that the row keeps one height; a screen reader hears "Zeitraum von".
+  const dayLabel = (side: 'from' | 'to') => (
+    <>
+      <span className="visually-hidden">{t('filters.period.label')}</span>{' '}
+      {t(`filters.period.${side}`)}
+    </>
+  );
   return (
     <div className={styles['dates']} onBlur={commit} onKeyDown={onKeyDown}>
       <div className={styles['item']}>
-        <DateField label={t('filters.period.from')} text={fromText} onTextChange={setFromText} />
+        <DateField
+          label={dayLabel('from')}
+          text={fromText}
+          onTextChange={setFromText}
+          picker
+          onPick={(iso) => {
+            if (!unreadable(toText, to)) take(iso, to);
+          }}
+        />
       </div>
       <div className={styles['item']}>
-        <DateField label={t('filters.period.to')} text={toText} onTextChange={setToText} error={reversed ? t('filters.period.error.order') : undefined} />
+        <DateField
+          label={dayLabel('to')}
+          text={toText}
+          onTextChange={setToText}
+          error={reversed ? t('filters.period.error.order') : undefined}
+          picker
+          onPick={(iso) => {
+            if (!unreadable(fromText, from)) take(from, iso);
+          }}
+        />
       </div>
     </div>
   );

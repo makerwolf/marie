@@ -1,0 +1,118 @@
+/* The calendar of a date field: a button inside the input, the days in a panel fixed to the window. */
+.root {
+  position: relative;
+}
+
+.root > :global(.input) {
+  padding-right: var(--tap);
+}
+
+.trigger {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.trigger:hover,
+.trigger[aria-expanded='true'] {
+  color: var(--text);
+}
+
+.trigger:disabled {
+  display: none;
+}
+
+.panel {
+  position: fixed;
+  z-index: 40;
+  width: 20rem;
+  max-width: calc(100vw - 1rem);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+}
+
+.month {
+  flex: 1 1 auto;
+  font-weight: 600;
+  text-align: center;
+}
+
+.step,
+.day {
+  display: grid;
+  place-items: center;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.step {
+  width: 2.25rem;
+}
+
+.step:hover,
+.day:hover {
+  background: var(--surface-sunken);
+}
+
+.grid {
+  width: 100%;
+  margin: var(--space-2) 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.grid th {
+  padding: var(--space-1) 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-align: center;
+}
+
+.grid td {
+  padding: 0;
+}
+
+.day {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.outside {
+  color: var(--text-muted);
+}
+
+/* Today has a frame, the chosen day a fill and bold figures: not colour alone. */
+.day[aria-current='date'] {
+  border-color: var(--line-strong);
+}
+
+.grid td[aria-selected='true'] > .day {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 700;
+}

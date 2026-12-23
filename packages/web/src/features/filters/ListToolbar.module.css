@@ -12,9 +12,15 @@
   gap: var(--space-3);
 }
 
+/* A message under a date must not push the other controls of the row down. */
+.row:has(:global(.field-error)),
+.row:has(:global(.field-error)) > .period {
+  align-items: flex-start;
+}
+
 .search {
   position: relative;
-  flex: 1 1 18rem;
+  flex: 1 1 16rem;
   min-width: 12rem;
 }
 
