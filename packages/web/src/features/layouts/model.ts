@@ -17,6 +17,8 @@ export interface FreeFrame extends FreePoint {
 }
 
 /** `DocumentLayoutV1` of the server (packages/einvoice), written out here because the web app does not import that package. */
+export type ColumnAlign = 'left' | 'center' | 'right';
+
 export interface Layout {
   readonly schemaVersion: 1;
   readonly page: { readonly marginMm: number };
@@ -30,7 +32,7 @@ export interface Layout {
   readonly infoBlock?: InfoBlock;
   readonly table: { readonly columns: readonly string[] };
   readonly payment: { readonly scanToPayPlace: Side };
-  readonly footer: { readonly columns: readonly (readonly FooterItem[])[]; readonly columnFrames?: readonly (FreeFrame | null)[]; readonly onEveryPage: boolean; readonly pageNumbers: boolean };
+  readonly footer: { readonly columns: readonly (readonly FooterItem[])[]; readonly columnFrames?: readonly (FreeFrame | null)[]; readonly columnAlign?: readonly (ColumnAlign | null)[]; readonly onEveryPage: boolean; readonly pageNumbers: boolean };
   readonly followingPages: { readonly logo: boolean };
   /** Per document kind (invoice, estimate, cancellation, advance, final): the table columns that differ from the base (ADR-0050 slice 5). */
   readonly deviations?: Readonly<Record<string, { readonly table?: { readonly columns: readonly string[] } }>>;
@@ -176,10 +178,21 @@ export function withColumnFrames(footer: Layout['footer'], frames: readonly (Fre
   return padded.every((frame) => frame === null) ? rest : { ...rest, columnFrames: padded };
 }
 
-/** The footer with new columns and the frames carried along: `frameOrder` says, per new column, which old column it was (undefined: a new, empty one). */
-export function withColumns(footer: Layout['footer'], columns: Layout['footer']['columns'], frameOrder: readonly (number | undefined)[]): Layout['footer'] {
-  const frames = frameOrder.map((from) => (from === undefined ? null : columnFrameOf(footer, from)));
-  return withColumnFrames({ ...footer, columns }, frames);
+/** The alignment a column is printed with: the chosen one, else left in its place and the anchor side in a free frame. */
+export const columnAlignOf = (footer: Layout['footer'], index: number): ColumnAlign => footer.columnAlign?.[index] ?? columnFrameOf(footer, index)?.anchor ?? 'left';
+
+/** The footer with new column alignments, one per column (padded with null). Without any chosen one the key is left out. */
+export function withColumnAligns(footer: Layout['footer'], aligns: readonly (ColumnAlign | null)[]): Layout['footer'] {
+  const { columnAlign: _drop, ...rest } = footer;
+  const padded = footer.columns.map((_, index) => aligns[index] ?? null);
+  return padded.every((align) => align === null) ? rest : { ...rest, columnAlign: padded };
+}
+
+/** The footer with new columns, their frames and alignments carried along: `order` says, per new column, which old column it was (undefined: a new, empty one). */
+export function withColumns(footer: Layout['footer'], columns: Layout['footer']['columns'], order: readonly (number | undefined)[]): Layout['footer'] {
+  const frames = order.map((from) => (from === undefined ? null : columnFrameOf(footer, from)));
+  const aligns = order.map((from) => (from === undefined ? null : (footer.columnAlign?.[from] ?? null)));
+  return withColumnAligns(withColumnFrames({ ...footer, columns }, frames), aligns);
 }
 
 /** What the editor changes: the layout data and its files (stored file ids, or none): the logo and the letter paper of the first and of the following pages. */

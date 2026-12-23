@@ -822,3 +822,18 @@ lit i UStG), so a layout whose footer lacks it keeps it in the block.
 - Limits: the footer counts as showing the field even when it is cut off by the footer limit or a free frame drops the line; a layout sent by an agent
   to `layout.preview` without the field draws the old block until it is stored; a draft reopened after the layout changed shows the new block; the
   database test of `layouts.db.test.ts` was not run (no Docker daemon in the session); not seen by eye.
+
+## As built (2026-12-23, alignment of a footer column)
+
+The owner's wish: left column left, middle column centred, right column right. `footer.columnAlign` is an optional list with one entry per column
+(`left`, `center`, `right` or null), with the shape rules of `columnFrames`. Null or no entry draws as before (left in its place, the anchor side in a
+free frame); a set value wins in both cases, the frame stays where it is. No migration and no new schema version: a layout without the field gives the
+same bytes. The editor has a select "Ausrichtung" per column that shows the effective value and writes only the column that was chosen; the alignment
+travels with its column. The fast preview needs nothing of its own (it replays the renderer's calls). The height of the footer is measured as before.
+
+One thing beyond the field: the page number stands at the right edge, about three lines below the top of the footer. When the **last** column is set to
+`right`, keeps its place and reaches further down, the page number moves below it.
+
+Limits: the footer text below the columns (when no column holds it) stays left across the page; a right-aligned column in a free frame, or a wide
+centred column, can still meet the page number; an older MARIE refuses a layout file with this field; no e2e; the editor and a printed page were not
+looked at by eye, on a phone, in dark mode or in English; the sentences were not read by the owner.
