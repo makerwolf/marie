@@ -182,10 +182,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   reproduced on purpose.
 
 - Tests of the invoice and estimate editors now and then found an amount of 0,00 after `save-state` said saved (2026-12-17 to 2026-12-23, thought
-  to be input lost by the editors). "Position hinzufügen" moves the focus to the name of the new line in a `setTimeout`; Playwright's `fill`
+  to be input lost by the editors). "Position hinzufügen" moved the focus to the name of the new line in a `setTimeout`; Playwright's `fill`
   selects a field and then inserts the text where the focus is, so on a busy machine the price landed in the name ("Leistung1.000,00", price
-  empty). Shown on 2026-12-23 by delaying that timer; some 240 invoices with slow answers and slow pages lost nothing. After a click on
-  `add-line` a test waits for `toBeFocused()` on the name. That the older cases (a discount, the second line) had this cause is likely, not shown.
+  empty). Shown on 2026-12-23 by delaying that timer; some 240 invoices with slow answers and slow pages lost nothing. A person could meet it too:
+  the editors move the focus without a timer since the same evening ("Typed input in the draft editors" in the backlog). The tests still wait for
+  `toBeFocused()` after `add-line`, which is no longer needed. That the older cases (a discount, the second line) had this cause is likely, not shown.
 
 ## After moving the repository to another folder
 
@@ -1288,8 +1289,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   with the real OCR models were skipped (no model files on this machine); they
   ran after the merge with ADR-0060 slice 4 (`text-rules-4`). In one full e2e run
   (2026-12-17) `invoices.spec.ts` "a draft: several rates and a discount" saw the
-  line result stay at 0,00 after the save; it passed in two full runs and three
-  times alone: not looked into.
+  line result stay at 0,00 after the save; cause found and fixed on 2026-12-23
+  ("Typed input in the draft editors" below).
 
 - Receipts dated before what the country module knows (built 2026-12-17, no
   migration, docs/spikes/0012 "As built (2026-12-17)"): the form shows the
@@ -1433,9 +1434,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `bank-settle.spec.ts` "case 8" did not find `strong-entry-link` after the
   change to phone width (twice; not in twenty copies of the file alone);
   `estimates.spec.ts` "a discount on the whole estimate" kept 120,00 after
-  `save-state` said saved (the typed discount was lost, probably the same
-  as the invoices test of 2026-12-17: an answer of a save arrives after
-  the next field was typed); the `afterAll` of
+  `save-state` said saved (the typed discount went into another field; found
+  and fixed on 2026-12-23, "Typed input in the draft editors" below); the `afterAll` of
   `extraction-settings.spec.ts` hung 90 s once; "exceptions: single
   decision ..." of `import.spec.ts` waited 90 s for a disabled
   "Zurücknehmen" once. The accessibility check runs all rules in the light
@@ -1922,8 +1922,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   worktrees made before that evening hold the old commits. Never merge them into `main` and never push them; the old state is the local branch
   `backup/main-before-rewrite-2026-12-23`. Tests and documents take invented names, amounts and bank texts, also when a real case led to them.
   In one of three full e2e runs of that evening `invoices.spec.ts` "a draft: several rates and a discount" lacked the amount of line 2 in the total
-  after the save, as on 2026-12-17 and in `estimates.spec.ts` on 2026-12-19: most likely a fault of the tests, found the same evening ("Things
-  that went wrong before", the last entry), not of the editors.
+  after the save, as on 2026-12-17 and in `estimates.spec.ts` on 2026-12-19: a fault of both editors, fixed the same day (next item).
+
+- Typed input in the draft editors (fixed 2026-12-23, web only, no migration, `useDraftEditor.ts` and `lib/useFocusAfterRender.ts`; tests in
+  `lostInput.test.tsx`): two faults of the invoice and the estimate editor. After "Position hinzufügen" (and moving or duplicating a line) the focus
+  went to the name of the line by `setTimeout(…, 0)`, which Chromium runs only after painting: in a measurement it came after the next fields were
+  filled in most rounds, and what was typed at that moment landed in the name ("Reisekosten3", quantity 1; seen in 2 of 350 lines under load). This
+  explains the three failed e2e runs, which left no picture or trace to prove it. The other fault: a save that started between a change and its
+  rendering sent the old text and called the new one saved (shown in a component test for the line description only, never seen in a browser). That the
+  answer of a save overwrites later input did not hold. After duplicating a line the focus is on the copy's name now, not on the "…" button. Never
+  move the focus with a timer after an event; timers of that kind are left in `PaymentDifference.tsx`, `SplitDialog.tsx`, `CloseYear.tsx` and
+  `SettleEditor.tsx` (each moves the focus once when something opens or closes; not looked into).
+  In the first of two full e2e runs after the fix `bank-settle.spec.ts` "case 8" failed its phone accessibility check (`target-size` of the primary
+  button, load average above 20); it passed with the file alone and in the second run: not looked into.
 
 - A counter wider than its pattern (fixed 2026-12-23, migration 0118): the SQL function `number_format` cut the counter to N digits of `{seq:N}`
   (`lpad`), while the preview named the whole number. Issuing failed with `number_conflict`, or gave out the cut number silently where it was free:

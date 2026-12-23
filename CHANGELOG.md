@@ -15,17 +15,21 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
-- The list of contacts was wider than a phone screen because of a header only
-  screen readers read.
-
-### Fixed
-
+- **Input in the editors of invoices and estimates went into the wrong
+  field or was not saved.** After "Position hinzufügen" the cursor could
+  jump back to the name of the line a moment later, so that an amount or a
+  discount typed quickly landed in the name and was missing from the total.
+  And a change of a line's description at the very moment of a save could
+  be shown as saved without being stored. If you have drafts written in a
+  hurry, look at the names and amounts of their lines before you issue them.
 - **A document number is no longer cut when the counter outgrows its
   pattern** (migration 0118): with `{seq:4}` the number after 9999 is 10000,
   with `{seq:1}` the number after 9 is 10. Before, the counter lost its last
   digits (`RE-2026-1000` for 10000), so issuing an invoice, an estimate or a
   cancellation failed with `number_conflict`, or gave out the cut number once
   where it was still free. Documents issued before keep their number.
+- The list of contacts was wider than a phone screen because of a header only
+  screen readers read.
 
 ## 2026.12.0-alpha.7 (2026-12-23)
 
