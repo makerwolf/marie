@@ -387,6 +387,8 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankSuggest.reason.amountEqual': 'The amount is the same ({amount}).',
   'bankSuggest.reason.withCharges': 'The amount and the charges of the bank make up the bank movement: {amount} + {charges} = {remaining}.',
   'bankSuggest.reason.lessCharges': 'The amount less the charges of the bank makes up the bank movement: {amount} − {charges} = {remaining}.',
+  'bankSuggest.reason.foreignAmount': '{amount} is named in the bank’s text.',
+  'bankSuggest.reason.foreignAmountRate': '{amount} is named in the bank’s text. At the bank’s rate of {rate} this is {converted}.',
   'bankSuggest.charges': 'plus {amount} bank charges',
   'bankSuggest.charges.credit': 'less {amount} bank charges',
   'bankSuggest.reason.amountDiffers': 'The amount differs: {open} is open, {remaining} is left to match. This would be a part payment.',

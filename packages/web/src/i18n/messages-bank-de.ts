@@ -385,6 +385,8 @@ export const bankDe = {
   'bankSuggest.reason.amountEqual': 'Der Betrag stimmt überein ({amount}).',
   'bankSuggest.reason.withCharges': 'Betrag und Spesen der Bank ergeben die Kontobewegung: {amount} + {charges} = {remaining}.',
   'bankSuggest.reason.lessCharges': 'Betrag abzüglich Spesen der Bank ergibt die Kontobewegung: {amount} − {charges} = {remaining}.',
+  'bankSuggest.reason.foreignAmount': '{amount} stehen im Buchungstext der Bank.',
+  'bankSuggest.reason.foreignAmountRate': '{amount} stehen im Buchungstext der Bank. Mit ihrem Kurs {rate} sind das {converted}.',
   'bankSuggest.charges': 'dazu {amount} Spesen der Bank',
   'bankSuggest.charges.credit': 'abzüglich {amount} Spesen der Bank',
   'bankSuggest.reason.amountDiffers': 'Der Betrag weicht ab: offen sind {open}, zuzuordnen {remaining}. Das wäre eine Teilzahlung.',

@@ -563,6 +563,38 @@ test('a credit is matched to a ready income receipt: the suggestion carries the 
   expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');
 });
 
+test('a card payment in US dollars: "Beleg buchen" takes the movement that names the amount, with the charges of the bank', async () => {
+  const card = 'E-COMM 50,00 USD K1 04.07. 14:20 EXAMPLE SHOP PALO ALTO 94303 840 SPESEN: 1,39 KURS: 1,25000 VOM:03.07.2026';
+  const bankAccounts = await owner.command<{ bankAccounts: { id: string }[] }>('bank_account.list', {});
+  const statement = await owner.command<{ statement: { id: string } }>('bank_statement.upload', {
+    fileName: 'Karte 2026-07-06.xml',
+    contentBase64: camt({ from: '2026-07-06', to: '2026-07-06', opening: '102.00', closing: '60.61', entries: [{ amount: '41.39', credit: false, date: '2026-07-06', name: 'Kartenzahlung', iban: FAKE_IBAN_SHOP, text: card, reference: 'K1' }] }).toString('base64'),
+    bankAccountId: (bankAccounts.bankAccounts[0] as { id: string }).id,
+  });
+  await owner.command('bank_statement.import', { id: statement.statement.id });
+
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  const expenseId = (accounts.accounts.find((account) => account.kind === 'expense') as { id: string }).id;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', { fileName: 'usd-shop.pdf', contentBase64: makePdf(['Example Shop', 'Invoice EX-5001', 'Total 50.00 USD']).toString('base64') });
+  const id = captured.receipt.id;
+  await owner.command('receipt.update', {
+    id, kind: 'invoice', supplierName: 'Example Shop', documentNumber: 'EX-5001', issueDate: '2026-07-04', currency: 'USD', netTotal: 50_00, taxTotal: 0, grossTotal: 50_00,
+    lines: [{ description: 'Software', accountId: expenseId, taxCodeKey: 'AT:vat.reverse_charge.foreign_service', net: 50_00, tax: 0 }],
+  });
+  await owner.command('fx_rate.set', { currency: 'USD', date: '2026-07-04', rate: '1.25' });
+  await owner.command('receipt.mark_ready', { id });
+
+  await page.goto(`/receipts/${id}`);
+  const paymentCard = page.getByTestId('payment-card');
+  await expect(paymentCard).toContainText('50,00 $ stehen im Buchungstext der Bank');
+  await paymentCard.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('payment-document')).toContainText(/40,00\s€/u);
+  await expect(dialog.getByTestId('payment-part')).toContainText(/1,39\s€/u);
+  await expectAccessible(page, 'booking a card payment in a foreign currency');
+  await captureScreen(page, '124-book-foreign-card', { fullPage: false });
+});
+
 test('the page keeps its place: opening, choosing another, closing a transaction and going back on a phone move no row', async () => {
   const rowTop = async (row: ReturnType<Page['locator']>): Promise<number> => ((await row.boundingBox()) as { y: number }).y;
   const scrolled = (): Promise<number> => page.evaluate(() => window.scrollY);
