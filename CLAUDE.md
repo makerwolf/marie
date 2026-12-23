@@ -1823,7 +1823,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (`needs_person`, consent soon or over, fetch paused) and stays open from then on until the person closes it or changes the account. A block
   the person closed stays closed, also when a fetch that still runs then fails with "needs person"; a last fetch that failed for another
   reason (the bank's daily limit) does not open it; the choice is not remembered over a reload. `.stack[hidden]` hides in `base.css` now
-  (the `display` of `.stack` had won over `hidden`). Not seen by eye, with three buttons at phone width, or with a screen reader.
+  (the `display` of `.stack` had won over `hidden`). Not seen by eye or with a screen reader. Since the same day "Jetzt abrufen" stands in the
+  page header before that button (`useBankFetch`, a plain button) and its result on the page above the block, also while the block is
+  closed; the result is dropped on a change of the account and stays when the fetch itself takes the button away (the connection then
+  needs the person). On a phone the header has four buttons one below the other; seen in a subagent's screenshots (German, light, desktop
+  and 360 px), not in dark mode, in English or by the owner.
 
 - Contact persons and the address for e-invoices (ADR-0071 slice 1, built 2026-12-23, migration 0115, limits in its "As built"): entries of a
   contact (`contact_person.*`), `eInvoiceAddress` with a scheme and `buyerReference` on the contact, the section "Ansprechpersonen" and the group
@@ -1841,8 +1845,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   owner" in the ADR (who receives an invoice by default, "z. Hd." and "Ihre Referenz" printed by default, XRechnung as a format).
 
 - The bank connection behind a button (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
-  `deploy/proxmox/ship.sh root@<vm>`. On "Bank" press "Verbindung zur Bank" twice, start "Jetzt abrufen" and close the block meanwhile, and
-  look at the three buttons on the phone. Say whether "Jetzt abrufen" should stand in the header as a button of its own.
+  `deploy/proxmox/ship.sh root@<vm>`. On "Bank" press "Verbindung zur Bank" twice and "Jetzt abrufen" beside it (the result should stand
+  below the buttons with the block closed), and look at the four buttons on the phone.
 
 - Asset register of sevdesk (2026-12-23): `pnpm db:migrate` (migration 0114), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Fetch the export again (the old one has no assets), choose it, and press "Anlagenangaben nachholen" under
