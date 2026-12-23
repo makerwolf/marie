@@ -563,15 +563,6 @@ export function BookDialog({
             <Alert kind="info" live={false}>
               <span>{clearPayment ? w('book.autoLead') : w('book.preview.lead')}</span>
             </Alert>
-            {warnings.length > 0 && (
-              <Alert kind="warn" title={t('book.warnings.title')}>
-                <ul className="stack-sm" data-testid="book-warnings">
-                  {warnings.map((warning, position) => (
-                    <li key={`${warning.code}-${position}`}>{warningText(warning)}</li>
-                  ))}
-                </ul>
-              </Alert>
-            )}
             <p>
               <strong>{entry.description}</strong> · {i18n.date(entry.entryDate)} · {t(sourceKeyOf(entry.sourceType, linkedToBank))}
             </p>
@@ -587,6 +578,15 @@ export function BookDialog({
                   {t('book.changePayment')}
                 </button>
               </div>
+            )}
+            {warnings.length > 0 && (
+              <Alert kind="warn" title={t('book.warnings.title')}>
+                <ul className="stack-sm" data-testid="book-warnings">
+                  {warnings.map((warning, position) => (
+                    <li key={`${warning.code}-${position}`}>{warningText(warning)}</li>
+                  ))}
+                </ul>
+              </Alert>
             )}
             {foreign && <FxBlock receipt={receipt} baseCurrency={baseCurrency} />}
             <PrivateShareSummary entry={entry} />

@@ -894,14 +894,15 @@ async function storeSettlement(context: HandlerContext, countries: CountryRegist
 }
 
 /** The expense line of the bank's own charges: the given category, else the country's, with the tax code the country declares. */
-async function chargesBooking(context: HandlerContext, countries: CountryRegistry, charges: z.output<typeof chargesTarget>): Promise<BookingSpec> {
+async function chargesBooking(context: HandlerContext, countries: CountryRegistry, charges: z.output<typeof chargesTarget>, paymentDate: string): Promise<BookingSpec> {
   const declared = countries.get((await organizationOf(context)).country).bankCharges;
   if (declared === undefined) throw new BankError('not_supported_yet', 'The country module names no tax code for bank charges; match the document alone and book the rest with bank_transaction.book.');
   const accountId = charges.accountId ?? (await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: true })).find((account) => account.templateKey === declared.accountTemplateKey)?.id;
   if (accountId === undefined) {
     throw new BankError('charges_account_missing', 'There is no active category for bank charges. Name one with charges.accountId (account.list).');
   }
-  return { kind: 'category', lines: [{ accountId, taxCodeKey: declared.taxCodeKey, net: charges.amount, tax: 0 }] };
+  // The bank renders and bills the charge on the day it debits it: nothing about the tax point is assumed.
+  return { kind: 'category', lines: [{ accountId, taxCodeKey: declared.taxCodeKey, net: charges.amount, tax: 0 }], supplyDate: paymentDate, invoiceDate: paymentDate };
 }
 
 /**
@@ -930,7 +931,7 @@ async function matchWithCharges(
     const documentOpen = document === undefined ? 0 : openAmountOf(document);
     part = { invoiceId: target.invoiceId, amount: target.amount ?? (documentOpen > 0 ? Math.min(rest, documentOpen) : rest), ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }) };
   }
-  const booking = await chargesBooking(context, countries, charges);
+  const booking = await chargesBooking(context, countries, charges, paymentDate);
   const plan = await planSettlement(context, countries, open, [part, { booking, amount: -charges.amount }], paymentDate, true, 'Booking the document and the charges');
   return storeSettlement(context, countries, open, plan, descriptionOf(plan.parts[0]?.plan as PlannedPart, describe(transaction)));
 }

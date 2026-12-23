@@ -102,6 +102,8 @@ describe('charges of the bank (in memory, Austrian module)', () => {
     expect(onBank(entry)).toBe(-140_30);
     expect(onFees(entry)).toMatchObject([{ amount: 2_30 }]);
     expect(onFees(entry)[0]?.receiptId).toBeUndefined();
+    // The charge is rendered and billed on the day of the debit: no notice about its tax point.
+    expect(out['warnings']).toEqual([]);
     expect(entry.lines.some((line) => line.accountId === software && line.receiptId === receiptId)).toBe(true);
     expect(out['transaction']).toMatchObject({ state: 'drafted', openAmount: 0, matchedAmount: -140_30, charges: null });
     expect(out['transaction'].links).toMatchObject([{ entryId: entry.id, amount: -140_30, receiptId }]);
