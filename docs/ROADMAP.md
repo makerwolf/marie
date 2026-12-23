@@ -78,9 +78,10 @@ Built on 2026-12-05, before the owner's first real import:
   "As built" has the limits). Never run with real books
 - Contact persons of a contact (a person or a department with an address of
   its own), and the contact's address for e-invoices and buyer reference
-  ([ADR-0071](adr/0071-contact-persons-and-electronic-addresses.md), slice
-  1). Open: the person on a document and in the e-invoice, sending, the
-  import
+  ([ADR-0071](adr/0071-contact-persons-and-electronic-addresses.md), slices
+  1 and 2): a document names its person and the customer's reference, both
+  are printed and stand in the e-invoice with the buyer's electronic
+  address. Open: sending, the import
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

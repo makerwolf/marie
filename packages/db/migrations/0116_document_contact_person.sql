@@ -243,7 +243,7 @@ $$;
 
 -- The revision written at every issue (0059) also keeps the person and the reference.
 CREATE OR REPLACE FUNCTION document_issued_revision() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS
 $$
 DECLARE
   next_revision integer;

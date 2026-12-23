@@ -1831,18 +1831,24 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Contact persons and the address for e-invoices (ADR-0071 slice 1, built 2026-12-23, migration 0115, limits in its "As built"): entries of a
   contact (`contact_person.*`), `eInvoiceAddress` with a scheme and `buyerReference` on the contact, the section "Ansprechpersonen" and the group
-  "E-Rechnung" on the contact page. Nothing uses them yet: slices 2 (the person on a document, print, BT-49, BT-10, BG-6 and BG-9 in the XML),
-  3 (sending) and 4 (import and catch-up) are open, and so are points 2 to 4 of "For the owner" in the ADR. `contact_person.delete` needs its
-  refusal in slice 2; `contact.update` without the new fields clears them; only `EM` addresses are checked; the BMF letters were read from
+  "E-Rechnung" on the contact page. Slice 2 (the same day, migration 0116, its own "As built"): a draft names `contactPersonId` and, for
+  invoices, `buyerReference`; frozen at the issue with the buyer's electronic address; printed as "z. Hd." and "Ihre Referenz" (two layout
+  switches); BT-49, BT-10, BG-9 and BG-6 in the XML; two advisory warnings for business customers in Germany; `contact_person.delete` refused
+  for a person a document names. Open: slices 3 (sending) and 4 (import and catch-up), points 2 and 4 of "For the owner" in the ADR (point 3
+  was built as proposed, without the owner's answer). BT-49 is now written for every new invoice whose contact has an e-mail address; no e2e
+  of an estimate with a person; the reader was not tried with the new blocks; `contact.update` without the new fields clears them; only `EM` addresses are checked; the BMF letters were read from
   mirrors and BT-49 as mandatory in XRechnung was not found in the rule files; seen in e2e screenshots (German, light), the sentences were not
   read by the owner.
 
 ## Waiting for the owner
 
-- Contact persons (ADR-0071, 2026-12-23): `pnpm db:migrate` (migration 0115), `pnpm web:build`, restart the server; the VM:
+- Contact persons (ADR-0071, 2026-12-23): `pnpm db:migrate` (migrations 0115 and 0116), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open a company under "Kontakte", add a person and a department under "Ansprechpersonen", fill "Adresse für
   E-Rechnungen" and "Referenz des Kunden", and search the list for the person's name. Read the sentences. Decide points 2 to 4 of "For the
-  owner" in the ADR (who receives an invoice by default, "z. Hd." and "Ihre Referenz" printed by default, XRechnung as a format).
+  owner" in the ADR (who receives an invoice by default, "z. Hd." and "Ihre Referenz" printed by default, XRechnung as a format). Slice 2:
+  enter "Ansprechperson für Rechnungen" under "Meine Firma" (an approval for an agent, a plain save for you), choose a person and a reference
+  on an invoice draft and on an estimate draft, look at the preview and at the two switches of the layout, issue a test invoice on the local
+  server and open its XML; a draft for a German business customer without the address or the reference should show the two notes.
 
 - The bank connection behind a button (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On "Bank" press "Verbindung zur Bank" twice and "Jetzt abrufen" beside it (the result should stand
