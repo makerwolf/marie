@@ -101,6 +101,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm test:db` | Database tests; needs `pnpm db:up`; uses throw-away databases |
 | `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; six spec files at once, the largest first (`MARIE_E2E_WORKERS`; about 2.3 minutes on 16 cores; with 8 it is 1.9 minutes, but one run in three has a failing test), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
 | `pnpm test:e2e:only receipts bank` | The named spec files only, without building first (after a change under `packages/web/src` or in a server package run `pnpm web:build` before). A file is the smallest unit: its tests build on each other, so `--grep` for single tests fails |
+| `cd macos && swift test` / `macos/build-app.sh` | Tests and bundle of the menu bar helper for macOS ([macos/README.md](macos/README.md)); not part of `pnpm check` |
 | `deploy/smoke-test.sh` | Deployment check in an own Compose project: install, backup, restore, update ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
 | `pnpm db:migrate` | Apply migrations to the development database `marie` |
 | `pnpm web:build` | Build the web app to `packages/web/dist` |
@@ -1864,7 +1865,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   movements load, the accounts are shown and can be chosen (a choice made then stays), so an account shown as chosen and not touched still
   gives way to a movement that arrives; the button that makes the draft is off meanwhile.
 
+- Menu bar helper for macOS (built 2026-12-23, `macos/`, Swift package without dependencies, limits in `macos/README.md`): built, its 25
+  unit tests pass, and it was started; its panel, the output and the settings window were seen by nobody, and no command ran out of the
+  app (the status script of the development environment ran by hand in an empty environment). Not part of `pnpm check` (`cd macos &&
+  swift test`); ad-hoc signed, no app icon (no images outside `docs/assets`); "Migration" of a production installation is `marie up`;
+  the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Menu bar helper (2026-12-23): `cd macos && ./build-app.sh`, open `macos/build/MARIE Helper.app` (move it to `/Applications` to keep it).
+  The source folder is set already; under "Einstellungen…" enter the VM as `root@<vm>` with its address. Try Status, Start, Logs and Stopp of
+  the development environment first, then Status of the VM. Say what the panel should show differently and whether an action is missing
+  (backup, setup link).
 
 - Upload on the page "Belege" (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   Drag a PDF onto "Belege" and drop it on each of the two areas once, in Safari too; press "Einnahme hochladen"; with the model on answer
