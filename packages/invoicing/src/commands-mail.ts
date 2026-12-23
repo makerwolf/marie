@@ -15,8 +15,9 @@ import { z } from 'zod';
 import { profileOf, requireContact, requireDocument, todayOf, type IssueOutput } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { LOCAL_MAIL_HOSTS, MAIL_SECURITY, MAIL_SETTINGS_STORE, type DocumentDeliveryRecord, type MailCommandOptions, type MailSettingsRecord } from './mail.js';
+import { CHOICE_SOURCES, PROPOSAL_SOURCES, recipientsOf, type Recipients } from './mail-recipients.js';
 import { defaultMail } from './mail-templates.js';
-import { DOCUMENT_STORE, type ContactRecord, type DocumentDetail } from './repository.js';
+import { CONTACT_STORE, DOCUMENT_STORE, type ContactRecord, type DocumentDetail } from './repository.js';
 import { actorOutput, deliveryOutput, id, issueOutput } from './schemas.js';
 
 const noLineBreaks = /^[^\r\n]*$/;
@@ -75,8 +76,14 @@ function toSettingsOutput(record: MailSettingsRecord | undefined): z.output<type
 }
 
 const sendDefaultsOutput = z.object({
-  /** The contact's e-mail address, if there is one. */
+  /** The proposed recipients; empty when no address is known. */
   to: z.array(z.string()),
+  /** The proposed copy: the contact person an invoice names, when not a recipient already. */
+  cc: z.array(z.string()),
+  /** Which rule gave `to`: the contact's address for e-invoices, the persons marked for this kind of document, the document's contact person, or the contact's e-mail address. */
+  toSource: z.enum(PROPOSAL_SOURCES).nullable(),
+  /** Every address of the contact and its persons that are not archived, the contact's own first, each once. */
+  choices: z.array(z.object({ email: z.string(), label: z.string(), detail: z.string().nullable(), source: z.enum(CHOICE_SOURCES) })),
   subject: z.string(),
   body: z.string(),
   attachmentName: z.string(),
@@ -156,6 +163,20 @@ function requireAcknowledged(warnings: readonly IssueOutput[], acknowledged: rea
   if (open.length > 0) {
     throw new InvoicingError('warnings_not_acknowledged', `Warnings need to be acknowledged (acknowledgedWarnings): ${open.map((issue) => `${issue.id} (${issue.message['en'] ?? issue.messageKey})`).join('; ')}`);
   }
+}
+
+/**
+ * The recipients of ADR-0071 section 5. Contact and marked persons are read as they are now. The document's person too (the address may have
+ * been corrected since the issue): a person that is archived or has no address now is not proposed, and the address frozen at the issue is
+ * not used in its place (the person may have left).
+ */
+async function proposedRecipients(context: HandlerContext, document: DocumentDetail, contact: ContactRecord | undefined): Promise<Recipients> {
+  const persons = contact === undefined ? [] : await context.tx.get(CONTACT_STORE).persons(contact.id, false);
+  const frozen = document.contactSnapshot?.contactPerson;
+  const personId = document.contactPersonId ?? frozen?.id;
+  const live = personId == null ? undefined : await context.tx.get(CONTACT_STORE).getPerson(personId);
+  const liveEmail = live === undefined || live.archivedAt !== null ? null : (live.email ?? null);
+  return recipientsOf({ estimate: document.type === 'estimate', contact, persons, documentPersonEmail: liveEmail });
 }
 
 const domainOf = (mailAddress: string): string => mailAddress.slice(mailAddress.lastIndexOf('@') + 1);
@@ -266,8 +287,12 @@ export function registerMailCommands(registry: CommandRegistry, options: MailCom
     defineCommand({
       name: 'document.send.defaults',
       description:
-        'Read only: what sending an issued invoice, cancellation or estimate by e-mail would use by default: the contact\'s address, the subject and the text (by document type and language), the name of the attached PDF, ' +
-        'and the warnings that must be acknowledged (acknowledgedWarnings) in document.send.',
+        'Read only: what sending an issued invoice, cancellation or estimate by e-mail would use by default: the recipients (to, cc), the addresses that can be chosen (choices), the subject and the text (by document type and language), ' +
+        'the name of the attached PDF, and the warnings that must be acknowledged (acknowledgedWarnings) in document.send. ' +
+        'Recipients of an invoice or cancellation: to is the contact\'s address for e-invoices if it is an e-mail address (scheme EM), else the contact persons marked forInvoices, else the contact person the document names, else the contact\'s email; ' +
+        'cc is the document\'s contact person when not among to. Of an estimate: to is the document\'s contact person, else the persons marked forEstimates, else the contact\'s email; no cc. ' +
+        'Contact and persons are read as they are now; archived persons never count, the document\'s person included; the address a person had at the issue is not used. ' +
+        'document.send does not apply these defaults by itself: pass to and cc.',
       input: z.object({ id }),
       output: sendDefaultsOutput,
       scope: 'invoices:read',
@@ -275,7 +300,7 @@ export function registerMailCommands(registry: CommandRegistry, options: MailCom
       handler: async (input, context) => {
         const prepared = await prepare(context, input.id);
         return {
-          to: prepared.contact?.email == null || prepared.contact.email.trim() === '' ? [] : [prepared.contact.email.trim()],
+          ...(await proposedRecipients(context, prepared.document, prepared.contact)),
           subject: prepared.subject,
           body: prepared.body,
           attachmentName: prepared.file.originalName,

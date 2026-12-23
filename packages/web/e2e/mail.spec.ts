@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -82,4 +82,31 @@ test('the invoice is sent from the dialog: one .eml with the recipient and the P
   expect(eml).toContain('moser@kunde.example');
   expect(eml).toMatch(/application\/pdf/u);
   expect(eml).toContain(`${invoiceNumber}.pdf`);
+});
+
+test('an invoice with an address for e-invoices and a contact person: both are proposed, further addresses are offered', async () => {
+  const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name: 'Amtmann Bau GmbH', email: 'office@amtmann.example', addressLine1: 'Ringstraße 7', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU99999999', isCustomer: true, eInvoiceAddress: 'rechnung@amtmann.example', eInvoiceAddressScheme: 'EM', eInvoiceConsent: true, eInvoiceConsentDate: '2026-01-05' });
+  const anna = await owner.command<{ person: { id: string } }>('contact_person.create', { contactId: customer.contact.id, name: 'Anna Berger', function: 'Einkauf', email: 'anna.berger@amtmann.example' });
+  await owner.command('contact_person.create', { contactId: customer.contact.id, department: 'Buchhaltung', email: 'buchhaltung@amtmann.example' });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, contactPersonId: anna.person.id, lines: [{ name: 'Planung', unitPrice: 20_000 }] });
+  const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
+  await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
+
+  await page.goto(`/invoices/${draft.id}`);
+  await page.getByTestId('send-document').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('send-to')).toHaveValue('rechnung@amtmann.example');
+  await expect(dialog.getByTestId('send-cc')).toHaveValue('anna.berger@amtmann.example');
+  await expect(dialog.getByTestId('send-proposal')).toContainText('Die Ansprechperson des Belegs steht in Kopie.');
+  await expect(dialog.getByTestId('send-choices')).toContainText('buchhaltung@amtmann.example');
+  await captureScreen(page, 'send-dialog', { fullPage: false });
+
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 780 });
+  await dialog.getByTestId('send-choices').scrollIntoViewIfNeeded();
+  await captureScreen(page, 'send-dialog-phone', { fullPage: false, locales: ['de-AT'], settle: () => dialog.getByTestId('send-choices').scrollIntoViewIfNeeded() });
+  await dialog.getByRole('button', { name: '+ Buchhaltung, buchhaltung@amtmann.example, zu „An“ hinzufügen' }).click();
+  await expect(dialog.getByTestId('send-to')).toHaveValue('rechnung@amtmann.example, buchhaltung@amtmann.example');
+  if (size !== null) await page.setViewportSize(size);
+  await page.keyboard.press('Escape');
 });

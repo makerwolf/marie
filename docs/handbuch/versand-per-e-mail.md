@@ -45,7 +45,8 @@ Hinweise:
 2. Ist der Mailserver nicht eingerichtet, steht dort „Der E-Mail-Versand ist noch nicht eingerichtet.“ mit dem
    Link **E-Mail-Versand einrichten**; wer das nicht darf, liest die Bitte, die Inhaberin oder den Inhaber darum zu
    bitten.
-3. Prüfen und ändern Sie die Felder: **An** (aus dem Kontakt vorbelegt), **Kopie (CC)**, **Betreff**, **Text**.
+3. Prüfen und ändern Sie die Felder: **An** und **Kopie (CC)** (vorbelegt, siehe
+   [Wer vorgeschlagen wird](#wer-vorgeschlagen-wird)), **Betreff**, **Text**.
    Mehrere Adressen trennen Sie mit Komma, höchstens zehn. Die Zeile „Anhang: <Name>“ nennt die PDF-Datei. Betreff
    und Text sind je nach Dokumentart und Sprache des Dokuments vorgeschlagen.
 4. Stehen unter **Bitte bestätigen Sie vor dem Senden** Warnungen, haken Sie jede ab; sonst bleibt **Senden**
@@ -73,6 +74,31 @@ Was geschieht:
 - Gesendet wird eine Mail in reinem Text mit dem PDF der aktuellen Fassung. Die Rechnung trägt ihre E-Rechnungs-Daten im PDF
   selbst.
 
+### Wer vorgeschlagen wird
+
+Eine **Rechnung** und ein **Stornobeleg** gehen an die erste dieser Stellen, die eine E-Mail-Adresse hat:
+
+1. die Adresse für E-Rechnungen des Kontakts, wenn ihre Art eine E-Mail-Adresse ist,
+2. die [Ansprechpersonen](kontakte.md#ansprechpersonen) mit dem Häkchen **Rechnungen**,
+3. die Ansprechperson des Belegs,
+4. die E-Mail-Adresse des Kontakts.
+
+Die Ansprechperson des Belegs steht in **Kopie (CC)**, wenn sie nicht schon Empfängerin ist.
+
+Ein **Angebot** geht an die Ansprechperson des Angebots, sonst an die Ansprechpersonen mit dem Häkchen
+**Angebote**, sonst an die E-Mail-Adresse des Kontakts. Niemand steht von selbst in Kopie.
+
+Kontakt und Ansprechpersonen gelten so, wie sie heute gespeichert sind. Archivierte Personen zählen nicht, auch nicht
+die Ansprechperson des Belegs: Ist sie archiviert oder hat sie heute keine Adresse mehr, wird sie nicht vorgeschlagen.
+Die Adresse, die sie bei der Ausstellung hatte, verwendet MARIE dafür nicht. Keine Adresse steht zweimal da, und vorgeschlagen werden höchstens zehn je
+Feld.
+
+Kommt der Vorschlag nicht einfach aus der E-Mail-Adresse des Kontakts, sagt ein Satz unter den Feldern, woher er
+kommt. Darunter stehen unter **Weitere Adressen dieses Kontakts** alle Adressen des Kontakts und seiner
+Ansprechpersonen, die noch in keinem Feld stehen, mit Name und Funktion oder Abteilung. Der Knopf mit dem **+** und dem
+Namen setzt die Adresse in **An**, der Knopf **Kopie** daneben in **Kopie (CC)**. Eine andere Adresse tippen Sie
+wie bisher selbst. Die Zustimmung zu elektronischen Rechnungen gilt je Kontakt, nicht je Person.
+
 ### Was sich senden lässt
 
 Rechnungen in jedem ausgestellten Stand (auch bezahlt, storniert oder abgerechnet; eine abgerechnete
@@ -85,8 +111,8 @@ Kontakt lässt sich senden; die Empfängeradresse tippen Sie selbst.
 
 Referenz: [befehle/document.md](befehle/document.md) und [befehle/mail_settings.md](befehle/mail_settings.md).
 
-- `document.send.defaults`: lesen, was der Versand vorschlägt (Adresse des Kontakts, Betreff, Text, Name des Anhangs,
-  Warnungen). Recht `invoices:read`.
+- `document.send.defaults`: lesen, was der Versand vorschlägt (Empfänger und Kopie, alle wählbaren Adressen,
+  Betreff, Text, Name des Anhangs, Warnungen). Recht `invoices:read`.
 - `document.send`: versenden (Recht `documents:send`, Risiko `irreversible`). Ein Agent kann nur vorbereiten: die
   Aktion wartet auf eine Person, die Empfänger, Betreff, Text und Anhang in der Freigabe sieht. Warnungen müssen
   mit ihrer Kennung in `acknowledgedWarnings` stehen. Lehnt der Server ab, scheitert der Befehl mit `mail_failed`
