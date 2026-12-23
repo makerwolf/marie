@@ -1818,7 +1818,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   browser; the sentences were not read by the owner. Unread fields found by the same probe (buyer reference and second name of a contact,
   debitor numbers, internal notes, tags) are listed in the spike notes and not built.
 
+- The bank connection behind a button (built 2026-12-23, web only, no migration): on the page "Bank" the block "Verbindung zur Bank" is closed
+  and the button of that name in the page header opens and closes it; it is open by itself when the connection needs the person
+  (`needs_person`, consent soon or over, fetch paused) and stays open from then on until the person closes it or changes the account. A block
+  the person closed stays closed, also when a fetch that still runs then fails with "needs person"; a last fetch that failed for another
+  reason (the bank's daily limit) does not open it; the choice is not remembered over a reload. `.stack[hidden]` hides in `base.css` now
+  (the `display` of `.stack` had won over `hidden`). Not seen by eye, with three buttons at phone width, or with a screen reader.
+
 ## Waiting for the owner
+
+- The bank connection behind a button (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. On "Bank" press "Verbindung zur Bank" twice, start "Jetzt abrufen" and close the block meanwhile, and
+  look at the three buttons on the phone. Say whether "Jetzt abrufen" should stand in the header as a button of its own.
 
 - Asset register of sevdesk (2026-12-23): `pnpm db:migrate` (migration 0114), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Fetch the export again (the old one has no assets), choose it, and press "Anlagenangaben nachholen" under
