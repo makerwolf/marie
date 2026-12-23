@@ -10,6 +10,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   intra-Community supply (K) for a line now gets the matching tax code proposed on the review page, marked "Bitte prüfen", also for receipts
   captured before. `receipt.line_proposals` names it with `taxCodeSource` (ADR-0029).
 
+- **A foreign-currency receipt is found by its amount in the bank's text**: a card payment abroad names the original amount with its
+  currency code ("50,00 USD"). A receipt over that amount is now proposed for the movement like one with an equal amount, also without its
+  number in the text, and booked with the charges the bank names; the reason says what the bank's rate makes of it (ADR-0020).
 - **Charges the bank names in its text** ("SPESEN: 2,30"): a receipt or invoice that adds up with them is proposed like an equal amount, and one
   entry books the document and the charges ("Bankspesen und Kontoführung"). `bank_transaction.match` takes `charges` for it (ADR-0020).
 - **Money in and money out on the overview** (ADR-0069, no migration): what came in and went out on bank and cash over a period, as figures and

@@ -1,10 +1,12 @@
+import { foreignAmountInText } from './foreign-amount.js';
+
 /**
  * The ranking of `bank_transaction.suggest` (ADR-0020, section 5): fixed rules, no model. Pure: transaction and candidates come
  * in, the ranked candidates with the reasons come out. The texts of the transaction are third-party data and are only
  * compared, never interpreted.
  *
  *   1  the number is found and the amount is equal
- *   2  the number is found, the amount differs (a part payment; also a document in a foreign currency, whose amount is not compared)
+ *   2  the number is found, the amount differs (a part payment; also a document in a foreign currency whose amount the text does not name)
  *   3  the amount is equal and the IBAN is known
  *   4  the amount is equal and the name is close
  *   5  the amount is equal
@@ -12,6 +14,9 @@
  *
  * "Equal" also when the document and the charges the bank names in its text add up to the movement (`charges.ts`): on a debit the
  * movement is the document plus the charges, on a credit the document less them.
+ *
+ * A document in a foreign currency is not compared with the movement's amount. It counts as equal (steps 1 and 3 to 5) only when the text
+ * names its amount with its currency code, "50,00 USD" (`foreign-amount.ts`); the country code of a merchant ("138,00 US") is no currency.
  *
  * Within a step the candidate whose date lies closest to the booking date comes first. A card payment is booked a day or more
  * after the purchase and names the day of the purchase in its text ("POS 3,00 AT K2 21.01. 13:46"): a candidate whose date
@@ -31,6 +36,8 @@ export interface SuggestTransaction {
   readonly charges?: number | null | undefined;
   /** Money received: the charges were taken off the document's amount rather than added to it. */
   readonly credit?: boolean | undefined;
+  /** The currency of the movement; only read to convert a foreign amount its text names. */
+  readonly currency?: string | undefined;
 }
 
 export interface SuggestCandidate {
@@ -55,8 +62,8 @@ export interface SuggestCandidate {
   /** The IBAN the receipt names for payment. */
   readonly ibans: readonly string[];
   /**
-   * The amount of `openAmount` is in a foreign currency, so it cannot be compared with the transaction: the candidate is found only by
-   * its number (step 2), never by an equal amount (ADR-0026).
+   * The amount of `openAmount` is in a foreign currency, so it cannot be compared with the transaction: the candidate is found by its
+   * number (step 2), and counts as equal only when the text names its amount with `currency` (ADR-0026).
    */
   readonly foreign?: boolean | undefined;
   /** The currency of `openAmount`; the currency of the transaction when absent. */
@@ -70,6 +77,8 @@ export type SuggestReason =
   | { readonly code: 'amount_equal'; readonly amount: number }
   /** Instead of `amount_equal`: `amount` (the document) with `charges` is `remaining` (the movement). */
   | { readonly code: 'amount_equal_with_charges'; readonly amount: number; readonly charges: number; readonly remaining: number }
+  /** Instead of an amount reason, for a foreign document: the text names `amount` in `currency`; at `rate` that is `converted` of the movement. */
+  | { readonly code: 'foreign_amount_in_remittance'; readonly amount: number; readonly currency: string; readonly rate?: string; readonly converted?: number }
   | { readonly code: 'amount_differs'; readonly open: number; readonly remaining: number }
   /** Step 6, instead of `amount_differs`; `difference` is remaining minus open (positive: more was paid than the receipt states). */
   | { readonly code: 'amount_near'; readonly open: number; readonly remaining: number; readonly difference: number }
@@ -249,12 +258,17 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
     const exact = !foreign && candidate.openAmount === transaction.remaining;
     const charges = transaction.charges ?? null;
     const withCharges = !foreign && !exact && charges !== null && candidate.openAmount + (transaction.credit === true ? -charges : charges) === transaction.remaining;
-    const equal = exact || withCharges;
+    const named =
+      foreign && candidate.currency !== undefined
+        ? foreignAmountInText(transaction.remittances, { amount: candidate.openAmount, currency: candidate.currency }, { remaining: transaction.remaining, charges, credit: transaction.credit === true, currency: transaction.currency })
+        : null;
+    const equal = exact || withCharges || named !== null;
     const difference = transaction.remaining - candidate.openAmount;
     const near =
       !foreign && !equal && found === undefined && candidate.kind === 'receipt' && candidate.differenceAllowed === true && Math.abs(difference) <= NEAR_AMOUNT_MAX_DIFFERENCE;
     if (found !== undefined) reasons.push({ code: 'number_in_remittance', number: found });
-    // Amounts in two currencies are not compared: a foreign-currency candidate carries no amount reason.
+    // Amounts in two currencies are not compared: a foreign-currency candidate carries an amount reason only when the text names its amount.
+    if (named !== null) reasons.push({ code: 'foreign_amount_in_remittance', amount: candidate.openAmount, currency: candidate.currency as string, ...named });
     if (!foreign) {
       reasons.push(
         withCharges
@@ -314,13 +328,15 @@ export const STRONG_MATCH_MAX_DAYS = 60;
  *   step 2  never
  *   step 6  never (and it is no rival of another candidate)
  *
+ * A foreign-currency document follows the same rules; it reaches steps 1 and 3 to 5 only when the text names its amount.
+ *
  * Returns the index in `ranked` (0 or none).
  */
 export function strongMatchIndex(ranked: readonly RankedCandidate[], options: { readonly hasOtherProposal: boolean }): 0 | null {
   const first = ranked[0];
   if (first === undefined) return null;
-  const { step, candidate } = first;
-  if (candidate.foreign === true || step === 6) return null;
+  const { step } = first;
+  if (step === 6) return null;
   if (step === 1) return ranked[1]?.step === 1 ? null : 0;
   const distanceOf = (entry: RankedCandidate): number | null => {
     if (entry.reasons.some((item) => item.code === 'date_in_remittance')) return 0;
