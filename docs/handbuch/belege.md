@@ -84,13 +84,14 @@ zu den Serien ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
 
 ## Belege hochladen
 
-Vor dem Hochladen wählen Sie unter **Was laden Sie hoch?**, ob die Datei eine **Ausgabe** (voreingestellt) oder eine
-**Einnahme** ist. Die Wahl gilt für alle Dateien, die Sie danach hochladen, auch für Dateien, die Sie auf die Seite
-ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorthin gehört (siehe
-[Einnahmebelege](#einnahmebelege)). Die beiden Knöpfe sind mit Tab und den Pfeiltasten erreichbar.
+Am Beginn steht die Datei, danach die Frage, ob sie eine **Ausgabe** oder eine **Einnahme** ist, und erst dann, wofür der
+Beleg ist. Solange Sie nichts hochladen, fragt die Seite nichts davon.
 
-1. Klicken Sie auf **Belege hochladen** und wählen Sie Dateien, oder ziehen Sie Dateien irgendwo auf die Seite
-   (**Dateien hier ablegen, um sie hochzuladen**).
+1. Ziehen Sie Dateien auf die Seite. Dann füllen zwei Flächen das Fenster: **Als Ausgabe ablegen** (groß, links, auf einem
+   schmalen Bildschirm oben) und **Als Einnahme ablegen** (kleiner, rechts beziehungsweise unten). Die Fläche unter dem Zeiger
+   ist hervorgehoben, und wohin Sie ablegen, dafür gilt es. Was eine Einnahme ist, steht unter
+   [Einnahmebelege](#einnahmebelege). Ohne Ziehen (auch auf dem Telefon) wählen Sie die Dateien mit **Beleg hochladen**
+   (Ausgabe) oder **Einnahme hochladen**.
 2. Erlaubt sind PDF, PNG, JPEG und XML. MARIE erkennt den Typ am Inhalt, nicht am Namen. Die größte Datei ist
    standardmäßig 20 MB (Einstellung des Betreibers, `MARIE_MAX_FILE_MB`, siehe [betrieb.md](betrieb.md)).
 3. Wählen oder legen Sie **zwei bis zwanzig** Dateien ab (alle PDF, JPEG oder PNG), fragt MARIE zuerst, ob sie **ein Beleg**
@@ -101,11 +102,9 @@ ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorth
    - **Schon vorhanden**, mit dem Link **Vorhandenen Beleg öffnen**: dieselben Bytes wurden schon einmal gespeichert,
      es entsteht kein zweiter Beleg;
    - **Abgelehnt** mit dem Grund, den der Server nennt.
-   Ist die Belegerkennung eingeschaltet und haben Sie keinen Hinweis eingetragen, steht bei der Datei die Frage **Wofür
+   Ist die Belegerkennung eingeschaltet und würde ein Modell die Datei lesen, steht bei der Datei die Frage **Wofür
    ist dieser Beleg?** Das Modell liest erst nach **Beleg lesen lassen**
-   ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)). Die Zeile einer Datei, die es schon gab,
-   sagt „Hinweis nicht übernommen“, außer Sie haben die Frage nach dem Hochladen beantwortet: dann steht dort, dass
-   der Hinweis beim Beleg gespeichert ist.
+   ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)).
    Das Feld für den Hinweis (ebenso bei „Noch einmal lesen lassen“) schlägt Hinweise vor, die Sie schon bei anderen
    Belegen verwendet haben. Die vier häufigsten stehen als Knöpfe unter dem Feld: Ein Klick trägt den Hinweis ein, ein
    zweiter nimmt ihn zurück. Bei der Frage nach dem Hochladen steht davor **Gleich lesen als:**, dort startet ein Klick das
@@ -132,10 +131,9 @@ vorgewählt: Der Fokus steht zu Beginn auf der Überschrift.
   sagt das Fenster es). Gleiche Dateinamen, wie ein Telefon sie vergibt („image.jpg“), sind kein Problem.
 - **Ein Beleg mit 3 Seiten** lädt die erste Seite hoch und fügt die anderen als Seiten hinzu. Gelesen wird erst, wenn alle da sind,
   und dann einmal mit allen Seiten, wie unter [Mehrere Dateien eines Belegs](#mehrere-dateien-eines-belegs) beschrieben. **3 einzelne Belege** lädt jede
-  Datei als eigenen Beleg hoch, wie ohne das Fenster. **Abbrechen** sendet nichts; ein Hinweis, den Sie oben eingetragen haben, bleibt dann stehen. Ein Klick
+  Datei als eigenen Beleg hoch, wie ohne das Fenster. **Abbrechen** sendet nichts. Ein Klick
   neben das Fenster schließt es nicht, damit eben gemachte Fotos nicht verloren gehen.
-- Der Hinweis (**Was ist das für ein Beleg?**) und die Wahl Ausgabe/Einnahme gelten für die ganze Auswahl, so wie sie beim Wählen
-  der Dateien eingestellt waren. Ein Ablegen, solange das Fenster offen ist, bewirkt nichts.
+- Ausgabe oder Einnahme gilt für die ganze Auswahl, so wie Sie die Dateien abgelegt oder gewählt haben. Ein Ablegen, solange das Fenster offen ist, bewirkt nichts.
 - Auf einem Gerät, das mit dem Finger bedient wird (Telefon, Tablet), fragt das Fenster schon bei **einem** Foto: **Gehört noch
   eine Seite dazu?** Die Kamera liefert ein Foto nach dem anderen; **Weitere Seite** öffnet sie noch einmal. Mit **Fertig**
   geht ein einzelnes Foto hoch wie sonst.
