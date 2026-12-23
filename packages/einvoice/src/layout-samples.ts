@@ -143,10 +143,11 @@ export function layoutSampleInvoice(input: LayoutSampleInput): PrintableInvoice 
     sample === 'long_recipient'
       ? {
           name: 'Łukasz Wiśniewski-Kowalczyk Beratungs- und Beteiligungsgesellschaft mit beschränkter Haftung & Co. KG',
-          addressLines: ['z. Hd. Frau Dr. Małgorzata Żółkiewska-Przybylski', 'Gebäudekomplex Süd, Zweites Obergeschoss, Zimmer 2.114', 'Ośrodek Przemysłowy Wschodni-Nordwest-Straße 1234a', '1010 Wien'],
+          attention: 'Frau Dr. Małgorzata Żółkiewska-Przybylski',
+          addressLines: ['Gebäudekomplex Süd, Zweites Obergeschoss, Zimmer 2.114', 'Ośrodek Przemysłowy Wschodni-Nordwest-Straße 1234a', '1010 Wien'],
           vatId: 'ATU00000000',
         }
-      : { name: 'Muster GmbH', addressLines: ['Musterstraße 1', '1010 Wien'], vatId: 'ATU00000000' };
+      : { name: 'Muster GmbH', attention: en ? 'Erika Sample' : 'Erika Muster', addressLines: ['Musterstraße 1', '1010 Wien'], vatId: 'ATU00000000' };
 
   return {
     title: labels[TITLE_KEY[kind]] ?? TITLE_FALLBACK[kind],
@@ -164,6 +165,7 @@ export function layoutSampleInvoice(input: LayoutSampleInput): PrintableInvoice 
     ...(kind === 'cancellation' && { documentKind: 'cancellation' as const, reference: `${labels['cancelsInvoice'] ?? 'Cancels invoice'} MUSTER-0001 (${addDays(input.today, -20)})` }),
     seller: input.seller,
     buyer,
+    ...(!estimate && { buyerReference: 'MUSTER-4711' }),
     priceModeText: labels['priceNet'] ?? (en ? 'Prices net' : 'Preise netto'),
     ...(sample === 'short' || estimate ? { headerText: en ? 'Thank you for your trust. All amounts are fictitious.' : 'Vielen Dank für Ihr Vertrauen. Alle Beträge sind erfunden.' } : {}),
     lines,

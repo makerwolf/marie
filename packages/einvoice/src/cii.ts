@@ -32,10 +32,18 @@ function date(value: IsoDate, prefix: 'udt' | 'qdt' = 'udt'): string {
 }
 
 function party(name: string, p: Party): string {
+  const address = p.electronicAddress ?? (p.email === undefined ? undefined : { address: p.email, scheme: 'EM' });
   return el(
     name,
     text('ram:ID', p.identifier) +
       text('ram:Name', p.name) +
+      el(
+        'ram:DefinedTradeContact',
+        text('ram:PersonName', p.contact?.personName) +
+          text('ram:DepartmentName', p.contact?.departmentName) +
+          el('ram:TelephoneUniversalCommunication', text('ram:CompleteNumber', p.contact?.phone)) +
+          el('ram:EmailURIUniversalCommunication', text('ram:URIID', p.contact?.email)),
+      ) +
       el(
         'ram:PostalTradeAddress',
         text('ram:PostcodeCode', p.address.postCode) +
@@ -44,7 +52,7 @@ function party(name: string, p: Party): string {
           text('ram:CityName', p.address.city) +
           text('ram:CountryID', p.address.countryCode),
       ) +
-      el('ram:URIUniversalCommunication', text('ram:URIID', p.email, ' schemeID="EM"')) +
+      el('ram:URIUniversalCommunication', text('ram:URIID', address?.address, ` schemeID="${escapeXml(address?.scheme ?? 'EM')}"`)) +
       el('ram:SpecifiedTaxRegistration', text('ram:ID', p.vatId, ' schemeID="VA"')) +
       el('ram:SpecifiedTaxRegistration', text('ram:ID', p.taxNumber, ' schemeID="FC"')),
   );

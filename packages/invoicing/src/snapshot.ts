@@ -21,6 +21,8 @@ import { richTextToPlain } from '@marie/richtext';
 import { UNIT_CODES } from './repository.js';
 import { discountOf, type DocumentDiscountInput } from './totals.js';
 import type {
+  ContactPersonRecord,
+  ContactRecord,
   ContactSnapshot,
   DocumentKind,
   ExpectedSupply,
@@ -59,6 +61,8 @@ export interface DocumentView {
   /** Final invoices: the advance invoices and the deductions. */
   readonly advanceFinal?: AdvanceFinalView | null | undefined;
   readonly number: string | null;
+  /** The reference the customer wants (BT-10, printed as "Ihre Referenz"). */
+  readonly buyerReference?: string | null | undefined;
   readonly issueDate: string;
   readonly serviceFrom: string;
   readonly serviceTo: string;
@@ -92,6 +96,7 @@ export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'
     expectedSupply: document.expectedSupply,
     advanceFinal,
     number: document.number,
+    buyerReference: document.buyerReference,
     issueDate: document.issueDate,
     serviceFrom: document.serviceFrom,
     serviceTo: document.serviceTo,
@@ -114,6 +119,27 @@ export function viewOf(document: DocumentDetail, cancels: DocumentView['cancels'
 }
 
 const blankToUndefined = (value: string | null | undefined): string | undefined => (value === null || value === undefined || value.trim() === '' ? undefined : value);
+
+/** Where the buyer receives invoices electronically (ADR-0071, BT-49): the contact's address for e-invoices, else its e-mail address. Never a person's. */
+export function electronicAddressOf(contact: Pick<ContactRecord, 'eInvoiceAddress' | 'eInvoiceAddressScheme' | 'email'>): ContactSnapshot['electronicAddress'] {
+  if (blankToUndefined(contact.eInvoiceAddress) !== undefined) return { address: contact.eInvoiceAddress as string, scheme: contact.eInvoiceAddressScheme ?? 'EM' };
+  return blankToUndefined(contact.email) === undefined ? undefined : { address: (contact.email as string).trim(), scheme: 'EM' };
+}
+
+/** The buyer as a document freezes it at the issue, and as a preview reads it: the contact of today and the contact person the document names. */
+export function contactSnapshotOf(contact: ContactRecord, person: ContactPersonRecord | undefined): ContactSnapshot {
+  const electronicAddress = electronicAddressOf(contact);
+  return {
+    contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2,
+    postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent,
+    // the keys are left out without a value, so that a contact without the new data freezes what it always did
+    ...(person !== undefined && { contactPerson: { id: person.id, name: person.name, department: person.department, email: person.email, phone: person.phone } }),
+    ...(electronicAddress !== undefined && { electronicAddress }),
+  };
+}
+
+/** "z. Hd. <this>": the name of the person, else the department. */
+const attentionOf = (contact: Pick<ContactSnapshot, 'contactPerson'>): string | undefined => blankToUndefined(contact.contactPerson?.name) ?? blankToUndefined(contact.contactPerson?.department);
 
 export function sellerParty(profile: OrganizationProfileFields): InvoiceParty {
   return {
@@ -310,6 +336,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
   const reference = view.cancels === null ? undefined : `${labels['cancelsInvoice'] ?? ''} ${view.cancels.number} (${formatDateText(view.cancels.issueDate, locale)})`.trim();
   const advanceFinal = advanceFinalOf(view);
   const titleKey = view.type === 'cancellation' ? 'title.cancellation' : view.type === 'estimate' ? 'title.estimate' : view.kind === 'advance' ? 'title.advance' : view.kind === 'final' ? 'title.final' : 'title.invoice';
+  const attention = attentionOf(contact);
   return {
     title: labels[titleKey] ?? view.type,
     ...(view.number !== null && { number: view.number }),
@@ -325,8 +352,10 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     ...(view.type === 'cancellation' && { documentKind: 'cancellation' as const }),
     ...(view.type === 'estimate' && view.validUntil != null && { validUntil: view.validUntil }),
     seller: printableSellerOf(organization, locale),
+    ...(blankToUndefined(view.buyerReference) !== undefined && { buyerReference: view.buyerReference as string }),
     buyer: {
       name: contact.name,
+      ...(attention !== undefined && { attention }),
       addressLines: addressLines({ line1: contact.addressLine1, line2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country }, organization.country, locale),
       ...(blankToUndefined(contact.vatId) !== undefined && { vatId: contact.vatId as string }),
     },
@@ -424,11 +453,28 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
     // BR-CO-26: without a VAT ID the seller needs another identifier (BT-29).
     ...(!hasVatId && { identifier: (blankToUndefined(organization.companyRegisterNumber) ?? organization.taxNumber) as string }),
     ...(blankToUndefined(organization.email) !== undefined && { email: organization.email as string }),
+    // BG-6: only where the seller as frozen knows the field (issued from now on): an older snapshot gives the XML it always gave.
+    ...(organization.invoiceContactName !== undefined && {
+      contact: {
+        personName: blankToUndefined(organization.invoiceContactName) ?? organization.legalName,
+        ...(blankToUndefined(organization.phone) !== undefined && { phone: organization.phone as string }),
+        ...(blankToUndefined(organization.email) !== undefined && { email: organization.email as string }),
+      },
+    }),
   };
+  const person = contact.contactPerson;
   const buyer: Party = {
     name: contact.name,
     address: { line1: contact.addressLine1 ?? '', ...(blankToUndefined(contact.addressLine2) !== undefined && { line2: contact.addressLine2 as string }), postCode: contact.postalCode ?? '', city: contact.city ?? '', countryCode: contact.country ?? '' },
     ...(blankToUndefined(contact.vatId) !== undefined && { vatId: contact.vatId as string }),
+    ...(contact.electronicAddress !== undefined && { electronicAddress: contact.electronicAddress }),
+    ...(person !== undefined && {
+      contact: {
+        ...(blankToUndefined(person.name) !== undefined ? { personName: person.name as string } : blankToUndefined(person.department) !== undefined && { departmentName: person.department as string }),
+        ...(blankToUndefined(person.phone) !== undefined && { phone: person.phone as string }),
+        ...(blankToUndefined(person.email) !== undefined && { email: person.email as string }),
+      },
+    }),
   };
   const notesText = notes.filter((note) => !Object.values(exemptionReasons).includes(note.texts[view.language] ?? '')).map((note) => note.texts[view.language] ?? '');
   const invoice: Invoice = {
@@ -440,6 +486,7 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
     ...(datedSupply && view.serviceFrom !== view.serviceTo && { servicePeriod: { from: view.serviceFrom, to: view.serviceTo } }),
     ...(view.dueDate !== null && { dueDate: view.dueDate }),
     currency: view.currency,
+    ...(blankToUndefined(view.buyerReference) !== undefined && { buyerReference: view.buyerReference as string }),
     seller,
     buyer,
     ...(blankToUndefined(organization.iban) !== undefined && { iban: organization.iban as string }),
