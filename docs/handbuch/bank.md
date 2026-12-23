@@ -132,8 +132,8 @@ kommen die nächsten von selbst, **Weitere laden** holt sie auch. Eine Zeile zei
 Über der Liste steht eine Zeile (ADR-0055) mit der **Suche** (Name, Verwendungszweck oder IBAN), dem **Zeitraum**, der Schaltfläche **Filter** und rechts der Auswahl **Stand** (die fünf Stände oder **Alle**). Der Zeitraum steht in der Zeile selbst, Richtung und Betrag hinter **Filter**:
 
 - **Zeitraum**: dieser oder letzter Monat, dieses oder letztes Quartal, dieses oder letztes Jahr, ein bestimmter
-  Monat oder ein bestimmtes Quartal, **Alle Zeiträume** oder **Benutzerdefiniert** (Von und Bis, eines davon darf leer
-  bleiben). Es zählt das **Buchungsdatum** der Bank, nicht die Valuta. Die Liste öffnet bei **Alle**.
+  Monat oder ein bestimmtes Quartal, **Alle Zeiträume** oder **Benutzerdefiniert** (**von** und **bis**, getippt oder aus
+  dem Kalender im Feld gewählt; eines davon darf leer bleiben). Es zählt das **Buchungsdatum** der Bank, nicht die Valuta. Die Liste öffnet bei **Alle**.
 - **Richtung** (hinter **Filter**): **Eingang** oder **Ausgang**. Ein Eingang ist nicht in jedem Fall eine Einnahme (eine private
   Einlage oder eine Überweisung zwischen Konten kommt auch herein), deshalb heißt es nicht „Einnahme“.
 - **Betrag von** und **Betrag bis** (hinter **Filter**): ohne Vorzeichen, beide Grenzen gelten mit; für einen genauen

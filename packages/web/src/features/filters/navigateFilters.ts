@@ -18,6 +18,8 @@ export function useFilterNavigation(to: string, options: Pick<ListFilterOptions,
           for (const key of Object.keys(merged)) if (merged[key] === undefined) delete merged[key];
           return merged;
         }) as never,
+        // The person stays at the toolbar: a page that jumps to its top would take the open calendar, or the next click, from under the pointer.
+        resetScroll: false,
       } as never);
     },
     [navigate, to, defaultPeriod],

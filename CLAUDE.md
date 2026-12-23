@@ -1771,6 +1771,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the booking dialog and other pages stand as before; not tried on a real phone or with a screen reader; the new short sentences were not read
   by the owner.
 
+- Calendar in the custom period of the lists (built 2026-12-23, web only, no migration, `ui/DatePicker.tsx`, prop `picker` of `DateField`, ADR-0055):
+  the period filter only, all other date fields are typed as before; days outside a field's `min` and `max` are not greyed out (the field says so);
+  the two dates are chosen one after the other, not as a range; one more stop for Tab per field. A filter change keeps the scroll position on every
+  list since then. Seen in e2e screenshots (light, dark, English, phone width), not in Safari, on a real phone or with a screen reader. Other date fields
+  that stand level by their lower edge sit 4 px above their neighbours (the empty line for the reading keeps the gap of the field); taking it
+  away for all of them put a control of the advance invoice editor under the sticky bar (`advance-final.spec.ts`), so only the filter has it.
+
 - Tax owed by the recipient (ADR-0070, built 2026-12-23, migration 0113, limits in its "As built"): acquisition codes per rate and without
   deduction, `receipt.owed_tax_open`, `receipt.book_owed_tax`, the box on the page of a VAT period. Entries booked before are not changed and
   nothing searches for wrong ones (paid in a later period than the invoice, a car, a reduced rate). Left from the audit of that day, not
@@ -1779,6 +1786,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   not read by the owner or a tax advisor (Q-09).
 
 ## Waiting for the owner
+
+- Calendar in the custom period (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
+  On "Bank" choose "Benutzerdefiniert" and pick both days with the calendar, on the phone too. Say whether all date fields should have it.
 
 - Tax owed by the recipient (ADR-0070, 2026-12-23): `pnpm db:migrate` (migration 0113), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open the last periods under "Umsatzsteuer": the box "Noch nicht bezahlt, Steuer aber schon fällig" names

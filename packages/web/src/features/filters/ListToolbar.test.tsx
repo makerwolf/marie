@@ -84,6 +84,19 @@ describe('the toolbar', () => {
     expect(screen.getByLabelText('Zeitraum bis')).toHaveValue('31.12.2026');
   });
 
+  it('takes a day chosen in the calendar at once', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness initial={{ period: PERIOD_THIS_YEAR }} />);
+    await user.selectOptions(screen.getByLabelText('Zeitraum'), 'Benutzerdefiniert');
+    await user.click(screen.getByRole('button', { name: 'Kalender öffnen: Zeitraum von' }));
+    await user.click(screen.getByRole('button', { name: 'Donnerstag, 15. Jänner 2026' }));
+    expect(current().period).toEqual({ kind: 'custom', from: '2026-01-15', to: '2026-12-31' });
+    // By keyboard too: Enter belongs to the calendar here, not to the filter.
+    screen.getByRole('button', { name: 'Kalender öffnen: Zeitraum bis' }).focus();
+    await user.keyboard('{Enter}{ArrowLeft}{Enter}');
+    expect(current().period).toEqual({ kind: 'custom', from: '2026-01-15', to: '2026-12-30' });
+  });
+
   it('refuses an end before the start and changes nothing', async () => {
     const user = userEvent.setup();
     renderIn(<Harness initial={{ period: { kind: 'custom', from: '2026-03-10' } }} />);
