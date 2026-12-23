@@ -622,7 +622,9 @@ test('case 9: a payment abroad is debited with the bank\'s charges: "Beleg buche
   await dialog.getByRole('button', { name: 'Entwurf verwerfen' }).click();
 
   // Without a movement: the warning, and the way back to the search.
-  await dialog.getByRole('radio', { name: /Girokonto/u }).check();
+  // The movement is on offer again and chosen beforehand (its option names the account too): the account itself is chosen by its own option.
+  await expect(dialog.locator('input[type="radio"][value^="mov:"]')).toBeChecked();
+  await dialog.locator('input[type="radio"][value^="acct:"]').check();
   await dialog.getByLabel('Bezahlt am').fill('10.03.2026');
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
   await expect(dialog.getByRole('alert')).toContainText('Ohne Kontobewegung');
