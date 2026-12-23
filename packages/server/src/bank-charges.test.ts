@@ -171,6 +171,38 @@ describe('charges of the bank (in memory, Austrian module)', () => {
     expect(out['transaction']).toMatchObject({ openAmount: 0 });
   });
 
+  it('finds a receipt in US dollars whose amount the text names, and books it with the charges as the rest', async () => {
+    const card = 'E-COMM 50,00 USD K1 20.02. 14:20 EXAMPLE SHOP PALO ALTO 94303 840 SPESEN: 1,39 KURS: 1,25000 VOM:19.02.2026';
+    await run(env, 'fx_rate.set', { currency: 'USD', date: '2026-02-20', rate: '1.25' });
+    const receiptId = await readyReceipt({
+      currency: 'USD',
+      supplierName: 'Example Shop',
+      documentNumber: 'EX-5001',
+      issueDate: '2026-02-20',
+      netTotal: 50_00,
+      grossTotal: 50_00,
+      lines: [{ description: 'Software', accountId: software, taxCodeKey: 'AT:vat.reverse_charge.foreign_service', net: 50_00, tax: 0 }],
+    });
+    const id = await seed({ amount: -41_39, bookingDate: '2026-02-23', remittance: card });
+    const reason = { code: 'foreign_amount_in_remittance', amount: 50_00, currency: 'USD', rate: '1.25000', converted: 40_00 };
+
+    const forward = await run(env, 'bank_transaction.suggest', { id });
+    expect(forward['suggestions']).toMatchObject([{ id: receiptId, step: 5, strong: true, charges: 1_39, openAmount: 50_00, currency: 'USD' }]);
+    expect(forward['suggestions'][0].reasons[0]).toEqual(reason);
+    const back = await run(env, 'bank_transaction.suggest_for_receipt', { receiptId });
+    expect(back['suggestions']).toMatchObject([{ step: 5, strong: true, transaction: { id, charges: 1_39 } }]);
+    expect(back['suggestions'][0].reasons[0]).toEqual(reason);
+    // a foreign-currency document is never booked by the rule
+    const list = await run(env, 'bank_transaction.strong_proposals', {});
+    expect(list['proposals']).toMatchObject([{ transactionId: id, clear: false, suggestion: { id: receiptId, charges: 1_39 } }]);
+
+    const out = await match(id, { receiptId, charges: { amount: 1_39 } });
+    const entry = out['entry'] as Entry;
+    expect(out['entry'].status).toBe('draft');
+    expect(entry.lines.filter((line) => line.accountId === main.ledgerAccountId).map((line) => line.amount).sort((a, b) => a - b)).toEqual([-40_00, -1_39]);
+    expect(out['transaction']).toMatchObject({ openAmount: 0 });
+  });
+
   it('refuses charges that leave nothing, that do not fit, without the category, without ledger:write and for an entry', async () => {
     const receiptId = await readyReceipt();
     const id = await voiceTool();
