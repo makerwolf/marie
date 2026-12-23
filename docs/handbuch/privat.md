@@ -48,8 +48,10 @@ Buchungstext, Betrag, Währung); die Datei wird im Browser aus den Zeilen gebaut
 
 ## Woher private Buchungen kommen
 
-- **Bank:** Auf einer Bewegung wählen Sie unter **Ohne Beleg buchen** die Art **Privat** (**Eine private
-  Entnahme oder Einlage, ohne Umsatzsteuer**); es entsteht ein Entwurf zwischen Bankkonto und Privatkonto. Zahlungen
+- **Bank:** Auf einer offenen Bewegung bucht **Als Privatentnahme buchen** (Ausgang) oder **Als Privateinlage buchen**
+  (Eingang) mit einem Klick zwischen Bankkonto und Privatkonto. Wollen Sie den Entwurf zuerst ansehen oder einen
+  Buchungstext angeben, wählen Sie unter **Ohne Beleg buchen** die Art **Privat** (**Eine private Entnahme oder
+  Einlage, ohne Umsatzsteuer**). Zahlungen
   an das Finanzamt für Einkommensteuer buchen Sie mit der Art **Finanzamt** ([steuerkonto.md](steuerkonto.md)).
   Siehe [bank.md](bank.md).
 - **Vorschläge für private IBANs:** Tragen Sie unter **Einstellungen**, **Meine Firma** (**Private IBANs**) Ihre

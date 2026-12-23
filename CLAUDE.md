@@ -1944,6 +1944,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   width only. An old series whose numbers went past their width has the wider one as its format in the import, so a series set by hand with the
   narrower width is reported as `open_invoice_sequence_format_differs` and not moved (read from the code, no test).
 
+- Quick actions on an open bank movement (built 2026-12-24, web only, no migration, ADR-0020 "As built (2026-12-24)", limits there):
+  "Als Privatentnahme buchen" / "Als Privateinlage buchen" books and posts with one click under the header of the panel, three more buttons open
+  "Ohne Beleg buchen" with their kind; value date, IBAN and references stand behind "Alle Angaben"; part payment, search for an entry, settlement,
+  customer credit and "Ignorieren" behind "Weitere Möglichkeiten" (open by itself with a settlement proposal). The private button takes no
+  booking text; the buttons wrap to three rows on a phone; a test that needs a folded block opens the group first (`bank-more`, `tx-all-data`);
+  seen in three e2e screenshots (German, light); the sentences were not read by the owner.
+
 - The next receipt after a booking (built 2026-12-24, web only, no migration, ADR-0020 "The next receipt (2026-12-24)", `useNextReceipt.ts`):
   receipts that are ready count too, after review and inbox; the place in the row is the one of the opening; without another receipt the done
   step leads to the list ("Zu den Belegen"). The order is oldest first, not that of the list the person came from (its sort and filters
@@ -1955,6 +1962,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `deploy/proxmox/ship.sh root@<vm>`. Book a receipt from the tab "Bereit": the preview should offer "Buchen und weiter", and after "Nur buchen"
   the window "Gebucht" should offer "Nächster Beleg". Say whether the next one should follow the order of the list (newest first) instead, and whether
   receipts that still wait for their payment are in the way.
+
+- Quick actions on a bank movement (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
+  On "Bank" open an open movement: press "Als Privatentnahme buchen" on a private debit (it is booked at once; reverse it in the journal if it
+  was a test), try "Umbuchung", "Finanzamt" and "Ohne Beleg (Kategorie)", open "Alle Angaben" and "Weitere Möglichkeiten", on the phone too. Say
+  whether the panel is still too long (then the page is rebuilt around one question, the second proposal) and whether a button is missing or
+  one too many.
 
 - Sorting the bank list (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On
   "Bank" click "Datum", "Name" and "Betrag" above the rows, each twice, also with a movement open. Say whether "Betrag" should rather ignore the

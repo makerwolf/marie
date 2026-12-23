@@ -8,13 +8,16 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { EntryLines } from '../journal/EntryLines';
 import { SettlementHint } from '../journal/SettlementParts';
-import { BookWithoutDocument, type BookResult } from './BookWithoutDocument';
+import { useFocusAfterRender } from '../../lib/useFocusAfterRender';
+import { BookWithoutDocument, type BookResult, type Kind } from './BookWithoutDocument';
 import { CustomerCredit } from './CustomerCredit';
 import { ExistingEntries, FindEntry } from './ExistingEntries';
 import { AutomaticMark } from './AutoBook';
 import { counterpartyOf, type BankAccount, type Transaction, type TransactionLink } from './bankModel';
 import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
+import { MoreWays } from './MoreWays';
+import { QuickActions, type FormKind, type PrivateOutcome } from './QuickActions';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalDetail } from './SeriesProposals';
 import { StrongEntry } from './StrongEntry';
@@ -25,7 +28,7 @@ import { InquiryPanel } from '../inquiries/InquiryPanel';
 import styles from './Bank.module.css';
 
 /** The draft an entry is while it is not posted: its lines as the receipts show a booking preview, and the two ways on. */
-function DraftEntry({ entryId, focusPost, onChanged }: { entryId: string; focusPost: boolean; onChanged: () => void }) {
+function DraftEntry({ entryId, focusPost, refusal, onChanged }: { entryId: string; focusPost: boolean; /** Why posting was refused when the draft was made with one click. */ refusal: unknown; onChanged: () => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const canPost = useCan('ledger:post');
@@ -62,6 +65,7 @@ function DraftEntry({ entryId, focusPost, onChanged }: { entryId: string; focusP
     );
   }
   const busy = post.isPending || discard.isPending;
+  const postError = post.error ?? refusal ?? null;
   return (
     <div className={`stack ${styles['draft']}`} data-testid="draft-entry">
       <Alert kind="info" live={false}>
@@ -71,12 +75,12 @@ function DraftEntry({ entryId, focusPost, onChanged }: { entryId: string; focusP
         <strong>{entry.data.description}</strong> · {i18n.date(entry.data.entryDate)} · {t(`journal.source.${entry.data.sourceType}`)}
       </p>
       <EntryLines entry={entry.data} />
-      {post.error !== null && (
+      {postError !== null && (
         <div className="stack-sm">
           <Alert kind="error" title={t('book.postFailed.title')}>
             <span>{t('book.postFailed.body')}</span>
           </Alert>
-          <ErrorNotice error={post.error} />
+          <ErrorNotice error={postError} />
         </div>
       )}
       {discard.error !== null && <ErrorNotice error={discard.error} />}
@@ -216,7 +220,19 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const refresh = useRefreshBank();
   const canWrite = useCan('bank:write');
   const query = useQuery({ ...commandQuery('bank_transaction.get', { id: transactionId }, 0), refetchOnMount: 'always' });
-  const [justCreated, setJustCreated] = useState<{ entryId: string; warnings: readonly { code: string; lineIndex: number; message: string }[]; linked: { status: string; sequenceNo: number | null } | undefined } | undefined>(undefined);
+  const [justCreated, setJustCreated] = useState<{
+    entryId: string;
+    warnings: readonly { code: string; lineIndex: number; message: string }[];
+    linked: { status: string; sequenceNo: number | null } | undefined;
+    /** Booked and posted with one click. */
+    posted?: { sequenceNo: number | null };
+    /** Booked with one click, but posting was refused. */
+    refusal?: unknown;
+  } | undefined>(undefined);
+  const [bookOpen, setBookOpen] = useState(false);
+  const [bookKind, setBookKind] = useState<Kind>('category');
+  const focusAfterRender = useFocusAfterRender();
+  const panel = useRef<HTMLDivElement>(null);
   const [unmatching, setUnmatching] = useState<TransactionLink | undefined>(undefined);
   const [ignoring, setIgnoring] = useState(false);
   const [partText, setPartText] = useState('');
@@ -232,7 +248,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
 
   // An entry linked that is posted already has no draft block to take the keyboard: it goes to the heading of the linked bookings.
   useEffect(() => {
-    if (justCreated?.linked !== undefined && justCreated.linked.status === 'posted') linksHeading.current?.focus({ preventScroll: true });
+    if (justCreated?.linked?.status === 'posted' || justCreated?.posted !== undefined) linksHeading.current?.focus({ preventScroll: true });
   }, [justCreated]);
 
   useEffect(() => {
@@ -240,6 +256,8 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
     // another transaction: the part payment is closed again and nothing typed stays
     setPartOpen(false);
     setPartText('');
+    setBookOpen(false);
+    setBookKind('category');
   }, [transactionId]);
 
   if (query.isError) {
@@ -268,12 +286,34 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const canMatch = canWrite && transaction.state === 'open' && transaction.openAmount !== 0;
   const canIgnore = canWrite && (transaction.state === 'open' || transaction.state === 'before_start') && counting.length === 0;
 
-  const onCreated = async (result: MatchResult | BookResult | SettleResult, linked = false): Promise<void> => {
+  const onCreated = async (result: MatchResult | BookResult | SettleResult, linked = false, refusal?: unknown): Promise<void> => {
     // The draft is known now: show it, and put the keyboard on "Buchen".
     client.setQueryData(['command', 'bank_transaction.get', { id: transactionId }], { transaction: result.transaction });
     client.setQueryData(['command', 'journal.get', { id: result.entry.id }], result.entry);
-    setJustCreated({ entryId: result.entry.id, warnings: result.warnings, linked: linked ? { status: result.entry.status, sequenceNo: result.entry.sequenceNo ?? null } : undefined });
+    setJustCreated({ entryId: result.entry.id, warnings: result.warnings, linked: linked ? { status: result.entry.status, sequenceNo: result.entry.sequenceNo ?? null } : undefined, ...(refusal !== undefined && { refusal }) });
     await refresh();
+  };
+
+  const onPrivate = async (outcome: PrivateOutcome): Promise<void> => {
+    if ('refusal' in outcome) {
+      await onCreated(outcome.made, false, outcome.refusal);
+      return;
+    }
+    client.setQueryData(['command', 'journal.get', { id: outcome.posted.id }], outcome.posted);
+    // The lists first: the answer of the booking still says "draft", the refreshed one is the posted state.
+    await refresh();
+    setJustCreated({ entryId: outcome.posted.id, warnings: outcome.made.warnings, linked: undefined, posted: { sequenceNo: outcome.posted.sequenceNo ?? null } });
+  };
+
+  /** A quick button: the form opens with its kind, and the keyboard goes to the chosen kind. */
+  const openForm = (kind: FormKind): void => {
+    setBookKind(kind);
+    setBookOpen(true);
+    focusAfterRender(() => {
+      const chosen = panel.current?.querySelector<HTMLInputElement>('input[name="bank-book-kind"]:checked');
+      chosen?.focus({ preventScroll: true });
+      chosen?.closest('section')?.scrollIntoView?.({ block: 'start' });
+    });
   };
 
   // The blocks carry keys, so that the panel can reorder them (an open transaction puts the inquiry after the ways to book) without
@@ -293,6 +333,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
       </Fragment>,
     );
   }
+  if (canMatch) blocks.push(<QuickActions key={`quick-${transaction.id}`} transaction={transaction} onPrivate={onPrivate} onForm={openForm} />);
   // The card of an entry booked already, else the card of a collective payment, else the card of a single match (strongView.ts decides which;
   // all render nothing otherwise).
   if (canMatch) {
@@ -322,28 +363,33 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
             </>
           )}
           <Fact label={t('bankTx.bookingDate')}>{date(transaction.bookingDate)}</Fact>
-          <Fact label={t('bankTx.valueDate')}>{transaction.valueDate === null ? '–' : date(transaction.valueDate)}</Fact>
           <Fact label={t('bankTx.counterparty')}>
             <span className={styles['plain']}>{transaction.counterpartyName ?? '–'}</span>
-          </Fact>
-          <Fact label={t('bankTx.iban')}>
-            <span className={`mono ${styles['plain']}`}>{transaction.counterpartyIban ?? '–'}</span>
           </Fact>
           <Fact label={t('bankTx.remittance')} testId="tx-remittance">
             <span className={styles['plain']}>{transaction.remittance ?? '–'}</span>
           </Fact>
-          {transaction.endToEndId !== null && (
-            <Fact label={t('bankTx.endToEnd')}>
-              <span className={`mono ${styles['plain']}`}>{transaction.endToEndId}</span>
-            </Fact>
-          )}
-          {transaction.bankReference !== null && (
-            <Fact label={t('bankTx.reference')}>
-              <span className={`mono ${styles['plain']}`}>{transaction.bankReference}</span>
-            </Fact>
-          )}
-          {account !== undefined && <Fact label={t('bankTx.account')}>{account.name}</Fact>}
         </dl>
+        <details key={transaction.id} className={styles['partDetails']} data-testid="tx-all-data">
+          <summary>{t('bankTx.allData')}</summary>
+          <dl className={styles['facts']}>
+            <Fact label={t('bankTx.valueDate')}>{transaction.valueDate === null ? '–' : date(transaction.valueDate)}</Fact>
+            <Fact label={t('bankTx.iban')}>
+              <span className={`mono ${styles['plain']}`}>{transaction.counterpartyIban ?? '–'}</span>
+            </Fact>
+            {transaction.endToEndId !== null && (
+              <Fact label={t('bankTx.endToEnd')}>
+                <span className={`mono ${styles['plain']}`}>{transaction.endToEndId}</span>
+              </Fact>
+            )}
+            {transaction.bankReference !== null && (
+              <Fact label={t('bankTx.reference')}>
+                <span className={`mono ${styles['plain']}`}>{transaction.bankReference}</span>
+              </Fact>
+            )}
+            {account !== undefined && <Fact label={t('bankTx.account')}>{account.name}</Fact>}
+          </dl>
+        </details>
         {transaction.details.length > 0 && (
           <div className="stack-sm">
             <h4 className={styles['subhead']}>{t('bankTx.batch', { count: transaction.details.length })}</h4>
@@ -405,8 +451,8 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
           </Alert>
         )}
         {justCreated !== undefined && justCreated.linked === undefined && (
-          <Alert kind="ok" title={t('bankTx.created.title')}>
-            <span>{t('bankTx.created.body')}</span>
+          <Alert kind="ok" title={justCreated.posted === undefined ? t('bankTx.created.title') : t('bankTx.booked.title')}>
+            <span data-testid="created-message">{justCreated.posted === undefined ? t('bankTx.created.body') : t('bankTx.booked.body', { number: justCreated.posted.sequenceNo ?? '' })}</span>
             {justCreated.warnings.length > 0 && (
               <ul className="stack-sm" data-testid="book-warnings">
                 {justCreated.warnings.map((warning, index) => {
@@ -491,7 +537,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
                   </p>
                 )}
                 {documents.length <= 1 && link.entryStatus !== 'reversed' && <SettlementHint entryId={link.entryId} />}
-                {link.entryStatus === 'draft' && <DraftEntry entryId={link.entryId} focusPost={justCreated?.entryId === link.entryId} onChanged={() => {
+                {link.entryStatus === 'draft' && <DraftEntry entryId={link.entryId} focusPost={justCreated?.entryId === link.entryId} refusal={justCreated?.entryId === link.entryId ? justCreated.refusal : undefined} onChanged={() => {
                   // The button that was pressed is gone: the keyboard goes to the top of the transaction, where the new state is.
                   setJustCreated(undefined);
                   dataHeading.current?.focus({ preventScroll: true });
@@ -521,54 +567,75 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
         <Suggestions transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
       </section>,
     );
-    // A part payment is rare and applies to money received only: the field is closed, and what was typed goes when it closes.
-    if (transaction.amount > 0) {
-      blocks.push(
-        <details
-          key="part"
-          className={styles['partDetails']}
-          open={partOpen}
-          onToggle={(event) => {
-            const isOpen = event.currentTarget.open;
-            setPartOpen(isOpen);
-            if (!isOpen) setPartText('');
-          }}
-          data-testid="bank-part-details"
-        >
-          <summary>{t('bankPart.summary')}</summary>
-          <PartAmountField text={partText} onChange={setPartText} transaction={transaction} />
-        </details>,
-      );
-    }
     blocks.push(
       <FindDocument key="find" transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />,
-      <FindEntry key={`find-entry-${transaction.id}`} transaction={transaction} onLinked={(result) => void onCreated(result, true)} />,
-      <SettleSection key={`settle-${transaction.id}`} transaction={transaction} onSettled={(result) => void onCreated(result)} />,
-      <CustomerCredit key={`credit-${transaction.id}`} transaction={transaction} />,
-      <BookWithoutDocument key={transaction.id} transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />,
-      inquiry,
+      <BookWithoutDocument
+        key={transaction.id}
+        transaction={transaction}
+        bankAccounts={bankAccounts}
+        open={bookOpen}
+        onOpenChange={setBookOpen}
+        kind={bookKind}
+        onKindChange={setBookKind}
+        onBooked={(result) => void onCreated(result)}
+      />,
     );
   }
-  if (canIgnore) {
+  // Setting aside is one of the rare ways of an open movement; a movement that cannot be matched has it on its own.
+  const ignoreSection = canIgnore ? (
+    <section key="ignore" className="stack-sm" aria-labelledby={`${headingId}-ignore`}>
+      <h3 id={`${headingId}-ignore`} className="h3">
+        {t('bankIgnore.heading')}
+      </h3>
+      <p className="muted">{t('bankIgnore.lead')}</p>
+      <div>
+        <button type="button" className="btn" onClick={() => setIgnoring(true)} data-testid="ignore">
+          {t('bankIgnore.button')}
+        </button>
+      </div>
+    </section>
+  ) : null;
+  if (canMatch) {
     blocks.push(
-      <Fragment key="ignore">
-      <section className="stack-sm" aria-labelledby={`${headingId}-ignore`}>
-        <h3 id={`${headingId}-ignore`} className="h3">
-          {t('bankIgnore.heading')}
-        </h3>
-        <p className="muted">{t('bankIgnore.lead')}</p>
-        <div>
-          <button type="button" className="btn" onClick={() => setIgnoring(true)} data-testid="ignore">
-            {t('bankIgnore.button')}
-          </button>
-        </div>
-      </section>
-      </Fragment>,
+      <MoreWays
+        key={`more-${transaction.id}`}
+        transaction={transaction}
+        onClose={() => {
+          // What is typed for a part payment would still apply while hidden: it goes with the group.
+          setPartOpen(false);
+          setPartText('');
+        }}
+      >
+        {/* A part payment is rare and applies to money received only: the field is closed, and what was typed goes when it closes. */}
+        {transaction.amount > 0 && (
+          <details
+            key="part"
+            className={styles['partDetails']}
+            open={partOpen}
+            onToggle={(event) => {
+              const isOpen = event.currentTarget.open;
+              setPartOpen(isOpen);
+              if (!isOpen) setPartText('');
+            }}
+            data-testid="bank-part-details"
+          >
+            <summary>{t('bankPart.summary')}</summary>
+            <PartAmountField text={partText} onChange={setPartText} transaction={transaction} />
+          </details>
+        )}
+        <FindEntry key={`find-entry-${transaction.id}`} transaction={transaction} onLinked={(result) => void onCreated(result, true)} />
+        <SettleSection key={`settle-${transaction.id}`} transaction={transaction} onSettled={(result) => void onCreated(result)} />
+        <CustomerCredit key={`credit-${transaction.id}`} transaction={transaction} />
+        {ignoreSection}
+      </MoreWays>,
+      inquiry,
     );
+  } else if (ignoreSection !== null) {
+    blocks.push(ignoreSection);
   }
 
   return (
-    <div className="stack-lg" data-testid="transaction-detail" data-state={transaction.state}>
+    <div ref={panel} className="stack-lg" data-testid="transaction-detail" data-state={transaction.state}>
       {blocks}
 
       <UnmatchDialog transactionId={transaction.id} link={unmatching} onClose={() => setUnmatching(undefined)} />

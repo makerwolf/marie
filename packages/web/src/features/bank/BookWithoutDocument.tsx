@@ -15,7 +15,7 @@ import type { TaxPart } from './taxPartsModel';
 import styles from './Bank.module.css';
 
 export type BookResult = CommandOutput<'bank_transaction.book'>;
-type Kind = 'category' | 'private' | 'transfer' | 'tax_office';
+export type Kind = 'category' | 'private' | 'transfer' | 'tax_office';
 type TransferTarget = 'transaction' | 'account' | 'cash';
 
 const KIND_LABEL = { category: 'bankBook.kind.category', private: 'bankBook.kind.private', transfer: 'bankBook.kind.transfer', tax_office: 'bankBook.kind.tax_office' } as const;
@@ -91,11 +91,26 @@ export function categoryBooking(derived: CommandOutput<'receipt.derive_amounts'>
  * "Ohne Beleg buchen": a movement with no document. A category with a tax code (bank fees are the main use), a private
  * withdrawal or deposit, or a transfer to another bank account or to the cash. The result is a draft that is shown for posting.
  */
-export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { transaction: Transaction; bankAccounts: readonly BankAccount[]; onBooked: (result: BookResult) => void }) {
+export function BookWithoutDocument({
+  transaction,
+  bankAccounts,
+  open,
+  onOpenChange,
+  kind,
+  onKindChange,
+  onBooked,
+}: {
+  transaction: Transaction;
+  bankAccounts: readonly BankAccount[];
+  /** Whether the form is open and which kind is chosen: the panel holds both, its quick buttons set them. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  kind: Kind;
+  onKindChange: (kind: Kind) => void;
+  onBooked: (result: BookResult) => void;
+}) {
   const i18n = useI18n();
   const { t, date } = i18n;
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<Kind>('category');
   const [description, setDescription] = useState('');
   const wanted = Math.abs(transaction.openAmount);
   const [lines, setLines] = useState<readonly LineForm[]>(() => [emptyLine({ amount: i18n.amount(wanted, transaction.currency), mode: 'gross' })]);
@@ -138,7 +153,7 @@ export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { t
       return callCommand('bank_transaction.book', { id: transaction.id, booking: { kind: 'category', lines: categoryLines ?? [], ...extra } });
     },
     onSuccess: (result) => {
-      setOpen(false);
+      onOpenChange(false);
       onBooked(result);
     },
   });
@@ -149,12 +164,12 @@ export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { t
   };
 
   return (
-    <section className="stack" aria-labelledby="book-without-title">
+    <section className={`stack ${styles['bookWithout']}`} aria-labelledby="book-without-title">
       <div className="cluster-between">
         <h3 id="book-without-title" className="h3">
           {t('bankBook.title')}
         </h3>
-        <button type="button" className="btn btn-sm" aria-expanded={open} aria-controls="book-without-form" onClick={() => setOpen((value) => !value)} data-testid="book-without-toggle">
+        <button type="button" className="btn btn-sm" aria-expanded={open} aria-controls="book-without-form" onClick={() => onOpenChange(!open)} data-testid="book-without-toggle">
           {open ? t('bankBook.hide') : t('bankBook.show')}
         </button>
       </div>
@@ -166,7 +181,7 @@ export function BookWithoutDocument({ transaction, bankAccounts, onBooked }: { t
             <div className="stack-sm">
               {(['category', 'private', 'transfer', 'tax_office'] as const).map((value) => (
                 <label key={value} className="choice">
-                  <input type="radio" name="bank-book-kind" value={value} checked={kind === value} onChange={() => setKind(value)} />
+                  <input type="radio" name="bank-book-kind" value={value} checked={kind === value} onChange={() => onKindChange(value)} />
                   <span className="stack-sm">
                     <strong>{t(KIND_LABEL[value])}</strong>
                     <span className="hint">{t(KIND_HINT[value])}</span>
