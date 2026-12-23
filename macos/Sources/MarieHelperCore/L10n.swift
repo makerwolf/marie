@@ -18,9 +18,6 @@ public struct L10n: Sendable {
         }
     }
 
-    /// The button of the panel; `name(.ship, …)` is the long form of the confirmation and the output.
-    public var shipShort: String { t("Senden (ship)", "Ship") }
-
     public func name(_ action: MarieAction, in environment: MarieEnvironment) -> String {
         switch action {
         case .migrate:
@@ -33,7 +30,7 @@ public struct L10n: Sendable {
         case .logs: "Logs"
         case .buildWeb: t("Web-App bauen", "Build web app")
         case .update: t("Aktualisieren", "Update")
-        case .ship: t("Aktuellen Stand senden (ship)", "Send current source (ship)")
+        case .ship: "Ship"
         }
     }
 
@@ -47,6 +44,7 @@ public struct L10n: Sendable {
     public var more: String { t("Weitere Aktionen", "More actions") }
     public var openInBrowser: String { t("Im Browser öffnen", "Open in browser") }
     public var showOutput: String { t("Ausgabe anzeigen", "Show output") }
+    public var output: String { t("Ausgabe", "Output") }
     public var cancel: String { t("Abbrechen", "Cancel") }
     public var settingsMenu: String { t("Einstellungen…", "Settings…") }
     public var settingsTitle: String { t("Einstellungen", "Settings") }

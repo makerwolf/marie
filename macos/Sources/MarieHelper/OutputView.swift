@@ -9,23 +9,29 @@ struct OutputView: View {
     var body: some View {
         let run = model.runs[environment]
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(run?.title ?? model.texts.noOutput).font(.headline)
-                Spacer()
+            HStack(spacing: 10) {
+                Text(run?.title ?? model.texts.noOutput)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.text)
                 if let run {
                     if run.isRunning {
-                        ProgressView().controlSize(.small)
-                        Text(model.texts.stillRunning).foregroundStyle(.secondary)
-                        Button(model.texts.stopFollowing) { model.stopRun(environment) }
+                        StatusPill(kind: .working, word: model.texts.stillRunning)
                     } else if run.cancelled {
-                        Text(model.texts.aborted).foregroundStyle(.secondary)
+                        StatusPill(kind: .idle, word: model.texts.aborted)
                     } else if let code = run.exitCode {
-                        Text(model.texts.finished(code)).foregroundStyle(code == 0 ? Color.secondary : Color.red)
+                        StatusPill(kind: code == 0 ? .running : .stopped, word: model.texts.finished(code))
                     }
                 }
+                Spacer()
+                if run?.isRunning == true {
+                    Button(model.texts.stopFollowing) { model.stopRun(environment) }
+                        .buttonStyle(PanelButtonStyle(kind: .tinted))
+                }
             }
-            .padding(10)
-            Divider()
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(Theme.bg)
+            Rectangle().fill(Theme.line).frame(height: 1)
             LogTextView(text: run?.buffer.text ?? "")
         }
         .frame(minWidth: 480, minHeight: 280)
@@ -44,8 +50,9 @@ private struct LogTextView: NSViewRepresentable {
             view.isSelectable = true
             view.usesFindBar = true
             view.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-            view.textColor = .textColor
-            view.textContainerInset = NSSize(width: 6, height: 6)
+            view.textColor = NSColor(Theme.text)
+            view.backgroundColor = NSColor(Theme.surface)
+            view.textContainerInset = NSSize(width: 10, height: 10)
         }
         return scroll
     }
