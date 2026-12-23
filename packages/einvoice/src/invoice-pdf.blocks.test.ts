@@ -1,5 +1,6 @@
 /** Type sizes per block and the information block with a frame of its own (ADR-0050, refinement of 2026-12-15). */
-import { describe, expect, it } from 'vitest';
+import PDFDocument from 'pdfkit';
+import { describe, expect, it, vi } from 'vitest';
 import { domesticStandard } from '../samples/invoices.js';
 import { toPrintable } from '../samples/printable.js';
 import { MARIE_STANDARD_LAYOUT, SIZED_BLOCKS, BLOCK_SIZE_STANDARD_PT, checkLayout, frameOverflows, infoBlockGrows, renderInvoicePdf, type DocumentLayoutV1, type FreeFrame, type LayoutFrame, type LayoutFrameReport } from './index.js';
@@ -129,5 +130,96 @@ describe('the information block', () => {
     expect(codes(info({ ...right, yMm: 20, maxHeightMm: 20 }))).toEqual(['error:covers_required:infoBlock.free']);
     expect(codes(info({ ...right, yMm: 140 }))).toEqual(['error:outside_area:infoBlock.free']);
     expect(codes({ ...MARIE_STANDARD_LAYOUT, infoBlock: { arrangement: 'diagonal' } })).toEqual(['error:unknown_value:infoBlock.arrangement']);
+  });
+});
+
+describe('the information block at the bottom (2026-12-23)', () => {
+  const MM = 72 / 25.4;
+  type Drawn = { text: string; x: number; top: number; bottom: number };
+  /** Where each text of the document is drawn (millimetres), read from the calls of the renderer. */
+  const texts = async (layout: DocumentLayoutV1, printed = invoice): Promise<{ drawn: Drawn[]; report: LayoutFrameReport }> => {
+    const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
+    const drawn: Drawn[] = [];
+    const text = PDFDocument.prototype.text;
+    const spy = vi.spyOn(PDFDocument.prototype, 'text').mockImplementation(function (this: PDFKit.PDFDocument, ...args: unknown[]) {
+      const [value, x, y, o] = args as [string, number, number, PDFKit.Mixins.TextOptions];
+      if (typeof x === 'number') drawn.push({ text: value, x: x / MM, top: y / MM, bottom: (y + this.heightOfString(value, o)) / MM });
+      return (text as (...all: unknown[]) => PDFKit.PDFDocument).apply(this, args);
+    } as never);
+    try {
+      await renderInvoicePdf(printed, { ...options, layout, report });
+    } finally {
+      spy.mockRestore();
+    }
+    return { drawn, report };
+  };
+  const bottom = (free: FreeFrame | undefined, arrangement?: 'above' | 'beside' | 'spread'): DocumentLayoutV1 => {
+    const layout = info(free, arrangement);
+    return { ...layout, infoBlock: { ...layout.infoBlock, verticalAlign: 'bottom' } };
+  };
+  /** The values of the facts of the block: the number first, then the dates and the ids. */
+  const values = [invoice.number as string, invoice.buyer.vatId, invoice.seller.vatId, invoice.seller.taxNumber].filter((value): value is string => value !== undefined);
+  const facts = (drawn: Drawn[], inside: (entry: Drawn) => boolean): Drawn[] => drawn.filter((entry) => values.includes(entry.text) && inside(entry));
+  const lowest = (entries: Drawn[]): number => Math.max(...entries.map((entry) => entry.bottom));
+  const highest = (entries: Drawn[]): number => Math.min(...entries.map((entry) => entry.top));
+  const right: FreeFrame = { anchor: 'right', xMm: 20, yMm: 50, widthMm: 65, maxHeightMm: 80 };
+  const inFrame = (entry: Drawn): boolean => entry.x > 120;
+
+  it('is checked and leaves the bytes alone with top', async () => {
+    expect(codes(bottom(undefined))).toEqual([]);
+    expect(codes({ ...MARIE_STANDARD_LAYOUT, infoBlock: { verticalAlign: 'top' } })).toEqual([]);
+    expect(codes({ ...MARIE_STANDARD_LAYOUT, infoBlock: { verticalAlign: 'middle' } })).toEqual(['error:unknown_value:infoBlock.verticalAlign']);
+    expect(same((await draw({ ...MARIE_STANDARD_LAYOUT, infoBlock: { sellerIdsOnce: true, verticalAlign: 'top' } })).bytes, (await draw(MARIE_STANDARD_LAYOUT)).bytes)).toBe(true);
+  });
+
+  it('ends at the lower edge of a free frame', async () => {
+    const top = await texts(info(right));
+    const low = await texts(bottom(right));
+    expect(lowest(facts(low.drawn, inFrame))).toBeCloseTo(130, 1);
+    expect(highest(facts(low.drawn, inFrame))).toBeGreaterThan(highest(facts(top.drawn, inFrame)) + 5);
+    expect(only(low.report, 'infoBlock')).toMatchObject({ yMm: 50, heightMm: 80 });
+    expect(only(low.report, 'title').yMm).toBeGreaterThan(130);
+  });
+
+  it('ends every column at the lower edge', async () => {
+    const strip: FreeFrame = { anchor: 'left', xMm: 20, yMm: 92, widthMm: 170, maxHeightMm: 20 };
+    const { drawn } = await texts(bottom(strip));
+    const entries = facts(drawn, (entry) => entry.top > 90 && entry.top < 113);
+    const columns = new Map<number, number>();
+    for (const entry of drawn.filter((one) => one.top >= 92 && one.bottom <= 112.01)) columns.set(Math.round(entry.x), Math.max(columns.get(Math.round(entry.x)) ?? 0, entry.bottom));
+    expect(entries.length).toBeGreaterThan(1);
+    expect(columns.size).toBeGreaterThan(1);
+    for (const end of columns.values()) expect(end).toBeCloseTo(112, 1);
+  });
+
+  it('grows upwards when it does not fit, but not into the address field or off the page', async () => {
+    const low: FreeFrame = { anchor: 'right', xMm: 20, yMm: 140, widthMm: 30, maxHeightMm: 5 };
+    const up = await texts(bottom(low));
+    expect(infoBlockGrows(up.report)).toBe(true);
+    expect(lowest(facts(up.drawn, (entry) => entry.x > 150))).toBeCloseTo(145, 1);
+    expect(highest(facts(up.drawn, (entry) => entry.x > 150))).toBeLessThan(140);
+    // Below the window (20 to 105 mm from the left): it stops at the lower edge of the address field (90 mm) and grows down from there.
+    const under = await texts(bottom({ anchor: 'left', xMm: 30, yMm: 92, widthMm: 30, maxHeightMm: 5 }));
+    const inBlock = under.drawn.filter((entry) => Math.abs(entry.x - 30) < 0.01 && entry.top >= 89.9 && entry.top < 140);
+    expect(highest(inBlock)).toBeCloseTo(90, 1);
+    expect(lowest(facts(inBlock, () => true))).toBeGreaterThan(97);
+    // Above the window: it stops at the top of the page.
+    const high = await texts(bottom({ anchor: 'right', xMm: 20, yMm: 5, widthMm: 30, maxHeightMm: 5 }));
+    expect(high.drawn.some((entry) => Math.abs(entry.top) < 0.01)).toBe(true);
+    expect(Math.min(...high.drawn.map((entry) => entry.top))).toBeGreaterThanOrEqual(-0.01);
+  });
+
+  it('ends at the lower edge of the address field in its place when there is room, else starts as with top', async () => {
+    // The standard arrangement of a full set of facts is higher than the room: nothing moves.
+    const tall = only((await draw(MARIE_STANDARD_LAYOUT)).report, 'infoBlock');
+    expect(only((await draw(bottom(undefined))).report, 'infoBlock')).toEqual(tall);
+    const above = only((await draw(info(undefined, 'spread'))).report, 'infoBlock');
+    const low = await texts(bottom(undefined, 'spread'));
+    const box = only(low.report, 'infoBlock');
+    expect(box.yMm + box.heightMm).toBeCloseTo(90, 1);
+    expect(box.yMm).toBeGreaterThan(above.yMm + 2);
+    expect(box.heightMm).toBeCloseTo(above.heightMm, 1);
+    expect(lowest(facts(low.drawn, (entry) => entry.x > 119 && entry.top < 100))).toBeCloseTo(90, 0);
+    expect(only(low.report, 'title').yMm).toBeGreaterThanOrEqual(98.5);
   });
 });

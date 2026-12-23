@@ -614,9 +614,10 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     // the number, the dates and the tax numbers are never left out.
     const columnGap = 10;
     const most = Math.max(1, Math.floor((freeInfo.width + columnGap) / ((beside || spread ? 45 : 25) * MM + columnGap)));
-    const flow = (columns: number, room: number): { width: number; tops: Array<{ column: number; top: number }>; used: number } | undefined => {
+    const flow = (columns: number, room: number): { width: number; tops: Array<{ column: number; top: number }>; heights: number[]; used: number } | undefined => {
       const width = (freeInfo.width - columnGap * (columns - 1)) / columns;
       const tops: Array<{ column: number; top: number }> = [];
+      const heights: number[] = [];
       let column = 0;
       let top = 0;
       let used = 0;
@@ -630,23 +631,38 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         }
         if (column >= columns || top + bare > room) return undefined;
         tops.push({ column, top });
+        heights[column] = top + bare;
         used = Math.max(used, top + bare);
         top += need;
       }
-      return { width, tops, used };
+      return { width, tops, heights, used };
     };
     let placed: ReturnType<typeof flow>;
     for (let columns = 1; columns <= most && placed === undefined; columns += 1) placed = flow(columns, freeInfo.maxHeight);
     const overflow = placed === undefined;
     for (let room = freeInfo.maxHeight + 2; placed === undefined; room += 2) placed = flow(most, room);
-    const { width, tops, used } = placed;
+    const { width, tops, heights, used } = placed;
+    // At the bottom the block ends at the lower edge of the frame and a block that does not fit grows upwards, not above the page, and not into the
+    // address field when the frame stands below it; where it would, it grows down as with `top`.
+    let bottom: number | undefined;
+    if (m.info.verticalAlign === 'bottom') {
+      const belowAddress = freeInfo.y >= m.addressFieldBottom && freeInfo.x < m.window.x + m.window.width && m.window.x < freeInfo.x + freeInfo.width;
+      const ceiling = Math.min(freeInfo.y, belowAddress ? m.addressFieldBottom : m.areas.infoBlock.yMm * MM);
+      bottom = Math.max(freeInfo.y + freeInfo.maxHeight, ceiling + used);
+    }
     facts.forEach((entry, index) => {
       const at = tops[index] as { column: number; top: number };
-      fact(entry, freeInfo.x + at.column * (width + columnGap), freeInfo.y + at.top, width, true);
+      const columnTop = bottom === undefined ? freeInfo.y : bottom - (heights[at.column] as number);
+      fact(entry, freeInfo.x + at.column * (width + columnGap), columnTop + at.top, width, true);
     });
-    infoY = freeInfo.y + used;
+    infoY = bottom ?? freeInfo.y + used;
     frame('infoBlock', freeInfo.x, freeInfo.y, freeInfo.width, freeInfo.maxHeight, { overflow });
   } else {
+    if (m.info.verticalAlign === 'bottom') {
+      // The last fact ends at the lower edge of the address field; a block higher than the room starts where it does with `top`.
+      const blockHeight = facts.reduce((sum, entry) => sum + fact(entry, infoX, 0, m.info.width, false), 0) - factGap;
+      infoY = Math.max(infoY, m.addressFieldBottom - blockHeight);
+    }
     const infoTop = infoY;
     if (beside || spread) for (const entry of facts) infoY += fact(entry, infoX, infoY, m.info.width, true);
     else {
