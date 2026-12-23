@@ -48,6 +48,8 @@ test('a draft for a customer, one line, and the server computes the total; the n
   ids['draft'] = page.url().split('/').pop() as string;
   await expect(page.locator('#estimate-validUntil')).not.toHaveValue('');
   await page.getByTestId('add-line').click();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(page.locator('#line-0-name')).toBeFocused();
   await page.locator('#line-0-name').fill('Beratung Projektphase 1');
   await page.locator('#line-0-price').fill('100,00');
   await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved', { timeout: 15_000 });
@@ -85,6 +87,8 @@ test('a discount on the whole estimate: typed as a percentage, the server takes 
   await page.getByRole('option', { name: /Kundin Moser GmbH/u }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Angebot bearbeiten' })).toBeVisible();
   await page.getByTestId('add-line').click();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(page.locator('#line-0-name')).toBeFocused();
   await page.locator('#line-0-name').fill('Workshop');
   await page.locator('#line-0-price').fill('100,00');
   await page.locator('#estimate-discount-value').fill('10');

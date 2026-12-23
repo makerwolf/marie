@@ -49,6 +49,8 @@ async function saved(target: Page): Promise<void> {
 
 async function addLine(target: Page, index: number, line: { description: string; quantity?: string; unit?: string; price: string; discount?: string; taxCode?: string }): Promise<void> {
   await target.getByTestId('add-line').click();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(target.locator(`#line-${index}-name`)).toBeFocused();
   await target.locator(`#line-${index}-name`).fill(line.description);
   if (line.quantity !== undefined) await target.locator(`#line-${index}-quantity`).fill(line.quantity);
   if (line.unit !== undefined) await target.locator(`#line-${index}-unit`).selectOption(line.unit);
@@ -317,6 +319,8 @@ test('a customer outside the EU: no verified rule, so the screen asks for the ta
   await expect(note).toBeVisible();
   await expect(note).toContainText('Steuerberat');
   await page.getByTestId('add-line').click();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(page.locator('#line-0-name')).toBeFocused();
   await page.locator('#line-0-name').fill('Beratung');
   await page.locator('#line-0-price').fill('100,00');
   await expect(page.locator('#line-0-taxCode')).toHaveValue('');
