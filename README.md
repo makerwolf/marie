@@ -23,10 +23,10 @@ Europas. KI-Agenten bedienen MARIE über einen MCP-Server, der dieselben
 Befehle benutzt wie die Oberfläche.
 
 > **Stand: Alpha, nicht für die echte Buchhaltung bereit.** Der größte Teil
-> der ersten Phase (Österreich) ist gebaut und mit Testdaten geprüft, lief
-> aber noch nie mit echten Büchern. Nichts hier wurde von einer
-> Steuerberaterin oder einem Steuerberater geprüft. MARIE ist keine
-> Steuerberatung. Aktuelle Version: siehe [CHANGELOG.md](CHANGELOG.md).
+> der ersten Phase (Österreich) ist gebaut und mit Testdaten geprüft. Mit
+> echten Büchern gibt es erst wenig Erfahrung und noch kein ganzes
+> Steuerjahr. Nichts hier wurde von einer Steuerberaterin oder einem
+> Steuerberater geprüft. MARIE ist keine Steuerberatung. Aktuelle Version: siehe [CHANGELOG.md](CHANGELOG.md).
 
 ## Inhalt
 
@@ -114,10 +114,12 @@ Jeder Punkt führt zur passenden Seite im [Handbuch](docs/handbuch/README.md).
 - [Angebote](docs/handbuch/angebote.md) und
   [Rechnungen](docs/handbuch/rechnungen.md): Entwürfe mit Live-Vorschau,
   lückenlose Nummern, Prüfung der Pflichtangaben, PDF/A-3 mit eingebetteter
-  E-Rechnung (EN 16931), Storno, Erstattung, Wiederöffnen.
+  E-Rechnung (EN 16931), Storno, Erstattung, Wiederöffnen, ein Titel je
+  Dokument.
 - [Anzahlungs- und Schlussrechnungen](docs/handbuch/anzahlungs-und-schlussrechnungen.md),
   Rabatt auf das ganze Dokument, ein [Artikelkatalog](docs/handbuch/artikel.md)
-  und [Kontakte](docs/handbuch/kontakte.md) mit UID-Prüfung.
+  und [Kontakte](docs/handbuch/kontakte.md) mit UID-Prüfung,
+  Ansprechpersonen und einer Adresse für E-Rechnungen.
 - [Layouts](docs/handbuch/layouts.md) für das Aussehen der Dokumente und
   [Versand per E-Mail](docs/handbuch/versand-per-e-mail.md).
 
@@ -125,10 +127,11 @@ Jeder Punkt führt zur passenden Seite im [Handbuch](docs/handbuch/README.md).
 
 - [Belege](docs/handbuch/belege.md): hochladen, mit dem Dokument daneben
   prüfen, mit Vorschau buchen; Ausgaben und Einnahmen, Privatanteil je
-  Zeile.
+  Zeile, mehrere Dateien je Beleg, ein PDF mit mehreren Rechnungen.
 - [E-Rechnungen und Auslesen](docs/handbuch/e-rechnungen-und-auslesen.md):
   CII, UBL und ebInterface ohne OCR gelesen, auf Wunsch Feldvorschläge
-  durch ein lokales Modell (Ollama); PDFs mit Text, Scans und Fotos liest MARIE
+  durch ein lokales Modell (Ollama) oder, nach Ihrer Zustimmung, durch
+  einen externen Dienst; PDFs mit Text, Scans und Fotos liest MARIE
   auch ohne Modell (Regeln, bei Bildern mit einer eigenen Texterkennung auf dem Server).
 - [Fremdwährung](docs/handbuch/fremdwaehrung.md),
   [wiederkehrende Belege](docs/handbuch/wiederkehrende-belege.md) und das
@@ -138,43 +141,47 @@ Jeder Punkt führt zur passenden Seite im [Handbuch](docs/handbuch/README.md).
 **Geld und Buchhaltung**
 
 - [Bank](docs/handbuch/bank.md): Auszüge als camt.053 oder CSV einlesen,
-  Umsätze zuordnen, eine Zahlung über mehrere Teile verrechnen; optional
-  der [Bankabruf](docs/handbuch/bankabruf.md) über YAXI.
+  Umsätze zuordnen, eine Zahlung über mehrere Teile verrechnen, Spesen und
+  Fremdwährungsbeträge aus dem Buchungstext; eindeutige Zuordnungen auf
+  Wunsch automatisch gebucht; optional der [Bankabruf](docs/handbuch/bankabruf.md) über YAXI.
 - [Journal und Kontenplan](docs/handbuch/journal.md): österreichischer
   Kontenplan und Steuercodes, Storno statt Ändern.
 - [Umsatzsteuer](docs/handbuch/umsatzsteuer.md): Voranmeldung (U 30) je
   Zeitraum mit Weg bis zur Buchung, gespeicherte Meldungen mit Sperre, die
-  Datei für FinanzOnline, die Zusammenfassende Meldung.
+  Datei für FinanzOnline, die Zusammenfassende Meldung, die Steuer auf
+  unbezahlte Einkäufe aus dem Ausland.
 - [Steuerkonto](docs/handbuch/steuerkonto.md),
   [Privat](docs/handbuch/privat.md) (Entnahmen, Einlagen,
   Einkommensteuer) und der
   [Jahresabschluss](docs/handbuch/jahresabschluss.md) mit dem Bericht zur
   E 1a.
-- Die [Übersicht](docs/handbuch/uebersicht.md) zeigt, was offen ist, und
-  behält gesetzliche Grenzen im Blick.
+- Die [Übersicht](docs/handbuch/uebersicht.md) zeigt, was offen ist, was
+  in einem Zeitraum auf die Konten kam und davon abging, und behält
+  gesetzliche Grenzen im Blick.
 
 **Umstieg, Zusammenarbeit, Betrieb**
 
 - [Umstieg von sevdesk](docs/handbuch/import-sevdesk.md) in der
   Web-Anwendung oder [auf der Kommandozeile](docs/handbuch/import-kommandozeile.md),
   mit [Eröffnung und Übernahme](docs/handbuch/eroeffnung.md) der
-  Anfangsbestände.
+  Anfangsbestände; Dokumente abgeschlossener Jahre bleiben auffindbar.
 - [Personen](docs/handbuch/personen.md),
   [Rückfragen an die Steuerberatung](docs/handbuch/rueckfragen.md) und das
   [Übergabepaket](docs/handbuch/uebergabepaket.md).
 - [Agenten](docs/handbuch/agenten.md): MCP-Server mit OAuth, Rechten,
   Freigaben mit Vorschau und widerrufbarem Zugang. Alle Befehle stehen in
   der [Befehlsreferenz](docs/handbuch/befehle/README.md).
-- [Sicherung](docs/handbuch/sicherung.md) mit Sicherungsschlüssel und
-  Wiederherstellungsblatt; Anmeldung mit Passwort und Code (TOTP),
+- [Backup](docs/handbuch/sicherung.md) und Wiederherstellung in der
+  Web-Anwendung, mit Backup-Schlüssel und Wiederherstellungsblatt;
+  [Installation auf Proxmox und Aktualisierung](docs/handbuch/betrieb.md);
+  Anmeldung mit Passwort und Code (TOTP),
   Zugriffsprotokoll.
 - Oberfläche auf Deutsch (Österreich) und Englisch.
 
 ## Was noch fehlt
 
-Unter anderem: ein Lauf mit echten Daten, die Prüfung durch eine
-Steuerberatung, die Übermittlung an
-FinanzOnline per Webservice. Was gebaut ist, was offen ist und was bewusst
+Unter anderem: ein ganzes Steuerjahr mit echten Büchern, die Prüfung durch
+eine Steuerberatung, die Übermittlung an FinanzOnline per Webservice. Was gebaut ist, was offen ist und was bewusst
 weggelassen wird, steht in der [Roadmap](docs/ROADMAP.md). Offene
 Entscheidungen sammeln [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) und die
 [Fragen an die Steuerberatung](docs/TAX_ADVISOR_QUESTIONS.md). Jede
@@ -307,7 +314,7 @@ packages/
   invoicing/       Kontakte, Firmenprofil, Angebote und Rechnungen
   einvoice/        EN-16931-Modell, CII, hybrides PDF (ZUGFeRD/Factur-X), Layouts
   receipts/        Belege erfassen, prüfen, buchen
-  extraction/      Belegfelder aus einem lokalen Modell (Ollama)
+  extraction/      Belegfelder aus Regeln, Texterkennung und Modell
   isolate/         PDF-Lesen in einem Kindprozess mit Speicher- und Zeitgrenzen
   bank/            Auszüge (camt.053, CSV), Umsätze, Verrechnungen
   bank-yaxi/       Bankabruf über YAXI
@@ -322,6 +329,8 @@ packages/
   shared-ui/       Design-Tokens und Texte für Anwendung und Anmeldeseiten
   bench/           Beleg-Benchmark: Schema, Metriken, synthetische Belege
 deploy/            Docker-Image, Compose-Datei, das Skript `marie`, Smoke-Test
+macos/             Helfer für die Menüleiste von macOS (nicht nötig für den Betrieb)
+site/              die Website (GitHub Pages)
 scripts/           Prüfungen des Repositorys, Generatoren
 docs/              Handbuch, Planung, Entscheidungen, Notizen
 ```

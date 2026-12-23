@@ -61,7 +61,8 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0035](0035-payments-on-the-tax-account.md) | Payments on the tax account and the VAT treatment of the profit | Accepted (built) |
 | [0036](0036-items-catalogue.md) | An items catalogue as a template for document lines | Accepted (built) |
 | [0037](0037-discount-on-the-whole-document.md) | A discount on the whole document | Accepted, built |
-| [0038](0038-proposals-for-the-import-mappings.md) | Proposals for the import mappings | Accepted, not built |
+| [0038](0038-proposals-for-the-import-mappings.md) | Proposals for the import mappings | Accepted, slices 1 to 3 built |
+| [0039](0039-scan-to-pay-code-on-invoices.md) | "Zahlen mit Code": an optional payment QR code on invoices that a banking app reads as a transfer | Accepted, built |
 | [0040](0040-private-withdrawals-deposits-and-income-tax.md) | Private withdrawals, private deposits and income tax are booked and can be evaluated | Accepted, built |
 | [0041](0041-import-of-foreign-currency-vouchers.md) | Vouchers in a foreign currency come in from the old system; for open years the person chooses the conversion | Accepted, built |
 | [0042](0042-draft-vouchers-come-in-as-receipts-in-review.md) | Draft vouchers of the old system come in as receipts in review | Accepted, built |
@@ -73,6 +74,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0057](0057-proposals-for-category-and-tax-code.md) | Proposals for the lines of a receipt: a line from the totals when the tax breakdown is missing, the category from the subject of the document before the supplier history, the tax code from the history or the category's default, never from the rate alone | Accepted, built except assigning for e-invoices |
 | [0056](0056-extraction-set-up-in-the-web-app.md) | Extraction is set up in the web app, per organization: three states, changed by the owner, a check of the address before storing, a hint where it is missing; the variables of ADR-0030 are gone | Accepted, built |
 | [0054](0054-name-and-formatted-description-of-a-line.md) | A line and an item have a name and a formatted description: an own stored structure (no HTML), bold, italic, underline, three sizes, colour and lists; plain text in the e-invoice; issued documents stay as they are | Accepted, built |
+| [0055](0055-one-toolbar-for-search-and-filters.md) | One toolbar for search and filters over a list | Accepted, built |
 | [0053](0053-period-filter-for-lists.md) | A period, amount and direction filter for lists: presets and own days in the URL, the date that decides the VAT period as a second choice, order by the chosen date; amount from–to without sign, incoming/outgoing on bank and "Privat", an amount in the search | Accepted, built 2026-12-13 |
 | [0052](0052-settings-page-for-categories.md) | A settings page for categories: the default private share per expense category and the place of an own category in the annual report, in one list | Accepted, built |
 | [0045](0045-income-receipts.md) | Income receipts: a receipt has a direction | Accepted, all four slices built |

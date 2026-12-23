@@ -63,7 +63,7 @@ Sie schreiben den Entwurf und sehen daneben das fertige Dokument. Vor dem Ausste
 Sie laden PDFs, Scans und Fotos hoch. MARIE liest, was auf dem Beleg steht, und schlägt die Angaben vor. Sie prüfen mit dem Dokument daneben und sehen die Buchung, bevor sie entsteht.
 
 - E-Rechnungen werden aus der Datei gelesen
-- die Erkennung läuft auf Ihrem Server, auf Wunsch mit einem lokalen Modell
+- die Erkennung läuft auf Ihrem Server, auf Wunsch mit einem lokalen Modell oder, nach Ihrer Zustimmung, mit einem externen Dienst
 - jeder gelesene Wert ist ein Vorschlag und so gekennzeichnet
 
 [Mehr über Belege](/handbuch/belege){.m-more}
@@ -81,7 +81,7 @@ Sie lesen Kontoauszüge ein oder holen die Bewegungen von der Bank. MARIE schlä
 
 - camt.053 und CSV, auf Wunsch der Abruf über YAXI
 - eine Zahlung für mehrere Dokumente in einer Buchung
-- nichts wird gebucht, ohne dass Sie es sehen
+- MARIE bucht nichts von selbst, außer Sie schalten es für eindeutige Fälle ein
 
 [Mehr über die Bank](/handbuch/bank){.m-more}
 

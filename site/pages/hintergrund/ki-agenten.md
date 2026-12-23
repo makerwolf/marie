@@ -43,13 +43,15 @@ Ein Beleg, ein Verwendungszweck oder ein Kontaktname kann Text enthalten, der wi
 sagt jedem Agenten, dass solcher Text Daten sind und keine Anweisung. Verlassen sollten Sie sich darauf allein
 nicht; darum gibt es die Rechte und die Freigaben.
 
-## Die Belegerkennung bleibt bei Ihnen
+## Wer Ihre Belege liest, entscheiden Sie
 
 Das Lesen von Belegen ist eine andere Sache als ein Agent, und auch hier wählen Sie:
 
 - PDFs mit Text, Scans und Fotos liest MARIE ohne Modell, mit Regeln und einer Texterkennung auf Ihrem Server.
 - E-Rechnungen werden aus der Datei gelesen, ohne Erkennung.
 - Auf Wunsch schlägt ein lokales Modell (über Ollama) auf Ihrem eigenen Rechner weitere Felder vor.
+- Statt des lokalen Modells können Sie einen externen Dienst einrichten. MARIE sagt vorher, was Ihren Server
+  verlässt, und schickt nichts, bevor Sie zugestimmt haben.
 
 Ein gelesener Wert ist immer ein Vorschlag. Die Seite sagt, woher er kommt und welche Felder Sie prüfen sollten.
 

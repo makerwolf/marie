@@ -2,7 +2,8 @@
 
 > **M**oney · **A**ccounting · **R**eceipts · **I**nvoices · **E**stimates
 
-Status: planning phase. No production code exists yet.
+Status: written in the planning phase. What is built since then is in the
+[roadmap](ROADMAP.md).
 
 ## What MARIE is
 

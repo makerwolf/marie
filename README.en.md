@@ -20,9 +20,9 @@ agents operate MARIE through an MCP server that uses the same commands as
 the user interface.
 
 > **Status: alpha, not ready for real bookkeeping.** Most of the first phase
-> (Austria) is built and tested with dummy data, but it was never run with
-> real books. Nothing here has been reviewed by a tax advisor. MARIE is not
-> tax advice. Current version: see [CHANGELOG.md](CHANGELOG.md).
+> (Austria) is built and tested with dummy data. There is little experience
+> with real books so far, and none over a whole tax year. Nothing here has
+> been reviewed by a tax advisor. MARIE is not tax advice. Current version: see [CHANGELOG.md](CHANGELOG.md).
 
 The handbook is German, as the first users are; the planning and technical
 documents are English.
@@ -113,10 +113,12 @@ Each item links to its page of the [handbook](docs/handbuch/README.md)
 - [Estimates](docs/handbuch/angebote.md) and
   [invoices](docs/handbuch/rechnungen.md): drafts with a live preview,
   gapless numbers, the mandatory contents checked, PDF/A-3 with an embedded
-  e-invoice (EN 16931), cancellation, refunds, reopening.
+  e-invoice (EN 16931), cancellation, refunds, reopening, a title per
+  document.
 - [Advance and final invoices](docs/handbuch/anzahlungs-und-schlussrechnungen.md),
   a discount on the whole document, an [items catalogue](docs/handbuch/artikel.md)
-  and [contacts](docs/handbuch/kontakte.md) with a VAT id check.
+  and [contacts](docs/handbuch/kontakte.md) with a VAT id check, contact
+  persons and an address for e-invoices.
 - [Layouts](docs/handbuch/layouts.md) for the look of documents and
   [sending by e-mail](docs/handbuch/versand-per-e-mail.md).
 
@@ -124,10 +126,10 @@ Each item links to its page of the [handbook](docs/handbuch/README.md)
 
 - [Receipts](docs/handbuch/belege.md): upload, review with the document
   beside the fields, book with a preview; expenses and income, a private
-  share per line.
+  share per line, several files per receipt, one PDF with several invoices.
 - [E-invoices and extraction](docs/handbuch/e-rechnungen-und-auslesen.md):
   CII, UBL and ebInterface read without OCR, optional field proposals from a
-  local model (Ollama); PDFs with text, scans and photos are also read by
+  local model (Ollama) or, with your consent, from an external service; PDFs with text, scans and photos are also read by
   MARIE without a model (rules; for pictures with a text recognition of its own on the server).
 - [Foreign currency](docs/handbuch/fremdwaehrung.md),
   [recurring receipts](docs/handbuch/wiederkehrende-belege.md) and the
@@ -136,25 +138,29 @@ Each item links to its page of the [handbook](docs/handbuch/README.md)
 **Money and accounting**
 
 - [Bank](docs/handbuch/bank.md): statements as camt.053 or CSV, matching,
-  one payment settled in several parts; optionally the
+  one payment settled in several parts, charges and foreign amounts read
+  from the bank's text; clear matches booked by themselves if you switch it
+  on; optionally the
   [bank fetch](docs/handbuch/bankabruf.md) through YAXI.
 - [Journal and chart of accounts](docs/handbuch/journal.md): Austrian chart
   and tax codes, reversal instead of edit.
 - [VAT](docs/handbuch/umsatzsteuer.md): the return (U 30) per period with
   drill-down to the booking, stored filings with a period lock, the file for
-  FinanzOnline, the recapitulative statement.
+  FinanzOnline, the recapitulative statement, the tax on unpaid purchases
+  from abroad.
 - [Tax account](docs/handbuch/steuerkonto.md),
   [private money](docs/handbuch/privat.md) (withdrawals, deposits, income
   tax) and the [year end](docs/handbuch/jahresabschluss.md) with the E 1a
   report.
-- The [overview](docs/handbuch/uebersicht.md) shows what is open and keeps
-  legal limits in view.
+- The [overview](docs/handbuch/uebersicht.md) shows what is open, what
+  came in and went out over a period, and keeps legal limits in view.
 
 **Moving in, working together, operating**
 
 - [Import from sevdesk](docs/handbuch/import-sevdesk.md) in the web app or
   [on the command line](docs/handbuch/import-kommandozeile.md), with
-  [opening balances](docs/handbuch/eroeffnung.md).
+  [opening balances](docs/handbuch/eroeffnung.md); documents of closed
+  years can still be found.
 - [Members](docs/handbuch/personen.md),
   [inquiries to the tax advisor](docs/handbuch/rueckfragen.md) and the
   [handover package](docs/handbuch/uebergabepaket.md).
@@ -162,13 +168,14 @@ Each item links to its page of the [handbook](docs/handbuch/README.md)
   approvals with previews and revocable grants. Every command is in the
   [command reference](docs/handbuch/befehle/README.md); the design is in
   [AI.md](docs/AI.md).
-- [Backup](docs/handbuch/sicherung.md) with a backup key and a recovery
-  sheet; sign-in with password and TOTP, an access log.
+- [Backup](docs/handbuch/sicherung.md) and restore in the web app, with a
+  backup key and a recovery sheet;
+  [installation on Proxmox and updates](docs/handbuch/betrieb.md); sign-in with password and TOTP, an access log.
 - The interface in German (Austria) and English.
 
 ## What is missing
 
-Among others: a run with real data, the review by a tax advisor,
+Among others: a whole tax year with real books, the review by a tax advisor,
 submission to FinanzOnline by web service. What is built,
 what is open and what is deliberately left out is in the
 [roadmap](docs/ROADMAP.md). Open decisions are collected in
@@ -294,7 +301,7 @@ packages/
   invoicing/       contacts, organization profile, estimates and invoices
   einvoice/        EN 16931 model, CII writer, hybrid PDF (ZUGFeRD/Factur-X), layouts
   receipts/        receipt capture, review and booking
-  extraction/      receipt fields from a local model (Ollama)
+  extraction/      receipt fields from rules, text recognition and a model
   isolate/         PDF parsing in a single-use child process with memory and time limits
   bank/            statement parsers (camt.053, CSV), transactions, settlements
   bank-yaxi/       bank fetch through YAXI
@@ -309,6 +316,8 @@ packages/
   shared-ui/       design tokens and wording shared by the app and the sign-in pages
   bench/           receipt benchmark: schema, metrics, synthetic receipts
 deploy/            Docker image, Compose file, the `marie` script, smoke test
+macos/             menu bar helper for macOS (not needed to operate MARIE)
+site/              the website (GitHub Pages)
 scripts/           repository checks, generators
 docs/              handbook, planning documents, decision records, notes
 ```

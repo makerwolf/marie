@@ -66,8 +66,8 @@ Installation läuft und wer darauf zugreifen kann.
 
 ## Auf einem Server
 
-MARIE läuft auch auf einem Linux-Server, etwa in einer virtuellen Maschine auf Proxmox, mit HTTPS über eine
-eigene Domain. Installation, Aktualisierung, Sicherung und Wiederherstellung beschreibt die Seite
+MARIE läuft auch auf einem Linux-Server, etwa in einer virtuellen Maschine auf Proxmox, die ein Skript
+anlegt und einrichtet, mit HTTPS über eine eigene Domain. Installation, Aktualisierung, Backup und Wiederherstellung beschreibt die Seite
 [Betrieb](/handbuch/betrieb) im Handbuch, ausführlich das Dokument
 [Deployment](/en/development/deployment) (englisch).
 
