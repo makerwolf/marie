@@ -348,6 +348,15 @@ liest MARIE jedes hochgeladene Foto und jeden Scan, auch ohne Modell, in einem e
 Speicher, einige Sekunden); Fotos und Scans, die vor dem Einspielen der Dateien hochgeladen wurden, bleiben im Eingang,
 bis sie noch einmal hochgeladen werden.
 
+## Helfer für die Menüleiste (macOS)
+
+Wer MARIE auf einem Mac entwickelt oder betreibt, kann die App "MARIE Helper" bauen ([../../macos/README.md](../../macos/README.md)). Sie sitzt
+in der Menüleiste und kennt drei Umgebungen: die Entwicklung (der Server aus dem Quellordner), eine Installation auf diesem Mac
+(`deploy/marie`) und eine auf einem Server, der über SSH erreichbar ist. Für jede gibt es Start, Stopp, Neustart, Migration, Status und
+Logs; ein Punkt zeigt, ob die Installation antwortet. Stopp, Neustart, "Aktualisieren" und "Senden" fragen bei den beiden
+Produktionsumgebungen vorher nach. Quellordner, Adressen und der Name des Servers stehen in den Einstellungen der App auf dem Mac, nicht im
+Repository. Die App führt nur aus, was auch im Terminal ginge; sie ist kein Teil von MARIE und für den Betrieb nicht nötig.
+
 ## Für Agenten
 
 Der Betrieb der Installation (Skripte, Backup, Schlüssel) ist kein Befehl und für Agenten nicht
@@ -366,6 +375,8 @@ erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `au
 - Das Wiederherstellungsblatt wurde im Druck nicht begutachtet; die Eingabeaufforderungen von
   `restore` und `setup.sh --recovery` wurden nie von Hand getippt (der Smoke-Test nutzt die Umgebung).
 - Die Backups sagen in ihrer Liste nicht, ob sie die Exporte aus dem alten System enthalten.
+- Der Helfer für die Menüleiste wurde gebaut und gestartet, seine Fenster wurden noch nicht angesehen, und keiner seiner Befehle lief aus der
+  App heraus gegen eine echte Installation.
 
 ## Siehe auch
 

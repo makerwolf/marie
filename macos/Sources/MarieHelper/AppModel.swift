@@ -1,0 +1,249 @@
+import AppKit
+import MarieHelperCore
+import Observation
+import SwiftUI
+
+/// The running or last command of one environment.
+struct CommandRun {
+    let id = UUID()
+    let action: MarieAction
+    let follows: Bool
+    var title: String
+    var buffer = OutputBuffer()
+    var isRunning = true
+    var cancelled = false
+    var exitCode: Int32?
+}
+
+@MainActor
+@Observable
+final class AppModel {
+    static let shared = AppModel()
+
+    let texts = L10n()
+    let paths = HelperPaths.standard
+    var settings = HelperSettings.load(from: .standard) {
+        // The health loop picks a change up; asking at once would send requests to half-typed addresses.
+        didSet { settings.save(to: .standard) }
+    }
+    private(set) var health: [MarieEnvironment: HealthState] = [:]
+    private(set) var runs: [MarieEnvironment: CommandRun] = [:]
+    /// Set by the panel, which has to appear before any action can be chosen.
+    var openWindow: OpenWindowAction?
+
+    @ObservationIgnored private var processes: [MarieEnvironment: RunningProcess] = [:]
+
+    private init() {
+        Task { [weak self] in
+            while let self {
+                self.refreshHealth()
+                try? await Task.sleep(for: .seconds(10))
+            }
+        }
+    }
+
+    // MARK: State
+
+    func isBusy(_ environment: MarieEnvironment) -> Bool {
+        guard let run = runs[environment] else { return false }
+        return run.isRunning && !run.follows
+    }
+
+    var anyBusy: Bool { MarieEnvironment.allCases.contains(where: isBusy) }
+
+    func refreshHealth() {
+        for environment in MarieEnvironment.allCases {
+            let url = settings.urlString(for: environment)
+            guard settings.problem(in: environment) == nil, !url.isEmpty else {
+                health[environment] = .unknown
+                continue
+            }
+            Task {
+                let state = await HealthCheck.check(url)
+                // The settings may have changed while the request was under way.
+                if url == settings.urlString(for: environment) { health[environment] = state }
+            }
+        }
+    }
+
+    // MARK: Windows
+
+    func showOutput(_ environment: MarieEnvironment) {
+        openWindow?(id: "output", value: environment)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func showSettings() {
+        openWindow?(id: "settings")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func openInBrowser(_ environment: MarieEnvironment) {
+        if let url = Validation.webURL(settings.urlString(for: environment)) { NSWorkspace.shared.open(url) }
+    }
+
+    // MARK: Commands
+
+    func perform(_ action: MarieAction, in environment: MarieEnvironment) {
+        guard !isBusy(environment) else { return }
+        if action.needsConfirmation(in: environment), !confirm(action, in: environment) { return }
+        // The alert ran a modal loop: look again.
+        guard !isBusy(environment) else { return }
+
+        let plan: CommandPlan
+        do {
+            plan = try Plans.plan(for: action, in: environment, settings: settings, paths: paths, texts: texts)
+        } catch {
+            refreshHealth()
+            return
+        }
+
+        // A followed log gives way to the next command.
+        processes[environment]?.terminate()
+        processes[environment] = nil
+
+        let run = CommandRun(action: action, follows: plan.follows, title: texts.name(action, in: environment))
+        runs[environment] = run
+        if action.opensOutput { showOutput(environment) }
+        Task { await execute(plan, run: run.id, in: environment) }
+    }
+
+    /// Stops the running command (a followed log, or one that takes too long).
+    func stopRun(_ environment: MarieEnvironment) {
+        guard runs[environment]?.isRunning == true else { return }
+        runs[environment]?.cancelled = true
+        processes[environment]?.terminate()
+    }
+
+    /// On quit: nothing keeps running except a development server that has come up.
+    func stopAll() {
+        for environment in MarieEnvironment.allCases { stopRun(environment) }
+    }
+
+    private func confirm(_ action: MarieAction, in environment: MarieEnvironment) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = texts.confirmTitle(action, in: environment)
+        alert.informativeText = texts.confirmText(action)
+        alert.addButton(withTitle: texts.name(action, in: environment))
+        alert.addButton(withTitle: texts.cancel)
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// False once another command has taken the environment's place.
+    private func update(_ id: UUID, _ environment: MarieEnvironment, _ change: (inout CommandRun) -> Void) -> Bool {
+        guard runs[environment]?.id == id else { return false }
+        change(&runs[environment]!)
+        return true
+    }
+
+    private func execute(_ plan: CommandPlan, run id: UUID, in environment: MarieEnvironment) async {
+        var code: Int32 = 0
+        for step in plan.steps {
+            guard runs[environment]?.id == id, runs[environment]?.cancelled == false else { break }
+            _ = update(id, environment) { $0.buffer.appendLine("$ " + step.display) }
+            do {
+                if case .detached(let logFile, let pidFile) = step.mode {
+                    code = try await launchServer(step, logFile: logFile, pidFile: pidFile, run: id, in: environment)
+                } else {
+                    code = try await runToEnd(step, run: id, in: environment)
+                }
+            } catch {
+                _ = update(id, environment) { $0.buffer.appendLine(texts.couldNotStart(error.localizedDescription)) }
+                code = -1
+            }
+            if code != 0 { break }
+        }
+
+        var failed = false
+        let current = update(id, environment) { run in
+            run.isRunning = false
+            run.exitCode = code
+            if run.cancelled {
+                run.buffer.appendLine(texts.aborted)
+            } else {
+                run.buffer.appendLine(texts.finished(code))
+                failed = code != 0
+            }
+        }
+        guard current else { return }
+        processes[environment] = nil
+        refreshHealth()
+        if failed { showOutput(environment) }
+    }
+
+    private func childEnvironment(_ step: CommandPlan) -> [String: String] {
+        Plans.childEnvironment(inherited: ProcessInfo.processInfo.environment, adding: step.environment)
+    }
+
+    private func runToEnd(_ step: CommandPlan, run id: UUID, in environment: MarieEnvironment) async throws -> Int32 {
+        let (process, events) = try ProcessRunner.start(
+            executable: step.executable, arguments: step.arguments, environment: childEnvironment(step),
+            workingDirectory: step.workingDirectory, output: .events)
+        processes[environment] = process
+        var code: Int32 = -1
+        for await event in events {
+            switch event {
+            case .output(let data):
+                // The events are read to their end even when nobody shows them any more.
+                _ = update(id, environment) { $0.buffer.append(data) }
+            case .exit(let status):
+                code = status
+            }
+        }
+        return code
+    }
+
+    /// Starts the development server and waits until it answers, ends or two minutes pass.
+    private func launchServer(
+        _ step: CommandPlan, logFile: String, pidFile: String, run id: UUID, in environment: MarieEnvironment
+    ) async throws -> Int32 {
+        let files = FileManager.default
+        try files.createDirectory(atPath: paths.logDirectory, withIntermediateDirectories: true)
+        if !files.fileExists(atPath: logFile) { files.createFile(atPath: logFile, contents: nil) }
+        let handle = FileHandle(forWritingAtPath: logFile)
+        let offset = try handle?.seekToEnd() ?? 0
+        try handle?.write(contentsOf: Data("=== MARIE Helper: \(Date().ISO8601Format()) ===\n".utf8))
+        try handle?.close()
+
+        let (process, _) = try ProcessRunner.start(
+            executable: step.executable, arguments: step.arguments, environment: childEnvironment(step),
+            workingDirectory: step.workingDirectory, output: .appendTo(logFile))
+        processes[environment] = process
+        try String(process.pid).write(toFile: pidFile, atomically: true, encoding: .utf8)
+        _ = update(id, environment) { $0.buffer.appendLine(texts.serverComingUp) }
+
+        let url = settings.urlString(for: environment)
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline {
+            if runs[environment]?.id != id || runs[environment]?.cancelled == true { return -1 }
+            if let status = process.exitCode {
+                showLog(logFile, from: offset, run: id, in: environment)
+                _ = update(id, environment) { $0.buffer.appendLine(texts.serverExited) }
+                return status == 0 ? 1 : status
+            }
+            if await HealthCheck.check(url) == .running {
+                _ = update(id, environment) { $0.buffer.appendLine(texts.serverUp) }
+                return 0
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        showLog(logFile, from: offset, run: id, in: environment)
+        _ = update(id, environment) { $0.buffer.appendLine(texts.serverSilent) }
+        return 1
+    }
+
+    /// The part of the log written since `offset`, at most its last 64 KB.
+    private func showLog(_ path: String, from offset: UInt64, run id: UUID, in environment: MarieEnvironment) {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return }
+        defer { try? handle.close() }
+        guard let end = try? handle.seekToEnd() else { return }
+        let start = max(offset, end > 65_536 ? end - 65_536 : 0)
+        guard (try? handle.seek(toOffset: start)) != nil, let data = try? handle.readToEnd() else { return }
+        _ = update(id, environment) {
+            $0.buffer.append(data)
+            $0.buffer.appendLine("")
+        }
+    }
+}

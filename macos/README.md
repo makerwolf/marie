@@ -1,0 +1,56 @@
+# MARIE Helper
+
+A menu bar app for macOS (14 or newer) that operates three MARIE installations: the development server of the
+source folder, a production installation on this Mac (Docker, `deploy/marie`) and one on a server reached through
+SSH. For each: migrate, start, stop, restart, status and logs. German, or English when the Mac's first language is
+not German.
+
+## Build
+
+```bash
+cd macos
+swift test
+./build-app.sh      # -> macos/build/MARIE Helper.app
+```
+
+The app is signed ad hoc: build it on the Mac that runs it. Move it to `/Applications` if it should stay.
+Then open "Einstellungen…" in its panel. The settings are stored in the preferences of the Mac, not in the
+repository.
+
+## What each action runs
+
+Development commands run with `/bin/bash -c` in the source folder, after `nvm use 24`. `marie` is the script of the
+installation folder; remote commands run as
+`ssh -o BatchMode=yes -o ConnectTimeout=10 <host> "<folder>/current/deploy/marie <command>"`.
+
+| Action | Development | Production (local) | Production (remote) |
+|---|---|---|---|
+| Migration | `pnpm db:up && pnpm db:migrate` | `marie up` | `marie up` |
+| Start | port check, `pnpm db:up`, `MARIE_WEB_DIR=packages/web/dist pnpm server` | `marie up` | `marie up` |
+| Stop | SIGTERM to the process listening on the port of the URL | `marie down` | `marie down` |
+| Restart | stop, wait for the port (15 s), start | `marie down`, `marie up` | `marie down`, `marie up` |
+| Status | health check, listening process, state of `marie-postgres-dev` | `marie status` | `marie status` |
+| Logs | `tail -F` of the server log | `marie logs` | `marie logs` |
+| Web-App bauen | `pnpm web:build` | | |
+| Aktualisieren | | `marie update` | `marie update` |
+| Senden (ship) | | | `deploy/proxmox/ship.sh <host>` with `MARIE_TARGET_DIR=<folder>` |
+
+Stop, restart, update and ship of a production installation ask first. "Status" in the panel is
+`GET <url>/api/health`, every 10 seconds.
+
+The development server is started detached and keeps running when the app quits. Its output is appended to
+`~/Library/Logs/MARIE Helper/dev-server.log`.
+
+## Limits
+
+- SSH must work with a key (`BatchMode`): no password is asked. A host that is not yet known is refused; connect
+  once in a terminal first.
+- "Stop" of the development server ends whatever listens on the port, also a server started elsewhere. The log of
+  such a server is not available to the app.
+- An address with a certificate the Mac does not trust (Caddy's internal authority, not yet installed) shows as
+  "gestoppt".
+- "ship" sends the committed `main`, not the working tree.
+- Stopping the remote logs ends the SSH connection; `docker compose logs` on the server ends with its next line.
+- One command per environment at a time; a followed log ends when another command of its environment starts.
+- The log file of the development server is never shortened.
+- Node 24 has to be installed with nvm under `~/.nvm`.

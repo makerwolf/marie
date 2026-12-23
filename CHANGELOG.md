@@ -6,6 +6,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **A menu bar helper for macOS** (`macos/`, built with `macos/build-app.sh`): start, stop, restart, migration, status and logs for the
+  development server, an installation on this Mac and one on a server reached through SSH, with a dot that shows whether each answers. It
+  runs what a terminal would run and is not needed to operate MARIE.
+
 - **The questions of an upload come with the upload**: the page "Belege" no longer shows the choice between expense and income and the field
   "Was ist das für ein Beleg?" above the list. Files dragged onto the page are dropped on one of two areas, "Als Ausgabe ablegen" or "Als
   Einnahme ablegen"; without dragging, "Einnahme hochladen" stands beside "Beleg hochladen". What the document is for is asked per file after
