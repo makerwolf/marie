@@ -284,7 +284,8 @@ describe('the extraction setting of an organization', () => {
     expect(await run(env, 'receipt.extract_inbox', {})).toEqual({ queued: 0, left: 0 });
   });
 
-  it('builds one extractor per address and model and keeps at most the cap', async () => {
+  // Captures five receipts, each read in a child process: over 5 s on a slow CI machine.
+  it('builds one extractor per address and model and keeps at most the cap', { timeout: 20_000 }, async () => {
     const built: string[] = [];
     const job = new ExtractionJob({
       maxExtractors: 2,
