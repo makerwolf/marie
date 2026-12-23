@@ -1878,7 +1878,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   it. The footer text below the columns stays left; an older MARIE refuses a layout file with the field; issued documents keep their
   footer. Not seen by eye, on a phone, in dark mode or in English; no e2e; the sentences were not read by the owner.
 
+- The information block at the top or the bottom (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, the information block at the
+  top or the bottom)"): `infoBlock.verticalAlign` (`top`, `bottom`; absent: top), a select "Vertikale Ausrichtung" in the editor. In a free
+  frame the facts end at the lower edge (each column), and a block that does not fit grows upwards, not above the page and not into the address
+  field. In its place it ends at the lower edge of the envelope window, which often changes nothing (about 39 mm of room; the editor says so).
+  A block growing upwards can meet the logo or the contact block (the layout check looks at the frame only); an older MARIE refuses a layout
+  file with the field; issued documents do not change. Not seen by eye, the frame handles not in a browser; no e2e; the sentences were not
+  read by the owner.
+
 ## Waiting for the owner
+
+- Information block at the bottom (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. In a layout with the "Belegdaten" at a free position choose "Vertikale Ausrichtung: Unten", look at the
+  preview with few and with many facts (customer VAT id, reference) and at the title below; then the same without a free position and read
+  the hint. Say whether the block in its place should grow above its start too.
 
 - Alignment in the footer (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   Under "Einstellungen, Layouts", section "Fußzeile", set "Ausrichtung" per column (left, centred, right), look at the preview with
