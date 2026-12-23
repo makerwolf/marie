@@ -43,12 +43,23 @@ Weitere Bedienung:
   **Anzahlungsrechnung**, **Schlussrechnung**; gesetzt steht sie als Kennzeichen „Art: …“ unter der Zeile). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
   (Abschnitt **Anzahlung abziehen**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md)).
 - Die Zeile über der Tabelle (ADR-0055) grenzt nach **Rechnungsdatum** und **Betrag** (brutto) ein. Neben dem Zeitraum bietet sie das zweite Datum an, das die Umsatzsteuer entscheidet:
-  das **Zahlungsdatum** (Rechnungen mit einer Zahlung im Zeitraum) oder das **Leistungsdatum**. Die Liste ist nach dem gewählten Datum geordnet, die neueste oben.
+  das **Zahlungsdatum** (Rechnungen mit einer Zahlung im Zeitraum) oder das **Leistungsdatum**. Ist die Liste nach **Datum** [sortiert](#die-liste-sortieren), zählt dafür das gewählte Datum.
   Aufbau und Bedienung der Leiste: [Belege, Nach Zeitraum und Betrag filtern](belege.md). Die Filter stehen in der Adresse und gelten zusammen mit dem Reiter, der Suche und dem Filter **Art**.
 - **Weitere laden** holt die nächsten Zeilen; am Ende der Liste kommen sie auch von selbst.
 - Zeilen tragen Marker: „Wieder geöffnet“, „Fassung 2“ (bei mehreren Fassungen) und „übernommen“ (aus dem alten
   System).
 - Stornobelege stehen nicht in der Liste; Sie erreichen sie von der stornierten Rechnung aus.
+
+### Die Liste sortieren
+
+Jeder Spaltenkopf ist eine Schaltfläche. Ein Klick sortiert danach: **Nummer**, **Kunde** und **Fällig** aufsteigend, **Datum**,
+**Brutto** und **Offen** absteigend (neueste und größte zuerst). Ein zweiter Klick auf denselben Kopf kehrt die Richtung um; ein Pfeil
+zeigt, wonach und wie herum sortiert ist (ein Screenreader liest es beim Spaltenkopf). Nummern werden nach ihrem Zahlenwert verglichen
+(9 vor 10), Namen ohne Rücksicht auf Groß- und Kleinschreibung und auf Akzente. Zeilen ohne den Wert (etwa Entwürfe ohne Nummer)
+stehen am Ende; nur beim Datum, neueste oben, stehen Rechnungen ohne Datum wie bisher vorne. Beträge in verschiedenen Währungen werden
+nicht umgerechnet. Die Wahl steht in der Adresse (`sort` und `order`, ohne sie gilt das Datum, neueste oben) und bleibt beim Wechsel
+des Reiters und beim Filtern und Suchen erhalten. Das Archiv hat **Fällig** und **Offen** nicht; ist danach sortiert, ordnet es nach
+dem Datum.
 
 ## Das Archiv: Rechnungen abgeschlossener Jahre
 
@@ -58,7 +69,8 @@ keinen Stand, zählen nicht zu offenen Posten und lassen sich nicht ändern. Sie
 
 - Der Reiter **Archiv** zeigt **Nummer** (oder „ohne Nummer“), **Kunde**, **Datum** und **Brutto** in der Währung der
   Rechnung. Hinter der Nummer steht, wenn es keine gewöhnliche Rechnung ist: **Anzahlungsrechnung**,
-  **Teilrechnung**, **Schlussrechnung**, **Stornorechnung** oder das Kürzel des alten Systems. Die neueste steht oben.
+  **Teilrechnung**, **Schlussrechnung**, **Stornorechnung** oder das Kürzel des alten Systems. Anfangs steht die neueste oben; alle vier Spalten lassen sich
+  [sortieren](#die-liste-sortieren).
 - **Suchen** findet Nummer, Kunde, Titel, Anschrift, Text der Positionen und den Betrag. Eingrenzen lässt sich nach dem
   Rechnungsdatum und dem Betrag; die anderen Filter gibt es hier nicht.
 - Suchen Sie in einem anderen Reiter und hat das Archiv Treffer, steht über der Liste **N Treffer im Archiv der

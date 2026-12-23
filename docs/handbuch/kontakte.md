@@ -29,6 +29,13 @@ und, mit Schreibrecht, den Aktionen. Der Name ist ein Link auf den Kontakt.
 
 Findet die Liste nichts, steht **Keine Kontakte gefunden**.
 
+### Die Liste sortieren
+
+Die Liste ist anfangs nach dem Namen geordnet, von A bis Z. Die Spaltenköpfe **Name**, **UID-Nummer** und **Ort** sind Schaltflächen:
+Ein Klick sortiert aufsteigend danach, ein zweiter Klick auf denselben Kopf kehrt die Richtung um; ein Pfeil zeigt, wonach und wie herum
+sortiert ist. Kontakte ohne UID-Nummer oder ohne Ort stehen dann in jeder Richtung am Ende. Die Wahl steht in der Adresse (`sort` und
+`order`); Suche und **Anzeigen** bleiben beim Sortieren, wie sie sind.
+
 ## Kontakt anlegen
 
 1. Wählen Sie **Neuer Kontakt**.

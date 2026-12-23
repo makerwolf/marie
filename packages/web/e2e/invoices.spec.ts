@@ -346,6 +346,19 @@ test('the list: tabs by state, "Überfällig" from the due date, search, per row
   await expect(page.getByTestId('open-total')).toContainText(/360,00\s€/u);
   await expect(page.getByTestId('open-total')).not.toContainText('12.369');
   await captureScreen(page, '87-invoice-list');
+
+  // Sorted by the gross amount, the largest first, then turned; back to the default, the newest first.
+  const gross = table.getByRole('columnheader', { name: 'Brutto' });
+  await gross.getByRole('button').click();
+  await expect(gross).toHaveAttribute('aria-sort', 'descending');
+  await expect(table.locator('tbody tr').first()).toContainText(/240,00\s€/u);
+  await expect(gross.getByRole('button')).toBeFocused();
+  await captureScreen(page, '87d-invoice-list-sorted');
+  await gross.getByRole('button').click();
+  await expect(table.locator('tbody tr').first()).toContainText(/120,00\s€/u);
+  await expect(page).toHaveURL(/sort=amount&order=asc/u);
+  await table.getByRole('columnheader', { name: 'Datum' }).getByRole('button').click();
+  await expect(page).not.toHaveURL(/sort=/u);
   await page.getByRole('searchbox', { name: 'Suchen' }).fill(`${YEAR}-0003`);
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await page.getByRole('searchbox', { name: 'Suchen' }).fill('moser');
@@ -483,6 +496,11 @@ test('phone: the list, the editor with its two tabs, and the issued invoice fit 
   await expect(page.getByTestId('invoice-table')).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
   await captureScreen(page, 'phone-87-invoice-list');
+  await page.getByTestId('invoice-table').getByRole('columnheader', { name: 'Kunde' }).getByRole('button').click();
+  await expect(page.getByTestId('invoice-table').getByRole('columnheader', { name: 'Kunde' })).toHaveAttribute('aria-sort', 'ascending');
+  expect(await noOverflow(page)).toBe(true);
+  await captureScreen(page, 'phone-87d-invoice-list-sorted');
+  await page.goto('/invoices');
   await openFilterPanel(page);
   expect(await noOverflow(page)).toBe(true);
   await captureScreen(page, 'phone-87-invoice-list-filters');
@@ -558,4 +576,26 @@ test('a contact person and the reference of the customer: chosen or added in the
   await expect(page.getByTestId('issued-contact-person')).toHaveText('z. Hd. Erika Huber');
   await expect(page.getByTestId('issued-buyer-reference')).toContainText('KST 4711');
   await captureScreen(page, '87-invoice-contact-person-issued');
+});
+
+test('the archive of closed years: sorted by its columns', async () => {
+  for (const [sourceId, number, customerName, issueDate, grossTotal] of [['x1', 'RE-9', 'Zacher OG', '2019-05-02', 12_000], ['x2', 'RE-10', 'Amsel KG', '2019-03-01', 30_000]] as const) {
+    await owner.command('archived_invoice.import', {
+      sourceSystem: 'sevdesk', sourceId, number, sourceType: 'RE', contactId: null, customerName, buyerAddress: null, issueDate, serviceFrom: null, serviceTo: null, dueDate: null,
+      currency: 'EUR', netTotal: grossTotal, taxTotal: 0, grossTotal, headerText: null, footerText: null, lines: [], entryIds: [], relatesTo: issueDate,
+    });
+  }
+  await page.goto('/invoices?tab=archive');
+  const table = page.getByTestId('archive-table');
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  const number = table.getByRole('columnheader', { name: 'Nummer' });
+  await number.getByRole('button').click();
+  // naturally: RE-9 before RE-10
+  await expect(number).toHaveAttribute('aria-sort', 'ascending');
+  await expect(table.locator('tbody tr').first()).toContainText('RE-9');
+  await captureScreen(page, '87e-invoice-archive-sorted');
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await noOverflow(page)).toBe(true);
+  await captureScreen(page, 'phone-87e-invoice-archive-sorted');
+  await page.setViewportSize({ width: 1280, height: 800 });
 });

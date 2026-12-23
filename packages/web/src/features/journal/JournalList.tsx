@@ -12,6 +12,10 @@ import { JOURNAL_FILTER_OPTIONS } from './journalFilters';
 import styles from './Journal.module.css';
 import { StatusBadge, type EntrySummary } from './shared';
 import { MoreButton } from '../../ui/MoreButton';
+import { SortButton } from '../../ui/SortButton';
+import { SortHeader } from '../../ui/SortHeader';
+import { keepWhileSorting } from '../../lib/listSort';
+import { JOURNAL_SORT_KEYS, journalSort, journalSortParams, type JournalSort, type JournalSortKey } from './journalSort';
 
 const PAGE_SIZE = 25;
 type StatusFilter = 'all' | 'posted' | 'draft';
@@ -97,7 +101,9 @@ export function JournalList({
   initialStatus = 'all',
   filters = emptyListFilters(),
   onFilters = () => undefined,
-}: { initialStatus?: StatusFilter; filters?: ListFilters; onFilters?: (next: ListFilters) => void } = {}) {
+  sort = journalSort.defaultSort,
+  onSort = () => undefined,
+}: { initialStatus?: StatusFilter; filters?: ListFilters; onFilters?: (next: ListFilters) => void; sort?: JournalSort; onSort?: (next: JournalSort) => void } = {}) {
   const { t } = useI18n();
   const barOptions: ListFilterBarOptions = { ...JOURNAL_FILTER_OPTIONS, dateLabel: t('journal.filter.entryDate') };
   const filtered = activeFilterCount(filters, barOptions) > 0;
@@ -108,17 +114,25 @@ export function JournalList({
   const open = useOpenInquiryIds('journal_entry', withInquiry);
   const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry, open.data?.capped === true);
   const ids = withInquiry ? open.data?.ids : undefined;
+  // The sort stands last in the key (`keepWhileSorting`).
+  const queryKey = ['command', 'journal.list', 'pages', status, filters, ids ?? null, sort];
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'journal.list', 'pages', status, filters, ids ?? null],
+    queryKey,
+    placeholderData: keepWhileSorting(queryKey),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('journal.list', { limit: PAGE_SIZE, order: 'date', ...(status !== 'all' && { status }), ...journalFilterInput(filters), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('journal.list', { limit: PAGE_SIZE, ...journalSortParams(sort), ...(status !== 'all' && { status }), ...journalFilterInput(filters), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 30_000,
   });
   const entries = query.data?.pages.flatMap((page) => page.entries) ?? [];
   const marks = useInquiryMarks('journal_entry', entries.map((entry) => entry.id));
+
+  const sortLabels: Record<JournalSortKey, string> = { date: t('journal.col.date'), number: t('journal.col.number'), description: t('journal.col.description'), amount: t('journal.col.amount') };
+  const header = (key: JournalSortKey, label: string, numeric = false) => (
+    <SortHeader sortKey={key} label={label} numeric={numeric} active={sort.key === key} dir={sort.dir} onClick={() => onSort(journalSort.click(sort, key))} />
+  );
 
   return (
     <>
@@ -151,20 +165,25 @@ export function JournalList({
       {query.isSuccess && entries.length === 0 && !filtered && <EmptyState filtered={status !== 'all'} />}
       {entries.length > 0 && (
         <div className="stack">
+          {/* On a narrow screen the table has no header row; the buttons stand here instead. */}
+          <div className={styles['sortBar']} role="group" aria-labelledby={`${filterId}-sort`} data-testid="journal-sort">
+            <span id={`${filterId}-sort`} className={styles['sortLabel']}>
+              {t('sort.label')}
+            </span>
+            {JOURNAL_SORT_KEYS.map((key) => (
+              <SortButton key={key} sortKey={key} label={sortLabels[key]} active={sort.key === key} dir={sort.dir} onClick={() => onSort(journalSort.click(sort, key))} />
+            ))}
+          </div>
           <div className="table-wrap" role="region" tabIndex={0} aria-label={t('journal.caption')}>
             <table className={styles['table']}>
               <caption className="visually-hidden">{t('journal.caption')}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{t('journal.col.date')}</th>
-                  <th scope="col" className="num">
-                    {t('journal.col.number')}
-                  </th>
-                  <th scope="col">{t('journal.col.description')}</th>
+                  {header('date', t('journal.col.date'))}
+                  {header('number', t('journal.col.number'), true)}
+                  {header('description', t('journal.col.description'))}
                   <th scope="col">{t('journal.col.status')}</th>
-                  <th scope="col" className="num">
-                    {t('journal.col.amount')}
-                  </th>
+                  {header('amount', t('journal.col.amount'), true)}
                 </tr>
               </thead>
               <tbody>
@@ -178,7 +197,7 @@ export function JournalList({
             <p className="muted" role="status">
               {t('journal.shown', { count: entries.length })}
             </p>
-            {query.hasNextPage && (
+            {query.hasNextPage && !query.isPlaceholderData && (
               <MoreButton query={query} label={t('journal.more')} />
             )}
           </div>

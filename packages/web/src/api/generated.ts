@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "981ef8b2aed6bfc6";
+export const GENERATED_COMMANDS_VERSION = "4b142445381f4439";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -413,7 +413,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, title, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId. */
+  /** The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). `sort` picks another column: number (naturally), name (contact name, else customer name) or amount (gross total with its sign, not converted); `order` oldest is ascending, newest (default) descending; names and numbers are compared without case and accents, an invoice without the value comes last in both directions, ties go by id. Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, title, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId. */
   "archived_invoice.list": {
     input: {
       contactId?: string;
@@ -424,6 +424,8 @@ export interface CommandTypes {
       search?: string;
       limit?: number;
       afterId?: string;
+      sort?: "date" | "number" | "name" | "amount";
+      order?: "oldest" | "newest";
     };
     output: {
       invoices: {
@@ -3731,7 +3733,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** List contacts by name. `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page). */
+  /** List contacts by name, or sorted by VAT ID or place (sort: name, vatId, place (the city); order oldest (default): ascending, newest: descending; compared without case and accents, a contact without the value comes last in both directions, ties go by id). `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page, in the same sort). */
   "contact.list": {
     input: {
       search?: string;
@@ -3743,6 +3745,8 @@ export interface CommandTypes {
         name: string;
         id: string;
       };
+      sort?: "name" | "vatId" | "place";
+      order?: "oldest" | "newest";
     };
     output: {
       contacts: {
@@ -5972,7 +5976,7 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List estimates, newest first by estimate date (then id), with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate's own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name, the title or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId (the next page continues after that estimate in the order date descending, id descending). */
+  /** List estimates, newest first by estimate date (then id), with totals per row. `sort` picks another column: number (naturally: AN-2026-9 before AN-2026-10), name (the contact name the row shows), validUntil or amount (gross total with its sign, not converted); `order` oldest is ascending, newest (default) descending; names and numbers are compared without case and accents, an estimate without the value comes last in both directions, ties go by id. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate's own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name, the title or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId (the next page continues after that estimate in the chosen order). */
   "estimate.list": {
     input: {
       status?: "draft" | "issued" | "accepted" | "declined" | "expired";
@@ -5985,6 +5989,8 @@ export interface CommandTypes {
       ids?: string[];
       limit?: number;
       afterId?: string;
+      sort?: "date" | "number" | "name" | "validUntil" | "amount";
+      order?: "oldest" | "newest";
     };
     output: {
       documents: {
@@ -10655,7 +10661,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** List invoices and cancellation documents (estimates have estimate.list), newest first by the chosen date (then id), with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name, the title or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the order date descending, id descending). */
+  /** List invoices and cancellation documents (estimates have estimate.list), newest first by the chosen date (then id), with totals and open amount per row. `sort` picks another column: number (naturally: RE-2026-9 before RE-2026-10), name (the contact name the row shows), due (due date), amount (gross total with its sign) or open (open amount; drafts, paid, settled and cancelled documents have none); `order` oldest is ascending, newest (default) descending. Names and numbers are compared without case and accents, amounts are not converted between currencies, a document without the value comes last in both directions (except `date` descending, where an unpaid document comes first as said below), ties go by id. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name, the title or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the chosen order). */
   "invoice.list": {
     input: {
       status?: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "settled" | "overdue";
@@ -10671,6 +10677,8 @@ export interface CommandTypes {
       ids?: string[];
       limit?: number;
       afterId?: string;
+      sort?: "date" | "number" | "name" | "due" | "amount" | "open";
+      order?: "oldest" | "newest";
     };
     output: {
       documents: {
@@ -12637,7 +12645,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. `amountFrom`/`amountTo` (minor units, inclusive) keep entries whose debit total in any one currency lies in the range (filtered before paging). Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt). */
+  /** List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. `amountFrom`/`amountTo` (minor units, inclusive) keep entries whose debit total in any one currency lies in the range (filtered before paging). With sort the list is ordered by a column instead: date, number (the sequence number, a draft has none), description (as text without case and accents, empty counts as missing) or amount (the largest debit total in any one currency, not converted); order then only gives the direction (oldest: ascending; newest and date: descending), a missing value comes last in both directions and ties go by id. Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt). */
   "journal.list": {
     input: {
       status?: "draft" | "posted";
@@ -12651,6 +12659,7 @@ export interface CommandTypes {
       limit?: number;
       afterId?: string;
       order?: "oldest" | "newest" | "date";
+      sort?: "date" | "number" | "description" | "amount";
     };
     output: {
       entries: {
