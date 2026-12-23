@@ -5,7 +5,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectNoForeignRequests, openApp, painted, test } from './fixtures.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, openCalendar, painted, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
@@ -263,6 +263,18 @@ test('the editor uses the whole work area: the positions are a table where the f
   await expect(page.locator('#invoice-pane-preview')).toHaveCount(0);
   await page.getByTestId('toggle-preview').click();
   await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
+
+  // The calendar of a date hangs at its field (the form pane is a container, which must not move it), and a day is saved like a typed one.
+  const due = page.locator('#invoice-dueDate');
+  const dueLabel = (await page.locator('label[for="invoice-dueDate"]').innerText()).trim();
+  const calendar = await openCalendar(page, due, dueLabel);
+  await captureScreen(page, '37b-invoice-editor-calendar', { fullPage: false, locales: ['de-AT'] });
+  await calendar.getByRole('button', { name: 'Nächstes Jahr' }).click();
+  const day = await calendar.locator('[tabindex="0"][data-day]').getAttribute('data-day');
+  await calendar.locator(`[data-day="${day}"]`).click();
+  await expect(calendar).toHaveCount(0);
+  await expect(due).toHaveValue((day ?? '').split('-').reverse().join('.'));
+  await saved(page);
 
   // Row actions: the "…" menu is a menu button that the keyboard opens; remove and duplicate are in it, and the shortcuts work.
   await open(1280, 900, 'off');
