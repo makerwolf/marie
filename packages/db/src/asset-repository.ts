@@ -1,4 +1,4 @@
-import type { AssetCandidateRow, AssetDisposal, AssetFilter, AssetRepository, AssetSupplier, DepreciationInForce, FixedAsset, NewFixedAsset, NewTakenOverAsset } from '@marie/ledger';
+import type { AssetCandidateRow, AssetOldSystemDetails, AssetDisposal, AssetFilter, AssetRepository, AssetSupplier, DepreciationInForce, FixedAsset, NewFixedAsset, NewTakenOverAsset } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { parseSafeInteger } from './connection.js';
 import { translateDbError } from './errors.js';
@@ -144,7 +144,9 @@ export class PgAssetRepository implements AssetRepository {
         JOIN external_reference x ON x.organization_id = r.organization_id AND x.target_type = 'receipt' AND x.target_id = r.id AND x.source_kind = 'voucher'
        WHERE l.imported_asset AND r.status = 'imported'
        ORDER BY r.issue_date, x.source_id, l.position`.execute(this.#db);
+    const details = await this.candidateDetails(result.rows.map((row) => `${row.source_system}:${row.source_id}:${row.position}`));
     return result.rows.map((row) => ({
+      oldSystem: details.get(`${row.source_system}:${row.source_id}:${row.position}`) ?? null,
       key: `${row.source_system}:${row.source_id}:${row.position}`,
       receiptId: row.receipt_id,
       position: row.position,
@@ -155,6 +157,44 @@ export class PgAssetRepository implements AssetRepository {
       supplierName: row.supplier_name,
       documentNumber: row.document_number,
     }));
+  }
+
+  async candidateDetails(keys: readonly string[]): Promise<ReadonlyMap<string, AssetOldSystemDetails>> {
+    if (keys.length === 0) return new Map();
+    const result = await sql<{ candidate_key: string; designation: string | null; asset_number: string | null; acquisition_date: string | null; cost: string | number | null; useful_life_years: number | null; sale_date: string | null; remaining_value: string | number | null }>`
+      SELECT candidate_key, designation, asset_number, acquisition_date::text AS acquisition_date, cost, useful_life_years, sale_date::text AS sale_date, remaining_value
+        FROM asset_candidate_detail WHERE candidate_key = ANY(${[...keys]}::text[])`.execute(this.#db);
+    return new Map(
+      result.rows.map((row) => [
+        row.candidate_key,
+        {
+          designation: row.designation,
+          assetNumber: row.asset_number,
+          acquisitionDate: row.acquisition_date,
+          cost: row.cost === null ? null : parseSafeInteger(row.cost),
+          usefulLifeYears: row.useful_life_years,
+          saleDate: row.sale_date,
+          remainingValue: row.remaining_value === null ? null : parseSafeInteger(row.remaining_value),
+        },
+      ]),
+    );
+  }
+
+  async saveCandidateDetails(key: string, details: AssetOldSystemDetails): Promise<void> {
+    const values = {
+      designation: details.designation,
+      asset_number: details.assetNumber,
+      acquisition_date: details.acquisitionDate,
+      cost: details.cost,
+      useful_life_years: details.usefulLifeYears,
+      sale_date: details.saleDate,
+      remaining_value: details.remainingValue,
+    };
+    await this.#db
+      .insertInto('asset_candidate_detail')
+      .values({ organization_id: this.#organizationId, candidate_key: key, ...values })
+      .onConflict((conflict) => conflict.columns(['organization_id', 'candidate_key']).doUpdateSet({ ...values, updated_at: sql<Date>`now()`, updated_by_actor_type: sql<string>`app_actor_type()`, updated_by_actor_id: sql<string>`app_actor_id()` }))
+      .execute();
   }
 
   async dismissedCandidates(): Promise<ReadonlySet<string>> {

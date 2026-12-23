@@ -63,6 +63,41 @@ was reviewed by a tax advisor, and nothing was tested against the real service: 
   The backup of `deploy/marie` archives the database and `/data/files` only: the import folder is **not** in it (an export can be fetched
   again; a backup of the whole machine does include the Docker volumes). `deploy/smoke-test.sh` was not changed or run.
 
+## More lists of the old system (2026-12-23)
+
+A read-only probe of about 150 guessed list names against one real account (status, key names and fill shares only) found lists the fetch
+did not get. Eleven are fetched since then as `undocumented_<Name>.json`, none of them essential, an empty list is stored as such:
+
+| List | Keys seen (beside `id`, `objectName`, `create`, `update`, `sevClient`) | What MARIE does with it |
+|---|---|---|
+| `Asset` | `name`, `assetNumber`, `acquisitionDate`, `purchasePrice` (equals the net of the voucher position), `purchasePriceAccounting`, `taxRate`, `usefulLife` (years, 0 = written off at once), `status` (100, 500), `saleDate`, `voucherPos`, `accountingType`, `enshrined` | details of the take-over proposals (ADR-0028) |
+| `AssetPos` | `asset`, `year`, `month`, `depreciationAmount`, `residualValue`, `enshrined`; one row per month of use | the remaining value on the cut-over date |
+| `VatReport` | none: the list was empty in the account | kept only |
+| `Reminder` | none: empty | kept only |
+| `Letter` | none: empty | kept only |
+| `Discounts` | `object` (Invoice or Order), `discount`, `text`, `percentage`, `value`, `isNet` | kept only (the import reads the sum on the document head, ADR-0037) |
+| `Email` | `object` (Invoice or Order), `from`, `to`, `subject`, `text` | kept only |
+| `TextTemplate` | `name`, `text`, `objectType`, `textType` (FOOT, SIGNATURE seen), `main`, `category` | kept only |
+| `Project` | `name`, `contact` | kept only |
+| `PartUnity` | `part`, `price`, `factor`, `unity` | kept only |
+| `OrderLog` | `date`, `order`, `object` (Invoice), `currency`, `amount`, `amountType`, `taxRate` | kept only |
+
+"Kept only" means: the rows lie in the export (and in a backup that includes the exports), the dry-run report names each list that has rows
+once with its count (reasons `kept_only_*`, info), and nothing is imported. The intent (the owner, 2026-12-23): a person who used these
+features in the old system has the data in MARIE's reach, and the feature can be built on it later, by them with an agent or in the
+project. Whoever builds one: read the keys from a real export first; for `VatReport`, `Reminder` and `Letter` nothing but the name is known.
+
+In that account sevdesk depreciated by the half-year rule (first year a half or a whole yearly amount, never by months), every position
+flagged `isAsset` had exactly one `Asset` row, and `residualValue` never rose. One account is no proof for others.
+
+Found and deliberately not fetched: `InvoiceLog` and `VoucherLog` (every payment in them has a row in `CheckAccountTransactionLog`),
+`Feed` (activity texts per record), `DocumentFolder` and `DocumentIndex`, `SevUser`, `SevToken` and `SevClientConfig` (sign-ins, sessions with
+IP addresses, credentials of third services), and the static tables `AccountingChart`, `AccountingSystem`, `AccountingSystemNumber`,
+`AccountingIndex`, `StaticCountry`, `StaticIndustry`, `Bank`, `Place`. `OpeningBalance` and `EmailTemplate` answer 403. Filled fields of
+fetched records the import does not read: `buyerReference` and `name2` of a contact, debitor and creditor numbers (`AccountingContact`),
+`customerInternalNote`, `addressName2`, `sendDate`, `sendType` and `accountNextInvoice` of an invoice, `internalComment` of a part, and the
+tags (fetched, not imported).
+
 ## What the token can reach at the old system
 
 As far as the documentation goes (spike [0005](0005-sevdesk-export-notes.md), section 1, which cites the official reference

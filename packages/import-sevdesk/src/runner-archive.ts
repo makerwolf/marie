@@ -11,6 +11,7 @@ import { SOURCE_SYSTEM } from './plan.js';
 import type { ImportPlan } from './plan.js';
 import { Problems, rejectedReason } from './reasons.js';
 import type { AppliedInvoiceArchive, AppliedSummary } from './report.js';
+import { fillAssetDetails } from './runner-assets.js';
 import { fillTitles } from './runner-titles.js';
 import { Refused } from './runner-open.js';
 import { RunnerError, type RunnerOptions, type RunnerPorts } from './runner.js';
@@ -119,6 +120,7 @@ export async function applyInvoiceArchiveOnly(plan: ImportPlan, ports: RunnerPor
   const invoiceRefs = await refsOf('invoice');
   const archivedRefs = await refsOf('archived_invoice');
   const titles = await fillTitles(plan, call, { invoices: invoiceRefs, estimates: await refsOf('estimate'), archived: archivedRefs });
+  const assetDetails = await fillAssetDetails(plan, call, await refsOf('voucher'));
   const invoiceArchive = await applyInvoiceArchive(
     plan,
     { call, readFile: (name) => ports.readFile(name) },
@@ -145,6 +147,7 @@ export async function applyInvoiceArchiveOnly(plan: ImportPlan, ports: RunnerPor
     yearsLeftOpen: [],
     ...(invoiceArchive !== undefined && { invoiceArchive }),
     ...(titles !== undefined && { titles }),
+    ...(assetDetails !== undefined && { assetDetails }),
     problems: problems.list(),
   };
 }

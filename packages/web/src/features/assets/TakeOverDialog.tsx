@@ -46,15 +46,20 @@ export function TakeOverDialog({ carryOverDate, candidate, onClose }: { carryOve
   const { baseCurrency } = useSession().organization;
   const classes = useCommandQuery('asset.classes', {}, { staleTime: 10 * 60_000 });
   const sameCurrency = candidate === undefined || candidate.currency === null || candidate.currency === baseCurrency;
-  const [designation, setDesignation] = useState(candidate?.description ?? '');
+  const old = candidate?.oldSystem;
+  const [designation, setDesignation] = useState(old?.designation ?? candidate?.description ?? '');
   const [assetClass, setAssetClass] = useState('');
-  const [life, setLife] = useState('');
+  // 0 years: written off at once, which the form cannot take: left empty
+  const oldLife = old?.usefulLifeYears != null && old.usefulLifeYears > 0 ? String(old.usefulLifeYears) : null;
+  const [life, setLife] = useState(oldLife ?? '');
   const [supplierName, setSupplierName] = useState(candidate?.supplierName ?? '');
   const [supplierAddress, setSupplierAddress] = useState('');
-  const [acquired, setAcquired] = useState(candidate?.date != null ? isoToInput(candidate.date) : '');
-  const [inService, setInService] = useState(candidate?.date != null ? isoToInput(candidate.date) : '');
-  const [cost, setCost] = useState(candidate !== undefined && sameCurrency ? minorToInput(candidate.net, locale) : '');
-  const [value, setValue] = useState('');
+  const acquiredOn = old?.acquisitionDate ?? candidate?.date ?? null;
+  const [acquired, setAcquired] = useState(acquiredOn !== null ? isoToInput(acquiredOn) : '');
+  const [inService, setInService] = useState(acquiredOn !== null ? isoToInput(acquiredOn) : '');
+  // in a foreign receipt it is not known which currency the old figures are in: the money stays empty
+  const [cost, setCost] = useState(candidate !== undefined && sameCurrency ? minorToInput(old?.cost ?? candidate.net, locale) : '');
+  const [value, setValue] = useState(sameCurrency && old?.remainingValue != null ? minorToInput(old.remainingValue, locale) : '');
   const [remainingLife, setRemainingLife] = useState('');
   const [tried, setTried] = useState(false);
   const takeOver = useCommandMutation('asset.take_over', { onSuccess: () => invalidateAfterTakeOver(client) });
@@ -152,6 +157,10 @@ export function TakeOverDialog({ carryOverDate, candidate, onClose }: { carryOve
               <li>{t('asset.takeOver.note.noEarlier')}</li>
               <li>{t('asset.takeOver.note.zero')}</li>
             </ul>
+            {old !== undefined && (
+              <p data-testid="take-over-old-system">{t('asset.takeOver.oldSystem')}</p>
+            )}
+            {old?.saleDate != null && <Alert kind="warn">{t('asset.takeOver.oldSystem.sold', { date: date(old.saleDate) })}</Alert>}
             {candidate !== undefined && !sameCurrency && <Alert kind="warn">{t('asset.takeOver.foreign', { currency: candidate.currency ?? '' })}</Alert>}
             <TextField label={t('asset.designation')} value={designation} onChange={(event) => setDesignation(event.target.value)} error={errors.designation} autoComplete="off" name="take-over-designation" />
             <Field label={t('asset.class')} error={errors.assetClass}>
@@ -163,7 +172,7 @@ export function TakeOverDialog({ carryOverDate, candidate, onClose }: { carryOve
                   onChange={(event) => {
                     const next = classes.data?.classes.find((entry) => entry.key === event.target.value);
                     setAssetClass(next?.key ?? '');
-                    if (next !== undefined) setLife(String(next.proposedLifeYears));
+                    if (next !== undefined && oldLife === null) setLife(String(next.proposedLifeYears));
                   }}
                 >
                   <option value="">{t('asset.class.placeholder')}</option>
