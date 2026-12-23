@@ -1,11 +1,13 @@
 # ADR-0071: A company has contact persons, and a contact has an address for e-invoices
 
-- Status: accepted; slice 1 built (2026-12-23), slices 2 to 4 are open.
+- Status: accepted; slices 1 and 2 built (2026-12-23), slices 3 and 4 are open.
 - Decided by: the owner asked for persons that belong to a company, each
   with an e-mail address of their own, and for what e-invoices need of them
   (2026-12-23) and, after reading the proposal, for slice 1 to be built
   (the same day), which settles point 1 of "For the owner": entries, not
-  linked contacts. The other points there are open.
+  linked contacts. The owner then asked for slice 2 without answering points
+  2 and 3, so slice 2 prints "z. Hd." and "Ihre Referenz" by default as
+  proposed; point 2 belongs to slice 3, point 4 is open.
 - Changes: ADR-0022 (a person of the old system that belongs to an
   organization would no longer come in as a contact of its own, section 6).
 
@@ -266,3 +268,51 @@ Limits:
 - Seen in e2e screenshots (German, light: the page on a desktop and at
   phone width, the dialog), not in dark mode or English, not on a real
   phone or with a screen reader. The sentences were not read by the owner.
+
+## As built (2026-12-23, slice 2)
+
+Migration 0116: `contact_person_id` and `buyer_reference` on `document` and
+`document_revision` (the document guard and the revision trigger of 0074
+and 0059 with the two columns added), `invoice_contact_name` on
+`organization_profile`. Drafts of invoices of every kind and of estimates
+take `contactPersonId`, invoice drafts `buyerReference`
+(`invoice.draft_create` without the field takes the contact's). At the
+issue the buyer snapshot freezes the person and the electronic address (the
+contact's address for e-invoices, else its e-mail address with `EM`). The
+address block prints "z. Hd." / "Attn.", the information block "Ihre
+Referenz" / "Your reference", each behind a switch of the layout that is on
+where the key is missing. The XML carries BT-49, BT-10, BG-9 and, once the
+seller snapshot holds "Ansprechperson für Rechnungen" (documents issued
+from now on), BG-6. `contact_person.delete` is refused with
+`contact_person_in_use`. The validators accept all 37 sample invoices, two
+of them with a person and with a department.
+
+Limits:
+
+- The two warnings for a business customer in Germany
+  (`buyer_electronic_address_missing`, `buyer_reference_missing`) are
+  advisory: they do not hold the issue back and need no acknowledgement.
+  That Germany is the country where XRechnung may be asked for is a
+  function of `@marie/einvoice` (`mayDemandXRechnung`), not of a country
+  module.
+- BT-49 is now written for every new invoice whose contact has an e-mail
+  address, also without an address for e-invoices (section 4). An invoice
+  issued before has none, also when it is reopened and its contact was not
+  touched: the snapshot is taken again at the next issue.
+- An archived person cannot be newly chosen (`contact_person_archived`); a
+  copy, a conversion of an estimate and a final invoice drop an archived
+  person. A conversion takes the contact's reference, since an estimate
+  holds none.
+- The delete is refused also when only an earlier revision of a document
+  names the person.
+- Changing the customer in the editor clears the person, and replaces a
+  reference that still equals the previous customer's.
+- A person with a name and a department prints the name only; BT-56 takes
+  the name, else the department.
+- The reader of received e-invoices was not tried with the new contact
+  blocks (it parsed BG-6 and BG-9 before). The buyer reference of an
+  estimate does not exist. `document.send_defaults` is as before (slice 3).
+- No e2e of an estimate with a person; no component test of the two layout
+  switches and of the company field; seen in e2e screenshots (German,
+  light), not on a phone, in dark mode or in English; the PDF was looked at
+  in a preview picture only. The sentences were not read by the owner.
