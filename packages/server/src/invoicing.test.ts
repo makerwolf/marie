@@ -81,7 +81,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
 
   it('registers consistently, with the scopes and risk classes of the brief', () => {
     expect(env.registry.problems()).toEqual([]);
-    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|invoice_policy|contact|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
+    const byName = Object.fromEntries(env.registry.list().filter((c) => /^(invoice|invoice_policy|contact|contact_person|identifier|organization_profile|number_sequence)\./.test(c.name)).map((c) => [c.name, [c.scope, c.risk]]));
     expect(byName).toEqual({
       'organization_profile.get': ['invoices:read', 'read'],
       'organization_profile.set': ['invoices:write', 'irreversible'],
@@ -91,6 +91,12 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'contact.list': ['contacts:read', 'read'],
       'contact.get': ['contacts:read', 'read'],
       'contact.import': ['import:write', 'irreversible'],
+      'contact_person.create': ['contacts:write', 'draft'],
+      'contact_person.update': ['contacts:write', 'draft'],
+      'contact_person.archive': ['contacts:write', 'draft'],
+      'contact_person.restore': ['contacts:write', 'draft'],
+      'contact_person.delete': ['contacts:write', 'draft'],
+      'contact_person.list': ['contacts:read', 'read'],
       'invoice.import_issued': ['import:write', 'irreversible'],
       'invoice.import_cancellation': ['import:write', 'irreversible'],
       'invoice.find_by_number': ['invoices:read', 'read'],

@@ -6,6 +6,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **Contact persons**: a contact now holds the people and departments you work with, each with a function, an e-mail address and a telephone
+  number of its own, and the search of the contacts finds the company by them. A contact also takes the address at which the customer wants
+  e-invoices and the reference the customer wants on every invoice. Documents, the e-invoice and sending do not use them yet (ADR-0071,
+  slice 1; migration 0115).
+
 - **The asset register of sevdesk** (migration 0114): the export now holds the assets of the old system with their depreciation, and the
   form "Anlage übernehmen" starts with designation, acquisition date, cost, useful life and the remaining value on the cut-over date. Compare
   them with your last tax return. After an import made before: fetch the export again and press "Anlagenangaben nachholen" in the import

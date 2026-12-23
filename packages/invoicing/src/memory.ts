@@ -19,6 +19,7 @@ import type {
   ActorRef,
   AllocatedNumber,
   ContactFields,
+  ContactPersonRecord,
   ContactRecord,
   ContactRepository,
   ItemFields,
@@ -138,6 +139,16 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const profileRows: OrganizationProfile[] = [];
   const logoFiles = new Map<string, LogoFile>();
   const contactRows = new Map<string, ContactRecord>();
+  const personRows = new Map<string, ContactPersonRecord>();
+  const personMatches = (contactId: string, needle: string): boolean =>
+    [...personRows.values()].some(
+      (person) => person.contactId === contactId && person.archivedAt === null && [person.name, person.department, person.email].some((value) => fold(value ?? '').includes(needle)),
+    );
+  const personOf = (personId: string): ContactPersonRecord => {
+    const person = personRows.get(personId);
+    if (person === undefined) throw new InvoicingError('contact_person_not_found', `No contact person ${personId}.`);
+    return person;
+  };
   const itemRows = new Map<string, ItemRecord>();
   const documentRows = new Map<string, StoredDocument>();
   const sequenceRows = new Map<IssuableType, StoredSequence>();
@@ -196,10 +207,37 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         .filter((contact) => filter.includeArchived || contact.archivedAt === null)
         .filter((contact) => filter.isCustomer === undefined || contact.isCustomer === filter.isCustomer)
         .filter((contact) => filter.isSupplier === undefined || contact.isSupplier === filter.isSupplier)
-        .filter((contact) => needle === undefined || fold(contact.name).includes(needle) || fold(contact.vatId ?? '').includes(needle))
+        .filter((contact) => needle === undefined || fold(contact.name).includes(needle) || fold(contact.vatId ?? '').includes(needle) || personMatches(contact.id, needle))
         .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
         .filter((contact) => filter.after === undefined || contact.name > filter.after.name || (contact.name === filter.after.name && contact.id > filter.after.id))
         .slice(0, filter.limit);
+    },
+    async persons(contactId, includeArchived) {
+      const label = (person: ContactPersonRecord): string => (person.name ?? person.department ?? '').toLowerCase();
+      return [...personRows.values()]
+        .filter((person) => person.contactId === contactId && (includeArchived || person.archivedAt === null))
+        .sort((a, b) => (label(a) === label(b) ? (a.id < b.id ? -1 : 1) : label(a) < label(b) ? -1 : 1));
+    },
+    getPerson: async (personId) => personRows.get(personId),
+    async createPerson(contactId, fields) {
+      const stamp = now().toISOString();
+      const record: ContactPersonRecord = { ...fields, id: id(), contactId, archivedAt: null, createdAt: stamp, updatedAt: stamp };
+      personRows.set(record.id, record);
+      return record;
+    },
+    async updatePerson(personId, fields) {
+      const record: ContactPersonRecord = { ...personOf(personId), ...fields, updatedAt: now().toISOString() };
+      personRows.set(personId, record);
+      return record;
+    },
+    async setPersonArchived(personId, archived) {
+      const existing = personOf(personId);
+      const record: ContactPersonRecord = { ...existing, archivedAt: archived ? (existing.archivedAt ?? now().toISOString()) : null };
+      personRows.set(personId, record);
+      return record;
+    },
+    async deletePerson(personId) {
+      personRows.delete(personOf(personId).id);
     },
   };
 

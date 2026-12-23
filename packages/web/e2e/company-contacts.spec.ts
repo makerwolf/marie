@@ -146,3 +146,49 @@ test('contacts: a company without an address, a sole proprietor (a person who is
   await page.getByLabel('Archivierte anzeigen').check();
   await expect(table).toContainText('archiviert');
 });
+
+test('contact persons: a person and a shared inbox of a company, its address for e-invoices, and the search finds the company by the person (ADR-0071)', async () => {
+  await page.goto(`/contacts/${ids['berlin']}`);
+  const form = page.getByTestId('contact-form');
+  await form.getByLabel('Adresse für E-Rechnungen').fill('invoices@berliner-beratung.example');
+  await form.getByLabel('Referenz des Kunden').fill('04011000-12345-06');
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expect
+    .poll(async () => (await owner.command<{ contact: { eInvoiceAddress: string | null } }>('contact.get', { id: ids['berlin'] })).contact.eInvoiceAddress)
+    .toBe('invoices@berliner-beratung.example');
+  const stored = await owner.command<{ contact: { eInvoiceAddressScheme: string; buyerReference: string } }>('contact.get', { id: ids['berlin'] });
+  expect(stored.contact).toMatchObject({ eInvoiceAddressScheme: 'EM', buyerReference: '04011000-12345-06' });
+
+  const section = page.getByRole('region', { name: 'Ansprechpersonen' });
+  await expect(section).toContainText('Noch keine Ansprechperson.');
+  await section.getByRole('button', { name: 'Neue Ansprechperson' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog).toContainText('Geben Sie einen Namen oder eine Abteilung an.');
+  await dialog.getByLabel('Name', { exact: true }).fill('Anna Berger');
+  await dialog.getByLabel('Funktion').fill('Einkauf');
+  await dialog.getByLabel('E-Mail').fill('anna.berger@berliner-beratung.example');
+  await dialog.getByLabel('Telefon').fill('+49 30 1234567');
+  await dialog.getByRole('checkbox', { name: 'Angebote' }).check();
+  await captureScreen(page, '74-contact-person-dialog', { fullPage: false });
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(section.getByTestId('contact-persons')).toContainText('Anna Berger');
+
+  await section.getByRole('button', { name: 'Neue Ansprechperson' }).click();
+  await dialog.getByLabel('Abteilung').fill('Buchhaltung');
+  await dialog.getByLabel('E-Mail').fill('buchhaltung@berliner-beratung.example');
+  await dialog.getByRole('checkbox', { name: 'Rechnungen' }).check();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(section.getByTestId('contact-persons').getByRole('listitem')).toHaveCount(2);
+  await expect(section).toContainText('Standard für: Rechnungen');
+  await captureScreen(page, '75-contact-persons');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await captureScreen(page, '75-contact-persons-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.goto('/contacts');
+  const table = page.getByTestId('contact-table');
+  await page.getByRole('searchbox', { name: 'Suchen' }).fill('anna berger');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table).toContainText('Berliner Beratung GmbH');
+});

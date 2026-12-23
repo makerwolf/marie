@@ -1825,7 +1825,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   reason (the bank's daily limit) does not open it; the choice is not remembered over a reload. `.stack[hidden]` hides in `base.css` now
   (the `display` of `.stack` had won over `hidden`). Not seen by eye, with three buttons at phone width, or with a screen reader.
 
+- Contact persons and the address for e-invoices (ADR-0071 slice 1, built 2026-12-23, migration 0115, limits in its "As built"): entries of a
+  contact (`contact_person.*`), `eInvoiceAddress` with a scheme and `buyerReference` on the contact, the section "Ansprechpersonen" and the group
+  "E-Rechnung" on the contact page. Nothing uses them yet: slices 2 (the person on a document, print, BT-49, BT-10, BG-6 and BG-9 in the XML),
+  3 (sending) and 4 (import and catch-up) are open, and so are points 2 to 4 of "For the owner" in the ADR. `contact_person.delete` needs its
+  refusal in slice 2; `contact.update` without the new fields clears them; only `EM` addresses are checked; the BMF letters were read from
+  mirrors and BT-49 as mandatory in XRechnung was not found in the rule files; seen in e2e screenshots (German, light), the sentences were not
+  read by the owner.
+
 ## Waiting for the owner
+
+- Contact persons (ADR-0071, 2026-12-23): `pnpm db:migrate` (migration 0115), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open a company under "Kontakte", add a person and a department under "Ansprechpersonen", fill "Adresse für
+  E-Rechnungen" and "Referenz des Kunden", and search the list for the person's name. Read the sentences. Decide points 2 to 4 of "For the
+  owner" in the ADR (who receives an invoice by default, "z. Hd." and "Ihre Referenz" printed by default, XRechnung as a format).
 
 - The bank connection behind a button (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On "Bank" press "Verbindung zur Bank" twice, start "Jetzt abrufen" and close the block meanwhile, and

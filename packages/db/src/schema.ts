@@ -949,6 +949,26 @@ export interface ContactTable {
   created_at: Created;
   updated_at: Generated<Date>;
   is_business: boolean;
+  e_invoice_address: string | null;
+  e_invoice_address_scheme: string | null;
+  buyer_reference: string | null;
+}
+
+export interface ContactPersonTable {
+  id: Generated<string>;
+  organization_id: string;
+  contact_id: string;
+  name: string | null;
+  department: string | null;
+  function: string | null;
+  email: string | null;
+  phone: string | null;
+  for_invoices: Generated<boolean>;
+  for_estimates: Generated<boolean>;
+  notes: string | null;
+  archived_at: Date | null;
+  created_at: Created;
+  updated_at: Generated<Date>;
 }
 
 export interface ItemTable {
@@ -1417,6 +1437,7 @@ export interface Database {
   layout_font: LayoutFontTable;
   organization_logo_file: OrganizationLogoFileTable;
   contact: ContactTable;
+  contact_person: ContactPersonTable;
   item: ItemTable;
   number_sequence: NumberSequenceTable;
   document: DocumentTable;
