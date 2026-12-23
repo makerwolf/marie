@@ -35,7 +35,6 @@ function bankFilterInput(filters: ListFilters) {
   };
 }
 
-/** The transactions of one bank account in one state, newest first, with a search over name, text and IBAN and paging. */
 /** One button per sortable column above the rows, over its column on a wide list; on a narrow one in one wrapping line after the label. */
 function SortBar({ sort, onSort }: { sort: BankSort; onSort: (next: BankSort) => void }) {
   const { t } = useI18n();
@@ -55,6 +54,7 @@ function SortBar({ sort, onSort }: { sort: BankSort; onSort: (next: BankSort) =>
   );
 }
 
+/** The transactions of one bank account in one state, newest first unless sorted otherwise, with a search over name, text and IBAN and paging. */
 export function TransactionList({
   bankAccountId,
   filter,
