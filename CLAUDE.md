@@ -1866,9 +1866,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   gives way to a movement that arrives; the button that makes the draft is off meanwhile.
 
 - Menu bar helper for macOS (built 2026-12-23, `macos/`, Swift package without dependencies, limits in `macos/README.md`): built, its 25
-  unit tests pass, and it was started; its panel, the output and the settings window were seen by nobody, and no command ran out of the
-  app (the status script of the development environment ran by hand in an empty environment). Not part of `pnpm check` (`cd macos &&
-  swift test`); ad-hoc signed, no app icon (no images outside `docs/assets`); "Migration" of the local production installation is `marie up`, the remote one has "Senden (ship)" in its place (the owner, 2026-12-23);
+  unit tests pass, and it was started; its panel and output window were seen in pictures it renders itself (`MarieHelper --snapshot <folder>`, light and dark, invented
+  states; the look follows `packages/shared-ui/tokens.css`, copied into `Theme.swift`), the settings window and the menu bar icon not, and
+  no command ran out of the app (the status script of the development environment ran by hand in an empty environment). Not part of `pnpm check` (`cd macos &&
+  swift test`); ad-hoc signed, no app icon (no images outside `docs/assets`); "Migration" of the local production installation is `marie up`, the remote one has "Ship" in its place (the owner, 2026-12-23);
   the sentences were not read by the owner.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer column)"):

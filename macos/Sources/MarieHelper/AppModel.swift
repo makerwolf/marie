@@ -24,7 +24,7 @@ final class AppModel {
     let paths = HelperPaths.standard
     var settings = HelperSettings.load(from: .standard) {
         // The health loop picks a change up; asking at once would send requests to half-typed addresses.
-        didSet { settings.save(to: .standard) }
+        didSet { if !isSample { settings.save(to: .standard) } }
     }
     private(set) var health: [MarieEnvironment: HealthState] = [:]
     private(set) var runs: [MarieEnvironment: CommandRun] = [:]
@@ -32,6 +32,16 @@ final class AppModel {
     var openWindow: OpenWindowAction?
 
     @ObservationIgnored private var processes: [MarieEnvironment: RunningProcess] = [:]
+
+    /// A model with a given state and nothing running, for the pictures of `--snapshot`.
+    init(settings: HelperSettings, health: [MarieEnvironment: HealthState], runs: [MarieEnvironment: CommandRun]) {
+        self.settings = settings
+        self.health = health
+        self.runs = runs
+        isSample = true
+    }
+
+    @ObservationIgnored private var isSample = false
 
     private init() {
         Task { [weak self] in
@@ -52,6 +62,7 @@ final class AppModel {
     var anyBusy: Bool { MarieEnvironment.allCases.contains(where: isBusy) }
 
     func refreshHealth() {
+        guard !isSample else { return }
         for environment in MarieEnvironment.allCases {
             let url = settings.urlString(for: environment)
             guard settings.problem(in: environment) == nil, !url.isEmpty else {

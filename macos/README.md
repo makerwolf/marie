@@ -33,14 +33,25 @@ installation folder; remote commands run as
 | Logs | `tail -F` of the server log | `marie logs` | `marie logs` |
 | Web-App bauen | `pnpm web:build` | | |
 | Aktualisieren | | `marie update` | `marie update` |
-| Senden (ship) | | | `deploy/proxmox/ship.sh <host>` with `MARIE_TARGET_DIR=<folder>` |
+| Ship | | | `deploy/proxmox/ship.sh <host>` with `MARIE_TARGET_DIR=<folder>` |
 
-"Senden (ship)" is the prominent button of the remote installation and stands where the other two have "Migration".
+"Ship" is the prominent button of the remote installation, which has no "Migration". The row shows the one of start and stop
+that fits the status; the other one is in the "…" menu, with "Web-App bauen" and "Aktualisieren".
 Stop, restart, update and ship of a production installation ask first. "Status" in the panel is
 `GET <url>/api/health`, every 10 seconds.
 
 The development server is started detached and keeps running when the app quits. Its output is appended to
 `~/Library/Logs/MARIE Helper/dev-server.log`.
+
+## Look
+
+The panel uses MARIE's own colours (`packages/shared-ui/tokens.css`, copied into `Sources/MarieHelper/Theme.swift`), light and dark.
+`MarieHelper --snapshot <folder>` writes pictures of the panel and the output window with invented states and ends; it runs
+nothing. After a change of the look:
+
+```bash
+swift build && "$(swift build --show-bin-path)/MarieHelper" --snapshot /tmp/marie-helper
+```
 
 ## Limits
 

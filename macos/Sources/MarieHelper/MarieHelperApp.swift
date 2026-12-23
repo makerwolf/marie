@@ -21,6 +21,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
+enum Main {
+    static func main() {
+        let arguments = CommandLine.arguments
+        if let flag = arguments.firstIndex(of: "--snapshot"), arguments.count > flag + 1 {
+            MainActor.assumeIsolated { Snapshot.write(to: arguments[flag + 1]) }
+            return
+        }
+        MarieHelperApp.main()
+    }
+}
+
 struct MarieHelperApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private let model = AppModel.shared
