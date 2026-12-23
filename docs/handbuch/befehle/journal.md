@@ -247,7 +247,7 @@ Eingabe:
 
 ## journal.list
 
-List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. `amountFrom`/`amountTo` (minor units, inclusive) keep entries whose debit total in any one currency lies in the range (filtered before paging). Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt).
+List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. `amountFrom`/`amountTo` (minor units, inclusive) keep entries whose debit total in any one currency lies in the range (filtered before paging). With sort the list is ordered by a column instead: date, number (the sequence number, a draft has none), description (as text without case and accents, empty counts as missing) or amount (the largest debit total in any one currency, not converted); order then only gives the direction (oldest: ascending; newest and date: descending), a missing value comes last in both directions and ties go by id. Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -268,6 +268,7 @@ Eingabe:
   limit?: number;
   afterId?: string;
   order?: "oldest" | "newest" | "date";
+  sort?: "date" | "number" | "description" | "amount";
 }
 ```
 

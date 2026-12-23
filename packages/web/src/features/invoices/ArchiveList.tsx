@@ -5,6 +5,8 @@ import { useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { MoreButton } from '../../ui/MoreButton';
+import { SortHeader } from '../../ui/SortHeader';
+import { invoiceSort, type ArchiveSort, type ArchiveSortKey } from './invoiceSort';
 import { FilterCurrencyNote, FilteredEmpty, type ListFilterSearch } from '../filters';
 import { archiveAmount, archiveTypeWord } from './archiveModel';
 import { onRowKeys } from './rowKeys';
@@ -39,14 +41,14 @@ export function ArchiveHits({ search, params, filterSearch }: { search: string; 
 }
 
 /** The tab "Archiv" (ADR-0067): the invoices of the old system of closed years, for looking up. */
-export function ArchiveList({ search, params, filtered, amountFiltered, onClearFilters }: { search: string; params: ArchiveParams; filtered: boolean; amountFiltered: boolean; onClearFilters: () => void }) {
+export function ArchiveList({ search, params, sort, onSort, filtered, amountFiltered, onClearFilters }: { search: string; params: ArchiveParams; filtered: boolean; amountFiltered: boolean; onClearFilters: () => void; sort: ArchiveSort; onSort: (next: ArchiveSort) => void }) {
   const i18n = useI18n();
   const { t, date } = i18n;
   const list = useInfiniteQuery({
-    queryKey: ['command', 'archived_invoice.list', 'pages', search, params],
+    queryKey: ['command', 'archived_invoice.list', 'pages', search, params, sort],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('archived_invoice.list', { ...inputOf(params, search), limit: 100, ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('archived_invoice.list', { ...inputOf(params, search), sort: sort.key, order: invoiceSort.params(sort).order, limit: 100, ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -72,6 +74,9 @@ export function ArchiveList({ search, params, filtered, amountFiltered, onClearF
       </section>
     );
   }
+  const header = (key: ArchiveSortKey, label: string, numeric = false) => (
+    <SortHeader sortKey={key} label={label} numeric={numeric} active={sort.key === key} dir={sort.dir} onClick={() => onSort(invoiceSort.click(sort, key) as ArchiveSort)} />
+  );
   return (
     <>
       <p className="muted">{t('archive.lead')}</p>
@@ -81,12 +86,10 @@ export function ArchiveList({ search, params, filtered, amountFiltered, onClearF
           <caption className="visually-hidden">{t('invoices.tab.archive')}</caption>
           <thead>
             <tr>
-              <th scope="col">{t('invoices.col.number')}</th>
-              <th scope="col">{t('invoices.col.customer')}</th>
-              <th scope="col">{t('invoices.col.date')}</th>
-              <th scope="col" className="num">
-                {t('invoices.col.gross')}
-              </th>
+              {header('number', t('invoices.col.number'))}
+              {header('name', t('invoices.col.customer'))}
+              {header('date', t('invoices.col.date'))}
+              {header('amount', t('invoices.col.gross'), true)}
             </tr>
           </thead>
           <tbody onKeyDown={onRowKeys}>
@@ -116,7 +119,7 @@ export function ArchiveList({ search, params, filtered, amountFiltered, onClearF
           </tbody>
         </table>
       </div>
-      {list.hasNextPage && (
+      {list.hasNextPage && !list.isPlaceholderData && (
         <div>
           <MoreButton query={list} label={t('invoices.more')} />
         </div>

@@ -5,7 +5,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -48,6 +48,8 @@ test('a draft for a customer, one line, and the server computes the total; the n
   ids['draft'] = page.url().split('/').pop() as string;
   await expect(page.locator('#estimate-validUntil')).not.toHaveValue('');
   await page.getByTestId('add-line').click();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(page.locator('#line-0-name')).toBeFocused();
   await page.locator('#line-0-name').fill('Beratung Projektphase 1');
   await page.locator('#line-0-price').fill('100,00');
   await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved', { timeout: 15_000 });
@@ -85,6 +87,8 @@ test('a discount on the whole estimate: typed as a percentage, the server takes 
   await page.getByRole('option', { name: /Kundin Moser GmbH/u }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Angebot bearbeiten' })).toBeVisible();
   await page.getByTestId('add-line').click();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(page.locator('#line-0-name')).toBeFocused();
   await page.locator('#line-0-name').fill('Workshop');
   await page.locator('#line-0-price').fill('100,00');
   await page.locator('#estimate-discount-value').fill('10');
@@ -97,4 +101,21 @@ test('a discount on the whole estimate: typed as a percentage, the server takes 
   await dialog.getByTestId('confirm-issue').click();
   await expect(page.getByTestId('issued-gross')).toContainText(/108,00\s€/u);
   await expect(page.getByTestId('totals-doc-discount')).toBeVisible();
+});
+
+test('the list of estimates sorted by a column', async () => {
+  const contact = await owner.command<{ contact: { id: string } }>('contact.create', { name: 'Amsel Werkstatt', addressLine1: 'Dorfplatz 2', postalCode: '5020', city: 'Salzburg', country: 'AT', isCustomer: true });
+  const draft = await owner.command<{ id: string }>('estimate.draft.create', { contactId: contact.contact.id, lines: [{ name: 'Beratung', quantity: '1', unit: 'day', unitPrice: 500_00 }] });
+  await owner.command('estimate.issue', { id: draft.id });
+  await page.goto('/estimates');
+  const table = page.getByTestId('estimate-table');
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  const customer = table.getByRole('columnheader', { name: 'Kunde' });
+  await customer.getByRole('button').click();
+  await expect(customer).toHaveAttribute('aria-sort', 'ascending');
+  await expect(table.locator('tbody tr').first()).toContainText('Amsel Werkstatt');
+  await captureScreen(page, '90-estimate-list-sorted');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await captureScreen(page, 'phone-90-estimate-list-sorted');
+  await page.setViewportSize({ width: 1280, height: 800 });
 });

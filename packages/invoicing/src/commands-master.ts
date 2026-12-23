@@ -550,7 +550,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
   registry.register(
     defineCommand({
       name: 'contact.list',
-      description: 'List contacts by name. `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page).',
+      description: 'List contacts by name, or sorted by VAT ID or place (sort: name, vatId, place (the city); order oldest (default): ascending, newest: descending; compared without case and accents, a contact without the value comes last in both directions, ties go by id). `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page, in the same sort).',
       input: z.object({
         search: z.string().trim().min(1).max(200).optional(),
         isCustomer: z.boolean().optional(),
@@ -558,6 +558,8 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
         includeArchived: z.boolean().default(false),
         limit: z.int().min(1).max(200).default(50),
         after: z.object({ name: z.string(), id }).optional(),
+        sort: z.enum(['name', 'vatId', 'place']).default('name'),
+        order: z.enum(['oldest', 'newest']).default('oldest'),
       }),
       output: z.object({ contacts: z.array(contactOutput), next: z.object({ name: z.string(), id }).nullable() }),
       scope: 'contacts:read',
@@ -570,6 +572,8 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
           includeArchived: input.includeArchived,
           limit: input.limit,
           after: input.after,
+          sort: input.sort,
+          order: input.order,
         });
         const last = rows.at(-1);
         return { contacts: rows.map((row) => contactOutput.parse(row)), next: rows.length === input.limit && last !== undefined ? { name: last.name, id: last.id } : null };

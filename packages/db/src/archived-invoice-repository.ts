@@ -1,7 +1,8 @@
 import { searchAmountOf } from '@marie/core';
 import { ARCHIVED_INVOICE_SOURCE_KIND, DOCUMENT_SOURCE_KIND, type ArchivedInvoice, type ArchivedInvoiceLine, type ArchivedInvoiceQuery, type ArchivedInvoiceRepository, type NewArchivedInvoice } from '@marie/invoicing';
-import { sql, type Kysely, type Transaction } from 'kysely';
+import { sql, type Kysely, type RawBuilder, type Transaction } from 'kysely';
 import { guarded, json, uuidArray } from './invoicing-document-mappers.js';
+import { naturalSortSql, sortedAfter, sortedOrder, textSortSql, type SortKeyType } from './list-sort.js';
 import type { Database } from './schema.js';
 
 interface Row {
@@ -170,13 +171,24 @@ export class PgArchivedInvoiceRepository implements ArchivedInvoiceRepository {
       await sql<{ total: number }>`
         SELECT count(*)::int AS total FROM archived_invoice a LEFT JOIN contact c ON c.organization_id = a.organization_id AND c.id = a.contact_id WHERE ${where}`.execute(this.#db)
     ).rows[0] as { total: number };
+    const sortBy = query.sort ?? 'date';
+    const descending = query.order !== 'oldest';
+    const sorted: { key: RawBuilder<unknown>; type: SortKeyType } =
+      sortBy === 'date'
+        ? { key: sql`a.issue_date`, type: 'date' }
+        : sortBy === 'amount'
+          ? { key: sql`a.gross_total::bigint`, type: 'bigint' }
+          : sortBy === 'number'
+            ? { key: naturalSortSql(sql`a.number`), type: 'text' }
+            : { key: textSortSql(sql`coalesce(c.name, a.customer_name)`), type: 'text' };
     let after = sql``;
     if (query.afterId !== undefined) {
-      const found = await this.get(query.afterId);
+      const found = (await sql<{ key: string | null }>`SELECT ${sorted.key}::text AS key FROM archived_invoice a LEFT JOIN contact c ON c.organization_id = a.organization_id AND c.id = a.contact_id
+        WHERE a.organization_id = ${this.#organizationId} AND a.id = ${query.afterId}::uuid`.execute(this.#db)).rows[0];
       if (found === undefined) return { rows: [], total: counted.total };
-      after = sql`AND (a.issue_date < ${found.issueDate}::date OR (a.issue_date = ${found.issueDate}::date AND a.id < ${query.afterId}::uuid))`;
+      after = sql`AND ${sortedAfter(sorted.key, sorted.type, sql`a.id`, { key: found.key, id: query.afterId }, descending)}`;
     }
-    const rows = (await sql<Row>`${this.#select()} WHERE ${where} ${after} ORDER BY a.issue_date DESC, a.id DESC LIMIT ${query.limit}`.execute(this.#db)).rows;
+    const rows = (await sql<Row>`${this.#select()} WHERE ${where} ${after} ORDER BY ${sortedOrder(sorted.key, sql`a.id`, descending)} LIMIT ${query.limit}`.execute(this.#db)).rows;
     return { rows: rows.map(toArchived), total: counted.total };
   }
 

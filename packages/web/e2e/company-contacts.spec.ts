@@ -141,6 +141,20 @@ test('contacts: a company without an address, a sole proprietor (a person who is
   await expect(table.getByRole('row')).toHaveCount(2);
   await page.getByRole('radio', { name: 'Alle' }).check();
   await captureScreen(page, '73-contacts');
+
+  // Sorted by the place, then back to the name.
+  const place = table.getByRole('columnheader', { name: 'Ort' });
+  await place.getByRole('button').click();
+  await expect(place).toHaveAttribute('aria-sort', 'ascending');
+  await expect(place.getByRole('button')).toBeFocused();
+  await expect(table.getByRole('row')).toHaveCount(6);
+  await captureScreen(page, '73b-contacts-sorted');
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-73b-contacts-sorted');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await table.getByRole('columnheader', { name: 'Name' }).getByRole('button').click();
+  await expect(page).not.toHaveURL(/sort=/u);
   await table.getByRole('button', { name: 'Lieferant Wolf OG archivieren' }).click();
   await expect(table.getByRole('row')).toHaveCount(5);
   await page.getByLabel('Archivierte anzeigen').check();

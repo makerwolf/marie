@@ -1,3 +1,5 @@
+import { hashKey } from '@tanstack/react-query';
+
 /**
  * The sort of a list that has a sort button per column: the column and the direction, kept in the address as `sort` and
  * `order`. A list names its keys, which of them start ascending, and its default.
@@ -37,4 +39,13 @@ export function listSort<K extends string>({ keys, ascendingFirst, defaultKey }:
       return { sort: sort.key, order: sort.dir === 'desc' ? ('newest' as const) : ('oldest' as const) };
     },
   };
+}
+
+/**
+ * For `placeholderData` of a list whose query key ends with the sort: while only the sort changes, the rows of before stay (and with them the
+ * clicked button and the focus); any other change shows "loading".
+ */
+export function keepWhileSorting(queryKey: readonly unknown[]) {
+  return <T>(previous: T | undefined, previousQuery: { readonly queryKey: readonly unknown[] } | undefined): T | undefined =>
+    previousQuery !== undefined && hashKey(previousQuery.queryKey.slice(0, -1)) === hashKey(queryKey.slice(0, -1)) ? previous : undefined;
 }

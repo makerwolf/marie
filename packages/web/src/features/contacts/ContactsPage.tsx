@@ -11,10 +11,13 @@ import { useDebounced } from '../receipts/useDebounced';
 import { ContactForm } from './ContactForm';
 import { countryName, type Contact } from './model';
 import { MoreButton } from '../../ui/MoreButton';
+import { SortHeader } from '../../ui/SortHeader';
+import { keepWhileSorting } from '../../lib/listSort';
+import { contactSort, type ContactSort, type ContactSortKey } from './contactSort';
 
 export type RoleFilter = 'all' | 'customer' | 'supplier';
 
-export function ContactsPage() {
+export function ContactsPage({ sort = contactSort.defaultSort, onSort = () => undefined }: { sort?: ContactSort; onSort?: (next: ContactSort) => void } = {}) {
   const { t, locale } = useI18n();
   const canWrite = useCan('contacts:write');
   const client = useQueryClient();
@@ -22,14 +25,18 @@ export function ContactsPage() {
   const [role, setRole] = useState<RoleFilter>('all');
   const [archived, setArchived] = useState(false);
   const settled = useDebounced(search.trim(), 300);
+  // The sort stands last in the key (`keepWhileSorting`).
+  const queryKey = ['command', 'contact.list', 'pages', settled, role, archived, sort];
   const query = useInfiniteQuery({
-    queryKey: ['command', 'contact.list', 'pages', settled, role, archived],
+    queryKey,
+    placeholderData: keepWhileSorting(queryKey),
     initialPageParam: undefined as { name: string; id: string } | undefined,
     queryFn: ({ pageParam, signal }) =>
       callCommand(
         'contact.list',
         {
           limit: 50,
+          ...contactSort.params(sort),
           includeArchived: archived,
           ...(settled !== '' && { search: settled }),
           ...(role === 'customer' && { isCustomer: true }),
@@ -46,6 +53,8 @@ export function ContactsPage() {
     onSuccess: () => client.invalidateQueries({ queryKey: ['command', 'contact.list'] }),
   });
   const contacts = query.data?.pages.flatMap((page) => page.contacts) ?? [];
+
+  const header = (key: ContactSortKey, label: string) => <SortHeader sortKey={key} label={label} active={sort.key === key} dir={sort.dir} onClick={() => onSort(contactSort.click(sort, key))} />;
 
   return (
     <>
@@ -102,9 +111,9 @@ export function ContactsPage() {
               <caption className="visually-hidden">{t('contacts.caption')}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{t('contacts.col.name')}</th>
-                  <th scope="col">{t('contacts.col.vatId')}</th>
-                  <th scope="col">{t('contacts.col.place')}</th>
+                  {header('name', t('contacts.col.name'))}
+                  {header('vatId', t('contacts.col.vatId'))}
+                  {header('place', t('contacts.col.place'))}
                   <th scope="col">{t('contacts.col.roles')}</th>
                   <th scope="col">
                     <span className="visually-hidden">{t('contacts.col.actions')}</span>
@@ -142,7 +151,7 @@ export function ContactsPage() {
             </table>
           </div>
         )}
-        {query.hasNextPage && (
+        {query.hasNextPage && !query.isPlaceholderData && (
           <div>
             <MoreButton query={query} label={t('contacts.more')} />
           </div>
