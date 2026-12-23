@@ -61,7 +61,13 @@ private struct EnvironmentSection: View {
             }
             .disabled(problem != nil || busy)
             HStack(spacing: 6) {
-                textButton(.migrate, title: texts.name(.migrate, in: .development))
+                if environment == .remoteProduction {
+                    textButton(.ship, title: texts.shipShort)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!Validation.isRepository(model.settings.expandedRepoPath))
+                } else {
+                    textButton(.migrate, title: texts.name(.migrate, in: .development))
+                }
                 textButton(.status)
                 textButton(.logs)
             }
@@ -111,9 +117,8 @@ private struct EnvironmentSection: View {
 
     private func moreMenu(problem: PlanError?) -> some View {
         Menu {
-            ForEach([MarieAction.buildWeb, .update, .ship].filter { $0.isAvailable(in: environment) }, id: \.self) { action in
+            ForEach([MarieAction.buildWeb, .update].filter { $0.isAvailable(in: environment) }, id: \.self) { action in
                 Button(texts.name(action, in: environment)) { model.perform(action, in: environment) }
-                    .disabled(action == .ship && !Validation.isRepository(model.settings.expandedRepoPath))
             }
             Button(texts.openInBrowser) { model.openInBrowser(environment) }
                 .disabled(Validation.webURL(model.settings.urlString(for: environment)) == nil)
