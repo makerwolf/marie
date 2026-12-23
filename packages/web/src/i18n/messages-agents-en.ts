@@ -132,6 +132,7 @@ export const agentsEn: Record<keyof typeof agentsDe, string> = {
   'approvals.profile.field.invoiceFooterText': 'Invoice footer',
   'approvals.profile.field.defaultPaymentDays': 'Payment term in days',
   'approvals.profile.field.defaultIncomeAccountId': 'Income account for new lines',
+  'approvals.profile.field.invoiceContactName': 'Contact person for invoices',
   'approvals.profile.field.logoFileId': 'Logo',
   'approvals.profile.field.scanToPay': 'Payment code on invoices',
   'approvals.generic.yes': 'yes',

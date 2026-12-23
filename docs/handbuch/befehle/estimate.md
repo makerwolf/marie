@@ -52,6 +52,9 @@ Eingabe:
     revision: number;
     contactId: string | null;
     contactName: string;
+    contactPersonId: string | null;
+    contactPersonName: string | null;
+    buyerReference: string | null;
     origin: "marie" | "import";
     kind: "regular" | "advance" | "final";
     expectedSupply: ("dated" | "none_agreed") | null;
@@ -200,6 +203,7 @@ Eingabe:
       invoiceFooterText: string | null;
       defaultPaymentDays: number | null;
       defaultIncomeAccountId: string | null;
+      invoiceContactName: string | null;
       logoFileId: string | null;
       scanToPay: boolean;
       profileId: string;
@@ -216,6 +220,17 @@ Eingabe:
       country: string | null;
       vatId: string | null;
       eInvoiceConsent: boolean;
+      contactPerson?: {
+        id: string;
+        name: string | null;
+        department: string | null;
+        email: string | null;
+        phone: string | null;
+      };
+      electronicAddress?: {
+        address: string;
+        scheme: string;
+      };
     } | null;
     taxProfileSnapshot: {
       scheme: string;
@@ -269,6 +284,9 @@ Eingabe:
     revision: number;
     contactId: string | null;
     contactName: string;
+    contactPersonId: string | null;
+    contactPersonName: string | null;
+    buyerReference: string | null;
     origin: "marie" | "import";
     kind: "regular" | "advance" | "final";
     expectedSupply: ("dated" | "none_agreed") | null;
@@ -417,6 +435,7 @@ Eingabe:
       invoiceFooterText: string | null;
       defaultPaymentDays: number | null;
       defaultIncomeAccountId: string | null;
+      invoiceContactName: string | null;
       logoFileId: string | null;
       scanToPay: boolean;
       profileId: string;
@@ -433,6 +452,17 @@ Eingabe:
       country: string | null;
       vatId: string | null;
       eInvoiceConsent: boolean;
+      contactPerson?: {
+        id: string;
+        name: string | null;
+        department: string | null;
+        email: string | null;
+        phone: string | null;
+      };
+      electronicAddress?: {
+        address: string;
+        scheme: string;
+      };
     } | null;
     taxProfileSnapshot: {
       scheme: string;
@@ -493,6 +523,7 @@ Eingabe:
 ```ts
 {
   contactId: string;
+  contactPersonId?: string | null;
   issueDate?: string;
   validUntil?: string | null;
   language?: "de-AT" | "en";
@@ -560,6 +591,9 @@ Eingabe:
   revision: number;
   contactId: string | null;
   contactName: string;
+  contactPersonId: string | null;
+  contactPersonName: string | null;
+  buyerReference: string | null;
   origin: "marie" | "import";
   kind: "regular" | "advance" | "final";
   expectedSupply: ("dated" | "none_agreed") | null;
@@ -708,6 +742,7 @@ Eingabe:
     invoiceFooterText: string | null;
     defaultPaymentDays: number | null;
     defaultIncomeAccountId: string | null;
+    invoiceContactName: string | null;
     logoFileId: string | null;
     scanToPay: boolean;
     profileId: string;
@@ -724,6 +759,17 @@ Eingabe:
     country: string | null;
     vatId: string | null;
     eInvoiceConsent: boolean;
+    contactPerson?: {
+      id: string;
+      name: string | null;
+      department: string | null;
+      email: string | null;
+      phone: string | null;
+    };
+    electronicAddress?: {
+      address: string;
+      scheme: string;
+    };
   } | null;
   taxProfileSnapshot: {
     scheme: string;
@@ -809,6 +855,7 @@ Eingabe:
 ```ts
 {
   contactId?: string;
+  contactPersonId?: string | null;
   issueDate?: string;
   validUntil?: string | null;
   language?: "de-AT" | "en";
@@ -877,6 +924,9 @@ Eingabe:
   revision: number;
   contactId: string | null;
   contactName: string;
+  contactPersonId: string | null;
+  contactPersonName: string | null;
+  buyerReference: string | null;
   origin: "marie" | "import";
   kind: "regular" | "advance" | "final";
   expectedSupply: ("dated" | "none_agreed") | null;
@@ -1025,6 +1075,7 @@ Eingabe:
     invoiceFooterText: string | null;
     defaultPaymentDays: number | null;
     defaultIncomeAccountId: string | null;
+    invoiceContactName: string | null;
     logoFileId: string | null;
     scanToPay: boolean;
     profileId: string;
@@ -1041,6 +1092,17 @@ Eingabe:
     country: string | null;
     vatId: string | null;
     eInvoiceConsent: boolean;
+    contactPerson?: {
+      id: string;
+      name: string | null;
+      department: string | null;
+      email: string | null;
+      phone: string | null;
+    };
+    electronicAddress?: {
+      address: string;
+      scheme: string;
+    };
   } | null;
   taxProfileSnapshot: {
     scheme: string;
@@ -1117,6 +1179,9 @@ Eingabe:
   revision: number;
   contactId: string | null;
   contactName: string;
+  contactPersonId: string | null;
+  contactPersonName: string | null;
+  buyerReference: string | null;
   origin: "marie" | "import";
   kind: "regular" | "advance" | "final";
   expectedSupply: ("dated" | "none_agreed") | null;
@@ -1265,6 +1330,7 @@ Eingabe:
     invoiceFooterText: string | null;
     defaultPaymentDays: number | null;
     defaultIncomeAccountId: string | null;
+    invoiceContactName: string | null;
     logoFileId: string | null;
     scanToPay: boolean;
     profileId: string;
@@ -1281,6 +1347,17 @@ Eingabe:
     country: string | null;
     vatId: string | null;
     eInvoiceConsent: boolean;
+    contactPerson?: {
+      id: string;
+      name: string | null;
+      department: string | null;
+      email: string | null;
+      phone: string | null;
+    };
+    electronicAddress?: {
+      address: string;
+      scheme: string;
+    };
   } | null;
   taxProfileSnapshot: {
     scheme: string;
@@ -1393,6 +1470,9 @@ Eingabe:
     revision: number;
     contactId: string | null;
     contactName: string;
+    contactPersonId: string | null;
+    contactPersonName: string | null;
+    buyerReference: string | null;
     origin: "marie" | "import";
     kind: "regular" | "advance" | "final";
     expectedSupply: ("dated" | "none_agreed") | null;
@@ -1541,6 +1621,7 @@ Eingabe:
       invoiceFooterText: string | null;
       defaultPaymentDays: number | null;
       defaultIncomeAccountId: string | null;
+      invoiceContactName: string | null;
       logoFileId: string | null;
       scanToPay: boolean;
       profileId: string;
@@ -1557,6 +1638,17 @@ Eingabe:
       country: string | null;
       vatId: string | null;
       eInvoiceConsent: boolean;
+      contactPerson?: {
+        id: string;
+        name: string | null;
+        department: string | null;
+        email: string | null;
+        phone: string | null;
+      };
+      electronicAddress?: {
+        address: string;
+        scheme: string;
+      };
     } | null;
     taxProfileSnapshot: {
       scheme: string;
@@ -1788,6 +1880,9 @@ Eingabe:
   revision: number;
   contactId: string | null;
   contactName: string;
+  contactPersonId: string | null;
+  contactPersonName: string | null;
+  buyerReference: string | null;
   origin: "marie" | "import";
   kind: "regular" | "advance" | "final";
   expectedSupply: ("dated" | "none_agreed") | null;
@@ -1936,6 +2031,7 @@ Eingabe:
     invoiceFooterText: string | null;
     defaultPaymentDays: number | null;
     defaultIncomeAccountId: string | null;
+    invoiceContactName: string | null;
     logoFileId: string | null;
     scanToPay: boolean;
     profileId: string;
@@ -1952,6 +2048,17 @@ Eingabe:
     country: string | null;
     vatId: string | null;
     eInvoiceConsent: boolean;
+    contactPerson?: {
+      id: string;
+      name: string | null;
+      department: string | null;
+      email: string | null;
+      phone: string | null;
+    };
+    electronicAddress?: {
+      address: string;
+      scheme: string;
+    };
   } | null;
   taxProfileSnapshot: {
     scheme: string;
@@ -2038,6 +2145,9 @@ Eingabe:
     revision: number;
     contactId: string | null;
     contactName: string;
+    contactPersonId: string | null;
+    contactPersonName: string | null;
+    buyerReference: string | null;
     origin: "marie" | "import";
     kind: "regular" | "advance" | "final";
     expectedSupply: ("dated" | "none_agreed") | null;
@@ -2170,6 +2280,9 @@ Eingabe:
   revision: number;
   contactId: string | null;
   contactName: string;
+  contactPersonId: string | null;
+  contactPersonName: string | null;
+  buyerReference: string | null;
   origin: "marie" | "import";
   kind: "regular" | "advance" | "final";
   expectedSupply: ("dated" | "none_agreed") | null;
@@ -2318,6 +2431,7 @@ Eingabe:
     invoiceFooterText: string | null;
     defaultPaymentDays: number | null;
     defaultIncomeAccountId: string | null;
+    invoiceContactName: string | null;
     logoFileId: string | null;
     scanToPay: boolean;
     profileId: string;
@@ -2334,6 +2448,17 @@ Eingabe:
     country: string | null;
     vatId: string | null;
     eInvoiceConsent: boolean;
+    contactPerson?: {
+      id: string;
+      name: string | null;
+      department: string | null;
+      email: string | null;
+      phone: string | null;
+    };
+    electronicAddress?: {
+      address: string;
+      scheme: string;
+    };
   } | null;
   taxProfileSnapshot: {
     scheme: string;
