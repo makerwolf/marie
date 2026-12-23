@@ -13,7 +13,7 @@ Feldern.
 
 ## E-Rechnung als Beleg
 
-Laden Sie die Datei einer E-Rechnung wie jeden Beleg hoch (**Belege hochladen**, PDF oder XML). MARIE erkennt
+Laden Sie die Datei einer E-Rechnung wie jeden Beleg hoch (**Beleg hochladen**, PDF oder XML). MARIE erkennt
 beim Speichern, ob die Datei eine strukturierte Rechnung ist oder eine enthält:
 
 | Format | Dateien |
@@ -153,7 +153,7 @@ Eingabefelder.
 
 **Was Ihren Server verlässt.** Von jedem Beleg, den MARIE lesen lässt, gehen die Bilder der Seiten an den Anbieter. Wenn
 MARIE eine Kategorie vorschlägt, gehen außerdem die Namen Ihrer Kategorien, der Betreff jeder Zeile des Belegs und Ihr
-eigener Hinweis („Was ist das für ein Beleg?“) an den Anbieter. Belege nennen Personen: Ob Sie sie an einen Dienstleister
+eigener Hinweis („Wofür ist dieser Beleg?“) an den Anbieter. Belege nennen Personen: Ob Sie sie an einen Dienstleister
 senden, entscheiden Sie als Unternehmerin oder Unternehmer; MARIE gibt keine Rechtsauskunft.
 
 So richten Sie ihn ein. Die Seite zeigt die Schritte in dieser Reihenfolge:
@@ -471,11 +471,7 @@ oder „–“ lautet, zählt dabei nicht. Eine Markierung auf der Seite, woher 
 sie im Feld **Beschreibung** der Zeile jederzeit ändern. Bereits gelesene Belege behalten ihren Text, bis Sie sie noch
 einmal lesen lassen.
 
-- Beim **Hochladen** auf der Seite **Belege** steht das Feld **Was ist das für ein Beleg?** über der Liste. Sein Text gilt
-  für alle Dateien dieses einen Hochladens; danach ist das Feld wieder leer, damit der Text nicht versehentlich für die
-  nächsten Dateien gilt. Unter **Hochladen** steht bei jeder Datei, ob der Hinweis beim Beleg gespeichert wurde. Nicht
-  übernommen wird er bei einem Dokument, das schon da war, und bei einer strukturierten E-Rechnung.
-- Lassen Sie das Feld leer, fragt MARIE **nach dem Hochladen und bevor das Modell liest**: Unter **Hochladen** steht bei
+- Beim Hochladen auf der Seite **Belege** fragt MARIE **nach dem Hochladen und bevor das Modell liest**: Unter **Hochladen** steht bei
   der Datei **Wofür ist dieser Beleg?** mit dem Knopf **Beleg lesen lassen** (auch mit der Eingabetaste). Das Modell
   startet erst damit, auch ohne Text, oder mit einem Klick auf einen Hinweis neben **Gleich lesen als:**. Bei mehreren Dateien hat jede ihre eigene Frage; **Alle … Belege lesen lassen**
   startet alle mit dem, was jeweils eingetragen ist. Verlassen Sie die Seite ohne Antwort, bleibt der Beleg ungelesen im
