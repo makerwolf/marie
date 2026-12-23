@@ -43,6 +43,18 @@ enum Snapshot {
                 OutputView(model: output, environment: .development).frame(width: 640, height: 300),
                 appearance: appearance, to: "\(folder)/output-\(scheme).png")
         }
+        for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            save(SettingsView(model: output), appearance: appearance, to: "\(folder)/settings-\(scheme).png")
+            // The menu bar symbol, eight times its size, idle and busy, on a bar of the scheme.
+            let icons = HStack(spacing: 24) {
+                Image(nsImage: MenuBarIcon.image(busy: false, height: 144)).renderingMode(.template)
+                Image(nsImage: MenuBarIcon.image(busy: true, height: 144)).renderingMode(.template)
+                Image(nsImage: MenuBarIcon.image(busy: false)).renderingMode(.template)
+                Image(nsImage: MenuBarIcon.image(busy: true)).renderingMode(.template)
+            }
+            .foregroundStyle(Theme.text).padding(24).background(Theme.sunken)
+            save(icons, appearance: appearance, to: "\(folder)/icon-\(scheme).png")
+        }
         for (name, model) in states {
             for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 save(PanelView(model: model), appearance: appearance, to: "\(folder)/panel-\(name)-\(scheme).png")

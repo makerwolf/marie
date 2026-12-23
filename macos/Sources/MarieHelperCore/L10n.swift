@@ -146,6 +146,7 @@ public struct L10n: Sendable {
 
     // MARK: Settings
 
+    public var addressLabel: String { t("Adresse", "Address") }
     public var repoLabel: String { t("Quellcode-Ordner", "Source folder") }
     public var repoHelp: String {
         t("Der MARIE-Ordner, für die Entwicklung und für „ship“.", "The MARIE folder, for development and for “ship”.")

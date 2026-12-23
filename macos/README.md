@@ -45,8 +45,9 @@ The development server is started detached and keeps running when the app quits.
 
 ## Look
 
-The panel uses MARIE's own colours (`packages/shared-ui/tokens.css`, copied into `Sources/MarieHelper/Theme.swift`), light and dark.
-`MarieHelper --snapshot <folder>` writes pictures of the panel and the output window with invented states and ends; it runs
+The panel uses MARIE's own colours (`packages/shared-ui/tokens.css`, copied into `Sources/MarieHelper/Theme.swift`), light and dark, and MARIE's mark
+(`packages/web/public/mark.svg`); the menu bar symbol is the mark without its square, with three dots under the M while a command runs.
+`MarieHelper --snapshot <folder>` writes pictures of the panel, the output window, the settings window and the menu bar symbol with invented states and ends; it runs
 nothing. After a change of the look:
 
 ```bash
