@@ -6,7 +6,7 @@
  * (a shift by 0 stays exact, a scale by 1 stays exact).
  */
 import { LAYOUT_FONTS, ownFontFace, type FontStyle, type FontStyleFiles } from './fonts.js';
-import { BLOCK_SIZE_STANDARD_PT, LEGACY_PAGE_LAYOUT, SIZED_BLOCKS, isOwnFontRef, type InfoArrangement, type SizedBlock, type DocumentLayout, type LayoutFontId, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
+import { BLOCK_SIZE_STANDARD_PT, LEGACY_PAGE_LAYOUT, SIZED_BLOCKS, isOwnFontRef, type InfoArrangement, type SizedBlock, type DocumentLayout, type LayoutFontId, type FreeFrame, type FreePoint, type FooterAlign, type HorizontalPlace, type TableColumn } from './layout.js';
 import { FONT_BOLD, FONT_BOLD_ITALIC, FONT_ITALIC, FONT_REGULAR } from './pdf.js';
 
 export const MM = 72 / 25.4;
@@ -156,6 +156,8 @@ export interface PageMetrics {
   readonly footer: DocumentLayout['footer'];
   /** Per footer column: its free frame or null. */
   readonly footerFrames: readonly (FreeFrameBox | null)[];
+  /** Per footer column its chosen alignment; null: left in its place, the anchor side in a free frame. */
+  readonly footerAligns: readonly (FooterAlign | null)[];
   /** The areas of free elements, in millimetres. */
   readonly areas: LayoutAreas;
   readonly bodyBottomStd: number;
@@ -332,6 +334,7 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
       const frame = source.footer.columnFrames?.[index];
       return frame === undefined || frame === null ? null : freeFrameBox(frame);
     }),
+    footerAligns: source.footer.columns.map((_, index) => source.footer.columnAlign?.[index] ?? null),
     areas: layoutAreas(source.addressField.form),
     bodyBottomStd: BODY_BOTTOM_STD,
   };
