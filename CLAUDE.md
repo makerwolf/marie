@@ -1809,7 +1809,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   and `receipt.list` failed in the Claude desktop app for a receipt on the VM with "must NOT have additional properties" (2026-12-23): probably the
   tool list of before the last `ship.sh`, not looked into further.
 
+- The asset register of the old system and lists kept in the export (built 2026-12-23, migration 0114, ADR-0028 "As built (2026-12-23, the
+  asset register of the old system)", docs/spikes/0035 "More lists of the old system"): `Asset` and `AssetPos` prefill "Anlage übernehmen"
+  through `asset_candidate_detail`; `VatReport`, `Reminder`, `Letter`, `Discounts`, `Email`, `TextTemplate`, `Project`, `PartUnity` and
+  `OrderLog` are fetched and named in the dry-run report, not imported (the owner, 2026-12-23: fetch them so that others have the data and
+  can build the features). Never run with a real export; the shape of the first three lists is unknown (empty in the owner's account); the
+  remaining value of the old system is a proposal; an export fetched before has none of it; the dialog and the card were not seen in a
+  browser; the sentences were not read by the owner. Unread fields found by the same probe (buyer reference and second name of a contact,
+  debitor numbers, internal notes, tags) are listed in the spike notes and not built.
+
 ## Waiting for the owner
+
+- Asset register of sevdesk (2026-12-23): `pnpm db:migrate` (migration 0114), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Fetch the export again (the old one has no assets), choose it, and press "Anlagenangaben nachholen" under
+  "Import starten". Then open a proposal under "Anlagen": the form should be filled; compare the remaining values with the last E 1a. Read the
+  sentences. Say which of the lists that are kept only (docs/spikes/0035) should be imported next.
 
 - Tax code of an e-invoice (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open the
   sevdesk invoice in review: "Reverse Charge – Auslandsleistung" should stand in the tax code with "Bitte prüfen"; read the sentence behind the

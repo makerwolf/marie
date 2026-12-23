@@ -6,6 +6,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **The asset register of sevdesk** (migration 0114): the export now holds the assets of the old system with their depreciation, and the
+  form "Anlage übernehmen" starts with designation, acquisition date, cost, useful life and the remaining value on the cut-over date. Compare
+  them with your last tax return. After an import made before: fetch the export again and press "Anlagenangaben nachholen" in the import
+  step "Import starten" (ADR-0028).
+- **More of the old system is kept in the export**: filed VAT returns, reminders, letters, discounts, emails, text templates, projects, units
+  of items and the history of estimates. MARIE does not import them yet; the dry-run report names what your export holds, and the data is
+  there for whoever builds the feature (docs/spikes/0035).
+
 - **A tax code from the tax category of an e-invoice**: a received e-invoice of a supplier abroad that states reverse charge (AE) or an
   intra-Community supply (K) for a line now gets the matching tax code proposed on the review page, marked "Bitte prüfen", also for receipts
   captured before. `receipt.line_proposals` names it with `taxCodeSource` (ADR-0029).

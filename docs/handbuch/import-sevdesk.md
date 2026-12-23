@@ -395,6 +395,14 @@ Die Karte erscheint nur, wenn ein Import abgeschlossen ist, Umstiegsdatum und le
 Entwurfs noch dieselben sind wie beim Import und noch Rechnungen im Archiv oder Titel fehlen. Der Export muss
 gewählt und unverändert sein.
 
+### Angaben zu Anlagen nachholen
+
+Dieselbe Karte holt die Angaben aus dem Anlageverzeichnis des alten Systems nach (**Anlagenangaben nachholen**, oder
+**Fehlendes nachholen**, wenn auch Rechnungen oder Titel fehlen): Bezeichnung, Daten, Kosten, Nutzungsdauer und
+Restwert zu den Anlagenvorschlägen ([anlagen.md](anlagen.md#angaben-aus-dem-anlageverzeichnis-des-alten-systems)).
+Ein Export, der vor dem 23.12.2026 abgeholt wurde, enthält das Anlageverzeichnis nicht: Holen Sie ihn neu ab und
+wählen Sie ihn in Schritt 1. Gebucht wird nichts.
+
 ## Was herüberkommt und wie
 
 | Was | Wie |
@@ -412,6 +420,7 @@ gewählt und unverändert sein.
 | Zahlung an Finanzamt, Privates | Konten der Zuordnung als Umsatzsteuer, Einkommensteuer oder privat; Zahlungen entsprechend gebucht ([privat.md](privat.md)); Privatkonten abgeschlossener Jahre werden als Privatkonten eingestuft |
 | Abrechnungen mit mehreren Verknüpfungen auf einer Banktransaktion | wenn alle Belege geplant sind und am selben Tag bezahlt, mit einer Sammelbuchung ([bank.md](bank.md)) |
 | Fremdwährung | Ausgabenbelege in Fremdwährung nach Ihrer Wahl (Schritt 2); Belege (Ausgabe und Einnahme) abgeschlossener Jahre wie gebucht |
+| Anlageverzeichnis | zu jeder als Anlage markierten Position eines abgeschlossenen Jahres die Angaben des alten Systems, als Vorbelegung des Formulars **Anlage übernehmen** ([anlagen.md](anlagen.md)); die Anlage selbst übernehmen Sie dort |
 | Nummernkreise | von Rechnungen und Angeboten, wenn MARIEs Kreis noch keine Nummer vergeben hat |
 | Summen mit Rundungscent | Weichen die Summen im Kopf eines Belegs, einer Rechnung oder eines Angebots nur um Rundungscents von den Positionen ab (höchstens einen Cent je Position, je Steuersatz) (das alte System rundet einen halben Cent im Kopf und in den Positionen verschieden), gelten die Summen des Kopfes; der Cent wird auf die größte Position des Steuersatzes gelegt und im Bericht gezählt. Größere Unterschiede („Summen stimmen nicht“) lassen den Beleg weiterhin aus |
 | Rabatt auf das ganze Dokument (Rechnungen) | In abgeschlossenen Jahren wird nach dem Rabatt gebucht, in offenen Jahren kommt die Rechnung mit dem Rabatt (netto) und ihren Zeilen vor dem Rabatt; bei Anzahlungsrechnungen wird der Rabatt abgelehnt |
@@ -420,6 +429,19 @@ Nicht übernommen werden: Auftragsbestätigungen und Lieferscheine, Gutschriften
 stornierte Rechnungen, Anzahlungs- und Schlussrechnungen des alten Systems,
 Rechnungen und Belege ohne Nummer oder Positionen (als Rechnung; in Schritt 8 können Sie sie als Einnahmebeleg in Prüfung übernehmen), Schlagworte, Lagerbestände. Alles steht im Probelauf-Bericht
 oder unter **Nicht übernommene Belege**.
+
+### Im Export aufbewahrt, nicht übernommen
+
+Diese Listen des alten Systems holt MARIE mit dem Export ab und bewahrt sie dort auf, übernimmt sie aber nicht, weil
+MARIE dafür noch kein Gegenstück hat: abgegebene **Umsatzsteuermeldungen**, **Mahnungen**, **Briefe**, **Rabatte**
+(mit ihrem Text; die Summe des Rabatts kommt mit der Rechnung), **E-Mails** zu Rechnungen und Angeboten,
+**Textvorlagen**, **Projekte**, **Einheiten der Artikel** und Verlaufseinträge zu Angeboten und Aufträgen. Enthält Ihr
+Export solche Zeilen, nennt der Probelauf-Bericht jede Liste einmal mit ihrer Anzahl.
+
+Die Daten liegen als Dateien `undocumented_<Name>.json` im Export und gehen mit ihm ins Backup, wenn Sie die Exporte
+mitsichern. Wer eine dieser Funktionen braucht, hat damit die Grundlage, sie zu bauen oder bauen zu lassen
+(MARIE ist quelloffen); welche Felder die Listen haben, steht in den Entwicklernotizen
+`docs/spikes/0035-import-fetch-notes.md`.
 
 ## Import begleiten (mit einem Agenten)
 
@@ -487,6 +509,9 @@ Die Kommandozeile: [import-kommandozeile.md](import-kommandozeile.md).
   eines Journals. Maßgeblich sind für das Finanzamt die eingereichten Erklärungen, nicht die importierten Buchungen.
 - Kein e2e-Test für Entwürfe, Belegserien und die Fremdwährung; Rechnungen in Fremdwährung werden nicht übernommen.
 - Abgeschlossene Jahre können nicht wieder geöffnet werden.
+- Anlageverzeichnis des alten Systems: nur als Vorbelegung, nur für Positionen abgeschlossener Jahre und nur, wenn
+  genau ein Eintrag auf die Position zeigt; noch nie mit einem echten Export durch den Import gelaufen. Umsatzsteuermeldungen,
+  Mahnungen und Briefe des alten Systems hat MARIE nie mit Inhalt gesehen (das Konto des ersten Nutzers hat keine).
 
 ## Siehe auch
 
