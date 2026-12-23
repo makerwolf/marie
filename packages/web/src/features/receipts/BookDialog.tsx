@@ -12,14 +12,15 @@ import { todayIso } from '../../i18n/format';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
-import { EntryLines } from '../journal/JournalDetail';
+import { EntryLines, sourceKeyOf } from '../journal/EntryLines';
+import { EntryPayment, leavesRest } from '../journal/EntryPayment';
+import { useEntryDocuments } from '../journal/SettlementParts';
 import { OpenInquiryHint } from '../inquiries/OpenInquiryHint';
 import { useRefreshBank } from '../bank/bankQueries';
 import { settleRequestParts } from '../bank/settleModel';
 import { VatRateLine, PaidSuggestion } from './BookFxRates';
 import { BookPayment, useBookPaymentData, usePaymentChoice } from './BookPayment';
-import { preselectedMovement } from './bookPaymentModel';
-import { counterpartyLabel } from './MovementOption';
+import { choiceOf, chargesToSend, preselectedMovement } from './bookPaymentModel';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
 import { BOOKING_TEXT_MAX, bookingTextToSend, defaultBookingText } from './bookTextModel';
@@ -28,15 +29,6 @@ import { privateShareFieldOf } from './reviewForm';
 import type { ReceiptDetail } from './receiptModel';
 
 type Entry = CommandOutput<'journal.get'>;
-/** Where a booking was made on a bank movement, for the line of the preview and of the last step. */
-interface BookedVia {
-  readonly date: string;
-  readonly amount: number;
-  readonly currency: string;
-  readonly party: string | null;
-  readonly accountName: string | undefined;
-  readonly documents: number | undefined;
-}
 type Warning = CommandOutput<'receipt.book'>['warnings'][number];
 
 /**
@@ -116,7 +108,8 @@ export function BookDialog({
   // already paid; otherwise today (the person books it when he pays or has paid it, and corrects the day if it was another).
   const paidOnDocument = receipt.kind === 'till_receipt' || receipt.paymentHints.alreadyPaid === true;
   const [paymentText, setPaymentText] = useState(isoToInput(paidOnDocument && receipt.issueDate !== null ? receipt.issueDate : today));
-  const [bookedVia, setBookedVia] = useState<BookedVia | undefined>(undefined);
+  // Back from the preview through "Kontobewegung suchen": the search field takes the focus.
+  const [focusSearch, setFocusSearch] = useState(false);
   const [supplyText, setSupplyText] = useState(isoToInput(receipt.serviceDateTo ?? receipt.issueDate ?? today));
   // How it was paid (ADR-0020 "booking from the receipt"): the real bank accounts, the movements that fit, the search for another.
   const paymentData = useBookPaymentData(receipt, open && step === 'form');
@@ -161,7 +154,7 @@ export function BookDialog({
     setTriedForm(false);
     setBookText(undefined);
     setLoadError(undefined);
-    setBookedVia(undefined);
+    setFocusSearch(false);
     setSelfMade(false);
     selfMadeId.current = undefined;
     autoTried.current = false;
@@ -200,7 +193,7 @@ export function BookDialog({
     setRateOpen(false);
     setTriedForm(false);
     setBookText(undefined);
-    setBookedVia(undefined);
+    setFocusSearch(false);
     setSelfMade(false);
     selfMadeId.current = undefined;
     autoTried.current = false;
@@ -221,23 +214,20 @@ export function BookDialog({
   };
 
   const textToSend = bookingTextToSend(bookText, defaultText);
+  // The bank's charges of the chosen movement, when the person books them with the receipt.
+  const charges = selected.kind === 'movement' ? chargesToSend(selected.movement, receipt, foreign, paymentData.charges, choice.withCharges) : undefined;
   const book = useMutation({
-    mutationFn: async (): Promise<{ entry: Entry; warnings: readonly Warning[]; via: BookedVia | undefined }> => {
-      const accountName = (bankAccountId: string): string | undefined => paymentData.allAccounts.find((entry) => entry.id === bankAccountId)?.name;
+    mutationFn: async (): Promise<{ entry: Entry; warnings: readonly Warning[] }> => {
       if (selected.kind === 'movement') {
-        const { movement } = selected;
         const result = await callCommand('bank_transaction.match', {
-          id: movement.id,
-          target: { receiptId: receipt.id, ...(byPaymentDate ? { rateByPaymentDate: true as const } : supply.ok && { supplyDate: supply.iso }), ...(foreign && rate.ok && { vatRate: rate.rate }), ...(textToSend !== undefined && { description: textToSend }) },
+          id: selected.movement.id,
+          target: { receiptId: receipt.id, ...(byPaymentDate ? { rateByPaymentDate: true as const } : supply.ok && { supplyDate: supply.iso }), ...(foreign && rate.ok && { vatRate: rate.rate }), ...(textToSend !== undefined && { description: textToSend }), ...(charges !== undefined && { charges: { amount: charges } }) },
         });
-        const via = { date: movement.bookingDate, amount: Math.abs(movement.openAmount), currency: movement.currency, party: counterpartyLabel(movement), accountName: accountName(movement.bankAccountId), documents: undefined };
-        return { entry: result.entry, warnings: result.warnings, via };
+        return { entry: result.entry, warnings: result.warnings };
       }
       if (selected.kind === 'collective') {
-        const { transaction, documents } = selected.entry;
-        const result = await callCommand('bank_transaction.settle', { id: transaction.id, parts: settleRequestParts(selected.entry).map((part) => (byPaymentDate && 'receiptId' in part && part.receiptId === receipt.id ? { ...part, rateByPaymentDate: true as const } : part)) });
-        const via = { date: transaction.bookingDate, amount: Math.abs(transaction.openAmount), currency: transaction.currency, party: counterpartyLabel(transaction), accountName: accountName(transaction.bankAccountId), documents: documents.length };
-        return { entry: result.entry, warnings: result.warnings, via };
+        const result = await callCommand('bank_transaction.settle', { id: selected.entry.transaction.id, parts: settleRequestParts(selected.entry).map((part) => (byPaymentDate && 'receiptId' in part && part.receiptId === receipt.id ? { ...part, rateByPaymentDate: true as const } : part)) });
+        return { entry: result.entry, warnings: result.warnings };
       }
       const result = await callCommand('receipt.book', {
         id: receipt.id,
@@ -249,7 +239,7 @@ export function BookDialog({
         ...(foreign && rate.ok && { vatRate: rate.rate }),
         ...(textToSend !== undefined && { description: textToSend }),
       });
-      return { entry: result.entry, warnings: result.warnings, via: undefined };
+      return { entry: result.entry, warnings: result.warnings };
     },
     onError: (error) => {
       // A draft the dialog tried to make by itself failed: the form is the way on (it shows the refusal).
@@ -275,7 +265,6 @@ export function BookDialog({
       setSelfMade(own);
       setEntry(result.entry);
       setWarnings(result.warnings);
-      setBookedVia(result.via);
       setStep('preview');
       await refresh();
     },
@@ -296,12 +285,15 @@ export function BookDialog({
   });
 
   const discard = useMutation({
-    mutationFn: (entryId: string) => callCommand('journal.draft.discard', { id: entryId }),
-    onSuccess: async () => {
+    mutationFn: ({ id }: { id: string; search: boolean }) => callCommand('journal.draft.discard', { id }),
+    onSuccess: async (_, { search }) => {
       selfMadeId.current = undefined;
       setSelfMade(false);
       setEntry(undefined);
-      setBookedVia(undefined);
+      if (search) {
+        choice.choose(choiceOf.search);
+        setFocusSearch(true);
+      }
       setStep('form');
       await refresh();
     },
@@ -310,7 +302,7 @@ export function BookDialog({
   // The payment is clear when the dialog opens: one movement chosen beforehand by the rules (not by the person), the receipt fits it and the
   // form needs no input. The draft is made at once and the dialog opens at the preview. Once per opening: after "Zahlung ändern" it stays a form.
   const knowledgeLoading = knowledge.isLoading || profiles.isLoading;
-  const autoReady = open && step === 'form' && existingDraft === undefined && !paymentData.loading && !knowledgeLoading && !choice.byPerson && autoDraft && preselectedMovement(paymentData, receipt, foreign, receipt.kind === 'till_receipt') !== undefined && formValid;
+  const autoReady = open && step === 'form' && existingDraft === undefined && !paymentData.loading && !knowledgeLoading && !choice.byPerson && autoDraft && preselectedMovement(paymentData, receipt, foreign, receipt.kind === 'till_receipt', paymentData.charges) !== undefined && formValid;
   useEffect(() => {
     if (!autoReady || autoTried.current || book.isPending) return;
     autoTried.current = true;
@@ -396,6 +388,11 @@ export function BookDialog({
   };
 
   const draftId = entry?.id;
+  // What the entry does with the bank account, for the preview and the last step (`EntryPayment` asks the same query).
+  const entryDocuments = useEntryDocuments(open ? entry?.id : undefined);
+  const linkedToBank = (entryDocuments.data?.bankTransactions?.length ?? 0) > 0;
+  // "The payment is clear" only once it is known that nothing of the movement stays open.
+  const clearPayment = selfMade && !entryDocuments.isPending && !leavesRest(entryDocuments.data);
   const busy = post.isPending || discard.isPending;
   const footer =
     step === 'form' ? (
@@ -418,7 +415,7 @@ export function BookDialog({
           </button>
         )}
         {!selfMade && (
-          <button type="button" className="btn" disabled={busy} onClick={() => discard.mutate(entry.id)}>
+          <button type="button" className="btn" disabled={busy} onClick={() => discard.mutate({ id: entry.id, search: false })}>
             {t('book.discard')}
           </button>
         )}
@@ -460,7 +457,7 @@ export function BookDialog({
           <form id="book-form" className="stack" onSubmit={submitForm} noValidate>
             {book.error !== null && <ErrorNotice error={book.error} />}
             <OpenInquiryHint subject={{ kind: 'receipt', id: receipt.id }} />
-            <BookPayment onTakeDifference={takeDifference} receipt={receipt} income={income} foreign={foreign} data={paymentData} choice={choice} paymentIso={payment.ok ? payment.iso : undefined} w={w} />
+            <BookPayment focusSearch={focusSearch} onTakeDifference={takeDifference} receipt={receipt} income={income} foreign={foreign} data={paymentData} choice={choice} paymentIso={payment.ok ? payment.iso : undefined} w={w} />
             {movementDate !== undefined ? (
               <div className="field" data-testid="book-movement-date">
                 <p>
@@ -495,7 +492,7 @@ export function BookDialog({
                 )}
                 <VatRateLine receipt={receipt} baseCurrency={baseCurrency} day={vatRateDay} manualRate={rate.ok ? rate.rate : undefined} onMissing={openRateField} />
                 {selected.kind === 'movement' ? (
-                  <p data-testid="book-fx-from-movement">{w('bookPay.fx.amount', { amount: i18n.money(Math.abs(selected.movement.openAmount), selected.movement.currency) })}</p>
+                  <p data-testid="book-fx-from-movement">{w('bookPay.fx.amount', { amount: i18n.money(Math.abs(selected.movement.openAmount) + (selected.movement.openAmount > 0 ? (charges ?? 0) : -(charges ?? 0)), selected.movement.currency) })}</p>
                 ) : (
                 <div className="field">
                   <label htmlFor="book-paid-base">{w('book.fx.paid', { base: baseCurrency })}</label>
@@ -564,7 +561,7 @@ export function BookDialog({
         {step === 'preview' && entry !== undefined && (
           <div className="stack">
             <Alert kind="info" live={false}>
-              <span>{selfMade ? w('book.autoLead') : w('book.preview.lead')}</span>
+              <span>{clearPayment ? w('book.autoLead') : w('book.preview.lead')}</span>
             </Alert>
             {warnings.length > 0 && (
               <Alert kind="warn" title={t('book.warnings.title')}>
@@ -576,16 +573,21 @@ export function BookDialog({
               </Alert>
             )}
             <p>
-              <strong>{entry.description}</strong> · {i18n.date(entry.entryDate)} · {t(`journal.source.${entry.sourceType}`)}
+              <strong>{entry.description}</strong> · {i18n.date(entry.entryDate)} · {t(sourceKeyOf(entry.sourceType, linkedToBank))}
             </p>
-            <div className="cluster">
-              <BookedViaLine via={bookedVia} />
-              {selfMade && (
-                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => discard.mutate(entry.id)} data-testid="change-payment">
+            <EntryPayment
+              entry={entry}
+              onLeave={keepAndClose}
+              busy={busy}
+              onSearch={paymentData.movements ? () => discard.mutate({ id: entry.id, search: true }) : undefined}
+            />
+            {selfMade && (
+              <div>
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => discard.mutate({ id: entry.id, search: false })} data-testid="change-payment">
                   {t('book.changePayment')}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
             {foreign && <FxBlock receipt={receipt} baseCurrency={baseCurrency} />}
             <PrivateShareSummary entry={entry} />
             <EntryLines entry={entry} />
@@ -624,7 +626,7 @@ export function BookDialog({
             <Alert kind="ok" title={t('book.done.lead', { number: entry.sequenceNo ?? 0 })}>
               <span>{entry.description}</span>
             </Alert>
-            <BookedViaLine via={bookedVia} />
+            <EntryPayment entry={entry} onLeave={onClose} />
             <PrivateShareSummary entry={entry} />
             <EntryLines entry={entry} />
             {!nextAvailable && <p className="muted">{t('book.noNext')}</p>}
@@ -632,18 +634,6 @@ export function BookDialog({
         )}
       </div>
     </Dialog>
-  );
-}
-
-/** One line on which bank movement the receipt was booked (a payment of several documents says how many). */
-function BookedViaLine({ via }: { via: BookedVia | undefined }) {
-  const { t, money, date } = useI18n();
-  if (via === undefined) return null;
-  const values = { date: date(via.date), amount: money(via.amount, via.currency), party: via.party ?? '–', account: via.accountName ?? '–', count: via.documents ?? 0 };
-  return (
-    <p data-testid="book-via">
-      {t(via.documents === undefined ? 'bookPay.via' : 'bookPay.via.collective', values)}
-    </p>
   );
 }
 

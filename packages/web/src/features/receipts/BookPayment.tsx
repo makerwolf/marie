@@ -7,7 +7,7 @@ import type { MessageKey } from '../../i18n/translator';
 import type { BankAccount, Reason } from '../bank/bankModel';
 import { BookMovementSearch } from './BookMovementSearch';
 import { MovementOption } from './MovementOption';
-import { accountHint, choiceOf, effectiveChoice, movementFits, type Movement, type Offer, type Selected, type SuggestAnswer } from './bookPaymentModel';
+import { accountHint, choiceOf, chargesFit, chargesToSend, effectiveChoice, movementTakes, type Movement, type Offer, type Selected, type SuggestAnswer } from './bookPaymentModel';
 import { paidOf } from './paymentDifferenceModel';
 import type { ReceiptDetail } from './receiptModel';
 import styles from './Book.module.css';
@@ -19,6 +19,8 @@ export interface BookPaymentData {
   readonly movements: boolean;
   /** ... and settle several documents at once (also ledger:write). */
   readonly collective: boolean;
+  /** ... and book the bank's charges beside the receipt (the same right: ledger:write). */
+  readonly charges: boolean;
   readonly answer: SuggestAnswer | undefined;
   /** Every bank account, for the names; the active ones are the ones to choose. */
   readonly allAccounts: readonly BankAccount[];
@@ -47,6 +49,7 @@ export function useBookPaymentData(receipt: ReceiptDetail, active: boolean): Boo
   return {
     movements,
     collective: movements && ledger,
+    charges: movements && ledger,
     answer: answer === undefined ? undefined : { ...answer, collective: movements && ledger ? answer.collective : [] },
     allAccounts,
     accounts: allAccounts.filter((account) => account.active),
@@ -63,6 +66,9 @@ export interface PaymentChoice {
   readonly picked: Movement | undefined;
   /** The person has chosen (or searched) themself: the choice is not the default of the rules. */
   readonly byPerson: boolean;
+  /** The checkbox "Spesen der Bank mitbuchen" as the person set it for the chosen movement; undefined: the default. */
+  readonly withCharges: boolean | undefined;
+  readonly setWithCharges: (checked: boolean) => void;
   readonly choose: (value: string, picked?: Movement) => void;
   readonly reset: () => void;
 }
@@ -71,6 +77,7 @@ export interface PaymentChoice {
 export function usePaymentChoice(data: BookPaymentData, tillReceipt: boolean): PaymentChoice {
   const [userChoice, setUserChoice] = useState<string | undefined>(undefined);
   const [picked, setPicked] = useState<Movement | undefined>(undefined);
+  const [withCharges, setWithCharges] = useState<boolean | undefined>(undefined);
   const offer: Offer = { answer: data.answer, accounts: data.accounts, picked };
   const { value, selected } = effectiveChoice(userChoice, offer, tillReceipt);
   return {
@@ -79,11 +86,15 @@ export function usePaymentChoice(data: BookPaymentData, tillReceipt: boolean): P
     searching: selected.kind === 'search' || (picked !== undefined && selected.kind === 'movement' && selected.movement.id === picked.id),
     picked,
     byPerson: userChoice !== undefined,
+    withCharges,
+    setWithCharges,
     choose: (next, pick) => {
+      setWithCharges(undefined);
       setUserChoice(next);
       setPicked(pick);
     },
     reset: () => {
+      setWithCharges(undefined);
       setUserChoice(undefined);
       setPicked(undefined);
     },
@@ -109,7 +120,10 @@ export function BookPayment({
   paymentIso,
   w,
   onTakeDifference,
+  focusSearch = false,
 }: {
+  /** The search field takes the focus when it appears (the person came back through "Kontobewegung suchen"). */
+  focusSearch?: boolean;
   /** "Differenz übernehmen": what is open of a movement as what was paid. Absent: the receipt takes no difference. */
   onTakeDifference?: ((paid: number) => void) | undefined;
   receipt: ReceiptDetail;
@@ -134,7 +148,11 @@ export function BookPayment({
   const maybe = offered && selected.kind === 'account';
   // What a chosen movement keeps open after the receipt is booked on it (a receipt in the base currency is booked with what it says was paid).
   const paid = paidOf(receipt);
-  const rest = !foreign && !credit && paid !== null && selected.kind === 'movement' ? Math.abs(selected.movement.openAmount) - paid : 0;
+  const charged = selected.kind === 'movement' && data.charges ? (selected.movement.charges ?? null) : null;
+  const charges = selected.kind === 'movement' ? chargesToSend(selected.movement, receipt, foreign, data.charges, choice.withCharges) : undefined;
+  // What the movement is left with for the receipt, the bank's charges taken off.
+  const forReceipt = selected.kind === 'movement' ? Math.abs(selected.movement.openAmount) - (charges ?? 0) : 0;
+  const rest = !foreign && !credit && paid !== null && selected.kind === 'movement' ? forReceipt - paid : 0;
   const nearSelected = selected.kind === 'movement' && answer?.suggestions.some((entry) => entry.step === 6 && entry.transaction.id === selected.movement.id) === true;
   // The dialog opens before the movements are known and puts the keyboard on the first option there is ("search another movement").
   // When the choice then moves to an option that arrived later, the keyboard follows it: the focus ring and the chosen option are
@@ -214,7 +232,7 @@ export function BookPayment({
                 onChoose={() => choice.choose(choiceOf.movement(suggestion.transaction.id))}
                 strong={suggestion.strong}
                 reasons={reasonsOf(suggestion.reasons)}
-                tooSmallFor={movementFits(suggestion.transaction, receipt, foreign) ? undefined : paidOf(receipt)}
+                tooSmallFor={movementTakes(suggestion.transaction, receipt, foreign, data.charges) ? undefined : paidOf(receipt)}
               />
             )).flatMap((option, index) => {
               const suggestion = answer.suggestions[index];
@@ -241,6 +259,8 @@ export function BookPayment({
                   credit={credit}
                   receipt={receipt}
                   foreign={foreign}
+                  mayCharge={data.charges}
+                  focusField={focusSearch}
                   accounts={data.accounts}
                   chosenId={choice.picked?.id}
                   onPick={(movement) => choice.choose(choiceOf.movement(movement.id), movement)}
@@ -250,12 +270,23 @@ export function BookPayment({
             )}
           </div>
         )}
+        {selected.kind === 'movement' && charged !== null && (
+          <div className="stack-sm" data-testid="book-charges">
+            <label className="choice">
+              <input type="checkbox" checked={charges !== undefined} disabled={!chargesFit(selected.movement, receipt, foreign)} onChange={(event) => choice.setWithCharges(event.target.checked)} />
+              <span className="stack-sm">
+                <strong>{t('bookPay.charges', { amount: money(charged, selected.movement.currency) })}</strong>
+                <span className="hint">{t(chargesFit(selected.movement, receipt, foreign) ? 'bookPay.charges.hint' : 'bookPay.charges.tooHigh')}</span>
+              </span>
+            </label>
+          </div>
+        )}
         {rest > 0 && selected.kind === 'movement' && (
           <div className="stack-sm" data-testid="book-rest">
             <p className="hint">{t('bookPay.rest', { amount: money(rest, selected.movement.currency) })}</p>
             {rest <= SMALL_REST && onTakeDifference !== undefined && !nearSelected && (
               <div>
-                <button type="button" className="btn btn-sm" onClick={() => onTakeDifference(Math.abs(selected.movement.openAmount))} data-testid="book-take-difference">
+                <button type="button" className="btn btn-sm" onClick={() => onTakeDifference(forReceipt)} data-testid="book-take-difference">
                   {t('payDiff.take')}
                 </button>
               </div>

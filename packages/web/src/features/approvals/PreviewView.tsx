@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useI18n } from '../../i18n';
-import { EntryLines } from '../journal/JournalDetail';
+import { EntryLines } from '../journal/EntryLines';
 import type { Entry } from '../journal/shared';
 import styles from './Approvals.module.css';
 import { AssumedFormNotice } from '../vat/AssumedFormNotice';

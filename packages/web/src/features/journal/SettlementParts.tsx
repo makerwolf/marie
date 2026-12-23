@@ -57,7 +57,7 @@ function ReceiptItem({ receipt }: { receipt: NonNullable<EntryDocuments['receipt
 /** The journal entry page: every part of a settlement, linked. Nothing for an entry that is no settlement. */
 export function SettlementBlock({ entryId }: { entryId: string }) {
   const i18n = useI18n();
-  const { t, money, date } = i18n;
+  const { t, money } = i18n;
   const documents = useEntryDocuments(entryId);
   const accounts = useAccounts();
   // The movements carry no currency of their own: the entry of a settlement is in the base currency.
@@ -87,21 +87,6 @@ export function SettlementBlock({ entryId }: { entryId: string }) {
           <ul className="stack-sm">
             {(data.receipts ?? []).map((receipt) => (
               <ReceiptItem key={receipt.id} receipt={receipt} />
-            ))}
-          </ul>
-        </div>
-      )}
-      {(data.bankTransactions ?? []).length > 0 && (
-        <div className="stack-sm">
-          <h3 className="h4">{t('settle.entry.bank')}</h3>
-          <ul className="stack-sm">
-            {(data.bankTransactions ?? []).map((transaction) => (
-              <li key={transaction.id} data-testid="settle-doc-bank">
-                <Link to="/bank" search={{ account: transaction.bankAccountId, tx: transaction.id }}>
-                  {t('reverse.effect.bank', { date: date(transaction.bookingDate), amount: money(transaction.amount, transaction.currency) })}
-                </Link>
-                {` · ${t('settle.entry.linked', { amount: money(transaction.linkedAmount, transaction.currency) })}`}
-              </li>
             ))}
           </ul>
         </div>
