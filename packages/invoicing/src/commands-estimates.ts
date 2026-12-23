@@ -22,6 +22,8 @@ import { DEFAULT_SEQUENCES } from './commands-master.js';
 import { profileFields, recipientOf, totalsOf, type InvoiceCommandOptions } from './commands-documents.js';
 import {
   addDays,
+  carriedContactPerson,
+  requireContactPersonOf,
   checkDocument,
   contactIdOf,
   describeIssues,
@@ -37,11 +39,13 @@ import {
   toDocumentOutput,
   type IssueOutput,
 } from './engine.js';
+import { contactSnapshotOf } from './snapshot.js';
 import { InvoicingError } from './errors.js';
 import { layoutRefFromSnapshot, layoutRenderInput, requireLayoutRef, requireOverflowAcknowledged, resolveDocumentLayout } from './layout-resolve.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import { discountOf } from './totals.js';
-import { DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
+import {
+  CONTACT_STORE, DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
 import { deliveriesOf } from './commands-mail.js';
 import { deliveryOutput, documentDiscountInput, documentLayoutRefInput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, titleInput, titleValue, totalsOutput } from './schemas.js';
 import { printableOf, viewOf } from './snapshot.js';
@@ -53,6 +57,8 @@ const dayCount = (from: string, to: string): number => Math.round((Date.parse(to
 
 const estimateHeaderInput = z.object({
   contactId: id,
+  /** The contact person (contact.get lists them), an entry of this contact, printed as "z. Hd."; `null`: none. Another contact's person is refused (contact_person_not_of_contact), an archived one cannot be newly chosen (contact_person_archived). */
+  contactPersonId: id.nullable().optional(),
   /** Default: today. */
   issueDate: isoDate.optional(),
   /** Default: the issue date plus 30 days. `null`: valid without a limit. */
@@ -101,6 +107,10 @@ function requireAcknowledged(issues: readonly IssueOutput[], acknowledged: reado
   if (open.length > 0) {
     throw new InvoicingError('warnings_not_acknowledged', `Warnings need to be acknowledged (acknowledgedWarnings): ${open.map((issue) => `${issue.id} (${issue.message['en'] ?? issue.messageKey})`).join('; ')}`);
   }
+}
+
+async function personOf(context: HandlerContext, document: { readonly contactPersonId?: string | null | undefined }) {
+  return document.contactPersonId == null ? undefined : context.tx.get(CONTACT_STORE).getPerson(document.contactPersonId);
 }
 
 export function registerEstimateCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions): void {
@@ -153,6 +163,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       handler: async (input, context) => {
         const contact = await requireContact(context, input.contactId);
         await requireLayoutRef(context, input.layoutRef);
+        await requireContactPersonOf(context, input.contactPersonId ?? null, contact.id);
         const profile = await profileOf(context);
         const issueDate = input.issueDate ?? todayOf(context);
         const validUntil = input.validUntil !== undefined ? input.validUntil : addDays(issueDate, DEFAULT_ESTIMATE_VALIDITY_DAYS);
@@ -164,6 +175,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
           type: 'estimate',
           contactId: contact.id,
+          contactPersonId: input.contactPersonId ?? null,
           issueDate,
           serviceFrom: issueDate,
           serviceTo: issueDate,
@@ -220,8 +232,11 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const environment = await taxEnvironment(context, countries, issueDate);
         const discount = input.discount !== undefined ? input.discount : discountOf(draft);
         const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo: issueDate, priceMode }, input.lines ?? draft.lines.map(inputOfLine), profile, draft.lines, discount);
+        const contactPersonId = input.contactPersonId !== undefined ? input.contactPersonId : (draft.contactPersonId ?? null);
+        await requireContactPersonOf(context, contactPersonId, contactId, draft.contactPersonId);
         const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, {
           contactId,
+          contactPersonId,
           issueDate,
           serviceFrom: issueDate,
           serviceTo: issueDate,
@@ -365,7 +380,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const checked = await checkDocument(context, countries, view, contact, profile);
         const { module } = checked.environment;
         const notes = module.invoiceRules.requiredNotes(checked.facts, { sellerScheme: checked.environment.scheme.key, on: document.issueDate }).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
-        const printable = printableOf({ view: { ...view, number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
+        const printable = printableOf({ view: { ...view, number: await numberToBeOf(context, document) }, organization: profile, contact: contactSnapshotOf(contact, await personOf(context, document)), notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
           bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, ...(await layoutRenderInput(context, (await resolveDocumentLayout(context, document, profile.logoFileId)).frozen, profile.logoFileId)) });
@@ -400,7 +415,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
         const profile = evaluated.profile;
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
-        const contactSnapshot = { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent };
+        const contactSnapshot = contactSnapshotOf(contact, await personOf(context, draft));
         const organization = { ...profileFields(profile), profileId: profile.id };
         const { environment } = evaluated.checked;
         const { module } = environment;
@@ -513,6 +528,8 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const invoice = await documents.createDraft({
           type: 'invoice',
           contactId: contact.id,
+          contactPersonId: await carriedContactPerson(context, estimate.contactPersonId),
+          buyerReference: contact.buyerReference,
           issueDate,
           serviceFrom: issueDate,
           serviceTo: issueDate,
@@ -561,6 +578,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
           type: 'estimate',
           contactId: contact.id,
+          contactPersonId: await carriedContactPerson(context, source.contactPersonId),
           issueDate,
           serviceFrom: issueDate,
           serviceTo: issueDate,

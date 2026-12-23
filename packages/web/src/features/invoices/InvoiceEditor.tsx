@@ -92,6 +92,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const [periodOpen, setPeriodOpen] = useState(false);
   const [restored, setRestored] = useState(0);
   const recipientQuery = useQuery({ ...commandQuery('contact.get', { id: header.contactId }, 30_000), enabled: header.contactId !== '' });
+  // The customer just chosen, until their reference is known (ADR-0071), and what may be replaced by it: nothing typed, or the reference of the customer before.
+  const referenceFor = useRef<{ contactId: string; replaces: string } | null>(null);
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
   const [issueOpen, setIssueOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -174,6 +176,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       const result = await callCommand('invoice.draft.update', {
         id,
         contactId: h.contactId,
+        contactPersonId: h.contactPersonId || null,
+        buyerReference: orNull(h.buyerReference),
         issueDate: issue.iso,
         kind: h.kind,
         ...supply,
@@ -265,6 +269,21 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     touch();
   };
   /** A new issue date moves the due date along, keeping the term (a number of days) the person has. */
+  const setContact = (contactId: string): void => {
+    if (contactId === latest.current.header.contactId) return;
+    referenceFor.current = { contactId, replaces: recipientQuery.data?.contact.buyerReference ?? '' };
+    setH({ contactId, contactPersonId: '' });
+  };
+  const chosenContact = recipientQuery.data?.contact;
+  useEffect(() => {
+    const wanted = referenceFor.current;
+    if (wanted === null || chosenContact === undefined || chosenContact.id !== wanted.contactId) return;
+    referenceFor.current = null;
+    const typed = latest.current.header.buyerReference.trim();
+    const next = chosenContact.buyerReference ?? '';
+    if ((typed === '' || typed === wanted.replaces) && next !== typed) setH({ buyerReference: next });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosenContact]);
   const setIssue = (text: string): void => {
     const before = parseDateText(latest.current.header.issueDate);
     const after = parseDateText(text);
@@ -335,7 +354,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       const position = rows.findIndex((row) => row.key === key);
       if (position >= 0) elementId = `line-${position}-${target.field}`;
     }
-    const element = elementId === undefined ? null : document.getElementById(elementId);
+    const element = elementId === undefined ? null : (document.getElementById(elementId) ?? document.querySelector<HTMLElement>(`[data-field="${elementId}"]`));
     setPane('form');
     window.setTimeout(() => {
       element?.scrollIntoView({ block: 'center' });
@@ -344,7 +363,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   };
 
   const errorCount = validation.data?.issues.filter((issue) => issue.severity === 'error').length ?? 0;
-  const warnings = validation.data?.issues.filter((issue) => issue.severity === 'warning') ?? [];
+  // An advisory warning is shown and not acknowledged.
+  const warnings = validation.data?.issues.filter((issue) => issue.severity === 'warning' && issue.advisory !== true) ?? [];
   const unacknowledged = warnings.filter((issue) => !acknowledged.has(issue.id));
   // Acknowledgements of warnings that are gone are dropped: only what the server still raises can be acknowledged.
   const liveAcknowledged = useMemo(() => new Set([...acknowledged].filter((ack) => warnings.some((warning) => warning.id === ack))), [acknowledged, warnings]);
@@ -427,6 +447,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         issueDateIso={issueIso.ok ? issueIso.iso : ''}
         dueDays={dueDays}
         setH={setH}
+        setContact={setContact}
         setIssue={setIssue}
         setKind={setKind}
         setPeriodOpen={setPeriodOpen}

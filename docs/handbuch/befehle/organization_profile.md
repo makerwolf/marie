@@ -48,6 +48,7 @@ Eingabe:
     invoiceFooterText: string | null;
     defaultPaymentDays: number | null;
     defaultIncomeAccountId: string | null;
+    invoiceContactName: string | null;
     logoFileId: string | null;
     scanToPay: boolean;
     privateIbans: string[];
@@ -77,6 +78,7 @@ Eingabe:
     invoiceFooterText: string | null;
     defaultPaymentDays: number | null;
     defaultIncomeAccountId: string | null;
+    invoiceContactName: string | null;
     logoFileId: string | null;
     scanToPay: boolean;
     privateIbans: string[];
@@ -123,6 +125,7 @@ Eingabe:
   invoiceFooterText?: string | null;
   defaultPaymentDays?: number | null;
   defaultIncomeAccountId?: string | null;
+  invoiceContactName?: string | null;
   logoFileId?: string | null;
   scanToPay?: boolean;
   privateIbans?: string[];
@@ -152,6 +155,7 @@ Eingabe:
     invoiceFooterText: string | null;
     defaultPaymentDays: number | null;
     defaultIncomeAccountId: string | null;
+    invoiceContactName: string | null;
     logoFileId: string | null;
     scanToPay: boolean;
     privateIbans: string[];

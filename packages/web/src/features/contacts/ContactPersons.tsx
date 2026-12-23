@@ -11,7 +11,7 @@ type Person = CommandOutput<'contact_person.list'>['persons'][number];
 type Input = CommandInput<'contact_person.create'>;
 
 /** A person is shown by name, a shared inbox by its department. */
-const labelOf = (person: Person): string => person.name ?? person.department ?? '';
+export const personLabel = (person: Pick<Person, 'name' | 'department'>): string => person.name ?? person.department ?? '';
 
 const blank = (text: string): string | null => (text.trim() === '' ? null : text.trim());
 
@@ -54,7 +54,7 @@ export function ContactPersons({ contactId, canWrite }: { contactId: string; can
       {rows.length > 0 && (
         <ul className="stack" data-testid="contact-persons" role="list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {rows.map((person) => {
-            const name = labelOf(person);
+            const name = personLabel(person);
             const uses = [person.forInvoices ? t('contactPersons.invoices') : null, person.forEstimates ? t('contactPersons.estimates') : null].filter((use) => use !== null);
             const details = [person.name === null ? null : person.department, person.function].filter((part) => part !== null);
             return (
@@ -145,7 +145,7 @@ export function ContactPersons({ contactId, canWrite }: { contactId: string; can
           <h2 id="contact-person-delete" className="h3">
             {t('contactPersons.delete.title')}
           </h2>
-          <p>{t('contactPersons.delete.confirm', { name: deleting === null ? '' : labelOf(deleting) })}</p>
+          <p>{t('contactPersons.delete.confirm', { name: deleting === null ? '' : personLabel(deleting) })}</p>
           {remove.error !== null && <ErrorNotice error={remove.error} />}
         </div>
       </Dialog>
@@ -155,7 +155,7 @@ export function ContactPersons({ contactId, canWrite }: { contactId: string; can
 
 const FORM_ID = 'contact-person-form';
 
-function PersonDialog({ contactId, person, onClose, onSaved }: { contactId: string; person: Person | 'new' | null; onClose: () => void; onSaved: () => Promise<void> }) {
+export function PersonDialog({ contactId, person, onClose, onSaved }: { contactId: string; person: Person | 'new' | null; onClose: () => void; onSaved: (personId: string) => Promise<void> }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   return (
@@ -187,7 +187,7 @@ function PersonDialog({ contactId, person, onClose, onSaved }: { contactId: stri
   );
 }
 
-function PersonForm({ contactId, person, onSaved, onBusyChange }: { contactId: string; person: Person | undefined; onSaved: () => Promise<void>; onBusyChange: (busy: boolean) => void }) {
+function PersonForm({ contactId, person, onSaved, onBusyChange }: { contactId: string; person: Person | undefined; onSaved: (personId: string) => Promise<void>; onBusyChange: (busy: boolean) => void }) {
   const { t } = useI18n();
   const [state, setState] = useState(() => ({
     name: person?.name ?? '',
@@ -215,8 +215,8 @@ function PersonForm({ contactId, person, onSaved, onBusyChange }: { contactId: s
         forEstimates: state.forEstimates,
         notes: blank(state.notes),
       };
-      if (person === undefined) await callCommand('contact_person.create', { ...fields, contactId });
-      else await callCommand('contact_person.update', { ...fields, id: person.id });
+      if (person === undefined) return (await callCommand('contact_person.create', { ...fields, contactId })).person.id;
+      return (await callCommand('contact_person.update', { ...fields, id: person.id })).person.id;
     },
     onSettled: () => onBusyChange(false),
     onSuccess: onSaved,

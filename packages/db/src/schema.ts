@@ -872,6 +872,7 @@ export interface OrganizationProfileTable {
   logo_file_id: string | null;
   scan_to_pay: Generated<boolean>;
   private_ibans: Generated<string[]>;
+  invoice_contact_name: string | null;
 }
 
 export interface DocumentLayoutTable {
@@ -1048,6 +1049,8 @@ export interface DocumentTable {
   discount_net: Generated<number>;
   scan_to_pay: boolean | null;
   layout_ref: string | null;
+  contact_person_id: string | null;
+  buyer_reference: string | null;
 }
 
 export interface DocumentLineTable {
@@ -1162,6 +1165,8 @@ export interface DocumentRevisionTable {
   discount_bp: number | null;
   discount_amount: number | null;
   discount_net: Generated<number>;
+  contact_person_id: string | null;
+  buyer_reference: string | null;
 }
 
 export interface DocumentReopenTable {

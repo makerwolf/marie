@@ -499,6 +499,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                       {doc.contactSnapshot?.name ?? doc.contactName}
                     </Link>
                   )}
+                  {doc.contactSnapshot?.contactPerson !== undefined && <div data-testid="issued-contact-person">{t('contactPersons.attention', { name: doc.contactSnapshot.contactPerson.name ?? doc.contactSnapshot.contactPerson.department ?? '' })}</div>}
                   {doc.contactSnapshot !== null && addressLines(doc.contactSnapshot).map((line) => <div key={line}>{line}</div>)}
                   {doc.contactSnapshot?.vatId != null && <div className="mono">{doc.contactSnapshot.vatId}</div>}
                   {imported && doc.buyerAddress !== null && (
@@ -510,6 +511,12 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                   )}
                 </dd>
               </div>
+              {doc.buyerReference !== null && (
+                <div data-testid="issued-buyer-reference">
+                  <dt>{t('invoice.buyerReference')}</dt>
+                  <dd>{doc.buyerReference}</dd>
+                </div>
+              )}
               <div>
                 <dt>{t('invoice.issueDate')}</dt>
                 <dd>{date(doc.issueDate, 'long')}</dd>

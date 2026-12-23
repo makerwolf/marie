@@ -218,7 +218,7 @@ function normalizedPrivateIbans(raw: readonly string[]): string[] {
 /** The profile fields that `organization_profile.set` can change and a person can read as a value; the private IBANs are counted, never shown (ADR-0040). */
 const PREVIEW_FIELDS = [
   'legalName', 'addressLine1', 'addressLine2', 'postalCode', 'city', 'country', 'vatId', 'taxNumber', 'email', 'phone', 'web', 'bankAccountHolder', 'iban', 'bic',
-  'companyRegisterNumber', 'invoiceFooterText', 'defaultPaymentDays', 'defaultIncomeAccountId', 'logoFileId', 'scanToPay',
+  'companyRegisterNumber', 'invoiceFooterText', 'defaultPaymentDays', 'defaultIncomeAccountId', 'logoFileId', 'scanToPay', 'invoiceContactName',
 ] as const;
 
 /** A person needs a name or a department. */
@@ -311,7 +311,7 @@ function registerContactPersonCommands(registry: CommandRegistry): void {
   registry.register(
     defineCommand({
       name: 'contact_person.delete',
-      description: 'Delete a contact person for good. No document names a contact person yet.',
+      description: 'Delete a contact person for good. Refused with contact_person_in_use when a draft or an issued document names the person: archive it instead.',
       input: z.object({ id }),
       output: z.object({ id, contactId: id }),
       scope: 'contacts:write',
@@ -319,6 +319,7 @@ function registerContactPersonCommands(registry: CommandRegistry): void {
       inverse: 'contact_person.create',
       handler: async (input, context) => {
         const person = await requirePerson(context, input.id);
+        if (await context.tx.get(DOCUMENT_STORE).contactPersonInUse(person.id)) throw new InvoicingError('contact_person_in_use', 'A document names this contact person, so it cannot be deleted. Archive it instead.');
         await context.tx.get(CONTACT_STORE).deletePerson(person.id);
         return { id: person.id, contactId: person.contactId };
       },

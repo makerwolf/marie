@@ -81,6 +81,8 @@ export interface OrganizationProfileFields {
   readonly defaultIncomeAccountId: string | null;
   /** A stored PNG or JPEG printed top left on documents issued under this version; null: no logo. */
   readonly logoFileId: string | null;
+  /** Who the buyer asks about an invoice (BT-41, ADR-0071); null: the organization's name. Absent on snapshots made before: they carry no seller contact. */
+  readonly invoiceContactName?: string | null | undefined;
   /** Print the payment code "Zahlen mit Code" on issued invoices (ADR-0039); can be on only with an IBAN. Absent on a snapshot from before the switch: off. */
   readonly scanToPay?: boolean | undefined;
   /** The owner's private IBANs, normalised (ADR-0040). Not copied into an invoice snapshot. Absent: none. */
@@ -325,6 +327,18 @@ export interface ContactSnapshot {
   readonly country: string | null;
   readonly vatId: string | null;
   readonly eInvoiceConsent: boolean;
+  /** The contact person the document names (ADR-0071), as it was at the issue. The key is absent without one (and on documents issued before). */
+  readonly contactPerson?: ContactPersonSnapshot | undefined;
+  /** Where the buyer receives invoices electronically (BT-49): the contact's address for e-invoices, else its e-mail address. Absent without one. */
+  readonly electronicAddress?: { readonly address: string; readonly scheme: string } | undefined;
+}
+
+export interface ContactPersonSnapshot {
+  readonly id: string;
+  readonly name: string | null;
+  readonly department: string | null;
+  readonly email: string | null;
+  readonly phone: string | null;
 }
 
 export interface TaxProfileSnapshot {
@@ -385,6 +399,10 @@ export interface DocumentRecord {
   readonly deductedBy: readonly DeductedByRow[];
   /** Null only for an imported invoice whose contact is not known (then `buyerAddress` is all there is). */
   readonly contactId: string | null;
+  /** The contact person (ADR-0071), an entry of `contactId`; absent or null: none. */
+  readonly contactPersonId?: string | null | undefined;
+  /** The reference the customer wants on the document (BT-10); invoices only. */
+  readonly buyerReference?: string | null | undefined;
   /** Imported documents only: the address of the buyer as it was printed on the invoice of the other system, lines separated by a line feed. */
   readonly buyerAddress: string | null;
   readonly issueDate: IsoDate;
@@ -596,6 +614,10 @@ export interface DocumentSummary extends DocumentRecord {
 export interface NewDraft {
   readonly type: IssuableType;
   readonly contactId: string;
+  /** Absent in a patch: unchanged. */
+  readonly contactPersonId?: string | null | undefined;
+  /** Absent in a patch: unchanged. */
+  readonly buyerReference?: string | null | undefined;
   readonly issueDate: IsoDate;
   readonly serviceFrom: IsoDate;
   readonly serviceTo: IsoDate;
@@ -894,6 +916,8 @@ export interface DocumentRepository {
   sameAsCurrentRevision(documentId: string): Promise<boolean>;
   /** The file of an issued document (its PDF; of a given revision when `revision` is given), with the key the store needs. */
   getFile(documentId: string, revision?: number): Promise<{ readonly id: string; readonly sha256: string; readonly size: number; readonly mimeType: string; readonly originalName: string; readonly storageKey: string } | undefined>;
+  /** Whether a draft or an issued document (any revision) names this contact person. */
+  contactPersonInUse(personId: string): Promise<boolean>;
   /** True if a draft or issued document uses the contact (an archived contact keeps its documents). */
   contactInUse(contactId: string): Promise<boolean>;
   /** Records an e-mail sent with the document (append-only; the database stamps the time and the actor). */

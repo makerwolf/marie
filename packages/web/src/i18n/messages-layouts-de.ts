@@ -155,6 +155,8 @@ export const layoutsDe = {
   'layouts.address.windowLeft': 'links',
   'layouts.address.windowRight': 'rechts',
   'layouts.address.returnLine': 'Absenderzeile über der Anschrift zeigen',
+  'layouts.address.contactPerson': 'Ansprechperson zeigen (z. Hd.)',
+  'layouts.info.buyerReference': 'Referenz des Kunden zeigen (Ihre Referenz)',
   'layouts.address.foldMarks': 'Falzmarken zeigen',
 
   'layouts.table.lead': 'Beschreibung, Menge (mit der Einheit), Einzelpreis und Gesamtpreis stehen immer in der Tabelle. Die Spalte Position können Sie ein- und ausschalten. Die Reihenfolge ändern Sie mit den Knöpfen. Der Steuersatz steht bei den Summen; nur bei mehreren Steuersätzen auf einem Beleg steht er auch klein unter jeder Position.',

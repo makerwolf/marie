@@ -59,7 +59,7 @@ fehlt noch**; ohne Firmendaten kann keine Rechnung ausgestellt werden.
 |---|---|
 | **Name und Anschrift** | **Name laut Firmenbuch oder Gewerbe**, **Straße und Hausnummer**, **Adresszusatz**, **Postleitzahl**, **Ort**, **Land** |
 | **Steuerliche Angaben** | **UID-Nummer**, **Steuernummer**, **Firmenbuchnummer** |
-| **Kontaktdaten** | **E-Mail-Adresse**, **Telefon**, **Webseite** |
+| **Kontaktdaten** | **Ansprechperson für Rechnungen** (steht in der E-Rechnung als Kontakt für Rückfragen, mit Telefon und E-Mail-Adresse von hier; leer: der Name des Unternehmens), **E-Mail-Adresse**, **Telefon**, **Webseite** |
 | **Bankverbindung** | **Kontoinhaber**, **IBAN**, **BIC**. Die IBAN wird auf Aufbau und Prüfziffer geprüft, der BIC auf seinen Aufbau; mit einem Fehler darin wird nicht gespeichert. |
 | **Für Rechnungen** | **Zahlungsziel in Tagen** (0 bis 365; gilt für neue Rechnungen, wenn der Kontakt nichts anderes hat), **Erlöskonto für neue Zeilen** (leer: das Konto, das der Kontenplan für Dienstleistungen vorsieht), **Zahlen mit Code auf Rechnungen drucken**, **Fußzeile der Rechnung** (bis 500 Zeichen) |
 | **Private IBANs** | siehe unten |

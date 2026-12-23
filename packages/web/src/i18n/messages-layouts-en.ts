@@ -157,6 +157,8 @@ export const layoutsEn: Record<keyof typeof layoutsDe, string> = {
   'layouts.address.windowLeft': 'left',
   'layouts.address.windowRight': 'right',
   'layouts.address.returnLine': 'Show the return address line above the address',
+  'layouts.address.contactPerson': 'Show the contact person (Attn.)',
+  'layouts.info.buyerReference': 'Show the customer\'s reference (Your reference)',
   'layouts.address.foldMarks': 'Show fold marks',
 
   'layouts.table.lead': 'Description, quantity (with its unit), unit price and total price are always in the table. You can switch the position column on and off and change the order with the buttons. The tax rate stands with the totals; only when a document has several rates does each line say its own in small type.',

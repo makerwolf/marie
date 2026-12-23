@@ -39,6 +39,10 @@ sondern aus dem Datum **Gültig bis** und dem heutigen Tag errechnet; ein Angebo
    **Englisch**; sie gilt für das gedruckte Dokument, nicht für die Oberfläche). Darunter stehen der **Titel**
    (eine Zeile, freiwillig; beim Fertigstellen unter die Überschrift gedruckt) und der **Einleitungstext**.
    Die **Angebotsnummer** bleibt leer („wird beim Fertigstellen vergeben“).
+   Unter dem Kunden wählen Sie bei Bedarf eine **Ansprechperson** (**Keine**, eine der
+   [Ansprechpersonen](kontakte.md#ansprechpersonen) oder **Neue Ansprechperson**); sie steht als „z. Hd.“ auf dem
+   Angebot. Ein Feld **Ihre Referenz** hat das Angebot nicht. **In Rechnung umwandeln** und **Duplizieren**
+   nehmen die Ansprechperson mit, außer sie ist inzwischen archiviert.
 3. **Gültig bis** ist beim Anlegen das Angebotsdatum plus 30 Tage. Mit **Ohne Ablaufdatum** lassen Sie das
    Feld leer; das Angebot gilt dann ohne zeitliche Grenze. Das Datum darf nicht vor dem Angebotsdatum liegen.
 4. Unter **Positionen** wählen Sie, ob Sie Preise **Netto (ohne Umsatzsteuer)** oder **Brutto (mit

@@ -141,10 +141,10 @@ export class PgDocumentRepository implements DocumentRepository {
       const row = (
         await sql<{ id: string }>`
           INSERT INTO document (organization_id, type, kind, expected_supply, advance_invoice_ids, advance_deductions, contact_id, issue_date, service_date_from, service_date_to, due_date, valid_until, currency, language, price_mode, header_text, footer_text,
-            payment_terms, net_total, tax_total, gross_total, totals, discount_bp, discount_amount, discount_net, scan_to_pay, layout_ref)
+            payment_terms, net_total, tax_total, gross_total, totals, discount_bp, discount_amount, discount_net, scan_to_pay, layout_ref, contact_person_id, buyer_reference)
           VALUES (${this.#organizationId}, ${input.type}, ${input.kind}, ${input.expectedSupply}, ${uuidArray(input.advanceInvoiceIds)}, ${json(input.advanceDeductions ?? [])}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.validUntil}, ${input.currency}, ${input.language},
             ${input.priceMode}, ${input.headerText}, ${input.footerText}, ${input.paymentTerms}, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)},
-            ${bpOf(input.discount)}, ${amountOf(input.discount)}, ${input.totals.discountNet ?? 0}, ${input.scanToPay ?? null}, ${input.layoutRef ?? null})
+            ${bpOf(input.discount)}, ${amountOf(input.discount)}, ${input.totals.discountNet ?? 0}, ${input.scanToPay ?? null}, ${input.layoutRef ?? null}, ${input.contactPersonId ?? null}, ${input.buyerReference ?? null})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
       await this.#insertLines(row.id, input.lines);
@@ -160,6 +160,8 @@ export class PgDocumentRepository implements DocumentRepository {
           due_date = ${patch.dueDate}, valid_until = ${patch.validUntil}, currency = ${patch.currency}, language = ${patch.language}, price_mode = ${patch.priceMode}, header_text = ${patch.headerText},
           footer_text = ${patch.footerText}, payment_terms = ${patch.paymentTerms}, net_total = ${patch.totals.net}, tax_total = ${patch.totals.tax},
           gross_total = ${patch.totals.gross}, totals = ${json(patch.totals)}, discount_net = ${patch.totals.discountNet ?? 0}${
+            patch.contactPersonId === undefined ? sql`` : sql`, contact_person_id = ${patch.contactPersonId}`}${
+            patch.buyerReference === undefined ? sql`` : sql`, buyer_reference = ${patch.buyerReference}`}${
             patch.scanToPay === undefined ? sql`` : sql`, scan_to_pay = ${patch.scanToPay}`}${
             patch.layoutRef === undefined ? sql`` : sql`, layout_ref = ${patch.layoutRef}`}${
             patch.discount === undefined ? sql`` : sql`, discount_bp = ${bpOf(patch.discount)}, discount_amount = ${amountOf(patch.discount)}`}
@@ -695,7 +697,7 @@ export class PgDocumentRepository implements DocumentRepository {
         UPDATE document d SET contact_id = r.contact_id, issue_date = r.issue_date, service_date_from = r.service_date_from, service_date_to = r.service_date_to, due_date = r.due_date,
           currency = r.currency, language = r.language, price_mode = r.price_mode, header_text = r.header_text, footer_text = r.footer_text, payment_terms = r.payment_terms,
           net_total = r.net_total, tax_total = r.tax_total, gross_total = r.gross_total, totals = r.totals,
-          discount_bp = r.discount_bp, discount_amount = r.discount_amount, discount_net = r.discount_net, layout_ref = NULL,
+          discount_bp = r.discount_bp, discount_amount = r.discount_amount, discount_net = r.discount_net, contact_person_id = r.contact_person_id, buyer_reference = r.buyer_reference, layout_ref = NULL,
           advance_invoice_ids = coalesce((SELECT array_agg(l.to_document_id ORDER BY l.to_document_id) FROM document_link l WHERE l.organization_id = d.organization_id AND l.from_document_id = d.id AND l.relation = 'final_for'), '{}'),
           advance_deductions = CASE WHEN d.kind = 'regular' THEN coalesce((SELECT jsonb_agg(jsonb_build_object('advanceInvoiceId', x.advance, 'amount', x.amount) ORDER BY x.advance)
                                                                       FROM (SELECT q.advance_document_id::text AS advance, sum(q.net + q.tax)::bigint AS amount FROM document_deduction q
@@ -755,9 +757,9 @@ export class PgDocumentRepository implements DocumentRepository {
   async sameAsCurrentRevision(documentId: string): Promise<boolean> {
     const row = (
       await sql<{ same: boolean }>`
-        SELECT (d.contact_id, d.issue_date, d.service_date_from, d.service_date_to, d.due_date, d.currency::text, d.language, d.price_mode, d.header_text, d.footer_text, d.payment_terms, d.totals, d.discount_bp, d.discount_amount, d.discount_net, document_lines_json(d.organization_id, d.id))
+        SELECT (d.contact_id, d.issue_date, d.service_date_from, d.service_date_to, d.due_date, d.currency::text, d.language, d.price_mode, d.header_text, d.footer_text, d.payment_terms, d.totals, d.discount_bp, d.discount_amount, d.discount_net, d.contact_person_id, d.buyer_reference, document_lines_json(d.organization_id, d.id))
                IS NOT DISTINCT FROM
-               (r.contact_id, r.issue_date, r.service_date_from, r.service_date_to, r.due_date, r.currency::text, r.language, r.price_mode, r.header_text, r.footer_text, r.payment_terms, r.totals, r.discount_bp, r.discount_amount, r.discount_net, r.lines)
+               (r.contact_id, r.issue_date, r.service_date_from, r.service_date_to, r.due_date, r.currency::text, r.language, r.price_mode, r.header_text, r.footer_text, r.payment_terms, r.totals, r.discount_bp, r.discount_amount, r.discount_net, r.contact_person_id, r.buyer_reference, r.lines)
                -- a final invoice whose list of advance invoices changed is not the revision it was reopened from
                AND (SELECT coalesce(array_agg(x ORDER BY x), '{}') FROM unnest(d.advance_invoice_ids) x)
                  IS NOT DISTINCT FROM (SELECT coalesce(array_agg(l.to_document_id ORDER BY l.to_document_id), '{}') FROM document_link l
@@ -787,6 +789,14 @@ export class PgDocumentRepository implements DocumentRepository {
         WHERE r.organization_id = ${this.#organizationId} AND r.document_id = ${documentId} AND r.revision = ${revision}`.execute(this.#db)
     ).rows[0];
     return row === undefined ? undefined : { id: row.id, sha256: row.sha256.trim(), size: row.size_bytes, mimeType: row.mime_type, originalName: row.original_name, storageKey: row.storage_key };
+  }
+
+  async contactPersonInUse(personId: string): Promise<boolean> {
+    const org = this.#organizationId;
+    const row = (await sql<{ used: boolean }>`
+      SELECT EXISTS (SELECT FROM document WHERE organization_id = ${org} AND (contact_person_id = ${personId} OR contact_snapshot -> 'contactPerson' ->> 'id' = ${personId}::text))
+        OR EXISTS (SELECT FROM document_revision WHERE organization_id = ${org} AND (contact_person_id = ${personId} OR contact_snapshot -> 'contactPerson' ->> 'id' = ${personId}::text)) AS used`.execute(this.#db)).rows[0];
+    return row?.used ?? false;
   }
 
   async contactInUse(contactId: string): Promise<boolean> {

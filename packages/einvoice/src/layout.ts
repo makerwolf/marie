@@ -88,6 +88,8 @@ export interface InfoBlockSettings {
    * (`withCurrentColumns`); a layout made by hand through a command without it behaves as before until it is stored.
    */
   readonly sellerIdsOnce?: boolean | undefined;
+  /** ADR-0071: the customer's reference ("Ihre Referenz"). Absent (also in a stored or frozen layout): printed. */
+  readonly buyerReference?: boolean | undefined;
   /**
    * A free frame; absent: beside the envelope window. The facts fill `maxHeightMm` and go on in further columns side by side inside `widthMm`. Nothing is ever
    * left out (the law asks for these statements): what does not fit makes the block higher. The title stands below the block. Always set from the left.
@@ -149,6 +151,8 @@ export interface DocumentLayoutV1 {
     readonly window: SidePlace;
     readonly returnAddressLine: boolean;
     readonly foldMarks: boolean;
+    /** ADR-0071: the line "z. Hd. …" below the name of the recipient. Absent (also in a stored or frozen layout): printed. */
+    readonly contactPerson?: boolean | undefined;
   };
   /** The block with the number and the dates; absent: in its place beside the window, captions above the values. */
   readonly infoBlock?: InfoBlockSettings | undefined;

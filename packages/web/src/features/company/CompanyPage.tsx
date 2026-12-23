@@ -19,7 +19,7 @@ import { InvoicePolicySection } from './InvoicePolicySection';
 type Profile = NonNullable<CommandOutput<'organization_profile.get'>['current']>;
 type Sequence = CommandOutput<'number_sequence.list'>['sequences'][number];
 
-const FIELDS = ['legalName', 'addressLine1', 'addressLine2', 'postalCode', 'city', 'country', 'vatId', 'taxNumber', 'email', 'phone', 'web', 'bankAccountHolder', 'iban', 'bic', 'companyRegisterNumber', 'invoiceFooterText', 'defaultPaymentDays', 'defaultIncomeAccountId'] as const;
+const FIELDS = ['legalName', 'addressLine1', 'addressLine2', 'postalCode', 'city', 'country', 'vatId', 'taxNumber', 'email', 'phone', 'web', 'bankAccountHolder', 'iban', 'bic', 'companyRegisterNumber', 'invoiceFooterText', 'defaultPaymentDays', 'defaultIncomeAccountId', 'invoiceContactName'] as const;
 type FieldName = (typeof FIELDS)[number];
 type Form = Record<FieldName, string>;
 
@@ -76,6 +76,7 @@ function ProfileForm() {
         invoiceFooterText: orNull(state.invoiceFooterText),
         defaultPaymentDays: state.defaultPaymentDays.trim() === '' ? null : Number(state.defaultPaymentDays),
         defaultIncomeAccountId: orNull(state.defaultIncomeAccountId),
+        invoiceContactName: orNull(state.invoiceContactName),
         // The logo has its own section; saving the form keeps the one that is set now.
         logoFileId: profile.data?.current?.logoFileId ?? null,
         privateIbans: (privateRows ?? profile.data?.current?.privateIbans ?? []).map((row) => row.trim()).filter((row) => row !== ''),
@@ -182,6 +183,7 @@ function ProfileForm() {
       </fieldset>
       <fieldset className="stack">
         <legend>{t('company.group.contact')}</legend>
+        <TextField label={t('company.invoiceContact')} hint={t('company.invoiceContact.hint')} value={form.invoiceContactName} onChange={(event) => set('invoiceContactName', event.target.value)} autoComplete="off" maxLength={200} disabled={!canWrite} />
         <TextField label={t('contact.email')} hint={marked('email')} type="email" value={form.email} onChange={(event) => set('email', event.target.value)} autoComplete="email" disabled={!canWrite} />
         <TextField label={t('contact.phone')} hint={marked('phone')} type="tel" value={form.phone} onChange={(event) => set('phone', event.target.value)} autoComplete="tel" disabled={!canWrite} />
         <TextField label={t('company.web')} hint={marked('web')} value={form.web} onChange={(event) => set('web', event.target.value)} autoComplete="url" disabled={!canWrite} />

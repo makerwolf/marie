@@ -15,6 +15,8 @@ export interface PrintableParty {
   /** Address lines in postal order, the country last when it differs from the sender's. */
   readonly addressLines: readonly string[];
   readonly vatId?: string | undefined;
+  /** The contact person or department (ADR-0071): the line "z. Hd. …" below the name in the address block, unless the layout says otherwise. */
+  readonly attention?: string | undefined;
 }
 
 export interface PrintableSeller extends PrintableParty {
@@ -117,6 +119,8 @@ export interface PrintableInvoice {
   readonly advanceFinal?: PrintableAdvanceFinal | undefined;
   readonly seller: PrintableSeller;
   readonly buyer: PrintableParty;
+  /** The reference the customer wants on the document (ADR-0071): printed as "Ihre Referenz" in the information block, unless the layout says otherwise. */
+  readonly buyerReference?: string | undefined;
   /** The title of the document (ADR-0068): a line below the heading. Absent: the page is as without it. */
   readonly subject?: string | undefined;
   /** E.g. `Storno zu Rechnung 2026-0001 vom 10.05.2026`. */

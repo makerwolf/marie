@@ -20,6 +20,10 @@ export interface Header {
   /** Ordinary invoices (ADR-0047): the advance invoices this invoice deducts in parts; an empty amount text is all that is left. */
   advanceDeductions: DeductionChoice[];
   contactId: string;
+  /** The contact person (ADR-0071), an entry of `contactId`; empty: none. */
+  contactPersonId: string;
+  /** "Ihre Referenz"; empty: none. */
+  buyerReference: string;
   issueDate: string;
   serviceFrom: string;
   serviceTo: string;
@@ -53,6 +57,8 @@ export function headerOf(doc: Doc, locale: Locale): Header {
     advanceIds: [...doc.advanceInvoiceIds],
     advanceDeductions: doc.advanceDeductions.map((entry) => ({ advanceInvoiceId: entry.advanceInvoiceId, amountText: entry.amount === null ? '' : minorToInput(entry.amount, locale) })),
     contactId: doc.contactId ?? '',
+    contactPersonId: doc.contactPersonId ?? '',
+    buyerReference: doc.buyerReference ?? '',
     issueDate: isoToInput(doc.issueDate),
     serviceFrom: hasServiceDates(doc) ? isoToInput(doc.serviceFrom) : '',
     serviceTo: !hasServiceDates(doc) || doc.serviceTo === doc.serviceFrom ? '' : isoToInput(doc.serviceTo),

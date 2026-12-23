@@ -42,7 +42,22 @@ export interface Party {
    * Austrian small business.
    */
   readonly taxNumber?: string;
-  /** BT-34, BT-49. */
+  /** BT-34, BT-49: an e-mail address (scheme EM). */
+  readonly email?: string;
+  /** BT-34, BT-49 with another scheme of the EAS list (or EM); takes the place of `email`. */
+  readonly electronicAddress?: { readonly address: string; readonly scheme: string };
+  /** BG-6 (seller), BG-9 (buyer): whom to ask about the invoice. */
+  readonly contact?: PartyContact;
+}
+
+export interface PartyContact {
+  /** BT-41, BT-56: the person. */
+  readonly personName?: string;
+  /** BT-41, BT-56: the department, where no person is named. */
+  readonly departmentName?: string;
+  /** BT-42, BT-57. */
+  readonly phone?: string;
+  /** BT-43, BT-58. */
   readonly email?: string;
 }
 
@@ -246,3 +261,9 @@ export function formatRate(basisPoints: number): string {
   const fraction = String(basisPoints % 100).padStart(2, '0').replace(/0+$/, '');
   return `${Math.trunc(basisPoints / 100)}${fraction === '' ? '' : `.${fraction}`}`;
 }
+
+/**
+ * Whether recipients in a country may demand XRechnung, which refuses a file without an electronic address of the buyer and a buyer reference (ADR-0071).
+ * Germany only; the knowledge about the format lives here, not in the country-neutral packages.
+ */
+export const mayDemandXRechnung = (buyerCountry: string): boolean => buyerCountry === 'DE';
