@@ -1883,6 +1883,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   top or the bottom)"): `infoBlock.verticalAlign` (`top`, `bottom`; absent: top), a select "Vertikale Ausrichtung" in the editor. In a free
   frame the facts end at the lower edge (each column), and a block that does not fit grows upwards, not above the page and not into the address
   field. In its place it ends at the lower edge of the envelope window, which often changes nothing (about 39 mm of room; the editor says so).
+  The alignment never moves the title and the table (fixed the same day, found by the owner): a frame that reaches below the title has its
+  facts end 4 points above the title, and a nearly full frame moves them by less than its empty room.
   A block growing upwards can meet the logo or the contact block (the layout check looks at the frame only); an older MARIE refuses a layout
   file with the field; issued documents do not change. Not seen by eye, the frame handles not in a browser; no e2e; the sentences were not
   read by the owner.
