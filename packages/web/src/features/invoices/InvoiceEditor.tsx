@@ -8,6 +8,7 @@ import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { addDaysIso, daysBetweenIso } from '../../lib/dates';
 import { parseMoneyText } from '../../lib/moneyInput';
 import { readStored, writeStored } from '../../lib/storage';
+import { useFocusAfterRender } from '../../lib/useFocusAfterRender';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { Field, TextField } from '../../ui/Field';
@@ -21,11 +22,12 @@ import { LayoutChoice } from '../layouts/LayoutChoice';
 import { ScanToPayChoice } from './ScanToPayChoice';
 import { useItemChoices } from '../items/model';
 import { InvoiceLinesSection } from './InvoiceLinesSection';
-import { headerOf, orNull, PREVIEW_KEY, readSessionRows, writeSessionRows, type Header, type SaveState } from './invoiceEditorState';
+import { headerOf, orNull, PREVIEW_KEY, readSessionRows, writeSessionRows, type Header } from './invoiceEditorState';
 import { IssueDialog } from './IssueDialog';
 import { ReopenBanner, type Detail } from './reopen';
 import { SplitView } from './SplitView';
 import { blankRow, readDocumentDiscount, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Kind, type Row } from './model';
+import { useDraftEditor, type DraftInput, type DraftSave } from './useDraftEditor';
 import { ValidationPanel } from './ValidationPanel';
 import styles from './Invoices.module.css';
 
@@ -48,7 +50,99 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const id = initial.id;
 
   const [doc, setDoc] = useState<Doc>(initial);
-  const [header, setHeader] = useState<Header>(() => headerOf(initial, locale));
+  // Runs when a save starts, long after this rendering: the tax suggestion below depends on the header and is known by then.
+  const prepare = ({ header: h, rows: current }: DraftInput<Header>): DraftSave<Doc> | undefined => {
+    const { expectedSupply, layoutRef: storedLayout = null } = doc;
+    const issue = parseDateText(h.issueDate);
+    const from = parseDateText(h.serviceFrom);
+    const to = h.serviceTo.trim() === '' ? from : parseDateText(h.serviceTo);
+    const due = parseDateText(h.dueDate);
+    // What the draft says about the time of supply: the dates (any invoice; an advance invoice's expected period), the statement that
+    // none is agreed, or - an advance invoice with neither yet - nothing, which the check at issue then names.
+    const advance = h.kind === 'advance';
+    const datesWanted = !advance || (!h.noSupply && h.serviceFrom.trim() !== '');
+    // An expected period the server already holds cannot be taken back by leaving the field empty: say so instead of saving silently.
+    const emptiedDated = advance && !h.noSupply && h.serviceFrom.trim() === '' && expectedSupply === 'dated';
+    if (!issue.ok || (datesWanted && (!from.ok || !to.ok)) || emptiedDated || h.contactId === '' || !suggestionKnown) {
+      return undefined;
+    }
+    const supply = !datesWanted ? { noSupplyTimeAgreed: h.noSupply } : from.ok && to.ok ? { serviceFrom: from.iso, serviceTo: to.iso, ...(advance && { noSupplyTimeAgreed: false }) } : {};
+    if (h.dueSource === 'date' && h.dueDate.trim() !== '' && !due.ok) {
+      return undefined;
+    }
+    // A discount on the whole document belongs to ordinary invoices (ADR-0037): another kind sends none, which takes a stored one away.
+    const discount = h.kind === 'regular' ? readDocumentDiscount(h.discountMode, h.discountText) : null;
+    if (discount === undefined) {
+      return undefined;
+    }
+    // An ordinary invoice deducts advance invoices in parts (ADR-0047): the amounts as typed; with a discount on the whole document none are sent (the server refuses both).
+    const deductionAmounts = h.advanceDeductions.map((choice) => (choice.amountText.trim() === '' ? ({ ok: true, minor: undefined } as const) : parseMoneyText(choice.amountText)));
+    if (h.kind === 'regular' && h.discountText.trim() === '' && deductionAmounts.some((amount) => !amount.ok || (amount.minor !== undefined && amount.minor <= 0))) {
+      return undefined;
+    }
+    const advanceDeductions = h.advanceDeductions.map((choice, index) => {
+      const amount = deductionAmounts[index];
+      return { advanceInvoiceId: choice.advanceInvoiceId, ...(amount?.ok === true && amount.minor !== undefined && { amount: amount.minor }) };
+    });
+    const read = current.map((row) => ({ row, read: readRow(row, defaultCode) }));
+    const sendable = read.filter((entry) => entry.read.input !== undefined);
+    return {
+      send: () =>
+        callCommand('invoice.draft.update', {
+          id,
+          contactId: h.contactId,
+          contactPersonId: h.contactPersonId || null,
+          buyerReference: orNull(h.buyerReference),
+          issueDate: issue.iso,
+          kind: h.kind,
+          ...supply,
+          ...(h.kind === 'final' && { advanceInvoiceIds: h.advanceIds }),
+          ...(h.kind === 'regular' && { advanceDeductions: h.discountText.trim() === '' ? advanceDeductions : [] }),
+          ...(h.dueSource === 'date' && { dueDate: h.dueDate.trim() === '' ? null : due.ok ? due.iso : null }),
+          language: h.language,
+          priceMode: h.priceMode,
+          title: orNull(h.title),
+          headerText: orNull(h.headerText),
+          footerText: orNull(h.footerText),
+          paymentTerms: orNull(h.paymentTerms),
+          scanToPay: h.scanToPay,
+          // Only a change is sent: a layout that was deleted since stays as it is until the person chooses another.
+          ...(h.layoutRef !== storedLayout && { layoutRef: h.layoutRef }),
+          discount,
+          lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
+        }),
+      received: (result) => {
+        setDoc(result);
+        const map = new Map<string, DocLine>();
+        sendable.forEach((entry, index) => {
+          const line = result.lines[index];
+          if (line !== undefined) map.set(entry.row.key, line);
+        });
+        setComputed(map);
+        setSentKeys(sendable.map((entry) => entry.row.key));
+        setPreviewVersion((value) => value + 1);
+      },
+      refresh: async (result) => {
+        await client.invalidateQueries({ queryKey: ['command', 'invoice.validate'] });
+        await client.invalidateQueries({ queryKey: ['command', 'invoice.list'] });
+        // The deductions a final invoice would freeze come with `invoice.get`: asked again after each save (the lines, the list or the payments may have changed).
+        if (result.kind === 'final' || result.advanceDeductions.length > 0) await client.invalidateQueries({ queryKey: ['command', 'invoice.get'] });
+      },
+    };
+  };
+  const draft = useDraftEditor<Header, Doc>({
+    initial: () => {
+      // The code and account the server filled in are the defaults: a row keeps them automatic unless the person chose another.
+      const first = initial.lines[0];
+      const stored = initial.lines.map((line) => rowFromLine(line, locale, { taxCodeKey: first?.taxCodeKey, accountId: first?.accountId }));
+      // Rows that could not be saved (no description yet, no tax chosen) were kept in this browser session: they come back.
+      return { header: headerOf(initial, locale), rows: [...stored, ...readSessionRows(initial.id)] };
+    },
+    canWrite,
+    prepare,
+  });
+  const { header, rows, latest, editHeader, editRows, touch, save, saveState, saveError, unsaved } = draft;
+  const focusAfterRender = useFocusAfterRender();
   const accounts = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
   const organizationProfile = useQuery(commandQuery('organization_profile.get', {}, 60_000));
   const itemChoices = useItemChoices();
@@ -63,21 +157,12 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const defaultCode = suggestion.data?.suggestions.find((entry) => entry.isDefault)?.taxCodeKey;
   const suggestionKnown = suggestion.data !== undefined;
 
-  const [rows, setRows] = useState<Row[]>(() => {
-    // The code and account the server filled in are the defaults: a row keeps them automatic unless the person chose another.
-    const first = initial.lines[0];
-    const stored = initial.lines.map((line) => rowFromLine(line, locale, { taxCodeKey: first?.taxCodeKey, accountId: first?.accountId }));
-    // Rows that could not be saved (no description yet, no tax chosen) were kept in this browser session: they come back.
-    return [...stored, ...readSessionRows(initial.id)];
-  });
   useEffect(() => {
     setRestored(readSessionRows(id).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [computed, setComputed] = useState<ReadonlyMap<string, DocLine>>(() => new Map());
   const [sentKeys, setSentKeys] = useState<readonly string[]>(() => rows.map((row) => row.key));
-  const [saveState, setSaveState] = useState<SaveState>('saved');
-  const [saveError, setSaveError] = useState<unknown>(undefined);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [pane, setPane] = useState<'form' | 'preview'>('form');
   // The preview is shown by default on wide windows and hidden on narrower ones; the choice is remembered in this browser.
@@ -98,16 +183,6 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const [issueOpen, setIssueOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | undefined>(undefined);
-  const version = useRef(0);
-  const savedVersion = useRef(0);
-  const failedVersion = useRef<number | null>(null);
-  const [changeTick, setChangeTick] = useState(0);
-  const touch = useCallback(() => {
-    version.current += 1;
-    failedVersion.current = null;
-    setChangeTick((n) => n + 1);
-    setSaveState((state) => (state === 'saving' ? state : 'dirty'));
-  }, []);
 
   // The first answer of the server also fills the computed lines of the rows that came with the draft.
   useEffect(() => {
@@ -120,153 +195,14 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const latest = useRef({ header, rows, defaultCode, suggestionKnown, expectedSupply: doc.expectedSupply, layoutRef: doc.layoutRef ?? null });
-  latest.current = { header, rows, defaultCode, suggestionKnown, expectedSupply: doc.expectedSupply, layoutRef: doc.layoutRef ?? null };
-  const saving = useRef(false);
-  const again = useRef(false);
-
-  const save = useCallback(async (): Promise<void> => {
-    if (saving.current) {
-      again.current = true;
-      return;
-    }
-    const { header: h, rows: current, defaultCode: code, suggestionKnown: known, expectedSupply, layoutRef: storedLayout } = latest.current;
-    const issue = parseDateText(h.issueDate);
-    const from = parseDateText(h.serviceFrom);
-    const to = h.serviceTo.trim() === '' ? from : parseDateText(h.serviceTo);
-    const due = parseDateText(h.dueDate);
-    // What the draft says about the time of supply: the dates (any invoice; an advance invoice's expected period), the statement that
-    // none is agreed, or - an advance invoice with neither yet - nothing, which the check at issue then names.
-    const advance = h.kind === 'advance';
-    const datesWanted = !advance || (!h.noSupply && h.serviceFrom.trim() !== '');
-    // An expected period the server already holds cannot be taken back by leaving the field empty: say so instead of saving silently.
-    const emptiedDated = advance && !h.noSupply && h.serviceFrom.trim() === '' && expectedSupply === 'dated';
-    if (!issue.ok || (datesWanted && (!from.ok || !to.ok)) || emptiedDated || h.contactId === '' || !known) {
-      setSaveState('invalid');
-      return;
-    }
-    const supply = !datesWanted ? { noSupplyTimeAgreed: h.noSupply } : from.ok && to.ok ? { serviceFrom: from.iso, serviceTo: to.iso, ...(advance && { noSupplyTimeAgreed: false }) } : {};
-    if (h.dueSource === 'date' && h.dueDate.trim() !== '' && !due.ok) {
-      setSaveState('invalid');
-      return;
-    }
-    // A discount on the whole document belongs to ordinary invoices (ADR-0037): another kind sends none, which takes a stored one away.
-    const discount = h.kind === 'regular' ? readDocumentDiscount(h.discountMode, h.discountText) : null;
-    if (discount === undefined) {
-      setSaveState('invalid');
-      return;
-    }
-    // An ordinary invoice deducts advance invoices in parts (ADR-0047): the amounts as typed; with a discount on the whole document none are sent (the server refuses both).
-    const deductionAmounts = h.advanceDeductions.map((choice) => (choice.amountText.trim() === '' ? ({ ok: true, minor: undefined } as const) : parseMoneyText(choice.amountText)));
-    if (h.kind === 'regular' && h.discountText.trim() === '' && deductionAmounts.some((amount) => !amount.ok || (amount.minor !== undefined && amount.minor <= 0))) {
-      setSaveState('invalid');
-      return;
-    }
-    const advanceDeductions = h.advanceDeductions.map((choice, index) => {
-      const amount = deductionAmounts[index];
-      return { advanceInvoiceId: choice.advanceInvoiceId, ...(amount?.ok === true && amount.minor !== undefined && { amount: amount.minor }) };
-    });
-    const read = current.map((row) => ({ row, read: readRow(row, code) }));
-    const sendable = read.filter((entry) => entry.read.input !== undefined);
-    const started = version.current;
-    failedVersion.current = null;
-    saving.current = true;
-    setSaveState('saving');
-    try {
-      const result = await callCommand('invoice.draft.update', {
-        id,
-        contactId: h.contactId,
-        contactPersonId: h.contactPersonId || null,
-        buyerReference: orNull(h.buyerReference),
-        issueDate: issue.iso,
-        kind: h.kind,
-        ...supply,
-        ...(h.kind === 'final' && { advanceInvoiceIds: h.advanceIds }),
-        ...(h.kind === 'regular' && { advanceDeductions: h.discountText.trim() === '' ? advanceDeductions : [] }),
-        ...(h.dueSource === 'date' && { dueDate: h.dueDate.trim() === '' ? null : due.ok ? due.iso : null }),
-        language: h.language,
-        priceMode: h.priceMode,
-        title: orNull(h.title),
-        headerText: orNull(h.headerText),
-        footerText: orNull(h.footerText),
-        paymentTerms: orNull(h.paymentTerms),
-        scanToPay: h.scanToPay,
-        // Only a change is sent: a layout that was deleted since stays as it is until the person chooses another.
-        ...(h.layoutRef !== storedLayout && { layoutRef: h.layoutRef }),
-        discount,
-        lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
-      });
-      setDoc(result);
-      const map = new Map<string, DocLine>();
-      sendable.forEach((entry, index) => {
-        const line = result.lines[index];
-        if (line !== undefined) map.set(entry.row.key, line);
-      });
-      setComputed(map);
-      setSentKeys(sendable.map((entry) => entry.row.key));
-      savedVersion.current = started;
-      failedVersion.current = null;
-      setSaveError(undefined);
-      setSaveState(version.current === started ? 'saved' : 'dirty');
-      if (version.current > started) setChangeTick((n) => n + 1);
-      setPreviewVersion((value) => value + 1);
-      await client.invalidateQueries({ queryKey: ['command', 'invoice.validate'] });
-      await client.invalidateQueries({ queryKey: ['command', 'invoice.list'] });
-      // The deductions a final invoice would freeze come with `invoice.get`: asked again after each save (the lines, the list or the payments may have changed).
-      if (result.kind === 'final' || result.advanceDeductions.length > 0) await client.invalidateQueries({ queryKey: ['command', 'invoice.get'] });
-    } catch (error) {
-      failedVersion.current = started;
-      setSaveError(error);
-      setSaveState('error');
-    } finally {
-      saving.current = false;
-      if (again.current) {
-        again.current = false;
-        void save();
-      }
-    }
-  }, [client, id]);
-
-  // Autosave: shortly after the last change, skipping the current version once it failed until another change or explicit retry.
-  useEffect(() => {
-    if (version.current === savedVersion.current || failedVersion.current === version.current || !canWrite) return;
-    const timer = setTimeout(() => void save(), 800);
-    return () => clearTimeout(timer);
-  }, [changeTick, canWrite, save]);
-
   // A suggestion that arrives later makes rows saveable that were waiting for it.
   useEffect(() => {
-    if (suggestionKnown && version.current !== savedVersion.current) touch();
+    if (suggestionKnown && draft.isUnsaved()) touch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suggestionKnown, defaultCode]);
 
-  // Leaving: what is not saved is saved first, and the browser asks before the page is closed with unsaved work.
-  useEffect(() => {
-    const onBefore = (event: BeforeUnloadEvent): void => {
-      if (version.current !== savedVersion.current || saving.current) event.preventDefault();
-    };
-    window.addEventListener('beforeunload', onBefore);
-    return () => {
-      window.removeEventListener('beforeunload', onBefore);
-      if (version.current !== savedVersion.current) void save();
-    };
-  }, [save]);
-
-  // Ctrl+S saves at once.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        void save();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [save]);
-
   const setH = (patch: Partial<Header>): void => {
-    setHeader((state) => ({ ...state, ...patch }));
-    touch();
+    editHeader((state) => ({ ...state, ...patch }));
   };
   /** A new issue date moves the due date along, keeping the term (a number of days) the person has. */
   const setContact = (contactId: string): void => {
@@ -293,7 +229,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   };
   /** The kind of the document: the person's choice while the draft has no number. An advance invoice starts without a date, so that the expected time of supply is a decision and not the date of today. */
   const setKind = (kind: Kind): void => {
-    setHeader((state) => {
+    editHeader((state) => {
       if (state.kind === kind) return state;
       const next: Header = { ...state, kind, advanceIds: kind === 'final' ? state.advanceIds : [], advanceDeductions: kind === 'regular' ? state.advanceDeductions : [] };
       if (kind === 'advance') return { ...next, noSupply: false, serviceFrom: '', serviceTo: '' };
@@ -301,22 +237,19 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       return next;
     });
     setPeriodOpen(false);
-    touch();
   };
   const setRow = (index: number, patch: Partial<Row>): void => {
-    setRows((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
-    touch();
+    editRows((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
   };
   const move = (from: number, to: number): void => {
     if (to < 0 || to >= rows.length || from === to) return;
-    setRows((current) => {
+    editRows((current) => {
       const next = [...current];
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item as Row);
       return next;
     });
-    touch();
-    window.setTimeout(() => document.getElementById(`line-${to}-name`)?.focus(), 0);
+    focusAfterRender(() => document.getElementById(`line-${to}-name`)?.focus());
   };
 
   // `p` shows or hides the preview (not while typing, not in a dialog).
@@ -333,7 +266,6 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   }, [previewOn, setPreviewOn]);
 
   const validation = useQuery({ ...commandQuery('invoice.validate', { id }, 0), enabled: saveState === 'saved' || saveState === 'dirty' || saveState === 'saving' || saveState === 'invalid' });
-  const unsaved = version.current !== savedVersion.current;
   // A final invoice: the deductions an issue now would freeze and the amount still due (`advancePlan` of `invoice.get`, the server's own answer to the last save).
   // An ordinary invoice that deducts advance invoices in parts has the same plan.
   const deducting = doc.kind === 'regular' && (doc.advanceDeductions.length > 0 || header.advanceDeductions.length > 0);
@@ -356,10 +288,10 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     }
     const element = elementId === undefined ? null : (document.getElementById(elementId) ?? document.querySelector<HTMLElement>(`[data-field="${elementId}"]`));
     setPane('form');
-    window.setTimeout(() => {
+    focusAfterRender(() => {
       element?.scrollIntoView({ block: 'center' });
       element?.focus();
-    }, 0);
+    });
   };
 
   const errorCount = validation.data?.issues.filter((issue) => issue.severity === 'error').length ?? 0;
@@ -386,7 +318,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const discard = useMutation({
     mutationFn: () => callCommand('invoice.draft.discard', { id }),
     onSuccess: async () => {
-      savedVersion.current = version.current;
+      draft.settle();
       await client.invalidateQueries({ queryKey: ['command', 'invoice.list'] });
       await navigate({ to: '/invoices' });
     },
@@ -398,10 +330,10 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const gotoPanel = (): void => {
     const panel = document.getElementById('invoice-validation');
     setPane('form');
-    window.setTimeout(() => {
+    focusAfterRender(() => {
       panel?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       document.getElementById('validation-title')?.focus();
-    }, 0);
+    });
   };
   const recipient = recipientQuery.data?.contact;
   const issueIso = parseDateText(header.issueDate);
@@ -485,22 +417,19 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         onRowChange={setRow}
         onMoveRow={move}
         onDuplicateRow={(index, duplicated) => {
-          setRows((current) => {
+          editRows((current) => {
             const next = [...current];
             next.splice(index + 1, 0, duplicated);
             return next;
           });
-          touch();
-          window.setTimeout(() => document.getElementById(`line-${index + 1}-name`)?.focus(), 0);
+          focusAfterRender(() => document.getElementById(`line-${index + 1}-name`)?.focus());
         }}
         onRemoveRow={(index) => {
-          setRows((current) => current.filter((_, position) => position !== index));
-          touch();
+          editRows((current) => current.filter((_, position) => position !== index));
         }}
         onAddRow={() => {
-          setRows((current) => [...current, blankRow()]);
-          touch();
-          window.setTimeout(() => document.getElementById(`line-${rows.length}-name`)?.focus(), 0);
+          editRows((current) => [...current, blankRow()]);
+          focusAfterRender(() => document.getElementById(`line-${latest.current.rows.length - 1}-name`)?.focus());
         }}
         onDragStart={setDragFrom}
         onDropRow={(index) => {
@@ -628,7 +557,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           acknowledged={[...liveAcknowledged]}
           onClose={() => setIssueOpen(false)}
           onIssued={async () => {
-            savedVersion.current = version.current;
+            draft.settle();
             await client.invalidateQueries({ queryKey: ['command', 'invoice.get'] });
             await client.invalidateQueries({ queryKey: ['command', 'invoice.list'] });
             await client.invalidateQueries({ queryKey: ['command', 'number_sequence.list'] });
