@@ -251,6 +251,14 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
           disabled={disabled}
           onChange={(value) => onChange({ ...working, layout: withInfoBlock(layout, { arrangement: value === 'beside' || value === 'spread' ? value : 'above' }) })}
         />
+        <SelectInput
+          label={t('layouts.info.verticalAlign')}
+          value={layout.infoBlock?.verticalAlign ?? 'top'}
+          choices={(['top', 'bottom'] as const).map((value) => ({ value, label: t(`layouts.info.verticalAlign.${value}`) }))}
+          disabled={disabled}
+          onChange={(value) => onChange({ ...working, layout: withInfoBlock(layout, { verticalAlign: value === 'bottom' ? 'bottom' : 'top' }) })}
+        />
+        {layout.infoBlock?.verticalAlign === 'bottom' && infoFree === undefined && <p className="hint">{t('layouts.info.verticalAlign.inPlaceHint')}</p>}
         <BlockSizeInput block="infoBlock" name={t('layouts.size.block.infoBlock')} label={t('layouts.info.valueSize')} layout={layout} options={options} problems={problems} disabled={disabled} onChange={(next) => onChange({ ...working, layout: next })} />
         {layout.infoBlock?.arrangement !== 'spread' && (
           <PointSizeField

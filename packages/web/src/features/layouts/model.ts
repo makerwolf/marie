@@ -45,8 +45,11 @@ export interface Layout {
 }
 
 export type InfoArrangement = 'above' | 'beside' | 'spread';
+export type InfoVerticalAlign = 'top' | 'bottom';
 export interface InfoBlock {
   readonly arrangement?: InfoArrangement;
+  /** Absent: `top`. */
+  readonly verticalAlign?: InfoVerticalAlign;
   /** The size of the small caption in points as printed (`above` and `beside`); absent: it follows the size of the block. */
   readonly captionSizePt?: number;
   readonly free?: FreeFrame;
@@ -55,10 +58,10 @@ export interface InfoBlock {
 }
 
 /** The layout with a change of the information block; an object without any setting is left out, so a layout set back is the one it was. */
-export function withInfoBlock(layout: Layout, change: { arrangement?: InfoArrangement | undefined; captionSizePt?: number | undefined; free?: FreeFrame | undefined; buyerReference?: boolean | undefined }): Layout {
+export function withInfoBlock(layout: Layout, change: { arrangement?: InfoArrangement | undefined; captionSizePt?: number | undefined; free?: FreeFrame | undefined; buyerReference?: boolean | undefined; verticalAlign?: InfoVerticalAlign | undefined }): Layout {
   const { infoBlock, ...rest } = layout;
-  const { arrangement, captionSizePt, free, buyerReference, ...others } = { ...infoBlock, ...change };
-  const next: InfoBlock = { ...others, ...(buyerReference === false && { buyerReference }), ...(arrangement !== undefined && arrangement !== 'above' && { arrangement }), ...(captionSizePt !== undefined && { captionSizePt }), ...(free !== undefined && { free }) };
+  const { arrangement, captionSizePt, free, buyerReference, verticalAlign, ...others } = { ...infoBlock, ...change };
+  const next: InfoBlock = { ...others, ...(buyerReference === false && { buyerReference }), ...(arrangement !== undefined && arrangement !== 'above' && { arrangement }), ...(captionSizePt !== undefined && { captionSizePt }), ...(free !== undefined && { free }), ...(verticalAlign === 'bottom' && { verticalAlign }) };
   return Object.keys(next).length === 0 ? rest : { ...rest, infoBlock: next };
 }
 

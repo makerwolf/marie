@@ -134,9 +134,11 @@ export interface PageMetrics {
   readonly window: { readonly x: number; readonly width: number };
   readonly returnY: number;
   readonly recipientY: number;
+  /** The lower edge of the address field (the envelope window, `windowRectMm`). */
+  readonly addressFieldBottom: number;
   /** The title stands at this y at the earliest. */
   readonly titleMinY: number;
-  readonly info: { readonly x: number; readonly width: number; readonly arrangement: InfoArrangement; /** The size of the small caption in points as printed; absent: 7.5 times the scale of the block. */ readonly captionSizePt?: number | undefined; readonly free?: FreeFrameBox | undefined };
+  readonly info: { readonly x: number; readonly width: number; readonly arrangement: InfoArrangement; /** Present: the block sits at the bottom of its room. */ readonly verticalAlign?: 'bottom' | undefined; /** The size of the small caption in points as printed; absent: 7.5 times the scale of the block. */ readonly captionSizePt?: number | undefined; readonly free?: FreeFrameBox | undefined };
   readonly letterhead: {
     readonly logo: {
       readonly place: HorizontalPlace;
@@ -262,6 +264,7 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
     x: infoX,
     width: windowRight ? 120 * MM - left - 12 : right - infoX,
     arrangement: source.infoBlock?.arrangement ?? ('above' as const),
+    ...(source.infoBlock?.verticalAlign === 'bottom' && { verticalAlign: 'bottom' as const }),
     ...(source.infoBlock?.captionSizePt !== undefined && { captionSizePt: source.infoBlock.captionSizePt }),
     ...(source.infoBlock?.free !== undefined && { free: freeFrameBox(source.infoBlock.free) }),
   };
@@ -299,6 +302,7 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
     window,
     returnY,
     recipientY,
+    addressFieldBottom: (windowRectMm(source.addressField).yMm + windowRectMm(source.addressField).heightMm) * MM,
     titleMinY,
     info,
     letterhead: {
