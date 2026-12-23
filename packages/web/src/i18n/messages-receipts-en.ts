@@ -773,6 +773,8 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'bookPay.date.fixed.income': 'The date of the chosen bank movement. It is the booking date.',
   'bookPay.fx.amount': '{amount} will be settled: the open rest of the bank movement. You can change the rate for the VAT below.',
   'bookPay.fx.amount.income': '{amount} will be credited: the open rest of the bank movement. You can change the rate for the VAT below.',
+  'bookPay.fx.amount.charges': '{amount} will be settled: the open rest of the bank movement without the bank’s charges of {charges}. You can change the rate for the VAT below.',
+  'bookPay.fx.amount.charges.income': '{amount} will be credited: the open rest of the bank movement and the charges of {charges} the bank took off it. You can change the rate for the VAT below.',
   'bookPay.maybe': 'Some bank movements may fit this receipt. If one of them paid it, choose it above.',
   'bookPay.maybe.income': 'Some bank movements may fit this receipt. If one of them was the payment, choose it above.',
   'bookPay.hint.through': 'The movements of this account are imported through {date}, and none of them was chosen. It may be worth a search under "Search for another bank movement".',

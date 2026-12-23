@@ -529,6 +529,29 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(body).toMatchObject({ id: 't-usd', target: { receiptId: 'r-usd' } });
     expect(JSON.stringify(body)).not.toContain('amount');
   });
+
+  it('a movement whose text names the foreign amount is chosen beforehand and booked with the charges', async () => {
+    const usd = { ...receipt('r-usd', '2026-02-20', 'Example Shop', 'USD'), kind: 'invoice', paymentHints: {}, fx: null, grossTotal: 50_00, netTotal: 50_00, taxTotal: 0 };
+    const card = 'E-COMM 50,00 USD K1 20.02. 14:20 EXAMPLE SHOP SPESEN: 1,39 KURS: 1,25000';
+    const reasons = [{ code: 'foreign_amount_in_remittance', amount: 50_00, currency: 'USD', rate: '1.25000', converted: 40_00 }, { code: 'date_in_remittance', date: '2026-02-20' }, { code: 'date_distance', days: 3 }];
+    const suggestion = { transaction: movement('t-usd', { bookingDate: '2026-02-23', amount: -41_39, openAmount: -41_39, charges: 1_39, remittance: card }), step: 5, charges: 1_39, reasons, strong: true };
+    const api = mockApi(
+      routes(
+        {
+          'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [suggestion] })),
+          'POST /api/commands/fx_rate.find': () => ok({ rate: { currency: 'USD', date: '2026-02-20', source: 'ecb', rate: '1.25000000' } }),
+          'POST /api/commands/bank_transaction.match': () => ok(booked),
+          'POST /api/commands/journal.documents': () => ok(documents({ bankTransactions: [linked({ id: 't-usd', amount: -41_39, linkedAmount: -41_39, remittance: card })], bankAccounts: [bankPart({ amount: -41_39, linkedAmount: -41_39 })], movements: [{ accountId: 'a-fees', amount: 1_39 }] })),
+        },
+        BANK_SCOPES,
+        usd,
+      ),
+    );
+    const { dialog } = await openDialog('/receipts/r-usd');
+    expect(await within(dialog).findByTestId('payment-document')).toHaveTextContent(/40,00\s€/u);
+    expect(within(dialog).getByTestId('payment-part')).toHaveTextContent(/1,39\s€/u);
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toMatchObject({ id: 't-usd', target: { receiptId: 'r-usd', charges: { amount: 1_39 } } });
+  });
   describe('charges of the bank, and what the preview says about the payment', () => {
     const doc = { ...invoice, grossTotal: 138_00, netTotal: 115_00, taxTotal: 23_00 };
     const abroad = movement('t-c', { amount: -140_30, openAmount: -140_30, charges: 2_30, remittance: 'E-COMM 138,00 SPESEN: 2,30' });
