@@ -89,6 +89,12 @@ describe('charges of the bank', () => {
     expect(clearBest(answer({ suggestions: [first] }))?.transaction.id).toBe('t1');
   });
 
+  it('makes a movement that names the foreign amount the clearly best one', () => {
+    const first = { ...suggestion('t1', false), reasons: [{ code: 'foreign_amount_in_remittance' as const, amount: 50_00, currency: 'USD', rate: '1.25000', converted: 40_00 }, { code: 'date_distance' as const, days: 2 }] };
+    expect(clearBest(answer({ suggestions: [first] }))?.transaction.id).toBe('t1');
+    expect(chargesToSend({ openAmount: -41_39, charges: 1_39 }, { grossTotal: 50_00 }, true, true)).toBe(1_39);
+  });
+
   it('are booked when they fit beside the receipt, and never without the right', () => {
     expect(chargesToSend(debit, receipt, false, true)).toBe(2_30);
     expect(chargesToSend(debit, receipt, false, true, false)).toBeUndefined();

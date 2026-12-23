@@ -63,7 +63,7 @@ const dateKeyOf = (suggestion: MovementSuggestion): number => {
 };
 
 /**
- * The first suggestion, when it is clearly the best one: its amount is equal, no payment of several documents is on offer, and the next
+ * The first suggestion, when it is clearly the best one: its amount is equal (for a foreign-currency receipt: named in the movement's text), no payment of several documents is on offer, and the next
  * suggestion is of a later step or, at the same step, further away in its date (a tie is not clear). Without the receipt's number in
  * its text the date must also lie within `CLEAR_BEST_MAX_DAYS`; for a till receipt always within `CLEAR_BEST_TILL_MAX_DAYS`. Weaker than
  * "very likely": it is only chosen beforehand, the person still sees the draft before anything is booked.
@@ -71,7 +71,7 @@ const dateKeyOf = (suggestion: MovementSuggestion): number => {
 export function clearBest(answer: SuggestAnswer | undefined, tillReceipt = false): MovementSuggestion | undefined {
   const [first, second] = answer?.suggestions ?? [];
   if (first === undefined || answer === undefined || answer.collective.length > 0) return undefined;
-  if (!(first.reasons as ReadonlyArray<{ readonly code: string }>).some((reason) => reason.code === 'amount_equal' || reason.code === 'amount_equal_with_charges')) return undefined;
+  if (!(first.reasons as ReadonlyArray<{ readonly code: string }>).some((reason) => reason.code === 'amount_equal' || reason.code === 'amount_equal_with_charges' || reason.code === 'foreign_amount_in_remittance')) return undefined;
   const key = dateKeyOf(first);
   if (tillReceipt ? key > CLEAR_BEST_TILL_MAX_DAYS : first.step !== 1 && key > CLEAR_BEST_MAX_DAYS) return undefined;
   if (second !== undefined && second.step === first.step && dateKeyOf(second) <= key) return undefined;
