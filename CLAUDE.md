@@ -1871,7 +1871,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   swift test`); ad-hoc signed, no app icon (no images outside `docs/assets`); "Migration" of a production installation is `marie up`;
   the sentences were not read by the owner.
 
+- Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer column)"):
+  `footer.columnAlign` of a layout, left, centred or right per column, a select "Ausrichtung" in the section "Fußzeile"; absent means as
+  before (left in its place, the anchor side in a free frame), a chosen value wins in a free frame too. A right column set to the right that
+  reaches down to the page number moves the number below it; a right-aligned column in a free frame or a wide centred one can still meet
+  it. The footer text below the columns stays left; an older MARIE refuses a layout file with the field; issued documents keep their
+  footer. Not seen by eye, on a phone, in dark mode or in English; no e2e; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Alignment in the footer (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
+  Under "Einstellungen, Layouts", section "Fußzeile", set "Ausrichtung" per column (left, centred, right), look at the preview with
+  "PDF-Vorschau" on and off and at the page number beside a right-aligned right column, then "Übernehmen".
 
 - Menu bar helper (2026-12-23): `cd macos && ./build-app.sh`, open `macos/build/MARIE Helper.app` (move it to `/Applications` to keep it).
   The source folder is set already; under "Einstellungen…" enter the VM as `root@<vm>` with its address. Try Status, Start, Logs and Stopp of
