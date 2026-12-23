@@ -147,11 +147,11 @@ Zeitraum, Richtung und Betrag gelten zusammen mit Stand und Suche; sie stehen in
 (statt „Nichts offen“). Über der Liste stehen die Vorschläge für private Zahlungen und wiederkehrende Belege (siehe unten).
 
 Eine Bewegung öffnet sich auf breiten Bildschirmen als Seitenfenster neben der Liste, auf schmalen als eigene
-Seite (**Zurück zur Liste**). Sie zeigt **Angaben der Bank** (Betrag, Buchungsdatum, Valuta, Gegenpartei, IBAN,
-Verwendungszweck, Ende-zu-Ende-Referenz, Bankreferenz, Bankkonto). Der Text kommt von Dritten und wird nur als
-Text dargestellt. Bei einer Sammelbuchung der Bank stehen die Einzelposten darunter. Unter **Verknüpfte Buchungen**
-stehen die Buchungen dieser Bewegung mit Stand (**Entwurf**, **Gebucht**, **Storniert**) und Betrag, mit Links zur
-Buchung, Rechnung oder zum Beleg.
+Seite (**Zurück zur Liste**). Sie zeigt **Angaben der Bank**: Betrag (dazu **Zugeordnet** und **Noch offen**, sobald etwas
+zugeordnet ist), Buchungsdatum, Gegenpartei und Verwendungszweck. Valuta, IBAN, Ende-zu-Ende-Referenz, Bankreferenz und
+Bankkonto stehen zugeklappt unter **Alle Angaben**. Der Text kommt von Dritten und wird nur als Text dargestellt. Bei einer
+Sammelbuchung der Bank stehen die Einzelposten darunter. Unter **Verknüpfte Buchungen** stehen die Buchungen dieser Bewegung
+mit Stand (**Entwurf**, **Gebucht**, **Storniert**) und Betrag, mit Links zur Buchung, Rechnung oder zum Beleg.
 
 ### Die Liste sortieren
 
@@ -166,12 +166,26 @@ Wechsel des Kontos oder des Stands und beim Filtern und Suchen erhalten.
 
 ## Eine Bewegung zuordnen
 
-Für eine **Offene** Bewegung zeigt das Seitenfenster in dieser Reihenfolge: ganz oben, direkt unter der Kopfzeile,
-**Schon gebucht: passt sehr wahrscheinlich**, **Passt sehr wahrscheinlich** oder **Sammelzahlung: passt sehr wahrscheinlich** (falls MARIE einen solchen Treffer sieht), dann die Angaben der Bank, die
-verknüpften Buchungen (der Abschnitt fehlt, solange nichts verknüpft ist), den Vorschlag für einen wiederkehrenden
-Beleg, **Schon vorhandene Buchungen** (falls es welche mit gleichem Betrag gibt), die **Vorschläge**, **Nur einen Teil
-zuordnen**, die Suche nach einer Rechnung oder einem Beleg, **Mit vorhandener Buchung verknüpfen**, die Verrechnung, das Guthaben des Kunden und das Buchen ohne Beleg. Danach folgen die Rückfragen und zuletzt das
-Beiseitelegen. Bei jedem anderen Stand der Bewegung stehen die Rückfragen gleich nach den verknüpften Buchungen.
+Für eine **Offene** Bewegung zeigt das Seitenfenster in dieser Reihenfolge: ganz oben, direkt unter der Kopfzeile, die
+Schaltflächen zum **schnellen Buchen** (siehe unten), dann **Schon gebucht: passt sehr wahrscheinlich**, **Passt sehr
+wahrscheinlich** oder **Sammelzahlung: passt sehr wahrscheinlich** (falls MARIE einen solchen Treffer sieht), dann die Angaben
+der Bank, die verknüpften Buchungen (der Abschnitt fehlt, solange nichts verknüpft ist), den Vorschlag für einen
+wiederkehrenden Beleg, **Schon vorhandene Buchungen** (falls es welche mit gleichem Betrag gibt), die **Vorschläge**, die Suche
+nach einer Rechnung oder einem Beleg und das Buchen ohne Beleg. Darunter liegt zugeklappt **Weitere Möglichkeiten** mit den
+seltenen Wegen: **Nur einen Teil zuordnen**, **Mit vorhandener Buchung verknüpfen**, die Verrechnung, das Guthaben des Kunden
+und das Beiseitelegen. Der Bereich ist von selbst offen, wenn MARIE darin eine Verrechnung vorschlägt. Zuletzt folgen die
+Rückfragen. Bei jedem anderen Stand der Bewegung stehen die Rückfragen gleich nach den verknüpften Buchungen.
+
+### Schnell buchen
+
+Für Bewegungen ohne Beleg stehen oben vier Schaltflächen:
+
+- **Als Privatentnahme buchen** (Ausgang) oder **Als Privateinlage buchen** (Eingang): bucht den offenen Betrag gegen das
+  Privatkonto und setzt die Buchung gleich fest, mit einem Klick. Lehnt MARIE das Festsetzen ab (zum Beispiel wegen eines
+  eingereichten Zeitraums), bleibt der Entwurf stehen und die Seite nennt den Grund. Die Schaltfläche gibt es nur mit den
+  Rechten, Buchungen zu bearbeiten und zu buchen.
+- **Umbuchung**, **Finanzamt** und **Ohne Beleg (Kategorie)**: öffnen **Ohne Beleg buchen** mit dieser Art. Dort prüfen Sie
+  die Angaben und legen den Entwurf an.
 
 ### Schon gebucht: mit einer vorhandenen Buchung verknüpfen
 
@@ -182,7 +196,7 @@ importiert war, ist die Bewegung danach noch offen. Buchen Sie sie nicht noch ei
   Regeln wie unten sehr wahrscheinlich passt. Sie nennt Nummer, Datum, Text, Dokumente, Betrag und Gründe. Sie geht den
   anderen Karten vor, außer ein Beleg oder eine Rechnung passt besser (über die Nummer oder mit näherem Datum).
 - **Schon vorhandene Buchungen**: weitere Buchungen mit gleichem Betrag, höchstens 90 Tage von der Bewegung entfernt.
-- **Mit vorhandener Buchung verknüpfen** (zugeklappt, unter der Suche nach Belegen): Suche nach Text, Nummer, Name oder
+- **Mit vorhandener Buchung verknüpfen** (zugeklappt, unter **Weitere Möglichkeiten**): Suche nach Text, Nummer, Name oder
   Betrag ohne zeitliche Grenze.
 
 **Verknüpfen** macht keine neue Buchung; die vorhandene behält ihr Datum, auch wenn die Bank einen anderen Tag nennt. Bei
@@ -256,10 +270,10 @@ Weicht der Betrag eines Ausgabenbelegs nur um bis zu 0,10 € ab, steht er zulet
 (siehe [belege.md](belege.md#die-bank-hat-einen-anderen-betrag-abgebucht)).
 
 1. Prüfen Sie Vorschlag und Gründe.
-2. Nur bei einer Rechnung und einer Teilzahlung (selten): Öffnen Sie unter den Vorschlägen **Nur einen Teil
+2. Nur bei einer Rechnung und einer Teilzahlung (selten): Öffnen Sie unter **Weitere Möglichkeiten** **Nur einen Teil
    zuordnen** und tragen Sie unter **Teilzahlung (optional)** den Betrag ein. Er gilt für die Vorschläge und die
    Suche, nicht für die Karte ganz oben. Leer bedeutet: der kleinere Betrag aus dem Rest der Bewegung und dem
-   offenen Betrag der Rechnung. Ein Beleg wird immer ganz gebucht. Schließen Sie den Bereich wieder, ist der
+   offenen Betrag der Rechnung. Ein Beleg wird immer ganz gebucht. Schließen Sie den Bereich (oder **Weitere Möglichkeiten**) wieder, ist der
    Betrag gelöscht, damit er nie unbemerkt wirkt.
 3. Klicken Sie auf **Zuordnen**.
 
@@ -319,7 +333,7 @@ den offenen Betrag der Rechnung (eine Rechnung wird nie überzahlt), der Rest bl
 
 1. **Als Einnahme behalten.** Unter **Ohne Beleg buchen** wählen Sie **Ausgabe oder Einnahme in einer Kategorie**
    (siehe oben). Der Rest ist eine gewöhnliche Einnahme mit Umsatzsteuer, die mit dem Zahlungseingang geschuldet ist.
-2. **Als Guthaben des Kunden für spätere Arbeit.** Unter **Guthaben des Kunden** wählen Sie **Guthaben des Kunden
+2. **Als Guthaben des Kunden für spätere Arbeit.** Unter **Weitere Möglichkeiten**, **Guthaben des Kunden**, wählen Sie **Guthaben des Kunden
    anlegen**. MARIE stellt nichts von selbst aus: Es entsteht der **Entwurf einer Anzahlungsrechnung** über genau den
    offenen Rest (Bruttobetrag, Zeile „Guthaben aus Überzahlung“, kein Leistungszeitpunkt vereinbart), und der
    Rechnungseditor öffnet sich. Im Dialog stehen:
@@ -344,7 +358,7 @@ richtig sind, hat noch keine Steuerberatung bestätigt (Q-75).
 ## Beiseitelegen und wieder aufnehmen
 
 Eine Bewegung, die nicht gebucht werden soll (eine private Zahlung, die anderswo erledigt ist, oder ein
-Duplikat), legen Sie mit **Beiseitelegen …** beiseite. Die **Begründung** ist Pflicht. Die Bewegung bleibt
+Duplikat), legen Sie mit **Beiseitelegen …** beiseite (bei einer offenen Bewegung unter **Weitere Möglichkeiten**). Die **Begründung** ist Pflicht. Die Bewegung bleibt
 gespeichert und ist nicht mehr offen. In der Bewegung steht dann **Beiseitegelegt** mit Begründung; **Wieder
 aufnehmen** macht sie wieder offen. Beiseitelegen geht nur, solange keine zählende Buchung verknüpft ist.
 
@@ -425,7 +439,8 @@ Tragen Sie unter **Meine Firma** (**Private IBANs**, siehe [einstellungen.md](ei
 Konten ein, markiert die Liste offene Bewegungen von oder zu einer dieser IBANs mit **Vorschlag: Privatentnahme**
 (Geld ging hinaus) oder **Vorschlag: Privateinlage** (Geld kam herein). Die Schaltfläche **Alle Privatvorschläge
 übernehmen (n)** bucht jede davon als Entwurf gegen das Privatkonto. Gebucht wird erst, wenn Sie den Entwurf
-buchen. Einzeln bestätigen Sie über **Ohne Beleg buchen**, Art **Privat**. Mehr dazu steht in
+buchen. Einzeln bestätigen Sie in der Bewegung mit **Als Privatentnahme buchen** oder **Als Privateinlage buchen**, was
+gleich bucht. Mehr dazu steht in
 [privat.md](privat.md).
 
 ## Vorschläge für wiederkehrende Belege
@@ -457,8 +472,8 @@ Manchmal erklärt eine Bewegung mehrere Dokumente zugleich. Das heißt Verrechnu
 
 So gehen Sie vor:
 
-1. Öffnen Sie die Bewegung und wählen Sie unter "Mit mehreren Teilen erklären" die Schaltfläche "Teile
-   festlegen".
+1. Öffnen Sie die Bewegung, darin "Weitere Möglichkeiten", und wählen Sie unter "Mit mehreren Teilen erklären" die
+   Schaltfläche "Teile festlegen".
 2. Suchen Sie Rechnungen und Belege nach Nummer oder Name. Haken Sie an, was dazugehört (mit "Alle … angezeigten
    Treffer auswählen" auch viele auf einmal), und wählen Sie "Ausgewählte hinzufügen". Die Suche zeigt offene Rechnungen
    und bereite Belege beider Richtungen.

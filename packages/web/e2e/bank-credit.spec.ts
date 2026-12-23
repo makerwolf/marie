@@ -62,6 +62,13 @@ test.afterAll(async () => {
   await harness.stop();
 });
 
+/** Opens "Weitere Möglichkeiten" of the transaction panel as a person would; a proposal inside has opened it already. */
+async function openMore(target: Page): Promise<void> {
+  const more = target.getByTestId('bank-more');
+  await expect(more).toBeVisible();
+  if ((await more.getAttribute('open')) === null) await more.locator(':scope > summary').click();
+}
+
 test('170,00 arrive for an invoice of 120,00: matched to it, 50,00 stay open', async () => {
   await page.goto('/bank');
   await page.getByTestId('statement-input').setInputFiles({ name: 'Auszug.xml', mimeType: 'application/xml', buffer: camt({ amount: '170.00', date: '2026-03-05', name: 'Beispiel Kunde GmbH', text: `Rechnung ${numbers['invoice']} Beratung`, reference: 'C1' }) });
@@ -79,6 +86,7 @@ test('170,00 arrive for an invoice of 120,00: matched to it, 50,00 stay open', a
 });
 
 test('"Guthaben des Kunden": the draft of an advance invoice over 50,00 for the same customer opens in the editor', async () => {
+  await openMore(page);
   const section = page.getByTestId('customer-credit');
   await section.scrollIntoViewIfNeeded();
   await captureScreen(page, '127-bank-credit-offer', { fullPage: false, accessibility: false });
