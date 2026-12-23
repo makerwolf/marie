@@ -255,6 +255,7 @@ Eingabe:
   sourceId: string;
   sourceNumber?: string;
   sourceFingerprint?: string;
+  personKept?: boolean;
 }
 ```
 

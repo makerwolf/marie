@@ -9,10 +9,12 @@ Was diese Befehle in der Anwendung tun, steht unter [Umstieg von sevdesk](../imp
 | [`import_draft.account_mapping`](#import_draftaccount_mapping) | `import:read` | `read` |
 | [`import_draft.account_mapping_context`](#import_draftaccount_mapping_context) | `import:read` | `read` |
 | [`import_draft.account_mapping_positions`](#import_draftaccount_mapping_positions) | `import:read` | `read` |
+| [`import_draft.add_contact_persons`](#import_draftadd_contact_persons) | `import:write` | `irreversible` |
 | [`import_draft.archive_invoices`](#import_draftarchive_invoices) | `import:write` | `irreversible` |
 | [`import_draft.bank_mapping`](#import_draftbank_mapping) | `import:read` | `read` |
 | [`import_draft.cancel_fetch`](#import_draftcancel_fetch) | `import:write` | `draft` |
 | [`import_draft.company_proposal`](#import_draftcompany_proposal) | `import:read` | `read` |
+| [`import_draft.contact_persons`](#import_draftcontact_persons) | `contacts:read` | `read` |
 | [`import_draft.decide`](#import_draftdecide) | `import:write` | `draft` |
 | [`import_draft.fetch_company_proposal`](#import_draftfetch_company_proposal) | `import:write` | `draft` |
 | [`import_draft.fetch_export`](#import_draftfetch_export) | `import:write` | `draft` |
@@ -217,6 +219,35 @@ Eingabe:
 
 </details>
 
+## import_draft.add_contact_persons
+
+Add to the contacts an earlier import made what the export of the draft holds beyond them (ADR-0071): persons of an organisation as its contact persons, further e-mail addresses and telephone numbers as entries without a name, and the address for e-invoices and the buyer reference where the contact has none. Changes nothing else and archives nothing; running it again adds only what is missing. Refused while the seal of the export does not hold and, without `allowUnsealed`, for an export without a manifest.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `import:write` | `irreversible` (nicht umkehrbar) | – |
+
+Eingabe:
+
+```ts
+{
+  allowUnsealed?: boolean;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  persons: number;
+  addresses: number;
+  eInvoiceAddresses: number;
+  buyerReferences: number;
+}
+```
+
+</details>
+
 ## import_draft.archive_invoices
 
 Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries, missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed) and what the asset register of the old system says about the asset proposals of receipts imported before (ADR-0028 slice 4; replaced while no asset was taken over): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing.
@@ -355,6 +386,43 @@ Record<string, unknown>
   available: boolean;
   code: string | null;
   exportName: string | null;
+}
+```
+
+</details>
+
+## import_draft.contact_persons
+
+For an import that was run before (ADR-0071): what `import_draft.add_contact_persons` would add to the contacts earlier runs made, as counts, and the separate contacts of earlier runs that are persons of an organisation and are a contact person of it by now, each with whether a document or the invoice archive names it (one that nothing names can be archived with contact.archive). Read-only.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `contacts:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+Record<string, unknown>
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  missing: {
+    persons: number;
+    addresses: number;
+    eInvoiceAddresses: number;
+    buyerReferences: number;
+  };
+  standalone: {
+    contactId: string;
+    name: string;
+    organisationId: string;
+    organisationName: string;
+    usedByDocument: boolean;
+    usedByArchive: boolean;
+  }[];
 }
 ```
 

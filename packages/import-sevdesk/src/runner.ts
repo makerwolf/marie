@@ -19,6 +19,7 @@ import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { applyInvoiceArchive, entryRefKey } from './runner-archive.js';
 import { fillAssetDetails } from './runner-assets.js';
+import { addContactDetailsInBatches, contactDetailTargets } from './runner-contact-persons.js';
 import { fillTitles } from './runner-titles.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
 import { applyDraftVouchers } from './runner-drafts.js';
@@ -422,12 +423,12 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     const knownContacts = known.get('contact') as Map<string, string>;
     /** The contact of MARIE per source id, for the invoices (those an earlier run made and those this run makes). */
     const contactIds = new Map<string, string>(knownContacts);
-    for (const contact of plan.contacts) {
+    const importContact = async (contact: ImportPlan['contacts'][number]): Promise<void> => {
       if (knownContacts.has(contact.sourceId)) {
         counts.contacts.existing += 1;
         const earlier = fingerprints.get(`contact:${contact.sourceId}`);
         if (earlier !== null && earlier !== undefined && earlier !== contact.fingerprint) problems.add('contact_source_changed', 'contact');
-        continue;
+        return;
       }
       try {
         const output = await call('contact.import', {
@@ -447,6 +448,10 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
           phone: contact.phone,
           vatId: contact.vatId,
           defaultPaymentDays: contact.defaultPaymentDays,
+          eInvoiceAddress: contact.eInvoiceAddress,
+          buyerReference: contact.buyerReference,
+          // a person of an organisation that stays a contact: remembered, so that no later run makes it a contact person too
+          ...(contact.organisationSourceId !== null && !contact.becomesPerson && { personKept: true }),
         });
         counts.contacts[output['created'] === true ? 'created' : 'existing'] += 1;
         contactIds.set(contact.sourceId, (output['contact'] as { id: string }).id);
@@ -455,7 +460,16 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         if (!(error instanceof Refused)) throw error;
         problems.add(rejectedReason(error.code), 'contact');
       }
+    };
+    for (const contact of plan.contacts) if (!contact.becomesPerson) await importContact(contact);
+    // a person whose organisation did not come in (its import was refused) is a contact of its own after all
+    for (const contact of plan.contacts) {
+      if (!contact.becomesPerson || (contact.organisationSourceId !== null && contactIds.has(contact.organisationSourceId))) continue;
+      if (!knownContacts.has(contact.sourceId)) problems.add('contact_person_kept_no_organisation', 'contact');
+      await importContact(contact);
     }
+    // persons of organisations and further addresses; what is there already is left out (a second run adds nothing)
+    const contactDetails = await addContactDetailsInBatches(contactDetailTargets(plan, contactIds, { fields: false }), call);
     log(`contacts: ${counts.contacts.created} created, ${counts.contacts.existing} already there`);
 
     // the items (the parts of the export), whatever the years: ordinary items, before the invoices, whose lines point at them. Like the contacts:
@@ -576,6 +590,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       receipts: counts.receipts,
       entries: counts.entries,
       contacts: counts.contacts,
+      ...(contactDetails !== undefined && { contactDetails }),
       items: counts.items,
       receiptsWithFileStored: filesStored,
       accountsArchived: archived,
@@ -618,6 +633,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     receipts: summary.receipts,
     entries: summary.entries,
     contacts: summary.contacts,
+    ...(summary.contactDetails !== undefined && { contactDetails: summary.contactDetails }),
     items: summary.items,
     filesStored: summary.receiptsWithFileStored,
     accountsArchived: summary.accountsArchived,

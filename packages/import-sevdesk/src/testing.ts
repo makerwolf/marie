@@ -66,6 +66,8 @@ export interface SyntheticExport {
   readonly files: Map<string, Uint8Array>;
   /** The record of `/SevClient` (company data of the account); `writeExport` writes `undocumented_SevClient.json` when it is set. */
   sevClient?: Record<string, unknown>;
+  /** The kinds of communication ways (`communicationWayKeys.json`); absent or empty: the export has none. */
+  readonly communicationWayKeys?: unknown[];
 }
 
 /**
@@ -111,6 +113,8 @@ const taxOf = (net: number, rate: number): number => Math.round((net * rate) / 1
 export class ExportBuilder {
   readonly resources = Object.fromEntries(Object.keys(RESOURCE_FILES).map((name) => [name, [] as unknown[]])) as Record<ResourceName, unknown[]>;
   readonly files = new Map<string, Uint8Array>();
+  readonly communicationWayKeys: unknown[] = [];
+  #way = 0;
   #position = 0;
   #log = 0;
 
@@ -317,6 +321,7 @@ export class ExportBuilder {
     readonly phone?: string;
     readonly timeToPay?: number;
     readonly noAddress?: boolean;
+    readonly buyerReference?: string;
   }): this {
     const named = spec.name === undefined ? 'Corge Kunde GmbH' : spec.name;
     this.resources.contacts.push({
@@ -327,11 +332,33 @@ export class ExportBuilder {
       customerNumber: spec.customerNumber ?? 'KD-4711',
       vatNumber: spec.vatNumber ?? 'ATU11223344',
       ...(spec.timeToPay !== undefined && { defaultTimeToPay: String(spec.timeToPay) }),
+      ...(spec.buyerReference !== undefined && { buyerReference: spec.buyerReference }),
       futureField: 1,
     });
     if (spec.noAddress !== true) this.resources.contactAddresses.push({ id: String(50000 + spec.id), objectName: 'ContactAddress', contact: ref(spec.id, 'Contact'), street: spec.street ?? 'Grault Strasse 7', zip: spec.zip ?? '1010', city: spec.city ?? 'Wien', country: ref(1, 'StaticCountry') });
     if (spec.email !== undefined) this.resources.communicationWays.push({ id: String(60000 + spec.id), objectName: 'CommunicationWay', contact: ref(spec.id, 'Contact'), type: 'EMAIL', value: spec.email, main: '1' });
     if (spec.phone !== undefined) this.resources.communicationWays.push({ id: String(65000 + spec.id), objectName: 'CommunicationWay', contact: ref(spec.id, 'Contact'), type: 'PHONE', value: spec.phone, main: '1' });
+    return this;
+  }
+
+  /** A kind of communication way, as the public description of the old system names them. */
+  wayKey(id: number, name: string, translationCode: string): this {
+    this.communicationWayKeys.push({ id: String(id), objectName: 'CommunicationWayKey', name, translationCode });
+    return this;
+  }
+
+  /** A further communication way of a contact. Its id is above those `contact` makes. */
+  way(contact: number, spec: { readonly type: 'EMAIL' | 'PHONE' | 'MOBILE' | 'WEB'; readonly value: string; readonly key?: number; readonly main?: boolean }): this {
+    this.#way += 1;
+    this.resources.communicationWays.push({
+      id: String(70000 + this.#way),
+      objectName: 'CommunicationWay',
+      contact: ref(contact, 'Contact'),
+      type: spec.type,
+      value: spec.value,
+      main: spec.main === true ? '1' : '0',
+      ...(spec.key !== undefined && { key: ref(spec.key, 'CommunicationWayKey') }),
+    });
     return this;
   }
 
@@ -522,7 +549,7 @@ export class ExportBuilder {
   }
 
   build(): SyntheticExport {
-    return { resources: this.resources, files: this.files };
+    return { resources: this.resources, files: this.files, communicationWayKeys: this.communicationWayKeys };
   }
 }
 
@@ -709,6 +736,8 @@ export async function writeExport(directory: string, exported: SyntheticExport):
     await writeFile(join(directory, file), JSON.stringify({ total: rows.length, objects: rows }));
   }
   if (exported.sevClient !== undefined) await writeFile(join(directory, 'undocumented_SevClient.json'), JSON.stringify({ total: 1, objects: [exported.sevClient] }));
+  const keys = exported.communicationWayKeys ?? [];
+  if (keys.length > 0) await writeFile(join(directory, 'communicationWayKeys.json'), JSON.stringify({ total: keys.length, objects: keys }));
   for (const [name, bytes] of exported.files) await writeFile(join(directory, 'files', name), bytes);
   await writeManifestFor(directory);
 }
@@ -801,7 +830,8 @@ export function toExportData(exported: SyntheticExport): ExportData {
     const order = /^order-([^.]+)\./.exec(name);
     if (order?.[1] !== undefined) orderFiles.set(order[1], name);
   }
-  return { rows: exported.resources, missing: [], unreadable: [], voucherFiles, invoiceFiles, orderFiles };
+  const keys = exported.communicationWayKeys ?? [];
+  return { rows: exported.resources, missing: [], unreadable: [], voucherFiles, invoiceFiles, orderFiles, ...(keys.length > 0 && { extras: { keptOnly: {}, communicationWayKeys: keys } }) };
 }
 
 export function fileChecksOf(exported: SyntheticExport, maxBytes = 20 * 1024 * 1024): Map<string, FileCheck> {

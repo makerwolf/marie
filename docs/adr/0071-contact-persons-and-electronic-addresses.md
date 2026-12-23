@@ -1,6 +1,6 @@
 # ADR-0071: A company has contact persons, and a contact has an address for e-invoices
 
-- Status: accepted; slices 1 to 3 built (2026-12-23), slice 4 (the import) is open.
+- Status: accepted and built (2026-12-23, four slices).
 - Decided by: the owner asked for persons that belong to a company, each
   with an e-mail address of their own, and for what e-invoices need of them
   (2026-12-23) and, after reading the proposal, for slice 1 to be built
@@ -348,3 +348,45 @@ Limits:
   width), not with a screen reader, on a real phone or in English; no mail
   was sent through a real mail server. The sentences were not read by the
   owner.
+
+## As built (2026-12-23, slice 4)
+
+Migration 0117: an external reference may point to a `contact_person` (the
+entry an import made) and to a `contact_person_kept` (a person of an
+organization that stayed a contact, so that no later run makes an entry of
+it). The plan turns a person with `parent` into a contact person of its
+organization unless an invoice, an estimate or an archived invoice names
+it or the organization does not come in; further e-mail addresses and
+telephone numbers become entries without a name, labelled with the name
+the key table of the export gives their kind ("Weitere Adresse" without
+one); an e-mail address of a kind whose name or code says invoice becomes
+the address for e-invoices; `buyerReference` of the old contact is taken.
+The report counts all of it. Catch-up on the step "Import starten":
+`import_draft.contact_persons` and `import_draft.add_contact_persons`
+(over `import.contact_details_missing` and `import.add_contact_details`),
+with the list of persons that earlier runs made contacts of their own and
+"Archivieren" for those no document names.
+
+Limits:
+
+- `communicationWayKeys.json`, the `key` of a communication way and
+  `buyerReference` of a contact are known from the public API description
+  of the old system only; no real export was read for them, and the
+  catch-up never ran with one. An export fetched before may lack the key
+  table (then every further address is "Weitere Adresse" and none is the
+  address for e-invoices) until it is fetched again.
+- The kind for invoices and fax are recognised by words in the key's name
+  or code ("rechnung", "invoic", "fax"), in German and English only.
+- The old system has no function or department of a person: an entry of a
+  person has a name, an e-mail address and a telephone number. The further
+  addresses of a person that becomes an entry are left out (counted).
+- A later ordinary run adds missing entries too, but sets the address for
+  e-invoices and the reference only through the catch-up, and only where
+  the contact has none.
+- An entry made by hand with the name of the person counts as that person.
+- "Named" means invoices, estimates and the archive of invoices; a receipt
+  and a series hold no contact. The catch-up archives nothing, and
+  archiving a contact from its list asks no question.
+- The list command needs `contacts:read`, since it returns names.
+- No e2e of the catch-up and no screenshot of its block; the sentences were
+  not read by the owner.

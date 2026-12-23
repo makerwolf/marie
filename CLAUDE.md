@@ -1836,8 +1836,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   switches); BT-49, BT-10, BG-9 and BG-6 in the XML; two advisory warnings for business customers in Germany; `contact_person.delete` refused
   for a person a document names. Slice 3 (the same day, no migration, its own "As built"): `document.send.defaults` proposes `to` and `cc`
   from the address for e-invoices, the marked persons and the document's person and returns `choices`; the send dialog offers them. A person
-  archived or without an address is never proposed, also not with the address frozen at the issue. Open: slice 4 (import and catch-up) and
-  point 4 of "For the owner" in the ADR (points 2 and 3 were built as proposed, without the owner's answer). BT-49 is now written for every new invoice whose contact has an e-mail address; no e2e
+  archived or without an address is never proposed, also not with the address frozen at the issue. Slice 4 (the same day, migration 0117,
+  its own "As built"): the import turns a person below an organization into its contact person (not when an invoice, estimate or archived
+  invoice names it), further addresses into entries, the invoice address into `eInvoiceAddress`; catch-up "Ansprechpersonen nachholen"
+  (`import_draft.contact_persons`, `import_draft.add_contact_persons`). The key table of communication ways and `buyerReference` are known
+  from the public API description only: never run with a real export, and an export fetched before may lack the key table. Open: point 4
+  of "For the owner" in the ADR (points 2 and 3 were built as proposed, without the owner's answer). BT-49 is now written for every new invoice whose contact has an e-mail address; no e2e
   of an estimate with a person; the reader was not tried with the new blocks; `contact.update` without the new fields clears them; only `EM` addresses are checked; the BMF letters were read from
   mirrors and BT-49 as mandatory in XRechnung was not found in the rule files; seen in e2e screenshots (German, light), the sentences were not
   read by the owner.
@@ -1867,7 +1871,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Wofür ist dieser Beleg?" after the upload. Say whether the income area is too large or too small and whether a hint for several files at
   once is missed.
 
-- Contact persons (ADR-0071, 2026-12-23): `pnpm db:migrate` (migrations 0115 and 0116), `pnpm web:build`, restart the server; the VM:
+- Contact persons (ADR-0071, 2026-12-23): `pnpm db:migrate` (migrations 0115 to 0117), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open a company under "Kontakte", add a person and a department under "Ansprechpersonen", fill "Adresse für
   E-Rechnungen" and "Referenz des Kunden", and search the list for the person's name. Read the sentences. Decide points 2 to 4 of "For the
   owner" in the ADR (who receives an invoice by default, "z. Hd." and "Ihre Referenz" printed by default, XRechnung as a format). Slice 2:
@@ -1875,7 +1879,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   on an invoice draft and on an estimate draft, look at the preview and at the two switches of the layout, issue a test invoice on the local
   server and open its XML; a draft for a German business customer without the address or the reference should show the two notes. Slice 3:
   open "Senden" on an issued invoice and on an estimate of a contact with an address for e-invoices and persons, read the sentence under
-  the recipients and add an address with the buttons; say whether the invoice should rather go to the person first.
+  the recipients and add an address with the buttons; say whether the invoice should rather go to the person first. Slice 4 (migration
+  0117): under "Einstellungen, Import aus dem alten System", step "Import starten", press "Ansprechpersonen nachholen" (fetch the export
+  again before, so that it holds the kinds of the addresses); look at a company that had persons in sevdesk, at the labels of the further
+  addresses and at the list of persons that are still contacts of their own, and archive those you do not need. Say what the labels read
+  and whether an address for e-invoices was recognised.
 
 - The bank connection behind a button (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. On "Bank" press "Verbindung zur Bank" twice and "Jetzt abrufen" beside it (the result should stand

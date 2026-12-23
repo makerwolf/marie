@@ -18,7 +18,7 @@ import {
 } from '@marie/core';
 import { NO_INVOICING, OutsideKnowledgeError, type CountryModule, type SourceRef } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore } from '@marie/files';
-import { ARCHIVED_INVOICE_STORE, createInMemoryArchive, registerArchiveCommands, CONTACT_STORE, registerContactImportCommands, registerMasterDataCommands } from '@marie/invoicing';
+import { ARCHIVED_INVOICE_STORE, createInMemoryArchive, registerArchiveCommands, CONTACT_STORE, DOCUMENT_STORE, registerContactImportCommands, registerMasterDataCommands } from '@marie/invoicing';
 import {
   FILING_STORE,
   InMemoryFilingRepository,
@@ -37,7 +37,7 @@ import {
 } from '@marie/ledger';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
-import { inMemoryContactStore, toyContactChecks, toyIdentifiers } from './contact-testing.js';
+import { inMemoryInvoicing, toyContactChecks, toyIdentifiers } from './contact-testing.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, type RunnerPorts } from './runner.js';
@@ -85,7 +85,7 @@ function setup() {
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
   const archive = createInMemoryArchive();
-  const contacts = inMemoryContactStore();
+  const { contacts, documents } = inMemoryInvoicing();
   const audit = new InMemoryAuditLog();
   const unitOfWork: UnitOfWork = {
     run: (_context, work) =>
@@ -100,6 +100,7 @@ function setup() {
           [RECEIPT_STORE, receipts],
           [IMPORT_STORE, imports],
           [CONTACT_STORE, contacts],
+          [DOCUMENT_STORE, documents],
           [ARCHIVED_INVOICE_STORE, archive],
           [FILE_STORE, new InMemoryFileStore()],
           [FILE_ACCESS_LOG, new InMemoryFileAccessLog()],
@@ -155,11 +156,12 @@ describe('the first run', () => {
     const exported = syntheticExport();
     const log: string[] = [];
     const applied = await applyPlan(planOf(exported), portsOf(env, exported), { log: (line) => log.push(line) });
-    expect(applied.contacts).toEqual({ created: 5, existing: 0 });
-    expect(log.filter((line) => line.startsWith('contacts:'))).toEqual(['contacts: 5 created, 0 already there']);
+    expect(applied.contacts).toEqual({ created: 4, existing: 0 });
+    expect(applied.contactDetails).toEqual({ persons: 1, addresses: 0, eInvoiceAddresses: 0, buyerReferences: 0 });
+    expect(log.filter((line) => line.startsWith('contacts:'))).toEqual(['contacts: 4 created, 0 already there']);
 
     const all = await contactsOf(env);
-    expect(all.map((contact) => contact['name']).sort()).toEqual(['Quark Einzel e.U.', 'Quark Zwilling OG', 'Quark Zwilling OG', 'Thud Handels GmbH', 'Wibble Zork']);
+    expect(all.map((contact) => contact['name']).sort()).toEqual(['Quark Einzel e.U.', 'Quark Zwilling OG', 'Quark Zwilling OG', 'Thud Handels GmbH']);
     const organisation = await named(env, 'Thud Handels GmbH');
     expect(organisation).toMatchObject({
       kind: 'company',
@@ -178,19 +180,19 @@ describe('the first run', () => {
       isSupplier: false,
       archivedAt: null,
     });
-    // the person is a contact of its own; the contact whose VAT number the check refused has none
-    expect(await named(env, 'Wibble Zork')).toMatchObject({ kind: 'person', isBusiness: false, vatId: null });
+    // the person is a contact person of its organisation; the contact whose VAT number the check refused has none
+    expect((await call(env, 'contact.get', { id: organisation['id'] }))['persons']).toMatchObject([{ name: 'Wibble Zork', email: null }]);
     expect(await named(env, 'Quark Einzel e.U.')).toMatchObject({ vatId: null });
     // twins: both are there, nothing is merged
     expect(all.filter((contact) => contact['name'] === 'Quark Zwilling OG')).toHaveLength(2);
 
     // one reference per contact: kind contact, target type contact, the customer number as its number, a fingerprint of the source row
     const references = await refs(env);
-    expect(references).toHaveLength(5);
+    expect(references).toHaveLength(4);
     for (const reference of references) expect(reference).toMatchObject({ sourceSystem: 'sevdesk', sourceKind: 'contact', targetType: 'contact' });
-    expect(references.map((reference) => reference['sourceNumber']).sort()).toEqual(['KD-9001', 'KD-9002', 'KD-9004', 'KD-9005', 'KD-9006']);
+    expect(references.map((reference) => reference['sourceNumber']).sort()).toEqual(['KD-9001', 'KD-9004', 'KD-9005', 'KD-9006']);
     expect(references.every((reference) => /^[0-9a-f]{64}$/.test(reference['sourceFingerprint']))).toBe(true);
-    expect(new Set(references.map((reference) => reference['targetId'])).size).toBe(5);
+    expect(new Set(references.map((reference) => reference['targetId'])).size).toBe(4);
   });
 
   it('counts the reason codes: flagged and skipped, as counts only', async () => {
@@ -202,13 +204,13 @@ describe('the first run', () => {
       'contact_country_unresolved:5',
       'contact_name_missing:1',
       'contact_name_shared:2',
-      'contact_person_of_organisation:1',
+      'contact_person_entry:1',
       'contact_vat_id_refused:1',
       'contact_vat_id_shared:2',
     ]);
     const text = formatReport(buildReport(plan, 'applied', applied));
-    expect(text).toContain('contacts: 5 created, 0 already there');
-    expect(text).toContain('contacts: 5');
+    expect(text).toContain('contacts: 4 created, 0 already there');
+    expect(text).toContain('contact persons added: 1 persons, 0 further addresses');
   });
 
   it('are ordinary: editable, archivable, found by search, usable like any contact', async () => {
@@ -248,9 +250,10 @@ describe('a second run, and a newer export', () => {
     const before = await contactsOf(env);
     const events = env.audit.events(ORG).length;
     const second = await applyPlan(planOf(exported), portsOf(env, exported));
-    expect(second.contacts).toEqual({ created: 0, existing: 5 });
+    expect(second.contacts).toEqual({ created: 0, existing: 4 });
     expect(await contactsOf(env)).toEqual(before);
-    expect(await refs(env)).toHaveLength(5);
+    expect(await refs(env)).toHaveLength(4);
+    expect(second.contactDetails).toBeUndefined();
     expect(codes(second.problems).filter((code) => code.startsWith('contact_source_changed'))).toEqual([]);
     // the only commands that wrote: its own run record
     expect(env.audit.events(ORG).slice(events).map((event) => event.command)).toEqual(['import.start_run', 'import.finish_run']);
@@ -270,17 +273,17 @@ describe('a second run, and a newer export', () => {
       for (const row of b.resources.contacts as Array<Record<string, unknown>>) if (row['id'] === '901') row['vatNumber'] = 'ATU55667799';
     });
     const second = await applyPlan(planOf(newer), portsOf(env, newer));
-    expect(second.contacts).toEqual({ created: 1, existing: 5 });
+    expect(second.contacts).toEqual({ created: 1, existing: 4 });
     expect(codes(second.problems)).toContain('contact_source_changed:1');
     expect(codes(second.problems)).not.toContain('contact_vat_id_refused:2');
     // nothing was overwritten
     const kept = (await contactsOf(env)).find((contact) => contact['id'] === id);
     expect(kept).toMatchObject({ name: 'Thud Handels AG', phone: '+43 1 234', vatId: 'ATU55667788' });
     expect(await named(env, 'Fizz Neukunde GmbH')).toMatchObject({ vatId: 'ATU77889900' });
-    expect(await refs(env)).toHaveLength(6);
+    expect(await refs(env)).toHaveLength(5);
     // the reference keeps the fingerprint of the row it was made from, so the changed row is counted in every later run too
     const third = await applyPlan(planOf(newer), portsOf(env, newer));
-    expect(third.contacts).toEqual({ created: 0, existing: 6 });
+    expect(third.contacts).toEqual({ created: 0, existing: 5 });
     expect(codes(third.problems)).toContain('contact_source_changed:1');
   });
 });
@@ -293,7 +296,7 @@ describe('what goes wrong', () => {
     // a contact that contact.create would refuse (a postal code longer than MARIE stores)
     const broken: ImportPlan = { ...plan, contacts: plan.contacts.map((contact) => (contact.sourceId === '905' ? { ...contact, postalCode: '1'.repeat(30) } : contact)) };
     const applied = await applyPlan(broken, portsOf(env, exported));
-    expect(applied.contacts).toEqual({ created: 4, existing: 0 });
+    expect(applied.contacts).toEqual({ created: 3, existing: 0 });
     const refused = applied.problems.filter((problem) => problem.reason.startsWith('rejected:'));
     expect(refused).toHaveLength(1);
     expect(refused[0]).toMatchObject({ kind: 'contact', count: 1 });
@@ -304,7 +307,7 @@ describe('what goes wrong', () => {
     expect(applied.problems.some((problem) => problem.reason === 'year_left_open' || problem.reason === 'dependency_failed')).toBe(false);
     // a later run with the cause removed makes it
     const later = await applyPlan(plan, portsOf(env, exported));
-    expect(later.contacts).toEqual({ created: 1, existing: 4 });
+    expect(later.contacts).toEqual({ created: 1, existing: 3 });
   });
 
   it('a run interrupted while the contacts are made continues where it stopped', async () => {
@@ -318,9 +321,9 @@ describe('what goes wrong', () => {
     await expect(applyPlan(planOf(exported), failing)).rejects.toThrow();
     expect(await contactsOf(env)).toHaveLength(2);
     const second = await applyPlan(planOf(exported), portsOf(env, exported));
-    expect(second.contacts).toEqual({ created: 3, existing: 2 });
-    expect(await contactsOf(env)).toHaveLength(5);
-    expect(await refs(env)).toHaveLength(5);
+    expect(second.contacts).toEqual({ created: 2, existing: 2 });
+    expect(await contactsOf(env)).toHaveLength(4);
+    expect(await refs(env)).toHaveLength(4);
   });
 
   it('a contact that exists in MARIE already is never touched or merged; one with the same VAT number is flagged and the planned one is made all the same', async () => {
@@ -329,10 +332,10 @@ describe('what goes wrong', () => {
     const other = (await call(env, 'contact.create', { kind: 'company', name: 'Quark Zwilling OG', vatId: 'ATU1' }))['contact'];
     const exported = syntheticExport();
     const applied = await applyPlan(planOf(exported), portsOf(env, exported));
-    expect(applied.contacts).toEqual({ created: 5, existing: 0 });
+    expect(applied.contacts).toEqual({ created: 4, existing: 0 });
     expect(codes(applied.problems)).toContain('contact_matches_existing:1');
     const all = await contactsOf(env);
-    expect(all).toHaveLength(7);
+    expect(all).toHaveLength(6);
     // the two that were there are as they were
     expect(all.find((contact) => contact['id'] === own['id'])).toEqual(own);
     expect(all.find((contact) => contact['id'] === other['id'])).toEqual(other);
@@ -356,15 +359,70 @@ describe('what a run says about contacts', () => {
     const everything = [formatReport(buildReport(plan, 'dry_run')), formatReport(report), JSON.stringify(report), log.join('\n'), JSON.stringify(run.counts)].join('\n');
     for (const secret of [...FIXTURE_SECRETS, 'Fizz Neukunde GmbH']) expect(everything, secret).not.toContain(secret);
     for (const contact of plan.contacts) expect(everything).not.toContain(contact.fingerprint);
-    expect(run.counts.contacts).toEqual({ created: 5, existing: 0 });
+    expect(run.counts.contacts).toEqual({ created: 4, existing: 0 });
   });
 
   it('a dry run writes nothing of the contacts', async () => {
     const env = setup();
     const exported = syntheticExport();
     const plan = planOf(exported);
-    expect(buildReport(plan, 'dry_run').planned.contacts).toBe(5);
+    expect(buildReport(plan, 'dry_run').planned.contacts).toBe(4);
     expect(await contactsOf(env)).toEqual([]);
     expect(await refs(env)).toEqual([]);
+  });
+});
+
+describe('contact persons and further addresses (ADR-0071)', () => {
+  const extend = (b: ExportBuilder): void => {
+    b.wayKey(2, 'Arbeit', 'COMM_WAY_KEY_WORK').wayKey(8, 'Rechnungsadresse', 'COMM_WAY_KEY_INVOICE_ADDRESS');
+    b.way(901, { type: 'EMAIL', value: 'rechnung@thud.example', key: 8 });
+    b.way(901, { type: 'EMAIL', value: 'werk@thud.example', key: 2 });
+    b.way(902, { type: 'EMAIL', value: 'wibble@thud.example', key: 2 });
+    for (const row of b.resources.contacts as Array<Record<string, unknown>>) if (row['id'] === '901') row['buyerReference'] = 'KST 7';
+  };
+  const organisationOf = async (env: Env): Promise<Record<string, any>> => call(env, 'contact.get', { id: (await named(env, 'Thud Handels GmbH'))['id'] });
+  const rows = (found: Record<string, any>) => (found['persons'] as Array<Record<string, any>>).map((person) => [person['name'], person['department'], person['email']]);
+
+  it('a first run sets the fields, makes the entries, and a second run adds nothing, also after an entry was deleted', async () => {
+    const env = setup();
+    const exported = syntheticExport(extend);
+    const first = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(first.contactDetails).toEqual({ persons: 1, addresses: 1, eInvoiceAddresses: 0, buyerReferences: 0 });
+    const found = await organisationOf(env);
+    expect(found['contact']).toMatchObject({ eInvoiceAddress: 'rechnung@thud.example', eInvoiceAddressScheme: 'EM', buyerReference: 'KST 7' });
+    expect(rows(found)).toEqual(expect.arrayContaining([['Wibble Zork', null, 'wibble@thud.example'], [null, 'Arbeit', 'werk@thud.example']]));
+    // the audit log of the addition holds no name and no address
+    const event = env.audit.events(ORG).find((candidate) => candidate.command === 'import.add_contact_details');
+    expect(JSON.stringify(event)).not.toMatch(/Wibble|@/u);
+    await call(env, 'contact_person.delete', { id: (found['persons'] as Array<{ id: string }>)[0]?.id });
+    const second = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(second.contactDetails).toBeUndefined();
+    expect((await organisationOf(env))['persons']).toHaveLength(1);
+  });
+
+  it('after a run of before (the person is a contact of its own): the person gets an entry, the contact stays, the fields are not touched by a run', async () => {
+    const env = setup();
+    const before = syntheticExport();
+    const old = planOf(before);
+    await applyPlan({ ...old, contacts: old.contacts.map((contact) => ({ ...contact, organisationSourceId: null, becomesPerson: false })) }, portsOf(env, before));
+    expect(await contactsOf(env)).toHaveLength(5);
+    const exported = syntheticExport(extend);
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.contactDetails).toEqual({ persons: 1, addresses: 1, eInvoiceAddresses: 0, buyerReferences: 0 });
+    expect(await contactsOf(env)).toHaveLength(5);
+    expect((await organisationOf(env))['contact']).toMatchObject({ eInvoiceAddress: null, buyerReference: null });
+  });
+
+  it('a person that a document names stays a contact and never becomes an entry, also in a later run', async () => {
+    const env = setup();
+    const exported = syntheticExport((b) => {
+      b.invoice({ id: 7777, date: '2024-02-01', contact: 902, positions: [{ rate: 20, net: 10000 }] });
+    });
+    for (let run = 0; run < 2; run += 1) {
+      const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+      expect(applied.contactDetails).toBeUndefined();
+    }
+    expect(await contactsOf(env)).toHaveLength(5);
+    expect((await organisationOf(env))['persons']).toEqual([]);
   });
 });

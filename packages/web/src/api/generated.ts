@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "241fc2587e16fd00";
+export const GENERATED_COMMANDS_VERSION = "6f0d2a233688010e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3688,6 +3688,7 @@ export interface CommandTypes {
       sourceId: string;
       sourceNumber?: string;
       sourceFingerprint?: string;
+      personKept?: boolean;
     };
     output: {
       contact: {
@@ -6831,6 +6832,37 @@ export interface CommandTypes {
       created: boolean;
     };
   };
+  /** Add to contacts what another system holds beyond their own fields (ADR-0071): persons of an organisation as contact persons, further e-mail addresses and telephone numbers as entries without a name, and the address for e-invoices and the buyer reference where the contact has none. Changes nothing else; what was added once is not added again. At most 500 contacts and 500 persons per call. */
+  "import.add_contact_details": {
+    input: {
+      sourceSystem: string;
+      runId?: string;
+      contacts?: {
+        contactId: string;
+        entries?: {
+          sourceId: string;
+          department: string;
+          email: string | null;
+          phone: string | null;
+        }[];
+        eInvoiceAddress?: string;
+        buyerReference?: string;
+      }[];
+      persons?: {
+        sourceId: string;
+        contactId: string;
+        name: string;
+        email: string | null;
+        phone: string | null;
+      }[];
+    };
+    output: {
+      persons: number;
+      addresses: number;
+      eInvoiceAddresses: number;
+      buyerReferences: number;
+    };
+  };
   /** Of the given details of the old asset register, the keys that import.set_asset_details would store: nothing is stored for them yet or something else is, and no asset was taken over with the key. Read-only. */
   "import.asset_details_pending": {
     input: {
@@ -6889,6 +6921,37 @@ export interface CommandTypes {
     };
     output: {
       result: "created" | "existing" | "transaction_missing";
+    };
+  };
+  /** What `import.add_contact_details` would add for the same input, as counts (ADR-0071). Writes nothing. */
+  "import.contact_details_missing": {
+    input: {
+      sourceSystem: string;
+      runId?: string;
+      contacts?: {
+        contactId: string;
+        entries?: {
+          sourceId: string;
+          department: string;
+          email: string | null;
+          phone: string | null;
+        }[];
+        eInvoiceAddress?: string;
+        buyerReference?: string;
+      }[];
+      persons?: {
+        sourceId: string;
+        contactId: string;
+        name: string;
+        email: string | null;
+        phone: string | null;
+      }[];
+    };
+    output: {
+      persons: number;
+      addresses: number;
+      eInvoiceAddresses: number;
+      buyerReferences: number;
     };
   };
   /** Import one booking of another system as a posted entry (source type import) with an external reference. Lines are signed integer minor units and must balance; their tax information (rate, base, tax) is kept as the source had it under the tax code "imported" and feeds no filing. If the source booking was imported before, nothing changes. Posting into a closed year is refused. */
@@ -6972,7 +7035,7 @@ export interface CommandTypes {
         sourceId: string;
         sourceNumber: string | null;
         sourceFingerprint: string | null;
-        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series" | "archived_invoice";
+        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series" | "archived_invoice" | "contact_person" | "contact_person_kept";
         targetId: string;
       }[];
       nextAfterId: string | null;
@@ -7209,6 +7272,18 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** Add to the contacts an earlier import made what the export of the draft holds beyond them (ADR-0071): persons of an organisation as its contact persons, further e-mail addresses and telephone numbers as entries without a name, and the address for e-invoices and the buyer reference where the contact has none. Changes nothing else and archives nothing; running it again adds only what is missing. Refused while the seal of the export does not hold and, without `allowUnsealed`, for an export without a manifest. */
+  "import_draft.add_contact_persons": {
+    input: {
+      allowUnsealed?: boolean;
+    };
+    output: {
+      persons: number;
+      addresses: number;
+      eInvoiceAddresses: number;
+      buyerReferences: number;
+    };
+  };
   /** Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. It creates nothing but archive entries, missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed) and what the asset register of the old system says about the asset proposals of receipts imported before (ADR-0028 slice 4; replaced while no asset was taken over): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run (import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing. */
   "import_draft.archive_invoices": {
     input: {
@@ -7282,6 +7357,26 @@ export interface CommandTypes {
       available: boolean;
       code: string | null;
       exportName: string | null;
+    };
+  };
+  /** For an import that was run before (ADR-0071): what `import_draft.add_contact_persons` would add to the contacts earlier runs made, as counts, and the separate contacts of earlier runs that are persons of an organisation and are a contact person of it by now, each with whether a document or the invoice archive names it (one that nothing names can be archived with contact.archive). Read-only. */
+  "import_draft.contact_persons": {
+    input: Record<string, unknown>;
+    output: {
+      missing: {
+        persons: number;
+        addresses: number;
+        eInvoiceAddresses: number;
+        buyerReferences: number;
+      };
+      standalone: {
+        contactId: string;
+        name: string;
+        organisationId: string;
+        organisationName: string;
+        usedByDocument: boolean;
+        usedByArchive: boolean;
+      }[];
     };
   };
   /** Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a group, `choice` ("leave_out" or "as_receipt_for_review") with at least one of `reason` (omitted: all reasons) and `alternative` (true: only undecided documents that offer "as_receipt_for_review"; false: only undecided documents whose one choice is "leave_out"; omitted: every undecided document of the reason). "as_receipt_for_review" is applied only to documents that offer it, whatever `alternative` says. An empty selection decides nothing and is no error. Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the plan holds a receipt for the voucher): one that does not fit refuses all of them. "leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": the voucher comes in as a receipt in review with its original file and what the export holds (a revenue voucher as an income receipt; an issued invoice as an income receipt with its number as document number and the customer as the other party), not booked, not matched, no payment taken over; a voucher held for its payment takes the categories and tax codes of the account mapping where it has them. A choice never makes a tax treatment. Replaces an earlier decision for the same document. Documents that only WAIT for an input of the person (`waitsFor` of `import_draft.list_exceptions`) are not part of a group by default: a group (`alternative` too) leaves them out. A document that waits for the account or the invoice mapping can be left out knowingly: name it in `decisions`, or decide the group of one `reason` with `waiting: true` (every open waiting document of it; `waiting` needs `reason`). A document that waits for the foreign-currency choice takes no decision (`import_decision_waiting_for_foreign_currency`; a group skips it): choose the conversion first (`import_draft.set_foreign_currency`). */
@@ -19785,9 +19880,11 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "handover.preview": { scope: "handover:export", risk: "read", inverse: null },
   "identifier.check": { scope: "contacts:read", risk: "read", inverse: null },
   "import.account": { scope: "import:write", risk: "irreversible", inverse: null },
+  "import.add_contact_details": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.asset_details_pending": { scope: "ledger:read", risk: "read", inverse: null },
   "import.bank_account": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.bank_match": { scope: "import:write", risk: "irreversible", inverse: null },
+  "import.contact_details_missing": { scope: "ledger:read", risk: "read", inverse: null },
   "import.entry": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.find_bank_transaction": { scope: "bank:read", risk: "read", inverse: null },
   "import.finish_run": { scope: "import:write", risk: "irreversible", inverse: null },
@@ -19800,10 +19897,12 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import_draft.account_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.account_mapping_context": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.account_mapping_positions": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.add_contact_persons": { scope: "import:write", risk: "irreversible", inverse: null },
   "import_draft.archive_invoices": { scope: "import:write", risk: "irreversible", inverse: null },
   "import_draft.bank_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.cancel_fetch": { scope: "import:write", risk: "draft", inverse: "import_draft.fetch_export" },
   "import_draft.company_proposal": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.contact_persons": { scope: "contacts:read", risk: "read", inverse: null },
   "import_draft.decide": { scope: "import:write", risk: "draft", inverse: "import_draft.undecide" },
   "import_draft.fetch_company_proposal": { scope: "import:write", risk: "draft", inverse: "import_draft.fetch_company_proposal" },
   "import_draft.fetch_export": { scope: "import:write", risk: "draft", inverse: "import_draft.cancel_fetch" },
