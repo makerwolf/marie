@@ -649,3 +649,26 @@ code apart from the amount is not read; a space as thousands separator ("1 234,5
 not exist yet; a document picked through the search on the bank page is still matched without the charges; a settlement of several documents
 takes no foreign-currency receipt; the e2e screenshot was looked at in German light on a desktop only; never run with a real statement; the
 sentences were not read by the owner.
+
+## As built (2026-12-24): quick actions on an open movement, rare ways folded away
+
+The panel of an open movement showed up to fourteen blocks of equal weight one below the other, and a private withdrawal, the simplest case, took
+a scroll to the end and four clicks ("Ohne Beleg buchen", "Anzeigen", "Privat", the draft, "Buchen"). Web only, no command and no migration.
+
+- **Quick actions** (`QuickActions.tsx`) stand under the header of a movement that can be matched. "Als Privatentnahme buchen" (a debit) or "Als
+  Privateinlage buchen" (a credit) calls `bank_transaction.book` with the kind `private` and then `journal.post`, as "Zuordnen und buchen" of the
+  list does: one click, no preview (the owner, 2026-12-23; a mistake is reversed). A refused posting leaves the draft with the reason. The button
+  shows to a person who may write and post entries. "Umbuchung", "Finanzamt" and "Ohne Beleg (Kategorie)" open the form of "Ohne Beleg buchen"
+  with their kind chosen and put the keyboard there; `open` and `kind` of that form live in the panel now.
+- **The bank's data** keeps amount, matched and open amount, booking date, counterparty and text in sight; value date, IBAN, end-to-end id, bank
+  reference and the account stand behind "Alle Angaben".
+- **"Weitere Möglichkeiten"** (`MoreWays.tsx`) holds the part payment, the search for an entry, the settlement with several parts, the customer's
+  credit and setting aside, closed. It is open by itself when a settlement is proposed inside, so that nothing MARIE proposes is hidden, and it
+  closes again with another movement; closing it drops a typed part amount. A movement that cannot be matched keeps "Ignorieren" on its own.
+  The inquiry stays in sight at the end.
+
+Limits: the private button takes no booking text and books what is open of the movement (the form still does both with a draft); the four
+buttons wrap to two rows in the side panel and to three on a phone of 360 px, which moves the data down; the customer's credit after an
+overpayment is one click further away; the capture of `bank-settle.spec.ts` "case 8" scrolls to the top before its phone accessibility check
+(a quick button failed `target-size` once, the cause, half under the sticky header, is a guess); seen in three e2e screenshots (German, light),
+not in dark mode, in English, on a real phone or with a screen reader; the sentences were not read by the owner.

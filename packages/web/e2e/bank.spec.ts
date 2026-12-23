@@ -118,6 +118,13 @@ const noSideways = async (target: Page): Promise<void> => {
   expect(overflow, 'the page scrolls sideways').toBeLessThanOrEqual(0);
 };
 
+/** Opens "Weitere Möglichkeiten" of the transaction panel as a person would; a proposal inside has opened it already. */
+async function openMore(target: Page): Promise<void> {
+  const more = target.getByTestId('bank-more');
+  await expect(more).toBeVisible();
+  if ((await more.getAttribute('open')) === null) await more.locator(':scope > summary').click();
+}
+
 test('without a bank account: the Bank screen leads to the settings, where the account is made (name, IBAN, start date)', async () => {
   await page.goto('/bank');
   const empty = page.getByTestId('bank-empty');
@@ -419,6 +426,7 @@ test('setting aside needs a reason, can be taken back; removing a link says what
   await page.goto('/bank');
   await page.locator('[data-bank-row]').filter({ hasText: 'Parkhaus Mitte' }).click();
   const panel = page.getByTestId('tx-panel');
+  await openMore(page);
   await panel.getByTestId('ignore').click();
   const dialog = page.getByTestId('ignore-dialog');
   await dialog.getByTestId('ignore-confirm').click();

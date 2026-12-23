@@ -645,16 +645,18 @@ describe('matching', () => {
       expect(api.callsTo('POST /api/commands/bank_transaction.suggest')).toHaveLength(1);
     });
 
-    it('is the first thing to reach by keyboard after the close button', async () => {
+    it('is the first thing to reach by keyboard after the close button and the quick buttons', async () => {
       mockApi(routes([STRONG]));
       renderApp('/bank?tx=tx-1');
       const card = await screen.findByTestId('strong-match');
       const detail = screen.getByTestId('transaction-detail');
+      const quick = screen.getByTestId('quick-actions');
       const focusable = [...detail.querySelectorAll<HTMLElement>('button, a[href], input, summary, [tabindex="0"]')].filter((element) => !element.hasAttribute('disabled'));
       const close = screen.getByRole('button', { name: 'Schließen' });
-      // the close button of the header comes first, then the card
       expect(focusable[0]).toBe(close);
-      expect(card.contains(focusable[1] ?? null)).toBe(true);
+      expect(quick.contains(focusable[1] ?? null)).toBe(true);
+      const afterQuick = focusable.filter((element) => element !== close && !quick.contains(element));
+      expect(card.contains(afterQuick[0] ?? null)).toBe(true);
     });
 
     it('matches through the card with no part amount, even when one was typed, and shows the draft', async () => {

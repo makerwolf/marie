@@ -12,6 +12,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   contacts can be sorted by their columns. `invoice.list`, `estimate.list`,
   `archived_invoice.list`, `journal.list` and `contact.list` take `sort` and
   `order`.
+- An open bank movement has quick buttons at the top of its panel: "Als
+  Privatentnahme buchen" or "Als Privateinlage buchen" books and posts with
+  one click, three more open "Ohne Beleg buchen" for a transfer, the tax
+  office or a category. The rarely used ways stand behind "Weitere
+  Möglichkeiten", the bank's further data behind "Alle Angaben".
 
 ### Fixed
 

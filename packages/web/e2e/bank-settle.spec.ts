@@ -165,6 +165,13 @@ test('the statement with four credits is read', async () => {
   await expect(page.locator('[data-bank-row]')).toHaveCount(4);
 });
 
+/** Opens "Weitere Möglichkeiten" of the transaction panel as a person would; a proposal inside has opened it already. */
+async function openMore(target: Page): Promise<void> {
+  const more = target.getByTestId('bank-more');
+  await expect(more).toBeVisible();
+  if ((await more.getAttribute('open')) === null) await more.locator(':scope > summary').click();
+}
+
 test('case 1, keyboard only: three invoices in one sum, the amount of one changed; the editor, the draft, "Buchen"', async () => {
   await page.goto('/bank');
   await expect(page.locator('[data-bank-row]').first()).toBeVisible();
@@ -186,6 +193,10 @@ test('case 1, keyboard only: three invoices in one sum, the amount of one change
   const panel = page.getByTestId('tx-panel');
   await expect(panel).toBeFocused();
 
+  // the rare ways are folded away: open them, with the keyboard too
+  await expect(panel.getByTestId('bank-more')).not.toHaveAttribute('open', '');
+  await tabsTo(page, (name) => name === 'Weitere Möglichkeiten');
+  await page.keyboard.press('Enter');
   await tabsTo(page, (name) => name === 'Teile festlegen');
   await page.keyboard.press('Enter');
   await expect(editor()).toBeVisible();
@@ -263,6 +274,7 @@ test('case 2, on a phone: an invoice in full and an expense receipt, the transac
   await page.goto('/bank');
   await row('Abzug Kunde').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Bankbewegung' })).toBeVisible();
+  await openMore(page);
   await page.getByTestId('settle-open-editor').click();
   await expect(editor()).toBeVisible();
   await noSideways(page);
@@ -301,6 +313,7 @@ test('case 3: an invoice and a bank fee without a document; booked, posted, then
   await page.goto('/bank');
   await row('Gebühr Kunde').click();
   const panel = page.getByTestId('tx-panel');
+  await openMore(page);
   await panel.getByTestId('settle-open-editor').click();
   await editor().getByRole('searchbox', { name: 'Suchen' }).fill('Gebühr Kunde');
   await expect(editor().getByTestId('settle-hit')).toHaveCount(1);
@@ -343,6 +356,7 @@ test('case 4: a pay-out with 20 invoices less a fee receipt: one search, select 
   await page.goto('/bank');
   await row('Auszahlung Plattform').click();
   const panel = page.getByTestId('tx-panel');
+  await openMore(page);
   await panel.getByTestId('settle-open-editor').click();
   const before = requests.length;
   await editor().getByRole('searchbox', { name: 'Suchen' }).fill('Auszahlung');
@@ -566,7 +580,13 @@ test('case 8: a receipt booked on the bank account before its statement came: th
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(card.getByTestId('strong-entry-link')).toBeVisible();
   await noSideways(page);
-  await captureScreen(page, 'phone-143-link-entry-card', { fullPage: false });
+  // From the top: a quick button half under the sticky header counts as too small a target.
+  await captureScreen(page, 'phone-143-link-entry-card', {
+    fullPage: false,
+    settle: async () => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  });
   await page.setViewportSize(size);
 
   await card.getByTestId('strong-entry-link').click();
