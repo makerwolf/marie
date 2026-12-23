@@ -608,10 +608,10 @@ export interface AssetCandidateDetailTable {
   designation: string | null;
   asset_number: string | null;
   acquisition_date: ColumnType<string | null, string | null, string | null>;
-  cost: ColumnType<string | number | null, number | null, number | null>;
+  cost: number | null;
   useful_life_years: number | null;
   sale_date: ColumnType<string | null, string | null, string | null>;
-  remaining_value: ColumnType<string | number | null, number | null, number | null>;
+  remaining_value: number | null;
   updated_at: Generated<Date>;
   updated_by_actor_type: Generated<string>;
   updated_by_actor_id: Generated<string>;
