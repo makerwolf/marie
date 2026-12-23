@@ -18,6 +18,15 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 - The list of contacts was wider than a phone screen because of a header only
   screen readers read.
 
+### Fixed
+
+- **A document number is no longer cut when the counter outgrows its
+  pattern** (migration 0118): with `{seq:4}` the number after 9999 is 10000,
+  with `{seq:1}` the number after 9 is 10. Before, the counter lost its last
+  digits (`RE-2026-1000` for 10000), so issuing an invoice, an estimate or a
+  cancellation failed with `number_conflict`, or gave out the cut number once
+  where it was still free. Documents issued before keep their number.
+
 ## 2026.12.0-alpha.7 (2026-12-23)
 
 The seventh alpha: VAT you owe yourself on purchases from abroad is booked
