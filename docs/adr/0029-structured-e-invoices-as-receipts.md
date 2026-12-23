@@ -133,6 +133,43 @@ organization; suggestions for category and tax code; reading again for a
 receipt captured earlier; validation against schema and Schematron;
 duplicate detection by supplier and number; the sevdesk import.
 
+## As built (2026-12-23, a tax code from the VAT category of the file)
+
+Found with a real invoice: an EU supplier's hybrid PDF was read whole, the
+category came from the supplier history, and the tax code stayed empty,
+because the history gives no code to a line without tax and nothing looked
+at the VAT category the file states in code.
+
+`receipt.line_proposals` now also proposes a tax code from that category
+(UNCL 5305, BT-118 of EN 16931), read from the stored result of the run, so a
+receipt captured before gets it too. Nothing is read again and nothing is
+stored; the review page fills the empty field and marks it "Bitte prüfen"
+(`taxCodeSource: 'document'`).
+
+- Only for an expense receipt, a line without tax, and a supplier VAT id
+  that does not start with the organization's country code.
+- `AE` (reverse charge): the one reverse-charge code the supplier's earlier
+  receipts agree on, else the code the country module names for a service
+  from abroad (`chart.serviceFromThirdCountry`; in Austria § 19 Abs 1
+  zweiter Satz UStG makes no difference between EU and third country).
+- `K` (intra-Community supply): the acquisition code as for a tax note on a
+  PDF (ADR-0057, ADR-0070 section 1).
+- A category whose default code deducts no input tax takes the sibling
+  without deduction (ADR-0070 section 2); the line's stored category goes
+  before the proposed one.
+- A line is matched to the rows of the VAT breakdown by net and tax; rows
+  that name different categories give nothing.
+
+Limits: `E`, `Z`, `O`, `G` and `S` give no code; the rate is not in the
+file, so `AE` takes 20 % and `K` the highest rate unless the history
+agrees; a domestic reverse charge (construction, scrap) is left out by the
+VAT id rule; a foreign supplier that delivers goods under `AE` gets the
+service code; a VAT id of a third country with `K` would get an acquisition
+code; an agent has to apply the proposal with `receipt.update`; the mark is
+gone after saving; a code the history agrees on for an `AE` line is still
+marked; never tried with the real file that showed it (no session reads it),
+not seen in a browser; the sentences were not read by the owner.
+
 ## Alternatives considered
 
 - **Item lines as receipt lines:** closer to the document, but a receipt line

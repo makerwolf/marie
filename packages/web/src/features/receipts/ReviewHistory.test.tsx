@@ -158,6 +158,24 @@ describe('proposals from the supplier history on the review fields (ADR-0057 sec
     expect(api.callsTo('POST /api/commands/receipt.update')[0]?.body.lines[0]).toMatchObject({ accountId: FUEL, taxCodeKey: 'AT:vat.standard', privateShareBp: 2000 });
   });
 
+  it('fills the code an e-invoice gives, without any history and without a category, and marks it as one to check', async () => {
+    const stored = receipt({
+      taxTotal: 0,
+      grossTotal: 10_000,
+      lines: [{ position: 1, description: 'Service', accountId: null, taxCodeKey: null, net: 10_000, tax: 0, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 0, privateShareNote: null }],
+    });
+    show(stored, { source: null, supplierReceipts: 0, mixed: false, lines: [{ position: 1, accountId: null, taxCodeKey: 'AT:vat.standard', taxCodeSource: 'document' }] });
+    await waitFor(() => expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue('AT:vat.standard'));
+    expect(screen.getByTestId('field-mark')).toHaveTextContent('Bitte prüfen');
+    expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveAccessibleDescription(expect.stringContaining('die die E-Rechnung für diese Zeile nennt'));
+    expect(screen.queryByTestId('history-mark')).not.toBeInTheDocument();
+    // what the file states stays when the person chooses the category
+    await userEvent.click(screen.getByRole('combobox', { name: 'Kategorie' }));
+    await userEvent.keyboard('Büro');
+    await userEvent.click(await screen.findByRole('option', { name: /Büromaterial/u }));
+    expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue('AT:vat.standard');
+  });
+
   it('does not ask for proposals on a receipt that cannot be changed', async () => {
     const api = show(receipt({ status: 'booked' }));
     await new Promise((resolve) => setTimeout(resolve, 50));

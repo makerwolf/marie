@@ -243,7 +243,8 @@ export function ReviewFields({
   const formIsStored = signature(form) === baseline;
   useEffect(() => {
     const data = proposals.data;
-    if (data === undefined || data.source === null || applied.current || readOnly || !formIsStored || accountsQuery.data === undefined || taxCodeList.isPending) return;
+    // without history there is still something to do when the e-invoice states the tax category of a line
+    if (data === undefined || (data.source === null && !data.lines.some((line) => line.taxCodeSource === 'document')) || applied.current || readOnly || !formIsStored || accountsQuery.data === undefined || taxCodeList.isPending) return;
     const stored = [...data.lines].sort((a, b) => a.position - b.position);
     const targets = form.lines.filter((line) => !isBlankLine(line));
     // the proposals are for the stored lines; the form is the stored receipt (nothing typed), so line n is line n
@@ -253,7 +254,7 @@ export function ReviewFields({
     const changes = new Map<string, Partial<LineForm>>();
     stored.forEach((proposal, index) => {
       const line = targets[index] as LineForm;
-      const values: { accountId?: string; taxCodeKey?: string } = {};
+      const values: { accountId?: string; taxCodeKey?: string; codeFromDocument?: boolean } = {};
       let change: Partial<LineForm> = {};
       let accountNow = line.accountId;
       // a wholly private line needs no category (ADR-0051), so none is proposed for it
@@ -277,9 +278,12 @@ export function ReviewFields({
           change = { ...change, taxCodeKey: sibling.key };
         }
       }
-      // the code goes with the category that was proposed with it, never with another one
-      if (line.taxCodeKey === null && proposal.taxCodeKey !== null && accountNow === proposal.accountId && taxCodes.some((code) => code.key === proposal.taxCodeKey)) {
+      // a code of the history goes with the category that was proposed with it, never with another one; a code from the tax category the
+      // e-invoice states stands by itself
+      const fromDocument = proposal.taxCodeSource === 'document';
+      if (line.taxCodeKey === null && proposal.taxCodeKey !== null && (fromDocument || accountNow === proposal.accountId) && taxCodes.some((code) => code.key === proposal.taxCodeKey)) {
         values.taxCodeKey = proposal.taxCodeKey;
+        values.codeFromDocument = fromDocument;
         change = { ...change, taxCodeKey: proposal.taxCodeKey };
       }
       if (values.accountId !== undefined || values.taxCodeKey !== undefined) {
@@ -628,10 +632,11 @@ export function ReviewFields({
 
 class FormProblems extends Error {}
 
-/** The category and the tax code the supplier history proposed for a line. */
+/** The category and the tax code `receipt.line_proposals` proposed for a line: from the supplier history, the code also from the e-invoice. */
 interface ProposedValues {
   readonly accountId?: string | undefined;
   readonly taxCodeKey?: string | undefined;
+  readonly codeFromDocument?: boolean | undefined;
 }
 
 /** A line nothing was typed into: it is not stored (the form of a receipt without lines holds one). */

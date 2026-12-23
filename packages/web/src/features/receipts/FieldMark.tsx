@@ -81,7 +81,7 @@ function ContentMark({ source }: { source: LineMarkSource }) {
 }
 
 /** Where the category or the tax code of a line was proposed from: the earlier receipts of the supplier, or something that asks for a look. */
-type LineMarkSource = 'content' | 'category' | 'document' | 'noTax' | 'foreign';
+type LineMarkSource = 'content' | 'category' | 'document' | 'noTax' | 'foreign' | 'einvoice';
 
 /**
  * The mark of a category or tax code and the sentence behind the "i" of its field that says where the proposal comes from. `rate`: the rate of the

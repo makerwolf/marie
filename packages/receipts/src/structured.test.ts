@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { proposeFromStructured, type StructuredInvoice } from './structured.js';
+import { proposeFromStructured, type StructuredInvoice, vatCategoryOfLine } from './structured.js';
 
 const invoice = (extra: Partial<StructuredInvoice> = {}): StructuredInvoice => ({
   syntax: 'cii',
@@ -144,5 +144,32 @@ describe('proposeFromStructured', () => {
     expect(proposeFromStructured(invoice(), 'self_billing', 'income')).toMatchObject({ kind: 'self_billing' });
     expect(proposeFromStructured(invoice(), 'invoice', 'income')).toMatchObject({ kind: 'other' });
     expect(proposeFromStructured(invoice({ creditNote: true }), 'invoice')).toMatchObject({ kind: 'credit_note' });
+  });
+});
+
+describe('vatCategoryOfLine', () => {
+  const result = (...rows: unknown[]) => ({ vatBreakdown: rows });
+  const ae = { category: 'AE', rateBp: 0, basis: 10000, tax: 0 };
+
+  it('gives the category of the row with the basis and tax of the line, upper case and trimmed', () => {
+    expect(vatCategoryOfLine(result({ category: 'S', rateBp: 2000, basis: 500, tax: 100 }, { ...ae, category: ' ae ' }), { net: 10000, tax: 0 })).toBe('AE');
+  });
+
+  it('matches a negative document that was turned at capture', () => {
+    expect(vatCategoryOfLine(result({ ...ae, basis: -10000 }), { net: 10000, tax: 0 })).toBe('AE');
+    expect(vatCategoryOfLine(result({ category: 'S', basis: -500, tax: 100 }), { net: 500, tax: 100 })).toBeNull();
+  });
+
+  it('gives none without a matching row, for rows that differ, and for a row without a category', () => {
+    expect(vatCategoryOfLine(result(ae), { net: 999, tax: 0 })).toBeNull();
+    expect(vatCategoryOfLine(result(ae, { ...ae, category: 'K' }), { net: 10000, tax: 0 })).toBeNull();
+    expect(vatCategoryOfLine(result(ae, { ...ae, category: null }), { net: 10000, tax: 0 })).toBeNull();
+    expect(vatCategoryOfLine(result(ae, ae), { net: 10000, tax: 0 })).toBe('AE');
+  });
+
+  it('gives none for anything of another shape', () => {
+    for (const value of [null, undefined, {}, 'x', { vatBreakdown: 'x' }, result(null, 7, { category: 5, basis: 10000, tax: 0 }, { category: 'AE', basis: '10000', tax: 0 })]) {
+      expect(vatCategoryOfLine(value, { net: 10000, tax: 0 })).toBeNull();
+    }
   });
 });
