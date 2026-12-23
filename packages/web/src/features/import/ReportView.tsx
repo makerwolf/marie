@@ -18,6 +18,8 @@ export function ReportView({ report }: { report: Report & { applied?: Record<str
     ['receipts', num(planned['receipts'])],
     ['receiptsWithFile', num(planned['receiptsWithFile'])],
     ['contacts', num(planned['contacts'])],
+    ['contactPersons', num(planned['contactPersons'])],
+    ['contactAddresses', num(planned['contactAddresses'])],
     ['items', num(planned['items'])],
     ['partsWithStock', num(planned['partsWithStock'])],
     ['draftVouchers', num(planned['draftVouchers'])],
@@ -185,6 +187,7 @@ function AppliedView({ applied }: { applied: Record<string, unknown> }) {
     const existing = num(entry?.['existing']);
     return made === undefined || existing === undefined ? undefined : t('import.report.applied.created', { created: number(made), existing: number(existing) });
   };
+  const persons = rec(applied['contactDetails']);
   const titles = num(rec(applied['titles'])?.['added']);
   const details = rec(applied['assetDetails']);
   const assetDetails = details === undefined ? undefined : (num(details['added']) ?? 0) + (num(details['updated']) ?? 0);
@@ -199,6 +202,8 @@ function AppliedView({ applied }: { applied: Record<string, unknown> }) {
     [t('import.report.applied.receipts'), created('receipts')],
     [t('import.report.applied.entries'), created('entries')],
     [t('import.report.applied.contacts'), created('contacts')],
+    [t('import.report.applied.contactPersons'), persons === undefined ? undefined : number(num(persons['persons']) ?? 0)],
+    [t('import.report.applied.contactAddresses'), persons === undefined ? undefined : number(num(persons['addresses']) ?? 0)],
     [t('import.report.applied.items'), created('items')],
     [t('import.report.applied.drafts'), created('drafts')],
     [t('import.report.applied.invoiceArchive'), created('invoiceArchive')],

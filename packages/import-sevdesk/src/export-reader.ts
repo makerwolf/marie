@@ -52,6 +52,8 @@ export type KeptOnlyResource = (typeof KEPT_ONLY_RESOURCES)[number];
 export interface ExportExtras {
   /** `undefined`: the export has no list of assets of the old system (or it cannot be read). */
   readonly assets?: { readonly assets: readonly unknown[]; readonly positions: readonly unknown[] };
+  /** The kinds of communication ways; `undefined`: the export has no such list. */
+  readonly communicationWayKeys?: readonly unknown[];
   /** Rows per list that is kept and not taken over; only the lists with rows. */
   readonly keptOnly: Partial<Record<KeptOnlyResource, number>>;
 }
@@ -91,9 +93,9 @@ function isMissing(error: unknown): boolean {
 }
 
 /** The objects of a probed list, or `undefined` when the file is not there or is not of the shape. */
-async function readOptional(exportDir: string, resource: string): Promise<unknown[] | undefined> {
+async function readOptional(exportDir: string, resource: string, prefix = 'undocumented_'): Promise<unknown[] | undefined> {
   try {
-    const parsed: unknown = JSON.parse((await readInside(exportDir, `undocumented_${resource}.json`)).toString('utf8'));
+    const parsed: unknown = JSON.parse((await readInside(exportDir, `${prefix}${resource}.json`)).toString('utf8'));
     const objects = Array.isArray(parsed) ? parsed : (parsed as { objects?: unknown } | null)?.objects;
     return Array.isArray(objects) ? objects : undefined;
   } catch {
@@ -108,7 +110,8 @@ async function loadExtras(exportDir: string): Promise<ExportExtras> {
     const rows = await readOptional(exportDir, resource);
     if (rows !== undefined && rows.length > 0) keptOnly[resource] = rows.length;
   }
-  return { keptOnly, ...(assets !== undefined && { assets: { assets, positions: (await readOptional(exportDir, 'AssetPos')) ?? [] } }) };
+  const communicationWayKeys = await readOptional(exportDir, 'communicationWayKeys', '');
+  return { keptOnly, ...(communicationWayKeys !== undefined && { communicationWayKeys }), ...(assets !== undefined && { assets: { assets, positions: (await readOptional(exportDir, 'AssetPos')) ?? [] } }) };
 }
 
 export async function loadExport(exportDir: string): Promise<ExportData> {

@@ -19,4 +19,7 @@ export const toyIdentifiers: CountryModule['identifiers'] = { validate };
 export const toyContactChecks: ContactChecks = { vatId: (value) => validate('vat_id', value, 'XX') };
 
 /** The in-memory contact store of the invoicing package. */
-export const inMemoryContactStore = () => createInMemoryInvoicing({ entryState: async () => 'gone', constraints: {} as never }).contacts;
+export const inMemoryContactStore = () => inMemoryInvoicing().contacts;
+
+/** The in-memory stores of the invoicing package that the contact commands read. */
+export const inMemoryInvoicing = () => createInMemoryInvoicing({ entryState: async () => 'gone', constraints: {} as never });

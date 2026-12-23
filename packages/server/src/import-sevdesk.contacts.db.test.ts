@@ -74,17 +74,18 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
 
     it('finishes and says, in codes and counts only, what it did with the contacts', async () => {
       expect(first).toMatchObject({ code: 0, err: '' });
-      expect(first.out).toContain('contacts: 5 created, 0 already there');
-      for (const line of ['contact_name_missing [skipped] contact: 1', 'contact_vat_id_refused [flagged] contact: 1', 'contact_person_of_organisation [flagged] contact: 1']) expect(first.out, line).toContain(line);
+      expect(first.out).toContain('contacts: 4 created, 0 already there');
+      for (const line of ['contact_name_missing [skipped] contact: 1', 'contact_vat_id_refused [flagged] contact: 1', 'contact_person_entry [info] contact: 1']) expect(first.out, line).toContain(line);
       for (const secret of FIXTURE_SECRETS) expect(first.out, secret).not.toContain(secret);
       const [runRow] = await rows(`SELECT counts FROM import_run WHERE organization_id = $1`, [org.id]);
-      expect(runRow.counts.contacts).toEqual({ created: 5, existing: 0 });
+      expect(runRow.counts.contacts).toEqual({ created: 4, existing: 0 });
+      expect(runRow.counts.contactDetails).toEqual({ persons: 1, addresses: 0, eInvoiceAddresses: 0, buyerReferences: 0 });
       for (const secret of FIXTURE_SECRETS) expect(JSON.stringify(runRow.counts), secret).not.toContain(secret);
     });
 
     it('makes ordinary contacts: the fields of the export, no country, the VAT number only where the check of the country accepted it', async () => {
       const all = await rows(`SELECT name, kind, is_business, is_customer, is_supplier, address_line1, postal_code, city, country, email, phone, vat_id, default_payment_days, archived_at FROM contact WHERE organization_id = $1 ORDER BY name, vat_id NULLS FIRST`, [org.id]);
-      expect(all.map((row) => row.name)).toEqual(['Quark Einzel e.U.', 'Quark Zwilling OG', 'Quark Zwilling OG', 'Thud Handels GmbH', 'Wibble Zork']);
+      expect(all.map((row) => row.name)).toEqual(['Quark Einzel e.U.', 'Quark Zwilling OG', 'Quark Zwilling OG', 'Thud Handels GmbH']);
       expect(all.find((row) => row.name === 'Thud Handels GmbH')).toMatchObject({
         kind: 'company',
         is_business: true,
@@ -100,7 +101,8 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
         default_payment_days: 14,
         archived_at: null,
       });
-      expect(all.find((row) => row.name === 'Wibble Zork')).toMatchObject({ kind: 'person', is_business: false, vat_id: null });
+      expect(await rows(`SELECT p.name, c.name AS organisation FROM contact_person p JOIN contact c ON c.id = p.contact_id WHERE p.organization_id = $1`, [org.id])).toEqual([{ name: 'Wibble Zork', organisation: 'Thud Handels GmbH' }]);
+      expect(await rows(`SELECT source_kind, source_id, target_type FROM external_reference WHERE organization_id = $1 AND source_kind = 'contact_person'`, [org.id])).toEqual([{ source_kind: 'contact_person', source_id: '902', target_type: 'contact_person' }]);
       // the Austrian check refuses ATU1234
       expect(all.find((row) => row.name === 'Quark Einzel e.U.')?.vat_id).toBeNull();
       // the twins are both there
@@ -111,7 +113,6 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
       const references = await rows(`SELECT source_system, source_kind, source_id, source_number, source_fingerprint, target_type, c.name FROM external_reference r JOIN contact c ON c.id = r.target_id WHERE r.organization_id = $1 AND r.source_kind = 'contact' ORDER BY r.source_id`, [org.id]);
       expect(references.map((row) => [row.source_id, row.source_number, row.name])).toEqual([
         ['901', 'KD-9001', 'Thud Handels GmbH'],
-        ['902', 'KD-9002', 'Wibble Zork'],
         ['904', 'KD-9004', 'Quark Einzel e.U.'],
         ['905', 'KD-9005', 'Quark Zwilling OG'],
         ['906', 'KD-9006', 'Quark Zwilling OG'],
@@ -140,14 +141,14 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
     it('keeps the audit chain intact, with every contact made by a command of the importing user', async () => {
       expect(await run(org, 'audit.verify')).toMatchObject({ intact: true, firstBrokenSeq: null });
       const commands = await rows(`SELECT command, count(*)::int AS n FROM audit_event WHERE organization_id = $1 AND actor_id = $2 AND command = 'contact.import' GROUP BY command`, [org.id, org.user]);
-      expect(commands).toEqual([{ command: 'contact.import', n: 5 }]);
+      expect(commands).toEqual([{ command: 'contact.import', n: 4 }]);
     });
 
     it('imports nothing twice on a second run, and writes nothing but its own run record', async () => {
       const before = { contacts: await rows(`SELECT id, updated_at FROM contact WHERE organization_id = $1 ORDER BY id`, [org.id]), refs: await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [org.id]), events: await count(`SELECT count(*) AS n FROM audit_event WHERE organization_id = $1`, [org.id]) };
       const second = await cli(org);
       expect(second).toMatchObject({ code: 0, err: '' });
-      expect(second.out).toContain('contacts: 0 created, 5 already there');
+      expect(second.out).toContain('contacts: 0 created, 4 already there');
       expect(await rows(`SELECT id, updated_at FROM contact WHERE organization_id = $1 ORDER BY id`, [org.id])).toEqual(before.contacts);
       expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [org.id])).toBe(before.refs);
       expect(await count(`SELECT count(*) AS n FROM audit_event WHERE organization_id = $1`, [org.id])).toBe(before.events + 2);
@@ -172,8 +173,8 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
       expect((await cli(b)).code).toBe(0);
       const mine = (org: Org, sql: string) => inOrganization(t.app, org.id, async (client) => Number((await client.query(sql)).rows[0].n));
       for (const org of [a, b]) {
-        expect(await mine(org, `SELECT count(*) AS n FROM contact`)).toBe(5);
-        expect(await mine(org, `SELECT count(*) AS n FROM external_reference WHERE source_kind = 'contact'`)).toBe(5);
+        expect(await mine(org, `SELECT count(*) AS n FROM contact`)).toBe(4);
+        expect(await mine(org, `SELECT count(*) AS n FROM external_reference WHERE source_kind = 'contact'`)).toBe(4);
       }
       const [theirs] = await contactsOf(b);
       // the other organization's contact does not exist for this one
@@ -206,10 +207,10 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
       );
       const second = await cli(org, [], newer);
       expect(second).toMatchObject({ code: 0, err: '' });
-      expect(second.out).toContain('contacts: 1 created, 5 already there');
+      expect(second.out).toContain('contacts: 1 created, 4 already there');
       expect(second.out).toContain('contact_source_changed [info] contact: 1');
       const all = await contactsOf(org);
-      expect(all).toHaveLength(6);
+      expect(all).toHaveLength(5);
       expect(all.find((contact) => contact['id'] === id)).toMatchObject({ name: 'Thud Handels AG', email: 'edited@example.test' });
       expect(all.map((contact) => contact['name'])).not.toContain('Thud Handels Gruppe GmbH');
       expect(all.map((contact) => contact['name'])).toContain('Fizz Neukunde GmbH');
@@ -221,10 +222,10 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
       const mine = (await run(org, 'contact.create', { kind: 'company', name: 'Thud Handels GmbH', vatId: 'ATU55667788', email: 'mine@example.test', notes: 'my own' }))['contact'];
       const run1 = await cli(org);
       expect(run1).toMatchObject({ code: 0, err: '' });
-      expect(run1.out).toContain('contacts: 5 created, 0 already there');
+      expect(run1.out).toContain('contacts: 4 created, 0 already there');
       expect(run1.out).toContain('contact_matches_existing [flagged] contact: 1');
       const all = await contactsOf(org);
-      expect(all).toHaveLength(6);
+      expect(all).toHaveLength(5);
       expect(all.find((contact) => contact['id'] === mine['id'])).toEqual(mine);
       expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1 AND target_id = $2`, [org.id, mine['id']])).toBe(0);
       // twins that the run itself made are not "contacts that were there before"
@@ -235,7 +236,7 @@ describe.skipIf(!databaseTestsEnabled)('the contacts of the sevdesk import on Po
       const org = await newOrg('Contacts Dry Org');
       const dry = await cli(org, ['--dry-run']);
       expect(dry).toMatchObject({ code: 0, err: '' });
-      expect(dry.out).toContain('contacts: 5 (planned, nothing is written)');
+      expect(dry.out).toContain('contacts: 4 (planned, nothing is written)');
       expect(await count(`SELECT count(*) AS n FROM contact WHERE organization_id = $1`, [org.id])).toBe(0);
       expect(await count(`SELECT count(*) AS n FROM external_reference WHERE organization_id = $1`, [org.id])).toBe(0);
     });

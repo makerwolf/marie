@@ -232,6 +232,14 @@ export interface AppliedAssetDetails {
   readonly unchanged: number;
 }
 
+/** Contact persons and further addresses added to contacts (ADR-0071): entries without a name count as addresses. */
+export interface AppliedContactDetails {
+  readonly persons: number;
+  readonly addresses: number;
+  readonly eInvoiceAddresses: number;
+  readonly buyerReferences: number;
+}
+
 export interface AppliedSummary {
   readonly status: 'completed' | 'failed';
   readonly accounts: Created;
@@ -256,6 +264,8 @@ export interface AppliedSummary {
   readonly estimates?: AppliedEstimates;
   /** Only when the plan has invoices for the invoice archive (ADR-0067). */
   readonly invoiceArchive?: AppliedInvoiceArchive;
+  /** Only when contact persons or further addresses were added. */
+  readonly contactDetails?: AppliedContactDetails;
   /** Only when a planned title belongs to a record of an earlier run. */
   readonly titles?: AppliedTitles;
   /** Only when the export has details of its asset register for receipts that exist. */
@@ -297,6 +307,9 @@ export interface ImportReport {
     readonly receiptsWithFile: number;
     /** The contacts of the export that MARIE can represent; a real run applies them whatever the years. */
     readonly contacts: number;
+    /** Persons of an organisation that become its contact persons (ADR-0071), and the further addresses that become entries without a name. */
+    readonly contactPersons: number;
+    readonly contactAddresses: number;
     /** The parts of the export that become items (ADR-0036), and how many parts keep a stock there (the stock is not taken over). */
     readonly items: number;
     readonly partsWithStock: number;
@@ -415,7 +428,9 @@ export function buildReport(
       accounts: { booking: count('booking_account'), check: count('check_account'), technical: count('technical_account') },
       receipts: plan.receipts.length,
       receiptsWithFile: plan.receipts.filter((receipt) => receipt.fileName !== null).length,
-      contacts: plan.contacts.length,
+      contacts: plan.contacts.filter((contact) => !contact.becomesPerson).length,
+      contactPersons: plan.contacts.filter((contact) => contact.becomesPerson).length,
+      contactAddresses: plan.contacts.reduce((sum, contact) => sum + (contact.becomesPerson ? 0 : contact.entries.length), 0),
       items: plan.items.length,
       partsWithStock: plan.partsWithStock,
       draftVouchers: plan.draftVouchers.length,
@@ -462,6 +477,7 @@ export function formatReport(report: ImportReport): string {
   lines.push(`  accounts: ${planned.accounts.booking} booking, ${planned.accounts.check} check, ${planned.accounts.technical} technical`);
   lines.push(`  receipts: ${planned.receipts} (${planned.receiptsWithFile} with a file)`);
   lines.push(`  contacts: ${planned.contacts}${report.mode === 'dry_run' ? ' (planned, nothing is written)' : ''}`);
+  lines.push(`  contact persons: ${planned.contactPersons} persons of organisations, ${planned.contactAddresses} further addresses`);
   lines.push(`  items: ${planned.items}${report.mode === 'dry_run' ? ' (planned, nothing is written)' : ''}; parts with stock keeping: ${planned.partsWithStock} (the stock is not taken over)`);
   lines.push(`  invoice archive: ${planned.archivedInvoices} invoices of closed years (${planned.archivedInvoicesWithFile} with a PDF)`);
   lines.push(`  entries: ${planned.entries} (${planned.entryLines} lines)`);
@@ -528,6 +544,10 @@ export function formatReport(report: ImportReport): string {
     lines.push(`  receipts: ${applied.receipts.created} created, ${applied.receipts.existing} already there, ${applied.receiptsWithFileStored} files stored`);
     lines.push(`  entries: ${applied.entries.created} created, ${applied.entries.existing} already there`);
     lines.push(`  contacts: ${applied.contacts.created} created, ${applied.contacts.existing} already there`);
+    if (applied.contactDetails !== undefined) {
+      const details = applied.contactDetails;
+      lines.push(`  contact persons added: ${details.persons} persons, ${details.addresses} further addresses`);
+    }
     lines.push(`  items: ${applied.items.created} created, ${applied.items.existing} already there`);
     if (applied.bank !== undefined) {
       const bank = applied.bank;

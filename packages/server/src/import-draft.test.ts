@@ -34,6 +34,8 @@ describe('the commands of the import draft', () => {
       'import_draft.set_scope': ['import:write', 'draft', 'import_draft.set_scope'],
       'import_draft.set_foreign_currency': ['import:write', 'draft', 'import_draft.set_foreign_currency'],
       'import_draft.archive_invoices': ['import:write', 'irreversible', null],
+      'import_draft.contact_persons': ['contacts:read', 'read', null],
+      'import_draft.add_contact_persons': ['import:write', 'irreversible', null],
       'import_draft.bank_mapping': ['import:read', 'read', null],
       'import_draft.set_bank_mapping': ['import:write', 'draft', 'import_draft.set_bank_mapping'],
       'import_draft.account_mapping': ['import:read', 'read', null],
@@ -64,6 +66,31 @@ describe('the commands of the import draft', () => {
     expect(await reasonOf(env.attempt('import_draft.get', {}, reader))).toBe('forbidden');
     const onlyRead = { type: 'user' as const, id: 'r', scopes: new Set(['import:read']) };
     expect(await reasonOf(env.attempt('import_draft.set_source', { exportName: 'plain' }, onlyRead))).toBe('forbidden');
+  });
+
+  describe('contact persons of an import of before (ADR-0071)', () => {
+    it('says what is missing, adds it once, and lists the separate contact of the person', async () => {
+      const own = await importDraftEnv();
+      try {
+        await own.run('import_draft.set_source', { exportName: 'plain' });
+        await own.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
+        // an import of before made every record a contact, the person 902 too
+        for (const [sourceId, name, kind] of [['901', 'Thud Handels GmbH', 'company'], ['902', 'Wibble Zork', 'person']]) {
+          await own.run('contact.import', { kind, name, sourceSystem: 'sevdesk', sourceKind: 'contact', sourceId });
+        }
+        const before = await own.run('import_draft.contact_persons');
+        expect(before).toMatchObject({ missing: { persons: 1, addresses: 0 }, standalone: [] });
+        expect(await own.run('import_draft.add_contact_persons')).toEqual({ persons: 1, addresses: 0, eInvoiceAddresses: 0, buyerReferences: 0 });
+        expect(await own.run('import_draft.add_contact_persons')).toEqual({ persons: 0, addresses: 0, eInvoiceAddresses: 0, buyerReferences: 0 });
+        const after = await own.run('import_draft.contact_persons');
+        expect(after['missing']).toMatchObject({ persons: 0 });
+        expect(after['standalone']).toMatchObject([{ name: 'Wibble Zork', organisationName: 'Thud Handels GmbH', usedByDocument: false, usedByArchive: false }]);
+        await own.run('contact.archive', { id: after['standalone'][0].contactId });
+        expect((await own.run('import_draft.contact_persons'))['standalone']).toEqual([]);
+      } finally {
+        await own.dispose();
+      }
+    });
   });
 
   describe('before anything is chosen', () => {

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { toyContactChecks } from './contact-testing.js';
+import { UNNAMED_KIND } from './contacts.js';
 import { buildPlan, type ImportPlan, type PlanOptions } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { REASONS } from './reasons.js';
@@ -87,7 +88,7 @@ describe('the fields', () => {
   it('fields MARIE has no place for are not carried: the plan holds the fields of its contact model and the customer number', () => {
     const plan = single((b) => b.contact({ id: 9 }));
     expect(Object.keys(byId(plan, '9') as object).sort()).toEqual(
-      ['addressLine1', 'addressLine2', 'city', 'countrySourceId', 'customerNumber', 'defaultPaymentDays', 'email', 'fingerprint', 'kind', 'name', 'phone', 'postalCode', 'sourceId', 'vatId'],
+      ['addressLine1', 'addressLine2', 'becomesPerson', 'buyerReference', 'city', 'countrySourceId', 'customerNumber', 'defaultPaymentDays', 'eInvoiceAddress', 'email', 'entries', 'fingerprint', 'kind', 'name', 'organisationSourceId', 'orphanedPerson', 'phone', 'postalCode', 'sourceId', 'vatId', 'waysLeftOut'],
     );
   });
 });
@@ -121,14 +122,16 @@ describe('the contacts that are not planned', () => {
 });
 
 describe('the contacts that are planned and flagged', () => {
-  it('a person that belongs to an organisation is a contact of its own; the link is not kept', () => {
+  it('a person that belongs to an organisation and that no document names becomes its contact person', () => {
     const plan = single((b) => {
       b.contact({ id: 1, name: 'Thud Handels GmbH' });
       b.contact({ id: 2, person: true, parent: 1 });
       b.contact({ id: 3, person: true });
     });
     expect(plan.contacts.map((contact) => contact.sourceId)).toEqual(['1', '2', '3']);
-    expect(count(plan, 'contact_person_of_organisation')).toBe(1);
+    expect(byId(plan, '2')).toMatchObject({ organisationSourceId: '1', becomesPerson: true });
+    expect(byId(plan, '3')).toMatchObject({ organisationSourceId: null, becomesPerson: false });
+    expect(count(plan, 'contact_person_entry')).toBe(1);
     // nothing of the organisation is copied into the person
     expect(JSON.stringify(byId(plan, '2'))).not.toContain('Thud');
   });
@@ -193,7 +196,7 @@ describe('the contacts that are planned and flagged', () => {
       'contact_country_unresolved:5',
       'contact_name_missing:1',
       'contact_name_shared:2',
-      'contact_person_of_organisation:1',
+      'contact_person_entry:1',
       'contact_vat_id_refused:1',
       'contact_vat_id_shared:2',
     ]);
@@ -201,6 +204,73 @@ describe('the contacts that are planned and flagged', () => {
     // the twins are two contacts with their own customer numbers
     expect(byId(plan, '905')?.customerNumber).toBe('KD-9005');
     expect(byId(plan, '906')?.customerNumber).toBe('KD-9006');
+  });
+});
+
+describe('persons of an organisation and further addresses (ADR-0071)', () => {
+  const keys = (b: ExportBuilder): void => {
+    b.wayKey(2, 'Arbeit', 'COMM_WAY_KEY_WORK').wayKey(3, 'Fax', 'COMM_WAY_KEY_FAX').wayKey(8, 'Rechnungsadresse', 'COMM_WAY_KEY_INVOICE_ADDRESS').wayKey(5, ' ', 'COMM_WAY_KEY_EMPTY');
+  };
+
+  it('a person stays a contact when its organisation does not come in, is a person itself, or a document names it', () => {
+    const plan = single((b) => {
+      b.contact({ id: 1, name: 'Thud Handels GmbH' }).contact({ id: 2, name: null });
+      b.contact({ id: 3, person: true, parent: 1 }).contact({ id: 4, person: true, parent: 2 }).contact({ id: 5, person: true, parent: 99 }).contact({ id: 6, person: true, parent: 3 }).contact({ id: 7, person: true, parent: 1 });
+      b.accountingType(101, 'Zzyzx Papier', '6000');
+      b.invoice({ id: 1, date: '2026-02-01', status: '200', contact: 7, positions: [{ rate: 20, net: 10000 }] });
+    });
+    expect(plan.contacts.filter((contact) => contact.becomesPerson).map((contact) => contact.sourceId)).toEqual(['3']);
+    expect(count(plan, 'contact_person_kept_named')).toBe(1);
+    expect(count(plan, 'contact_person_kept_no_organisation')).toBe(3);
+    expect(byId(plan, '7')).toMatchObject({ organisationSourceId: '1', becomesPerson: false });
+  });
+
+  it('an invoice of a closed year names a person too', () => {
+    const plan = single((b) => {
+      b.contact({ id: 1, name: 'Thud Handels GmbH' }).contact({ id: 3, person: true, parent: 1 });
+      b.accountingType(101, 'Zzyzx Papier', '6000');
+      b.invoice({ id: 1, date: '2024-02-01', contact: 3, positions: [{ rate: 20, net: 10000 }] });
+    });
+    expect(byId(plan, '3')?.becomesPerson).toBe(false);
+  });
+
+  it('further addresses: one entry per kind, the invoice address for e-invoices, repeats dropped, fax and web counted', () => {
+    const plan = single((b) => {
+      keys(b);
+      b.contact({ id: 1, name: 'Thud Handels GmbH', email: 'office@thud.example', phone: '+43 732 55', buyerReference: 'KST 7' });
+      b.way(1, { type: 'EMAIL', value: 'rechnung@thud.example', key: 8 });
+      b.way(1, { type: 'EMAIL', value: 'werk@thud.example', key: 2 });
+      b.way(1, { type: 'PHONE', value: '+43 732 66', key: 2 });
+      b.way(1, { type: 'EMAIL', value: 'OFFICE@thud.example', key: 2 });
+      b.way(1, { type: 'PHONE', value: '+43732 55', key: 2 });
+      b.way(1, { type: 'PHONE', value: '+43 732 77', key: 3 });
+      b.way(1, { type: 'WEB', value: 'https://thud.example' });
+      b.way(1, { type: 'EMAIL', value: 'sonst@thud.example', key: 5 });
+    });
+    expect(byId(plan, '1')).toMatchObject({ email: 'office@thud.example', eInvoiceAddress: 'rechnung@thud.example', buyerReference: 'KST 7', waysLeftOut: 2 });
+    expect(byId(plan, '1')?.entries.map((entry) => [entry.department, entry.email, entry.phone])).toEqual([
+      ['Arbeit', 'werk@thud.example', '+43 732 66'],
+      [UNNAMED_KIND, 'sonst@thud.example', null],
+    ]);
+    expect(count(plan, 'contact_further_address')).toBe(2);
+    expect(count(plan, 'contact_way_left_out')).toBe(2);
+    expect(count(plan, 'contact_e_invoice_address')).toBe(1);
+  });
+
+  it('without the table of kinds nothing is for invoices; an invoice address that is no e-mail address becomes an entry', () => {
+    const without = single((b) => {
+      b.contact({ id: 1, email: 'a@thud.example' });
+      b.way(1, { type: 'EMAIL', value: 'b@thud.example', key: 8 });
+    });
+    expect(byId(without, '1')?.eInvoiceAddress).toBeNull();
+    expect(byId(without, '1')?.entries).toMatchObject([{ department: UNNAMED_KIND, email: 'b@thud.example' }]);
+    const broken = single((b) => {
+      keys(b);
+      b.contact({ id: 1, email: 'a@thud.example' });
+      b.way(1, { type: 'EMAIL', value: 'no address', key: 8 });
+    });
+    expect(byId(broken, '1')?.eInvoiceAddress).toBeNull();
+    expect(byId(broken, '1')?.entries).toMatchObject([{ department: 'Rechnungsadresse', email: 'no address' }]);
   });
 });
 
@@ -258,9 +328,10 @@ describe('the report', () => {
   it('says how many contacts are planned and, in a dry run, that nothing is written; holds no value of a contact', () => {
     const plan = planOf(syntheticExport());
     const report = buildReport(plan, 'dry_run');
-    expect(report.planned.contacts).toBe(5);
+    expect(report.planned.contacts).toBe(4);
+    expect(report.planned.contactPersons).toBe(1);
     const text = formatReport(report);
-    expect(text).toContain('contacts: 5 (planned, nothing is written)');
+    expect(text).toContain('contacts: 4 (planned, nothing is written)');
     expect(text).toContain('contact_name_missing [skipped] contact: 1');
     expect(text).toContain('contact_vat_id_refused [flagged] contact: 1');
     const visible = JSON.stringify(report) + text;
