@@ -423,3 +423,26 @@ describe('step 6: an expense receipt whose amount is nearly equal', () => {
     expect(strong([near, receipt('four', { openAmount: 120_02, number: null, numbers: [], date: '2026-05-10' })], movement({ counterpartyName: 'Papier Müller' }))).toBe(0);
   });
 });
+
+describe('an amount that fits with the charges of the bank', () => {
+  const movement = tx({ remaining: 140_30, charges: 2_30, bookingDate: '2026-12-21' });
+  const voiceTool = invoice('w', { openAmount: 138_00, date: '2026-12-20', numbers: [], name: null });
+
+  it('counts as equal, with its own reason, and can be strong', () => {
+    const ranked = rankCandidates(movement, [voiceTool], none);
+    expect(ranked.map((entry) => entry.step)).toEqual([5]);
+    expect(ranked[0]?.reasons[0]).toEqual({ code: 'amount_equal_with_charges', amount: 138_00, charges: 2_30, remaining: 140_30 });
+    const written = rankCandidates(tx({ ...movement, remittances: ['E-COMM 138,00 US 20.12. 12:00 EXAMPLE VOICE SPESEN: 2,30'] }), [voiceTool], none);
+    expect(strongMatchIndex(written, { hasOtherProposal: false })).toBe(0);
+  });
+
+  it('takes the charges off on money received', () => {
+    expect(rankCandidates(tx({ remaining: 135_70, charges: 2_30, credit: true }), [voiceTool], none)[0]?.reasons[0]).toMatchObject({ code: 'amount_equal_with_charges' });
+    expect(rankCandidates(tx({ remaining: 140_30, charges: 2_30, credit: true }), [voiceTool], none)).toEqual([]);
+  });
+
+  it('leaves an equal amount and a foreign-currency candidate as they are', () => {
+    expect(rankCandidates(movement, [invoice('e', { openAmount: 140_30, numbers: [] })], none)[0]?.reasons[0]).toEqual({ code: 'amount_equal', amount: 140_30 });
+    expect(rankCandidates(movement, [{ ...voiceTool, foreign: true }], none)).toEqual([]);
+  });
+});

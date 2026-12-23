@@ -32,6 +32,7 @@ export type BankErrorCode =
   | 'amount_exceeds_remaining'
   | 'amount_exceeds_entry'
   | 'amount_mismatch'
+  | 'charges_account_missing'
   | 'tax_parts_invalid'
   | 'unknown_entry'
   | 'unknown_invoice'

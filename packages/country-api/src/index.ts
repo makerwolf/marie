@@ -1015,6 +1015,16 @@ export interface CountryModule {
     };
   };
 
+  /**
+   * Where the charges a bank keeps within a payment are booked (`bank_transaction.match` with charges). Absent in a module that does not say.
+   */
+  readonly bankCharges?: {
+    /** Template key of the expense category for bank charges. */
+    readonly accountTemplateKey: string;
+    /** The tax code of the charges: no input tax is split off them. */
+    readonly taxCodeKey: string;
+  };
+
   readonly retention: {
     /** The last day on which the record must still be kept. */
     retainUntil(recordType: RecordType, relatesTo: IsoDate): IsoDate;
@@ -1204,6 +1214,17 @@ function checkTaxOffice(module: CountryModule, prefix: string, fail: (fixture: s
   }
 }
 
+function checkBankCharges(module: CountryModule, prefix: string, fail: (fixture: string, message: string) => void): void {
+  const { accountTemplateKey: key, taxCodeKey } = module.bankCharges ?? { accountTemplateKey: '', taxCodeKey: '' };
+  if (!key.startsWith(prefix)) fail('bank_charges', `bank charges category key "${key}" lacks the "${prefix}" prefix`);
+  const { knowledgeFrom } = module.meta;
+  if (!isIsoDate(knowledgeFrom)) return;
+  if (!module.tax.codes(knowledgeFrom).some((code) => code.key === taxCodeKey)) fail('bank_charges', `bank charges tax code "${taxCodeKey}" is unknown`);
+  for (const scheme of module.taxProfile.schemes()) {
+    if (!module.chart.template(scheme.key, knowledgeFrom).some((account) => account.key === key)) fail('bank_charges', `bank charges category "${key}" is missing from chart template "${scheme.key}"`);
+  }
+}
+
 function checkAssets(module: CountryModule, prefix: string, fail: (fixture: string, message: string) => void): void {
   const assets = module.assets;
   if (assets === undefined) return;
@@ -1321,6 +1342,7 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
 
   if (module.assets !== undefined) checkAssets(module, prefix, fail);
   if (module.taxOffice !== undefined) checkTaxOffice(module, prefix, fail);
+  if (module.bankCharges !== undefined) checkBankCharges(module, prefix, fail);
 
   const fixtures = module.conformance.fixtures();
   if (fixtures.length === 0) fail('conformance', 'the module ships no fixtures');

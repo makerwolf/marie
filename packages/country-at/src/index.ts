@@ -1422,6 +1422,8 @@ export const austria: CountryModule = {
     },
   },
 
+  bankCharges: { accountTemplateKey: 'AT:ea.bank_fees', taxCodeKey: 'AT:vat.input.none' },
+
   taxOffice: { vatChargesCategoryKey: 'AT:ea.tax_office_charges', recognition: { recognise: recogniseTaxOffice, parseRemittance: parseTaxOfficeRemittance } },
 
   invoiceRules,

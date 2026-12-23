@@ -15,13 +15,14 @@ import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE, assertPaymen
 import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
 import { RECEIPT_STORE, attachReceiptBooking, type ReceiptRecord as Receipt, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
+import { chargesOf } from './charges.js';
 import { BankError } from './repository.js';
 import { SAVEPOINTS } from './savepoint.js';
 import { deriveState } from './state.js';
 import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
 import { seriesProposalFor, seriesProposalOutput } from './series-proposals-core.js';
 import { proposeSettlements, type SettleCandidate, type SettleProposal } from './settle-proposals.js';
-import { rankCandidates, strongMatchIndex, type SuggestCandidate } from './suggest.js';
+import { rankCandidates, strongMatchIndex, type SuggestCandidate, type SuggestReason } from './suggest.js';
 import { proposeTaxOffice, type FilingPayable } from './tax-office-suggest.js';
 import { THIRD_PARTY, formatMinor, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf, transactionOutput, viewOf } from './transactions.js';
 import type { BankTransactionRecord } from './repository.js';
@@ -36,6 +37,8 @@ const warningOutput = z.array(z.object({ code: z.string(), lineIndex: z.int().mi
 export const reasonOutput = z.discriminatedUnion('code', [
   z.object({ code: z.literal('number_in_remittance'), number: z.string() }),
   z.object({ code: z.literal('amount_equal'), amount: minor }),
+  /** Instead of amount_equal: the document's amount with the bank's charges is what is left of the movement. */
+  z.object({ code: z.literal('amount_equal_with_charges'), amount: minor, charges: minor, remaining: minor }),
   z.object({ code: z.literal('amount_differs'), open: minor, remaining: minor }),
   /** Step 6, instead of amount_differs: difference is remaining minus open (positive: more was paid than the receipt states). */
   z.object({ code: z.literal('amount_near'), open: minor, remaining: minor, difference: minor }),
@@ -62,6 +65,11 @@ export const suggestionOutput = z.object({
   step: z.int().min(1).max(6),
   /** Stable codes with the values found, so a person or an agent sees why. */
   reasons: z.array(reasonOutput),
+  /**
+   * The bank's charges to pass on to `match {charges: {amount}}`: with the reason amount_equal_with_charges, and for a receipt in a
+   * foreign currency when the movement names charges (its amount in the base currency is then the rest). Else null.
+   */
+  charges: minor.nullable(),
   /**
    * A hint: this is a very likely match (at most one suggestion of the answer, always the first). Computed on all candidates, not only
    * on the ones returned. Nothing is booked or matched by it; the person or agent still decides.
@@ -303,12 +311,18 @@ export function candidatesFor(pool: CandidatePool, currency: string, credit: boo
 export const remittancesOf = (transaction: BankTransactionRecord): string[] =>
   [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null);
 
+/** The `charges` of one suggestion (see `suggestionOutput`); `named` are those of the movement. */
+export function suggestionCharges(candidate: SuggestCandidate, reasons: readonly SuggestReason[], named: number | null): number | null {
+  return reasons.some((reason) => reason.code === 'amount_equal_with_charges') || candidate.foreign === true ? named : null;
+}
+
 /** The forward direction of `bank_transaction.suggest` for one transaction with something open: the ranking of all its candidates and what decides `strong`. */
 export async function forwardSuggestion(context: HandlerContext, countries: CountryRegistry, transaction: BankTransactionRecord, openAmount: number, pool: CandidatePool) {
   const credit = openAmount > 0;
   const candidates = candidatesFor(pool, transaction.currency, credit, true);
   const paidFrom = transaction.counterpartyIban === null ? new Set<string>() : await repo(context).contactsPaidFromIban(transaction.counterpartyIban);
   const taxOffice = await proposeTaxOfficeBooking(context, countries, transaction, openAmount);
+  const charges = chargesOf(transaction, openAmount);
   const ranked = rankCandidates(
     {
       bookingDate: transaction.bookingDate,
@@ -316,13 +330,15 @@ export async function forwardSuggestion(context: HandlerContext, countries: Coun
       counterpartyName: transaction.counterpartyName,
       counterpartyIban: transaction.counterpartyIban,
       remittances: remittancesOf(transaction),
+      charges,
+      credit,
     },
     candidates,
     { contactsPaidFromIban: paidFrom },
   );
   const privateProposal = privateProposalOf(await privateIbansOf(context), transaction, openAmount);
   const strongIndex = strongMatchIndex(ranked, { hasOtherProposal: taxOffice !== null || privateProposal !== null });
-  return { ranked, strongIndex, taxOffice, privateProposal };
+  return { ranked, strongIndex, taxOffice, privateProposal, charges };
 }
 
 /** Whether the transaction has a proposal that is not a document (tax office, private IBAN): then no suggestion is called strong. */
@@ -592,6 +608,14 @@ async function planMovement(
   };
 }
 
+const chargesTarget = z
+  .object({
+    amount: positive.describe('Minor units, positive: what the bank kept as its own charges within this movement.'),
+    accountId: id.optional().describe('The expense category of the charges; default: the one the country declares for bank charges.'),
+  })
+  .strict()
+  .describe('The bank\'s own charges within the movement (suggestions name them as `charges`): the entry holds the document and the charges.');
+
 const matchTarget = z.union([
   z.object({
     invoiceId: id,
@@ -601,7 +625,8 @@ const matchTarget = z.union([
   }).strict(),
   z.object({
     invoiceId: id,
-    amount: positive.optional().describe('Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice.'),
+    amount: positive.optional().describe('Minor units, as received; default: the smaller of what is left of the transaction and what is open on the invoice. With charges: what the customer paid, more than arrived.'),
+    charges: chargesTarget.optional(),
     rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for an invoice imported from another system whose own date lies before what the country module knows. Refused for any other invoice.'),
   }).strict(),
   z.object({
@@ -612,6 +637,7 @@ const matchTarget = z.union([
     vatRate: z.string().optional().describe('Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise.'),
     vatRateSource: z.literal('import').optional().describe('With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import.'),
     description: z.string().trim().min(1).max(500).optional().describe('The booking text of the entry (1 to 500 characters); default: the supplier and the document number of the receipt, else its file name.'),
+    charges: chargesTarget.optional(),
   }).strict(),
   z.object({ entryId: id, amount: positive.optional().describe('Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet.') }).strict(),
 ]);
@@ -704,6 +730,8 @@ const settlePreviewOutput = z.object({
 });
 
 type SettlePart = z.output<typeof settlePart>;
+/** A part as it is planned: those of `settle`, and what only the receipt target of `match` names (supply date, booking text). */
+type PlanPart = SettlePart | (Extract<SettlePart, { receiptId: string }> & { readonly supplyDate?: string | undefined; readonly description?: string | undefined });
 type SettleProblem = { readonly code: string; readonly message: string };
 
 /** One part of a settlement, planned alone as it would be paid alone; nothing of it is stored. */
@@ -711,6 +739,9 @@ type PlannedPart =
   | { readonly kind: 'invoice'; readonly planned: Awaited<ReturnType<typeof planInvoicePayment>>; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] }
   | { readonly kind: 'receipt'; readonly planned: Awaited<ReturnType<typeof planReceiptBooking>>; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] }
   | { readonly kind: 'movement'; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] };
+
+/** The booking text a part would have alone. */
+const descriptionOf = (plan: PlannedPart, fallback: string): string => (plan.kind === 'movement' ? fallback : plan.planned.plan.result.description);
 
 interface SettlementPartResult {
   readonly index: number;
@@ -748,9 +779,10 @@ async function planSettlement(
   context: HandlerContext,
   countries: CountryRegistry,
   open: OpenTransaction,
-  parts: readonly SettlePart[],
+  parts: readonly PlanPart[],
   paymentDate: string,
   strict: boolean,
+  what = 'This settlement',
 ): Promise<SettlementPlan> {
   const { bankAccount } = open;
   const problems: SettleProblem[] = [];
@@ -782,7 +814,7 @@ async function planSettlement(
     entryDate ??= date;
   };
 
-  const planOne = async (part: SettlePart): Promise<PlannedPart & { readonly entryDate: string }> => {
+  const planOne = async (part: PlanPart): Promise<PlannedPart & { readonly entryDate: string }> => {
     if ('invoiceId' in part) {
       const document = await context.tx.get(DOCUMENT_STORE).get(part.invoiceId);
       if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${part.invoiceId}. List them with invoice.list.`);
@@ -799,7 +831,7 @@ async function planSettlement(
       if (foreign && part.amount === undefined) {
         throw new BankError('amount_mismatch', 'A receipt in a foreign currency needs the amount of the bank account that this part pays or receives for the whole document; the other parts share the transaction, so there is no default.');
       }
-      const planned = await planReceiptBooking(context, countries, { id: part.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }), ...(foreign && part.amount !== undefined && { baseAmount: part.amount }), ...(part.vatRate !== undefined && { vatRate: part.vatRate }), ...(part.vatRateSource !== undefined && { vatRateSource: part.vatRateSource }) });
+      const planned = await planReceiptBooking(context, countries, { id: part.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }), ...('supplyDate' in part && part.supplyDate !== undefined && { supplyDate: part.supplyDate }), ...('description' in part && part.description !== undefined && { description: part.description }), ...(foreign && part.amount !== undefined && { baseAmount: part.amount }), ...(part.vatRate !== undefined && { vatRate: part.vatRate }), ...(part.vatRateSource !== undefined && { vatRateSource: part.vatRateSource }) });
       return { kind: 'receipt', planned, entryDate: planned.plan.result.entryDate, lines: planned.plan.result.lines.map((line) => ({ ...line, receiptId: part.receiptId })), warnings: [...planned.plan.warnings] };
     }
     const movement = await planMovement(context, countries, open, part.booking, part.amount, paymentDate, undefined, true);
@@ -835,7 +867,7 @@ async function planSettlement(
   if (!strict && parts.length < 2) problems.push({ code: 'too_few_parts', message: 'A settlement needs at least two parts; with one part, match or book the transaction on its own.' });
   if (complete) {
     try {
-      assertFits(moved, open, 'This settlement');
+      assertFits(moved, open, what);
     } catch (error) {
       problems.push(collect(error));
     }
@@ -848,6 +880,59 @@ async function planSettlement(
     }
   }
   return { parts: results, complete, entryDate, lines, moved, warnings, problems };
+}
+
+/** Stores a planned settlement: one draft entry over all parts, the documents of the parts pointing at it, one link with what it moves. */
+async function storeSettlement(context: HandlerContext, countries: CountryRegistry, open: OpenTransaction, plan: SettlementPlan, description: string, automatic = false) {
+  const entry = await context.tx.get(LEDGER_STORE).createDraft({ entryDate: plan.entryDate as string, description, sourceType: 'manual', lines: plan.lines });
+  // The lines already carry the ids of their documents.
+  for (const part of plan.parts.map((result) => result.plan as PlannedPart)) {
+    if (part.kind === 'invoice') await storeInvoicePayment(context, part.planned, entry.id);
+    else if (part.kind === 'receipt') await attachReceiptBooking(context, countries, part.planned, entry.id);
+  }
+  return { transaction: await linkAndShow(context, open.transaction, entry.id, plan.moved, automatic), entry: entryOutput.parse(entry), warnings: plan.warnings };
+}
+
+/** The expense line of the bank's own charges: the given category, else the country's, with the tax code the country declares. */
+async function chargesBooking(context: HandlerContext, countries: CountryRegistry, charges: z.output<typeof chargesTarget>): Promise<BookingSpec> {
+  const declared = countries.get((await organizationOf(context)).country).bankCharges;
+  if (declared === undefined) throw new BankError('not_supported_yet', 'The country module names no tax code for bank charges; match the document alone and book the rest with bank_transaction.book.');
+  const accountId = charges.accountId ?? (await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: true })).find((account) => account.templateKey === declared.accountTemplateKey)?.id;
+  if (accountId === undefined) {
+    throw new BankError('charges_account_missing', 'There is no active category for bank charges. Name one with charges.accountId (account.list).');
+  }
+  return { kind: 'category', lines: [{ accountId, taxCodeKey: declared.taxCodeKey, net: charges.amount, tax: 0 }] };
+}
+
+/**
+ * `match` of a document with the bank's charges: a settlement of two parts, the document and the charges as an expense of their own.
+ * On a debit the document moves what is left less the charges, on a credit more than arrived (the bank took them off).
+ */
+async function matchWithCharges(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  open: OpenTransaction,
+  target: Extract<z.output<typeof matchTarget>, { charges?: unknown }>,
+  charges: z.output<typeof chargesTarget>,
+  paymentDate: string,
+) {
+  const { transaction, bankAccount, remaining } = open;
+  assertActive(bankAccount);
+  const rest = Math.abs(remaining) + (remaining > 0 ? charges.amount : -charges.amount);
+  if (rest <= 0) throw new BankError('amount_exceeds_remaining', `The charges are all of what is left of the transaction (${formatMinor(remaining, transaction.currency)}) or more: nothing is left for the document.`);
+  let part: PlanPart;
+  if ('receiptId' in target) {
+    await assertIncomeReceiptDirection(context, target.receiptId, transaction.amount);
+    const foreign = await isForeignReceipt(context, target.receiptId, bankAccount.currency);
+    part = { ...target, ...(foreign && { amount: target.amount ?? rest }) };
+  } else {
+    const document = await context.tx.get(DOCUMENT_STORE).get(target.invoiceId);
+    const documentOpen = document === undefined ? 0 : openAmountOf(document);
+    part = { invoiceId: target.invoiceId, amount: target.amount ?? (documentOpen > 0 ? Math.min(rest, documentOpen) : rest), ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }) };
+  }
+  const booking = await chargesBooking(context, countries, charges);
+  const plan = await planSettlement(context, countries, open, [part, { booking, amount: -charges.amount }], paymentDate, true, 'Booking the document and the charges');
+  return storeSettlement(context, countries, open, plan, descriptionOf(plan.parts[0]?.plan as PlannedPart, describe(transaction)));
 }
 
 /** The VAT returns that could explain a tax-office payment: submitted, ended before the booking date, with what they say is payable. */
@@ -894,7 +979,9 @@ export interface MatchInput {
  */
 export async function matchTransaction(context: HandlerContext, countries: CountryRegistry, input: MatchInput, automatic = false) {
   const target = input.target;
+  const charges = 'charges' in target ? target.charges : undefined;
   requireScopes(context, 'receiptId' in target ? ['receipts:write'] : ['ledger:write'], 'matching to ' + ('receiptId' in target ? 'a receipt' : 'an invoice or an entry'));
+  if (charges !== undefined) requireScopes(context, ['ledger:write'], 'booking the charges of the bank');
   const open = await openTransactionOf(context, input.id);
   const { transaction, bankAccount, remaining } = open;
   const paymentDate = input.paymentDate ?? transaction.bookingDate;
@@ -922,6 +1009,7 @@ export async function matchTransaction(context: HandlerContext, countries: Count
     assertActive(bankAccount);
     const document = await context.tx.get(DOCUMENT_STORE).get(target.invoiceId);
     if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${target.invoiceId}. List them with invoice.list.`);
+    if (charges !== undefined) return matchWithCharges(context, countries, open, target, charges, paymentDate);
     const documentOpen = openAmountOf(document);
     const amount = target.amount ?? (documentOpen > 0 ? Math.min(remaining, documentOpen) : remaining);
     if (amount > remaining) {
@@ -935,6 +1023,7 @@ export async function matchTransaction(context: HandlerContext, countries: Count
   }
 
   if ('receiptId' in target) {
+    if (charges !== undefined) return matchWithCharges(context, countries, open, target, charges, paymentDate);
     const booked = await bookReceiptOnTransaction(context, countries, open, target, paymentDate);
     return { transaction: await linkAndShow(context, transaction, booked.entry.id, booked.moved, automatic), entry: booked.entry, warnings: booked.warnings };
   }
@@ -986,6 +1075,9 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense receipt needs a debit, a credit note and an income receipt a credit (wrong_direction otherwise), and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole; supplyDate (optional) is the day of its supply for the tax code, as in receipt.book; description (optional, 1 to 500 characters) is the booking text of the entry, as in receipt.book. ' +
         'A receipt in a foreign currency (an expense receipt only one that shows no tax; an income receipt with or without tax) is paid from, or received on, the bank account in its currency: amount (default: what is left of the transaction) is what this link paid or received for the whole document, tax included, and the tax base is converted with the rate of the day of the supply (income under cash-basis VAT: the day of receipt). ' +
         '{entryId, amount?}: an existing draft or posted, not reversed entry that moves the ledger account of this bank account in the direction of the transaction (a payment recorded by hand before the statement arrived); it is only linked. ' +
+        'With `charges` {amount, accountId?} on {receiptId} or {invoiceId} (not a refund, not an entry): the bank kept that amount as its own charges, and ONE draft entry holds the document and the charges, linked once for both, as bank_transaction.settle would make it. ' +
+        'On a debit the movement is the document plus the charges, on a credit the document less the charges (the invoice amount then defaults to the smaller of what is open and what is left plus the charges; a foreign receipt\'s amount to what is left less, or plus, the charges). ' +
+        'The charges are booked without input tax on the category the country declares for bank charges (accountId names another; charges_account_missing without one). Suggestions name the value to pass on as `charges`; without it they stay open. Needs ledger:write too. ' +
         'A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write (receipts:write for a receipt). ' +
         'Undo the booking with journal.draft.discard (a draft) or journal.reverse (posted), not with bank_transaction.unmatch, which removes only the link. ' +
         THIRD_PARTY,
@@ -1196,16 +1288,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         const paymentDate = input.paymentDate ?? transaction.bookingDate;
         assertActive(bankAccount);
 
-        const { parts, lines, moved, warnings, entryDate } = await planSettlement(context, countries, open, input.parts, paymentDate, true);
-        const plans = parts.map((part) => part.plan as PlannedPart);
-        const entry = await context.tx.get(LEDGER_STORE).createDraft({ entryDate: entryDate as string, description: describe(transaction), sourceType: 'manual', lines });
-
-        // The documents of the parts now point at the one entry; the lines already carry their ids.
-        for (const plan of plans) {
-          if (plan.kind === 'invoice') await storeInvoicePayment(context, plan.planned, entry.id);
-          else if (plan.kind === 'receipt') await attachReceiptBooking(context, countries, plan.planned, entry.id);
-        }
-        return { transaction: await linkAndShow(context, transaction, entry.id, moved), entry: entryOutput.parse(entry), warnings };
+        const plan = await planSettlement(context, countries, open, input.parts, paymentDate, true);
+        return storeSettlement(context, countries, open, plan, describe(transaction));
       },
     }),
   );
@@ -1285,7 +1369,9 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'Order: first by step, then by how close the date (invoice due or issue date, receipt issue date) is to the booking date. ' +
         'Step 1: the invoice number, or the receipt\'s document number or payment reference, is found in the remittance text (also in a detail), and the amount is equal; ' +
         '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +
-        '4: the amount is equal and the name is close; 5: the amount is equal; 6: the amount is nearly equal. A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
+        '4: the amount is equal and the name is close; 5: the amount is equal; 6: the amount is nearly equal. ' +
+        'When the text of the movement names charges of the bank ("SPESEN: 2,30") and the document with them adds up to what is left (a debit: document plus charges; a credit: document less charges), that counts as equal (steps 1 and 3 to 5), with the reason amount_equal_with_charges instead of amount_equal; `charges` of the suggestion is what to pass to bank_transaction.match {charges: {amount}} (also set for a foreign-currency receipt when the movement names charges). ' +
+        'A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
         'Each candidate has its kind, id, number, name, open amount, date, step and reasons (stable codes with the values found). ' +
         'A receipt with a service period counts the shorter of the days to its date and to that period (reason date_distance then has basis service). `strong` is a hint, at most one suggestion has it (the first): a very likely match. Step 1 is strong unless the second candidate is step 1 too; step 3, or step 4 with a name that is equal or contained, is strong when its date lies at most 60 days from the booking date and no other candidate of step 3 or 4 has the same date distance, and when there is no `taxOffice` or `privateProposal`; step 5, or step 4 with a name that only overlaps, is strong only when its date stands in the remittance (reason date_in_remittance), no other candidate of step 3 to 5 is dated on the same day or the booking date, and there is no such proposal; step 2 and step 6 never. Nothing is matched by it. ' +
         'Step 6 (reason amount_near with difference = remaining minus open, instead of amount_differs): an expense receipt (no credit note, not an invoice) with no number hit whose amount differs from what is left of the transaction by 1 to 10 minor units, with one more sign (IBAN known, name close, its date in the remittance, or at most 3 days apart); it comes after every other step. To book it, first enter the difference on the receipt (receipt.update, a line with paymentDifference), then match. ' +
@@ -1307,7 +1393,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
         if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null, privateProposal: null, seriesProposal: null };
         const pool = await loadCandidatePool(context, { invoices: derived.openAmount > 0, receipts: true });
-        const { ranked, strongIndex, taxOffice, privateProposal } = await forwardSuggestion(context, countries, transaction, derived.openAmount, pool);
+        const { ranked, strongIndex, taxOffice, privateProposal, charges } = await forwardSuggestion(context, countries, transaction, derived.openAmount, pool);
         return {
           remaining: derived.openAmount,
           taxOffice,
@@ -1324,6 +1410,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             ...(candidate.receiptDirection !== undefined && { receiptDirection: candidate.receiptDirection }),
             step,
             reasons: reasons.map((reason) => ({ ...reason })),
+            charges: suggestionCharges(candidate, reasons, charges),
             strong: index === strongIndex,
           })),
         };
