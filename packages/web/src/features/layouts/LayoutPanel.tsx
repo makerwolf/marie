@@ -232,6 +232,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         <SelectInput label={t('layouts.address.window')} value={layout.addressField.window} choices={sideChoices} disabled={disabled} error={err('addressField.window')} onChange={(window) => edit({ addressField: { ...layout.addressField, window: window as Side } })} />
         <CheckInput label={t('layouts.address.returnLine')} checked={layout.addressField.returnAddressLine} disabled={disabled} onChange={(returnAddressLine) => edit({ addressField: { ...layout.addressField, returnAddressLine } })} />
         <CheckInput label={t('layouts.address.foldMarks')} checked={layout.addressField.foldMarks} disabled={disabled} onChange={(foldMarks) => edit({ addressField: { ...layout.addressField, foldMarks } })} />
+        <CheckInput label={t('layouts.address.contactPerson')} checked={layout.addressField.contactPerson !== false} disabled={disabled} onChange={(contactPerson) => edit({ addressField: { ...layout.addressField, contactPerson } })} />
         <div className={styles['pair']}>
           {size('returnAddress', disabled || !layout.addressField.returnAddressLine)}
           {size('recipient')}
@@ -240,6 +241,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
 
       <Group section="info" title={t('layouts.group.info')}>
         <p className="muted">{t('layouts.info.lead')}</p>
+        <CheckInput label={t('layouts.info.buyerReference')} checked={layout.infoBlock?.buyerReference !== false} disabled={disabled} onChange={(buyerReference) => onChange({ ...working, layout: withInfoBlock(layout, { buyerReference }) })} />
         <PositionControl name={t('layouts.frames.name.infoBlock')} free={infoFree} sized disabled={disabled} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('infoBlock')} onSwitch={(toFree) => switchFree({ element: 'infoBlock' }, toFree)} onChange={(box) => setFree({ element: 'infoBlock' }, box)} />
         {infoFree !== undefined && <p className="hint">{t('layouts.info.frameHint')}</p>}
         <SelectInput

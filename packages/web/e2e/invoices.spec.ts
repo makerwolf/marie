@@ -533,3 +533,29 @@ test('a discount on the whole invoice: shown in the field, changed to an amount 
   await expect(page.getByTestId('total-gross')).toContainText(/175,00\s€/u);
   await owner.command('invoice.draft.discard', { id: draft.id });
 });
+
+test('a contact person and the reference of the customer: chosen or added in the editor, on the preview and on the issued invoice (ADR-0071)', async () => {
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', {
+    contactId: ids['huber'],
+    serviceFrom: `${YEAR}-${String(MONTH).padStart(2, '0')}-01`,
+    lines: [{ name: 'Beratung', quantity: '1', unit: 'hour', unitPrice: 12_000, taxCodeKey: 'AT:vat.standard' }],
+  });
+  await page.goto(`/invoices/${draft.id}`);
+  await page.getByRole('button', { name: 'Neue Ansprechperson' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Erika Huber');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByTestId('contact-person-choice').locator('option:checked')).toHaveText('Erika Huber');
+  await page.getByLabel('Ihre Referenz').fill('KST 4711');
+  await saved(page);
+  await captureScreen(page, '87-invoice-contact-person');
+  await page.getByTestId('toggle-preview').click();
+  await expect(page.locator('#invoice-pane-preview canvas').first()).toBeVisible();
+  await captureScreen(page, '87-invoice-contact-person-preview', { fullPage: false });
+  await page.getByTestId('toggle-preview').click();
+  for (const box of await page.getByTestId('validation-panel').locator('[data-severity="warning"]').getByRole('checkbox').all()) await box.check();
+  await page.getByTestId('open-issue').click();
+  await page.getByTestId('confirm-issue').click();
+  await expect(page.getByTestId('issued-contact-person')).toHaveText('z. Hd. Erika Huber');
+  await expect(page.getByTestId('issued-buyer-reference')).toContainText('KST 4711');
+  await captureScreen(page, '87-invoice-contact-person-issued');
+});

@@ -103,7 +103,7 @@ Eingabe:
 
 ## contact_person.delete
 
-Delete a contact person for good. No document names a contact person yet.
+Delete a contact person for good. Refused with contact_person_in_use when a draft or an issued document names the person: archive it instead.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|

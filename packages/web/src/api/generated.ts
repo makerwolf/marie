@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "28576e71a78fa5b6";
+export const GENERATED_COMMANDS_VERSION = "1e6025a55efda6f2";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3896,7 +3896,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** Delete a contact person for good. No document names a contact person yet. */
+  /** Delete a contact person for good. Refused with contact_person_in_use when a draft or an issued document names the person: archive it instead. */
   "contact_person.delete": {
     input: {
       id: string;
@@ -4063,6 +4063,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -4211,6 +4214,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -4227,6 +4231,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -4280,6 +4295,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -4428,6 +4446,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -4444,6 +4463,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -4492,6 +4522,7 @@ export interface CommandTypes {
   "estimate.draft.create": {
     input: {
       contactId: string;
+      contactPersonId?: string | null;
       issueDate?: string;
       validUntil?: string | null;
       language?: "de-AT" | "en";
@@ -4554,6 +4585,9 @@ export interface CommandTypes {
       revision: number;
       contactId: string | null;
       contactName: string;
+      contactPersonId: string | null;
+      contactPersonName: string | null;
+      buyerReference: string | null;
       origin: "marie" | "import";
       kind: "regular" | "advance" | "final";
       expectedSupply: ("dated" | "none_agreed") | null;
@@ -4702,6 +4736,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         profileId: string;
@@ -4718,6 +4753,17 @@ export interface CommandTypes {
         country: string | null;
         vatId: string | null;
         eInvoiceConsent: boolean;
+        contactPerson?: {
+          id: string;
+          name: string | null;
+          department: string | null;
+          email: string | null;
+          phone: string | null;
+        };
+        electronicAddress?: {
+          address: string;
+          scheme: string;
+        };
       } | null;
       taxProfileSnapshot: {
         scheme: string;
@@ -4774,6 +4820,7 @@ export interface CommandTypes {
   "estimate.draft.update": {
     input: {
       contactId?: string;
+      contactPersonId?: string | null;
       issueDate?: string;
       validUntil?: string | null;
       language?: "de-AT" | "en";
@@ -4837,6 +4884,9 @@ export interface CommandTypes {
       revision: number;
       contactId: string | null;
       contactName: string;
+      contactPersonId: string | null;
+      contactPersonName: string | null;
+      buyerReference: string | null;
       origin: "marie" | "import";
       kind: "regular" | "advance" | "final";
       expectedSupply: ("dated" | "none_agreed") | null;
@@ -4985,6 +5035,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         profileId: string;
@@ -5001,6 +5052,17 @@ export interface CommandTypes {
         country: string | null;
         vatId: string | null;
         eInvoiceConsent: boolean;
+        contactPerson?: {
+          id: string;
+          name: string | null;
+          department: string | null;
+          email: string | null;
+          phone: string | null;
+        };
+        electronicAddress?: {
+          address: string;
+          scheme: string;
+        };
       } | null;
       taxProfileSnapshot: {
         scheme: string;
@@ -5060,6 +5122,9 @@ export interface CommandTypes {
       revision: number;
       contactId: string | null;
       contactName: string;
+      contactPersonId: string | null;
+      contactPersonName: string | null;
+      buyerReference: string | null;
       origin: "marie" | "import";
       kind: "regular" | "advance" | "final";
       expectedSupply: ("dated" | "none_agreed") | null;
@@ -5208,6 +5273,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         profileId: string;
@@ -5224,6 +5290,17 @@ export interface CommandTypes {
         country: string | null;
         vatId: string | null;
         eInvoiceConsent: boolean;
+        contactPerson?: {
+          id: string;
+          name: string | null;
+          department: string | null;
+          email: string | null;
+          phone: string | null;
+        };
+        electronicAddress?: {
+          address: string;
+          scheme: string;
+        };
       } | null;
       taxProfileSnapshot: {
         scheme: string;
@@ -5302,6 +5379,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -5450,6 +5530,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -5466,6 +5547,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -5646,6 +5738,9 @@ export interface CommandTypes {
       revision: number;
       contactId: string | null;
       contactName: string;
+      contactPersonId: string | null;
+      contactPersonName: string | null;
+      buyerReference: string | null;
       origin: "marie" | "import";
       kind: "regular" | "advance" | "final";
       expectedSupply: ("dated" | "none_agreed") | null;
@@ -5794,6 +5889,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         profileId: string;
@@ -5810,6 +5906,17 @@ export interface CommandTypes {
         country: string | null;
         vatId: string | null;
         eInvoiceConsent: boolean;
+        contactPerson?: {
+          id: string;
+          name: string | null;
+          department: string | null;
+          email: string | null;
+          phone: string | null;
+        };
+        electronicAddress?: {
+          address: string;
+          scheme: string;
+        };
       } | null;
       taxProfileSnapshot: {
         scheme: string;
@@ -5879,6 +5986,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -5994,6 +6104,9 @@ export interface CommandTypes {
       revision: number;
       contactId: string | null;
       contactName: string;
+      contactPersonId: string | null;
+      contactPersonName: string | null;
+      buyerReference: string | null;
       origin: "marie" | "import";
       kind: "regular" | "advance" | "final";
       expectedSupply: ("dated" | "none_agreed") | null;
@@ -6142,6 +6255,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         profileId: string;
@@ -6158,6 +6272,17 @@ export interface CommandTypes {
         country: string | null;
         vatId: string | null;
         eInvoiceConsent: boolean;
+        contactPerson?: {
+          id: string;
+          name: string | null;
+          department: string | null;
+          email: string | null;
+          phone: string | null;
+        };
+        electronicAddress?: {
+          address: string;
+          scheme: string;
+        };
       } | null;
       taxProfileSnapshot: {
         scheme: string;
@@ -8083,6 +8208,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -8231,6 +8359,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -8247,6 +8376,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -8300,6 +8440,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -8448,6 +8591,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -8464,6 +8608,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -8512,6 +8667,7 @@ export interface CommandTypes {
   "invoice.draft.create": {
     input: {
       contactId: string;
+      contactPersonId?: string | null;
       issueDate?: string;
       serviceFrom?: string;
       serviceTo?: string;
@@ -8542,6 +8698,8 @@ export interface CommandTypes {
         /** Gross amount in minor units to take off at the issue; absent: all that is left of the advance invoice. */
         amount?: number;
       }[];
+      /** The reference the customer wants on the invoice (BT-10, printed as "Ihre Referenz"): a Leitweg-ID, a cost centre, an order number. invoice.draft.create takes the contact's buyerReference when the field is left out; null or empty means none. invoice.draft.update stores what is given and leaves it alone when left out. */
+      buyerReference?: string | null;
       lines?: {
         name: string;
         description?: (string | {
@@ -8590,6 +8748,9 @@ export interface CommandTypes {
       revision: number;
       contactId: string | null;
       contactName: string;
+      contactPersonId: string | null;
+      contactPersonName: string | null;
+      buyerReference: string | null;
       origin: "marie" | "import";
       kind: "regular" | "advance" | "final";
       expectedSupply: ("dated" | "none_agreed") | null;
@@ -8738,6 +8899,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         profileId: string;
@@ -8754,6 +8916,17 @@ export interface CommandTypes {
         country: string | null;
         vatId: string | null;
         eInvoiceConsent: boolean;
+        contactPerson?: {
+          id: string;
+          name: string | null;
+          department: string | null;
+          email: string | null;
+          phone: string | null;
+        };
+        electronicAddress?: {
+          address: string;
+          scheme: string;
+        };
       } | null;
       taxProfileSnapshot: {
         scheme: string;
@@ -8810,6 +8983,7 @@ export interface CommandTypes {
   "invoice.draft.update": {
     input: {
       contactId?: string;
+      contactPersonId?: string | null;
       issueDate?: string;
       serviceFrom?: string;
       serviceTo?: string;
@@ -8840,6 +9014,8 @@ export interface CommandTypes {
         /** Gross amount in minor units to take off at the issue; absent: all that is left of the advance invoice. */
         amount?: number;
       }[];
+      /** The reference the customer wants on the invoice (BT-10, printed as "Ihre Referenz"): a Leitweg-ID, a cost centre, an order number. invoice.draft.create takes the contact's buyerReference when the field is left out; null or empty means none. invoice.draft.update stores what is given and leaves it alone when left out. */
+      buyerReference?: string | null;
       id: string;
       lines?: {
         name: string;
@@ -8889,6 +9065,9 @@ export interface CommandTypes {
       revision: number;
       contactId: string | null;
       contactName: string;
+      contactPersonId: string | null;
+      contactPersonName: string | null;
+      buyerReference: string | null;
       origin: "marie" | "import";
       kind: "regular" | "advance" | "final";
       expectedSupply: ("dated" | "none_agreed") | null;
@@ -9037,6 +9216,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         profileId: string;
@@ -9053,6 +9233,17 @@ export interface CommandTypes {
         country: string | null;
         vatId: string | null;
         eInvoiceConsent: boolean;
+        contactPerson?: {
+          id: string;
+          name: string | null;
+          department: string | null;
+          email: string | null;
+          phone: string | null;
+        };
+        electronicAddress?: {
+          address: string;
+          scheme: string;
+        };
       } | null;
       taxProfileSnapshot: {
         scheme: string;
@@ -9149,6 +9340,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -9297,6 +9491,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -9313,6 +9508,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -9557,6 +9763,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -9705,6 +9914,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -9721,6 +9931,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -9774,6 +9995,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -9922,6 +10146,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -9938,6 +10163,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -10082,6 +10318,9 @@ export interface CommandTypes {
       revision: number;
       contactId: string | null;
       contactName: string;
+      contactPersonId: string | null;
+      contactPersonName: string | null;
+      buyerReference: string | null;
       origin: "marie" | "import";
       kind: "regular" | "advance" | "final";
       expectedSupply: ("dated" | "none_agreed") | null;
@@ -10230,6 +10469,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         profileId: string;
@@ -10246,6 +10486,17 @@ export interface CommandTypes {
         country: string | null;
         vatId: string | null;
         eInvoiceConsent: boolean;
+        contactPerson?: {
+          id: string;
+          name: string | null;
+          department: string | null;
+          email: string | null;
+          phone: string | null;
+        };
+        electronicAddress?: {
+          address: string;
+          scheme: string;
+        };
       } | null;
       taxProfileSnapshot: {
         scheme: string;
@@ -10326,6 +10577,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -10462,6 +10716,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -10610,6 +10867,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -10626,6 +10884,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -10748,6 +11017,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -10896,6 +11168,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -10912,6 +11185,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -11027,6 +11311,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -11175,6 +11462,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -11191,6 +11479,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -11276,6 +11575,9 @@ export interface CommandTypes {
         revision: number;
         contactId: string | null;
         contactName: string;
+        contactPersonId: string | null;
+        contactPersonName: string | null;
+        buyerReference: string | null;
         origin: "marie" | "import";
         kind: "regular" | "advance" | "final";
         expectedSupply: ("dated" | "none_agreed") | null;
@@ -11424,6 +11726,7 @@ export interface CommandTypes {
           invoiceFooterText: string | null;
           defaultPaymentDays: number | null;
           defaultIncomeAccountId: string | null;
+          invoiceContactName: string | null;
           logoFileId: string | null;
           scanToPay: boolean;
           profileId: string;
@@ -11440,6 +11743,17 @@ export interface CommandTypes {
           country: string | null;
           vatId: string | null;
           eInvoiceConsent: boolean;
+          contactPerson?: {
+            id: string;
+            name: string | null;
+            department: string | null;
+            email: string | null;
+            phone: string | null;
+          };
+          electronicAddress?: {
+            address: string;
+            scheme: string;
+          };
         } | null;
         taxProfileSnapshot: {
           scheme: string;
@@ -13409,6 +13723,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         privateIbans: string[];
@@ -13438,6 +13753,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         privateIbans: string[];
@@ -13472,6 +13788,7 @@ export interface CommandTypes {
       invoiceFooterText?: string | null;
       defaultPaymentDays?: number | null;
       defaultIncomeAccountId?: string | null;
+      invoiceContactName?: string | null;
       logoFileId?: string | null;
       scanToPay?: boolean;
       privateIbans?: string[];
@@ -13496,6 +13813,7 @@ export interface CommandTypes {
         invoiceFooterText: string | null;
         defaultPaymentDays: number | null;
         defaultIncomeAccountId: string | null;
+        invoiceContactName: string | null;
         logoFileId: string | null;
         scanToPay: boolean;
         privateIbans: string[];

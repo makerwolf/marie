@@ -25,7 +25,7 @@ export interface Layout {
     readonly logo: { readonly place: Place; readonly widthMm: number; readonly heightMm: number; readonly free?: FreePoint };
     readonly contact: { readonly visible: boolean; readonly place: Place; readonly free?: FreeFrame };
   };
-  readonly addressField: { readonly form: 'A' | 'B'; readonly window: Side; readonly returnAddressLine: boolean; readonly foldMarks: boolean };
+  readonly addressField: { readonly form: 'A' | 'B'; readonly window: Side; readonly returnAddressLine: boolean; readonly foldMarks: boolean; readonly contactPerson?: boolean };
   /** The block with the number and the dates; absent: in its place, captions above the values. */
   readonly infoBlock?: InfoBlock;
   readonly table: { readonly columns: readonly string[] };
@@ -48,13 +48,15 @@ export interface InfoBlock {
   /** The size of the small caption in points as printed (`above` and `beside`); absent: it follows the size of the block. */
   readonly captionSizePt?: number;
   readonly free?: FreeFrame;
+  /** "Ihre Referenz" (ADR-0071); absent: printed. */
+  readonly buyerReference?: boolean;
 }
 
 /** The layout with a change of the information block; an object without any setting is left out, so a layout set back is the one it was. */
-export function withInfoBlock(layout: Layout, change: { arrangement?: InfoArrangement | undefined; captionSizePt?: number | undefined; free?: FreeFrame | undefined }): Layout {
+export function withInfoBlock(layout: Layout, change: { arrangement?: InfoArrangement | undefined; captionSizePt?: number | undefined; free?: FreeFrame | undefined; buyerReference?: boolean | undefined }): Layout {
   const { infoBlock, ...rest } = layout;
-  const { arrangement, captionSizePt, free } = { ...infoBlock, ...change };
-  const next: InfoBlock = { ...(arrangement !== undefined && arrangement !== 'above' && { arrangement }), ...(captionSizePt !== undefined && { captionSizePt }), ...(free !== undefined && { free }) };
+  const { arrangement, captionSizePt, free, buyerReference, ...others } = { ...infoBlock, ...change };
+  const next: InfoBlock = { ...others, ...(buyerReference === false && { buyerReference }), ...(arrangement !== undefined && arrangement !== 'above' && { arrangement }), ...(captionSizePt !== undefined && { captionSizePt }), ...(free !== undefined && { free }) };
   return Object.keys(next).length === 0 ? rest : { ...rest, infoBlock: next };
 }
 
