@@ -58,6 +58,16 @@ export function registerAssetQueryCommands(registry: CommandRegistry, countries:
     }),
   );
 
+  const oldSystemOutput = z.object({
+    designation: z.string().nullable(),
+    assetNumber: z.string().nullable(),
+    acquisitionDate: isoDate.nullable(),
+    cost: z.int().nullable(),
+    usefulLifeYears: z.int().nullable(),
+    saleDate: isoDate.nullable(),
+    remainingValue: z.int().nullable(),
+  });
+
   const candidateOutput = z.object({
     /** Stable: the source system, the id of the voucher there and the position of the line. */
     key: z.string(),
@@ -73,6 +83,8 @@ export function registerAssetQueryCommands(registry: CommandRegistry, countries:
     documentNumber: z.string().nullable(),
     status: z.enum(['open', 'taken_over', 'dismissed']),
     assetId: id.nullable(),
+    /** What the old system's asset register said (designation, dates, cost, useful life, sale, remaining value on the cut-over date): to be compared with the last tax return. */
+    oldSystem: oldSystemOutput.optional(),
   });
 
   registry.register(
@@ -80,7 +92,7 @@ export function registerAssetQueryCommands(registry: CommandRegistry, countries:
       name: 'asset.take_over_candidates',
       description:
         'The proposals for assets taken over from the old system (ADR-0027 section 4): the voucher positions the old system marked as assets (reason position_asset) of the receipts the import brought in as booked (closed years), ' +
-        'with a stable key, description, net cost, date, the supplier name and the receipt. `status`: open, taken_over (an asset was made with this key, `assetId`) or dismissed. ' +
+        'with a stable key, description, net cost, date, the supplier name and the receipt, and where the old system had an asset register `oldSystem` with what it said. `status`: open, taken_over (an asset was made with this key, `assetId`) or dismissed. ' +
         'Add the useful life and the remaining value and call asset.take_over with the key, or dismiss it (asset.dismiss_candidate: a low-value asset that was expensed at once). ' +
         'Asset positions of open imported years are not here (they go through the register like a purchase). Refused with assets_not_supported where the country module has no asset rules.',
       input: z.object({}),
@@ -92,7 +104,7 @@ export function registerAssetQueryCommands(registry: CommandRegistry, countries:
         await assetRulesOf(context, countries, carryOverDate ?? context.now.toISOString().slice(0, 10));
         const repository = context.tx.get(ASSET_STORE);
         const [rows, taken, dismissed] = await Promise.all([repository.candidates(), takenOverKeys(context), repository.dismissedCandidates()]);
-        return { carryOverDate, candidates: rows.map((row) => ({ ...row, ...candidateStatus(row.key, taken, dismissed) })) };
+        return { carryOverDate, candidates: rows.map(({ oldSystem, ...row }) => ({ ...row, ...candidateStatus(row.key, taken, dismissed), ...(oldSystem !== null && { oldSystem }) })) };
       },
     }),
   );

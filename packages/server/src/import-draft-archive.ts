@@ -3,8 +3,8 @@
  * draft and nothing else, and `invoiceArchiveOf` says for `import_draft.get` how much there is to write.
  */
 import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
-import { titleTargets, type ImportPlan, type ProblemCount } from '@marie/import-sevdesk';
-import { IMPORT_STORE, organizationOf, type ImportDraft, type ImportRun } from '@marie/ledger';
+import { assetDetailTargets, titleTargets, type ImportPlan, type ProblemCount } from '@marie/import-sevdesk';
+import { IMPORT_STORE, organizationOf, pendingAssetDetails, type ImportDraft, type ImportRun } from '@marie/ledger';
 import { ARCHIVED_INVOICE_STORE, DOCUMENT_STORE } from '@marie/invoicing';
 import { z } from 'zod';
 import { needPlan, service, SOURCE_SYSTEM } from './import-draft-schemas.js';
@@ -39,6 +39,8 @@ export const invoiceArchiveSchema = z.object({
   archived: z.int(),
   /** Planned titles (ADR-0068) whose imported record has no title and never had one removed; the archive run adds them. Null without a plan. */
   titlesMissing: z.int().nullable(),
+  /** Planned details of the old asset register (ADR-0028 slice 4) that are not stored or differ, for receipts that exist; the archive run stores them. Null without a plan. */
+  assetDetailsMissing: z.int().nullable(),
   /** A completed import run with the draft's cut-over date and last closed year exists: the archive can be written on its own. */
   available: z.boolean(),
 });
@@ -47,7 +49,7 @@ export async function invoiceArchiveOf(context: HandlerContext, draft: ImportDra
   const archived = await refIds(context, 'archived_invoice');
   const run = await completedRun(context);
   const available = draft !== undefined && run !== undefined && sameScope(run, draft);
-  if (plan === undefined) return { planned: null, archived: archived.size, titlesMissing: null, available };
+  if (plan === undefined) return { planned: null, archived: archived.size, titlesMissing: null, assetDetailsMissing: null, available };
   const documents = await refIds(context, 'invoice');
   for (const invoice of plan.openInvoices) {
     documents.add(invoice.sourceId);
@@ -58,7 +60,16 @@ export async function invoiceArchiveOf(context: HandlerContext, draft: ImportDra
   const titledDocuments = targets.documents.length === 0 ? new Set<string>() : await context.tx.get(DOCUMENT_STORE).titledIds(targets.documents.map((entry) => entry.targetId));
   const titledArchived = targets.archived.length === 0 ? new Set<string>() : await context.tx.get(ARCHIVED_INVOICE_STORE).titledIds(targets.archived.map((entry) => entry.targetId));
   const titlesMissing = targets.documents.filter((entry) => !titledDocuments.has(entry.targetId)).length + targets.archived.filter((entry) => !titledArchived.has(entry.targetId)).length;
-  return { planned: planned.length, archived: planned.filter((invoice) => archived.has(invoice.sourceId)).length, titlesMissing, available };
+  // the register is asked only when the export says something (the server without a database has none)
+  const targetsOfAssets = assetDetailTargets(plan, await refTargets(context, 'voucher'));
+  const assets = targetsOfAssets.length === 0 ? { missing: [], changed: [] } : await pendingAssetDetails(context, targetsOfAssets);
+  return {
+    planned: planned.length,
+    archived: planned.filter((invoice) => archived.has(invoice.sourceId)).length,
+    titlesMissing,
+    assetDetailsMissing: assets.missing.length + assets.changed.length,
+    available,
+  };
 }
 
 export function registerImportDraftArchiveCommands(registry: CommandRegistry, importer: ImportDraftService | undefined, job?: ImportRunJob): void {
@@ -67,7 +78,7 @@ export function registerImportDraftArchiveCommands(registry: CommandRegistry, im
       name: 'import_draft.archive_invoices',
       description:
         'Write the invoice archive (ADR-0067) for an import that was run already: the issued invoices of closed years from the export of the draft, with their PDFs, so that they can be found. ' +
-        'It creates nothing but archive entries and missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. ' +
+        'It creates nothing but archive entries, missing titles (ADR-0068: invoices, estimates and archived invoices imported before get the title of the old heading, where they have none and none was removed) and what the asset register of the old system says about the asset proposals of receipts imported before (ADR-0028 slice 4; replaced while no asset was taken over): no journal entry, account or contact, and no year changes. It needs no mapping, tax profile or decision. ' +
         'IRREVERSIBLE: an archived invoice is never changed or deleted. Refused without a completed import run (import_archive_needs_run), when the cut-over date or the last closed year of the draft differ from that run ' +
         '(import_archive_scope_differs), while the seal of the export does not hold, while an export without a manifest is not allowed with `allowUnsealed`, and while a run of this organization is working. ' +
         'It answers at once; ask `import_draft.run_status` for the progress (task invoice_archive). Running it again adds only what is missing.',

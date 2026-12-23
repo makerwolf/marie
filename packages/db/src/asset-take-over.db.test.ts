@@ -329,6 +329,22 @@ describe.skipIf(!databaseTestsEnabled)('assets taken over on PostgreSQL', () => 
       await run(org(), 'asset.take_over', { ...camera, candidateKey: key });
     });
 
+    it('stores what the old asset register said by key, idempotently, replaces a changed value and leaves a taken-over one alone', async () => {
+      const details = { designation: 'Kamera Zzyzx', assetNumber: 'A-7', acquisitionDate: '2023-06-15', cost: 1_000_00, usefulLifeYears: 5, saleDate: null, remainingValue: 600_00 };
+      const items = [{ key: otherKey, ...details }, { key, ...details }];
+      expect(await run(org(), 'import.asset_details_pending', { items })).toEqual({ keys: [otherKey] });
+      expect(await run(org(), 'import.set_asset_details', { items })).toEqual({ added: 1, updated: 0, unchanged: 0, takenOver: 1 });
+      expect(await run(org(), 'import.set_asset_details', { items })).toEqual({ added: 0, updated: 0, unchanged: 1, takenOver: 1 });
+      expect(await run(org(), 'import.set_asset_details', { items: [{ key: otherKey, ...details, remainingValue: 500_00 }] })).toEqual({ added: 0, updated: 1, unchanged: 0, takenOver: 0 });
+      const candidates = (await run(org(), 'asset.take_over_candidates', {}))['candidates'] as Array<Record<string, any>>;
+      expect(candidates[0]).not.toHaveProperty('oldSystem');
+      expect(candidates[1]?.['oldSystem']).toEqual({ ...details, remainingValue: 500_00 });
+      // the audit log holds keys and a count, no name and no amount
+      const logged = await rows(`SELECT (entry -> 'input')::text AS input FROM audit_event WHERE organization_id = $1 AND command = 'import.set_asset_details'`, [org().id]);
+      expect(logged.length).toBeGreaterThan(0);
+      for (const entry of logged) expect(entry.input).not.toMatch(/Zzyzx|50000|60000/u);
+    });
+
     it('dismisses a proposal (a low-value asset expensed at once), refuses to take a dismissed one over, and takes the dismissal back', async () => {
       expect(await refused(org(), 'asset.dismiss_candidate', { key: 'sevdesk:nope:1' })).toMatchObject({ code: 'candidate_not_found' });
       expect(await run(org(), 'asset.dismiss_candidate', { key: otherKey })).toEqual({ key: otherKey, dismissed: true });
