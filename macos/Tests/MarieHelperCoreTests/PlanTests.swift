@@ -150,12 +150,18 @@ private func script(_ plan: CommandPlan) -> String { plan.arguments.last ?? "" }
         let fixture = try Fixture()
         defer { fixture.remove() }
         let options = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "root@vm.example"]
-        for (action, commands) in Self.commands {
+        for (action, commands) in Self.commands where action != .migrate {
             let steps = try fixture.plan(action, .remoteProduction).steps
             #expect(steps.map(\.arguments) == commands.map { options + ["/opt/marie/current/deploy/marie \($0)"] })
             #expect(steps.allSatisfy { $0.executable == "/usr/bin/ssh" })
             #expect(steps.allSatisfy { $0.mode == (action == .logs ? .follow : .wait) })
         }
+    }
+
+    @Test func remoteHasNoMigration() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        #expect(throws: PlanError.unavailableAction) { try fixture.plan(.migrate, .remoteProduction) }
     }
 
     @Test func ship() throws {
