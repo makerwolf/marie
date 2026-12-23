@@ -414,7 +414,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   at capture) has no "confirmed" state, shows in the note of the review
   page only and never reaches a receipt captured before 2026-12-02 or
   while the organization had no VAT id; no
-  suggestion for category and tax code; no reading again for a receipt
+  suggestion for the category from the file (the tax code of `AE` and `K` lines since 2026-12-23); no reading again for a receipt
   captured earlier and none in the sevdesk import; a credit note whose file
   carries negative amounts keeps them (the check `credit_note_negative`
   then asks the person); the CII paths were checked against samples and
@@ -1794,7 +1794,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   open or no movement is linked. The list of words is MARIE's own; foreign amounts in a card text are not compared; nothing searches for
   entries booked without their movement; the sentences were not read by the owner.
 
+- A tax code from the VAT category of an e-invoice (built 2026-12-23, no migration, ADR-0029 "As built (2026-12-23, a tax code from the VAT
+  category of the file)", limits there): `receipt.line_proposals` gives a line without tax of an expense e-invoice from a supplier with a foreign
+  VAT id the reverse-charge code (`AE`) or an acquisition code (`K`), `taxCodeSource: 'document'`, also for receipts captured before. Other
+  categories give none; the rate is assumed; proposed on the review page only (an agent applies it with `receipt.update`); the sibling switch on
+  a later category change has no test; never tried with a real file, not seen in a browser; the sentences were not read by the owner. `receipt.get`
+  and `receipt.list` failed in the Claude desktop app for a receipt on the VM with "must NOT have additional properties" (2026-12-23): probably the
+  tool list of before the last `ship.sh`, not looked into further.
+
 ## Waiting for the owner
+
+- Tax code of an e-invoice (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open the
+  sevdesk invoice in review: "Reverse Charge – Auslandsleistung" should stand in the tax code with "Bitte prüfen"; read the sentence behind the
+  "i". Connect the MARIE connector of the Claude app again and say whether `receipt.get` then answers.
 
 - Charges in the bank's text (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Reverse
   the entry of the invoice over 138,00 Euro that was booked without its movement, open the receipt again: the debit of 140,30 should be chosen
