@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sortedPage, textSortKey, type SortKeyValue } from '@marie/core';
 import { balancedPerCurrency } from './balance.js';
 import {
   type Filing,
@@ -252,7 +253,25 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return [...totals.values()].some((total) => (filter.amountFrom === undefined || total >= filter.amountFrom) && (filter.amountTo === undefined || total <= filter.amountTo));
   }
 
+  /** The entries in the order of `filter.sort`, the cursor looked up among all entries. */
+  #sortedEntries(filter: EntryFilter & { readonly sort: NonNullable<EntryFilter['sort']> }): readonly JournalEntrySummary[] {
+    const keyOf = (entry: JournalEntry): SortKeyValue => {
+      if (filter.sort === 'date') return entry.entryDate;
+      if (filter.sort === 'number') return entry.sequenceNo;
+      if (filter.sort === 'description') return textSortKey(entry.description);
+      const totals = new Map<string, number>();
+      for (const line of entry.lines) if (line.amount > 0) totals.set(line.currency, (totals.get(line.currency) ?? 0) + line.amount);
+      return totals.size === 0 ? null : Math.max(...totals.values());
+    };
+    const cursor = filter.afterId === undefined ? undefined : this.#entries.find((entry) => entry.id === filter.afterId);
+    if (filter.afterId !== undefined && cursor === undefined) return [];
+    const { afterId: _afterId, sort: _sort, ...rest } = filter;
+    const rows = this.#entries.filter((entry) => this.#matches(entry, rest)).map((entry) => ({ id: entry.id, key: keyOf(entry), row: entry }));
+    return sortedPage(rows, { descending: filter.order === 'newest' || filter.order === 'date', limit: filter.limit, after: cursor === undefined ? undefined : { id: cursor.id, key: keyOf(cursor) } }).map((entry) => this.#summary(entry));
+  }
+
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
+    if (filter.sort !== undefined) return this.#sortedEntries({ ...filter, sort: filter.sort });
     const ordered =
       filter.order === 'date'
         ? [...this.#entries].sort((a, b) => (a.entryDate === b.entryDate ? (a.id < b.id ? 1 : -1) : a.entryDate < b.entryDate ? 1 : -1))
@@ -262,21 +281,26 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     const start = filter.afterId === undefined ? 0 : ordered.findIndex((entry) => entry.id === filter.afterId) + 1;
     return ordered
       .slice(start)
-      .filter(
-        (entry) =>
-          (filter.status === undefined || entry.status === filter.status) &&
-          (filter.from === undefined || entry.entryDate >= filter.from) &&
-          (filter.to === undefined || entry.entryDate <= filter.to) &&
-          (filter.sourceType === undefined || entry.sourceType === filter.sourceType) &&
-          (filter.sourceId === undefined || entry.sourceId === filter.sourceId) &&
-          (filter.ids === undefined || filter.ids.includes(entry.id)) &&
-          this.#debitInRange(entry, filter),
-      )
+      .filter((entry) => this.#matches(entry, filter))
       .slice(0, filter.limit)
-      .map((entry) => {
-        const { lines: _lines, ...summary } = this.#view(entry);
-        return summary;
-      });
+      .map((entry) => this.#summary(entry));
+  }
+
+  #matches(entry: JournalEntry, filter: EntryFilter): boolean {
+    return (
+      (filter.status === undefined || entry.status === filter.status) &&
+      (filter.from === undefined || entry.entryDate >= filter.from) &&
+      (filter.to === undefined || entry.entryDate <= filter.to) &&
+      (filter.sourceType === undefined || entry.sourceType === filter.sourceType) &&
+      (filter.sourceId === undefined || entry.sourceId === filter.sourceId) &&
+      (filter.ids === undefined || filter.ids.includes(entry.id)) &&
+      this.#debitInRange(entry, filter)
+    );
+  }
+
+  #summary(entry: JournalEntry): JournalEntrySummary {
+    const { lines: _lines, ...summary } = this.#view(entry);
+    return summary;
   }
 
   async accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {

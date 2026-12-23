@@ -19,7 +19,7 @@ schließen Sie auf der Seite [Jahr abschließen](jahresabschluss.md) ab.
 
 ## Die Liste
 
-Die Buchungen stehen nach Buchungsdatum geordnet, die späteste zuerst, je 25; am Ende der Liste kommen die nächsten von selbst, **Weitere laden** holt sie auch. Spalten:
+Anfangs stehen die Buchungen nach Buchungsdatum geordnet, die späteste zuerst ([sortieren](#die-liste-sortieren)), je 25; am Ende der Liste kommen die nächsten von selbst, **Weitere laden** holt sie auch. Spalten:
 **Datum**, **Nr.**, **Beschreibung**, **Status**, **Betrag**; bei einem Beleg steht ein Link **Beleg ansehen**.
 
 | Status | Bedeutung |
@@ -38,6 +38,15 @@ Eine Richtung gibt es hier nicht: Eine Buchung hat Soll und Haben. Zeitraum und 
 gelten zusammen mit dem Status; jeder gesetzte Filter ist ein Chip mit „×“, **Alle Filter entfernen** nimmt alle weg.
 Bleibt die Liste wegen der Filter leer, sagt sie das, statt die Wege zu den ersten Buchungen zu erklären. Ohne Buchungen erklärt die Seite die Wege, auf
 denen Buchungen entstehen: einen Beleg buchen, die Freigabe eines Agenten, den Import früherer Jahre.
+
+### Die Liste sortieren
+
+Die Spaltenköpfe **Datum**, **Nr.**, **Beschreibung** und **Betrag** sind Schaltflächen; nach **Status** lässt sich nicht sortieren,
+dafür gibt es den Filter **Anzeigen**. Auf einem schmalen Bildschirm stehen die Schaltflächen über den Zeilen nach „Sortieren nach“.
+Ein Klick sortiert danach: **Beschreibung** aufsteigend (A bis Z), **Datum**, **Nr.** und **Betrag** absteigend (spätestes, höchste und
+größter zuerst). Ein zweiter Klick kehrt die Richtung um; ein Pfeil zeigt, wonach und wie herum sortiert ist. Entwürfe haben noch keine
+Nummer und stehen beim Sortieren nach **Nr.** am Ende. Der Betrag ist die Soll-Summe ohne Vorzeichen, Fremdwährungen ohne
+Umrechnung. Die Wahl steht in der Adresse (`sort` und `order`) und bleibt beim Filtern erhalten.
 
 ## Eine Buchung ansehen
 

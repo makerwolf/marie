@@ -17,6 +17,12 @@ import { ApiError } from '../api/errors';
 import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
 import { AgentsPage } from '../features/agents/AgentsPage';
 import { ContactsPage, NewContactPage } from '../features/contacts/ContactsPage';
+import { contactSort } from '../features/contacts/contactSort';
+import { estimateSort } from '../features/estimates/estimateSort';
+import { invoiceSort } from '../features/invoices/invoiceSort';
+import { journalSort } from '../features/journal/journalSort';
+import type { SortDirection } from '../lib/listSort';
+import { useSortNavigation } from '../lib/useSortNavigation';
 import { ItemsPage, NewItemPage } from '../features/items/ItemsPage';
 import { ESTIMATE_FILTER_OPTIONS, EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
 import { INVOICE_FILTER_OPTIONS, InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
@@ -42,6 +48,7 @@ import { isKeyBackTarget, type KeyBackTarget } from '../features/bank/connection
 import { isReceiptTab, RECEIPT_FILTER_OPTIONS, SEARCH_MAX, type ReceiptTab } from '../features/receipts/receiptModel';
 import { listFiltersToSearch, parseListFilters, type ListFilterSearch } from '../features/filters/listFilters';
 import { ReceiptList } from '../features/receipts/ReceiptList';
+import { bankSortToSearch, parseBankSort, type BankSortDirection } from '../features/bank/bankSort';
 import { parseReceiptSort, receiptSortToSearch, type ReceiptSortDirection, type ReceiptSortKey } from '../features/receipts/receiptSort';
 import { VatOverview } from '../features/vat/VatOverview';
 import { VatPeriod } from '../features/vat/VatPeriod';
@@ -303,7 +310,8 @@ const BankConnectionReturn = lazyRouteComponent(() => import('../features/bank/B
 const invoicesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'invoices',
-  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string; kind?: InvoiceKindFilter } & ListFilterSearch => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string; kind?: InvoiceKindFilter; sort?: string; order?: SortDirection } & ListFilterSearch => ({
+    ...invoiceSort.toSearch(invoiceSort.parse(search)),
     ...(isInvoiceTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
     ...(isInvoiceKind(search['kind']) && { kind: search['kind'] }),
     ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
@@ -311,7 +319,7 @@ const invoicesRoute = createRoute({
   }),
   component: function InvoicesRoute() {
     const search = invoicesRoute.useSearch();
-    return <InvoiceList tab={search.tab ?? 'issued'} search={search.q ?? ''} kind={search.kind} filters={parseListFilters(search, INVOICE_FILTER_OPTIONS)} />;
+    return <InvoiceList tab={search.tab ?? 'issued'} search={search.q ?? ''} kind={search.kind} filters={parseListFilters(search, INVOICE_FILTER_OPTIONS)} sort={invoiceSort.parse({ ...search })} />;
   },
 });
 const newInvoiceRoute = createRoute({
@@ -345,14 +353,15 @@ const archivedInvoiceRoute = createRoute({
 const estimatesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'estimates',
-  validateSearch: (search: Record<string, unknown>): { tab?: EstimateTab; q?: string } & ListFilterSearch => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: EstimateTab; q?: string; sort?: string; order?: SortDirection } & ListFilterSearch => ({
+    ...estimateSort.toSearch(estimateSort.parse(search)),
     ...(isEstimateTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
     ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
     ...listFiltersToSearch(parseListFilters(search, ESTIMATE_FILTER_OPTIONS), ESTIMATE_FILTER_OPTIONS),
   }),
   component: function EstimatesRoute() {
     const search = estimatesRoute.useSearch();
-    return <EstimateList tab={search.tab ?? 'issued'} search={search.q ?? ''} filters={parseListFilters(search, ESTIMATE_FILTER_OPTIONS)} />;
+    return <EstimateList tab={search.tab ?? 'issued'} search={search.q ?? ''} filters={parseListFilters(search, ESTIMATE_FILTER_OPTIONS)} sort={estimateSort.parse({ ...search })} />;
   },
 });
 const newEstimateRoute = createRoute({
@@ -375,7 +384,8 @@ const estimateRoute = createRoute({
 const bankRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'bank',
-  validateSearch: (search: Record<string, unknown>): { account?: string; view?: BankView; state?: TxFilter; q?: string; tx?: string; upload?: true } & ListFilterSearch => ({
+  validateSearch: (search: Record<string, unknown>): { account?: string; view?: BankView; state?: TxFilter; q?: string; tx?: string; sort?: string; order?: BankSortDirection; upload?: true } & ListFilterSearch => ({
+    ...bankSortToSearch(parseBankSort(search)),
     ...listFiltersToSearch(parseListFilters(search, BANK_FILTER_OPTIONS)),
     ...(typeof search['account'] === 'string' && search['account'] !== '' && { account: search['account'] }),
     ...(isBankView(search['view']) && search['view'] !== 'transactions' && { view: search['view'] }),
@@ -422,7 +432,16 @@ const importRoute = createRoute({
 });
 const AgentHelpPage = lazyRouteComponent(() => import('../features/import/AgentHelpPage'), 'AgentHelpPage');
 const importAgentRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/import/agent', component: AgentHelpPage });
-const contactsRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts', component: ContactsPage });
+const contactsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'contacts',
+  validateSearch: (search: Record<string, unknown>): { sort?: string; order?: SortDirection } => contactSort.toSearch(contactSort.parse(search)),
+  component: function ContactsRoute() {
+    const search = contactsRoute.useSearch();
+    const toSort = useSortNavigation('/contacts');
+    return <ContactsPage sort={contactSort.parse({ ...search })} onSort={(next) => toSort(contactSort.toSearch(next))} />;
+  },
+});
 const newContactRoute = createRoute({ getParentRoute: () => appRoute, path: 'contacts/new', component: NewContactPage });
 const contactRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -573,14 +592,16 @@ const JournalList = lazyRouteComponent(() => import('../features/journal/Journal
 const journalRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'journal',
-  validateSearch: (search: Record<string, unknown>): { status?: 'draft' } & ListFilterSearch => ({
+  validateSearch: (search: Record<string, unknown>): { status?: 'draft'; sort?: string; order?: SortDirection } & ListFilterSearch => ({
+    ...journalSort.toSearch(journalSort.parse(search)),
     ...(search['status'] === 'draft' && { status: 'draft' as const }),
     ...listFiltersToSearch(parseListFilters(search, JOURNAL_FILTER_OPTIONS)),
   }),
   component: function JournalRoute() {
     const search = journalRoute.useSearch();
     const onFilters = useFilterNavigation('/journal');
-    return <JournalList initialStatus={search.status ?? 'all'} filters={parseListFilters(search, JOURNAL_FILTER_OPTIONS)} onFilters={onFilters} />;
+    const toSort = useSortNavigation('/journal');
+    return <JournalList initialStatus={search.status ?? 'all'} filters={parseListFilters(search, JOURNAL_FILTER_OPTIONS)} onFilters={onFilters} sort={journalSort.parse({ ...search })} onSort={(next) => toSort(journalSort.toSearch(next))} />;
   },
 });
 const JournalDetail = lazyRouteComponent(() => import('../features/journal/JournalDetail'), 'JournalDetail');
