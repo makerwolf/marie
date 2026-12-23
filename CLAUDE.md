@@ -1907,6 +1907,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   after the save, as on 2026-12-17 and in `estimates.spec.ts` on 2026-12-19: probably a real fault of both editors (typed input lost while a save
   runs), not a fault of the test only; the save path did not change in this release, the cause was not looked into.
 
+- A counter wider than its pattern (fixed 2026-12-23, migration 0118): the SQL function `number_format` cut the counter to N digits of `{seq:N}`
+  (`lpad`), while the preview named the whole number. Issuing failed with `number_conflict`, or gave out the cut number silently where it was free:
+  likely after an import, whose takeover proposes `{seq:1}` when the old next number has one digit and no older number fits. Nothing searches for
+  documents issued with a cut number (they keep it); this counts them, read only: `SELECT count(*) FROM document WHERE sequence_value IS NOT NULL AND
+  position(sequence_value::text IN number) = 0`. The length limit of a number (40 characters in Austria) is checked for a counter that fills its
+  width only. An old series whose numbers went past their width has the wider one as its format in the import, so a series set by hand with the
+  narrower width is reported as `open_invoice_sequence_format_differs` and not moved (read from the code, no test).
+
 ## Waiting for the owner
 
 - Sorting the bank list (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On
