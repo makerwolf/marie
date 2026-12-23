@@ -1,12 +1,14 @@
 # MARIE – Roadmap
 
-Status: 2026-12-03. Phases are ordered by dependency, not by calendar; no
+Status: 2026-12-23. Phases are ordered by dependency, not by calendar; no
 dates are promised.
 
 How to read it: every area of phase 1 lists what is **built**, what is
 **open** and what is deliberately **not in this phase**. "Built" means
-implemented and covered by automated tests with dummy data. Nothing was run
-with real books, and nothing was reviewed by a tax advisor. The reasons
+implemented and covered by automated tests with dummy data. One installation
+with a real move from sevdesk runs since December 2026; which single
+functions were never used with real data is said where it is known. Nothing
+was reviewed by a tax advisor. The reasons
 behind a decision are in the [decision records](adr/README.md), the limits
 of each slice in the [notes](spikes/), questions still open in
 [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) and
@@ -26,7 +28,7 @@ party. Phase 1 is built in large parts: estimates, invoices, receipts, bank
 statements, the VAT return, the asset register, agents through MCP, the
 import from sevdesk and the deployment exist, as commands and as screens.
 
-Built on 2026-12-05, before the owner's first real import:
+Built in December 2026, beside the areas below:
 
 - The guided start: every new organization is asked whether it moves from
   sevdesk, the import proposes the start date, a set-up list on the
@@ -79,11 +81,28 @@ Built on 2026-12-05, before the owner's first real import:
 - Contact persons of a contact (a person or a department with an address of
   its own), and the contact's address for e-invoices and buyer reference
   ([ADR-0071](adr/0071-contact-persons-and-electronic-addresses.md), slices
-  1 to 3): a document names its person and the customer's reference, both
+  1 to 4): a document names its person and the customer's reference, both
   are printed and stand in the e-invoice with the buyer's electronic
   address, sending proposes the recipients from them, and the import from
   sevdesk brings persons and further addresses, with a catch-up. Never run
   with a real export
+- Charges and foreign amounts in the bank's text: a receipt or invoice that
+  adds up with the charges the bank names is proposed and booked with them,
+  and a foreign-currency receipt is found by its amount in the text
+  ([ADR-0020](adr/0020-bank-statements-and-matching.md), the parts of
+  2026-12-23)
+- Clear matches booked by themselves, as a setting that is off by default,
+  and very likely matches in the bank list
+  ([ADR-0020](adr/0020-bank-statements-and-matching.md), amendment of
+  2026-12-20). Never run with a real bank file
+- A title of invoices and estimates, taken over from the old system
+  ([ADR-0068](adr/0068-title-of-a-document.md))
+- The asset register of sevdesk fills the form that takes an asset over, and
+  further lists of the old system are kept in the export
+  ([ADR-0028](adr/0028-asset-register.md),
+  [notes](spikes/0035-import-fetch-notes.md)). Never run with a real export
+- A menu bar helper for macOS ([macos/README.md](../macos/README.md)); no
+  command was run out of the app yet
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
@@ -91,8 +110,9 @@ Built on 2026-12-05, before the owner's first real import:
 
 What stands between this state and the MVP, in this order:
 
-1. **Real data.** The import was never run on the real export, the totals
-   were not compared with the filed figures, no real bank statement went
+1. **Real data.** The import of the real export and the bank fetch ran on
+   the installation of the first user (2026-12-17); the totals were not
+   compared with the filed figures, and no real statement file went
    through the import. The installation runs on a real Proxmox VM since
    2026-12-20 ([notes](spikes/0033-deployment-notes.md)).
 2. **The tax advisor.** The Austrian rules and form mappings are
@@ -217,9 +237,13 @@ Built ([notes](spikes/0024-invoices-notes.md),
 - Sending by e-mail from the organization's own mail server, with a
   delivery record
 - Open and overdue invoices on the overview
+- An items catalogue ([ADR-0036](adr/0036-items-catalogue.md))
+- "Zahlen mit Code", an optional payment code on invoices
+  ([ADR-0039](adr/0039-scan-to-pay-code-on-invoices.md))
+- Contact persons, the address for e-invoices and the customer's reference
+  ([ADR-0071](adr/0071-contact-persons-and-electronic-addresses.md))
 
 Open:
-- An items catalogue ([ADR-0036](adr/0036-items-catalogue.md); built 2026-12-06)
 - The VAT-ID check against the EU service (today the format only)
 - A change of the tax rate between advance and supply (refused today); the
   cancellation document of a final invoice; the legal points of Q-52
@@ -286,14 +310,18 @@ Built:
 - Local text recognition of scans and photos, to check what the model read
   ([ADR-0059](adr/0059-local-text-recognition-for-scans.md),
   [notes](spikes/0045-local-ocr-notes.md)); run over 11 real receipts, counts only
+- PDFs with text, scans and photos read by rules, without a model or beside
+  one ([ADR-0060](adr/0060-reading-text-pdfs-without-a-model.md))
+- An external service with an OpenAI-compatible API, after the owner's
+  consent ([ADR-0063](adr/0063-a-second-provider-for-reading-receipts.md))
+- Proposals for category and tax code, from the history of the supplier, the
+  document and the model ([ADR-0057](adr/0057-proposals-for-category-and-tax-code.md))
+- Duplicates recognised by number, date and amount
+  ([ADR-0062](adr/0062-duplicate-receipts.md), slice 1)
 
 Open:
-- A cloud provider; extraction from recognised text without a vision model
-- A first run of the extraction through the server with a real model
-- Calibrated confidence, the place of a value on the document, duplicate
-  detection by supplier and number
-- Suggestions for category and tax code; supplier rules learned from
-  corrections
+- Calibrated confidence, the place of a value on the document
+- Supplier rules a person sets
 - Intake by phone camera, IMAP mailbox and MCP upload
 - A readable view of a plain XML invoice; a real e-invoice of a supplier
 
@@ -325,14 +353,14 @@ Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
   for banks with a redirect: connect,
   fetch by hand and twice a day, renew
   ([ADR-0032](adr/0032-optional-fetch-of-bank-transactions-through-yaxi.md),
-  [notes](spikes/0040-yaxi-notes.md)). Tried against YAXI's demo bank
-  only; never with a real account through MARIE
+  [notes](spikes/0040-yaxi-notes.md)). In use with a real account since
+  December 2026
 
 Open:
 - The account information of the tax account from FinanzOnline (field
   `ATEXT`: tax type and period per booking) to split payments exactly and
   to find set-offs (ADR-0035, next slice)
-- A real statement of the first user through the import (the parser read
+- A real statement file of the first user through the import (the parser read
   one camt.053 file of the real account on 2026-12-04)
 
 Not in this phase: card and PayPal connectors.
@@ -496,8 +524,7 @@ Built ([notes](spikes/0017-import-sevdesk-notes.md)):
 Open:
 - The owner's check of the standard table (ADR-0038); an agent helping
   with a real export
-- The real run, and the comparison of its totals with the filed figures
-- A real fetch of the export
+- The comparison of the totals of the real run with the filed figures
 - Partial and final invoices, cancellations of paid invoices, credits and
   the opening entry of the old system
 - Settlements with part payments or fees; revenue vouchers and invoices in
