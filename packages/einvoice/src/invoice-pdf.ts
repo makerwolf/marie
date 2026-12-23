@@ -29,6 +29,8 @@ const LIGHT = '#999999';
 const RULE = '#bbbbbb';
 const INK = '#111111';
 /** The draft mark of a page with a layout: at most this large (pt), and as wide as this when it is smaller. */
+/** The least distance, in points at base size 9, between an information block set to the bottom and the title below it. */
+const INFO_ABOVE_TITLE = 4;
 const DRAFT_MAX_SIZE = 72;
 const DRAFT_WIDTH = 380;
 
@@ -643,25 +645,32 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     for (let room = freeInfo.maxHeight + 2; placed === undefined; room += 2) placed = flow(most, room);
     const { width, tops, heights, used } = placed;
     // At the bottom the block ends at the lower edge of the frame and a block that does not fit grows upwards, not above the page, and not into the
-    // address field when the frame stands below it; where it would, it grows down as with `top`.
+    // address field when the frame stands below it; where it would, it grows down as with `top`. The choice never moves what follows: the title stands
+    // where it stands with `top`, and a frame that reaches lower than that has its facts end just above the title.
     let bottom: number | undefined;
     if (m.info.verticalAlign === 'bottom') {
       const belowAddress = freeInfo.y >= m.addressFieldBottom && freeInfo.x < m.window.x + m.window.width && m.window.x < freeInfo.x + freeInfo.width;
       const ceiling = Math.min(freeInfo.y, belowAddress ? m.addressFieldBottom : m.areas.infoBlock.yMm * MM);
-      bottom = Math.max(freeInfo.y + freeInfo.maxHeight, ceiling + used);
+      const titleTop = Math.max(m.titleMinY, freeInfo.y + used + 14 * s);
+      bottom = Math.max(Math.min(freeInfo.y + freeInfo.maxHeight, titleTop - INFO_ABOVE_TITLE * s), ceiling + used);
     }
     facts.forEach((entry, index) => {
       const at = tops[index] as { column: number; top: number };
       const columnTop = bottom === undefined ? freeInfo.y : bottom - (heights[at.column] as number);
       fact(entry, freeInfo.x + at.column * (width + columnGap), columnTop + at.top, width, true);
     });
-    infoY = bottom ?? freeInfo.y + used;
+    infoY = freeInfo.y + used;
     frame('infoBlock', freeInfo.x, freeInfo.y, freeInfo.width, freeInfo.maxHeight, { overflow });
   } else {
+    /** Where the block ends with `top`, with the distance after its last fact: the title follows from there, whatever the alignment. */
+    let endAtTop: number | undefined;
     if (m.info.verticalAlign === 'bottom') {
-      // The last fact ends at the lower edge of the address field; a block higher than the room starts where it does with `top`.
+      // The last fact ends at the lower edge of the address field, or just above the title where that is higher; a block higher than the room starts
+      // where it does with `top`.
       const blockHeight = facts.reduce((sum, entry) => sum + fact(entry, infoX, 0, m.info.width, false), 0) - factGap;
-      infoY = Math.max(infoY, m.addressFieldBottom - blockHeight);
+      endAtTop = infoY + blockHeight + factGap;
+      const titleTop = Math.max(m.titleMinY, endAtTop + 14 * s);
+      infoY = Math.max(infoY, Math.min(m.addressFieldBottom, titleTop - INFO_ABOVE_TITLE * s) - blockHeight);
     }
     const infoTop = infoY;
     if (beside || spread) for (const entry of facts) infoY += fact(entry, infoX, infoY, m.info.width, true);
@@ -673,6 +682,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
       }
     }
     frame('infoBlock', infoX, infoTop, m.info.width, Math.max(0, infoY - infoTop - factGap));
+    if (endAtTop !== undefined) infoY = endAtTop;
   }
 
   // Title, then the texts above the table.
