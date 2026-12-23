@@ -102,7 +102,7 @@ function SubmitForm({ range, active, onDone }: { range: { from: string; to: stri
         <span>{t('vat.submit.locks', { from: date(range.from), to: date(range.to) })}</span>
       </Alert>
       {mutation.error !== null && <ErrorNotice error={mutation.error} />}
-      <DateField label={t('vat.submit.date')} text={text} onTextChange={setText} hint={t('vat.submit.date.hint')} required />
+      <DateField label={t('vat.submit.date')} text={text} onTextChange={setText} hint={t('vat.submit.date.hint')} min={nextDay(range.to)} max={todayIso()} required />
       <TextField label={t('vat.submit.reference')} hint={t('vat.submit.reference.hint')} value={reference} onChange={(event) => setReference(event.target.value)} autoComplete="off" name="reference" />
       <div className="cluster">
         <button type="submit" className="btn btn-primary" disabled={mutation.isPending || !read.ok} data-testid="confirm-submit">

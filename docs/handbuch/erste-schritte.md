@@ -253,7 +253,9 @@ In einer Rechnung ([rechnungen.md](rechnungen.md)):
 | `Alt ↑` / `Alt ↓` | Position nach oben oder unten schieben (in einem Feld der Position) |
 
 In Datumsfeldern gelten mehrere Schreibweisen: zum Beispiel `15.3.2026`, `15.03.26` oder `1503` (dann
-gilt das laufende Jahr).
+gilt das laufende Jahr). Das Symbol rechts im Feld öffnet einen Kalender: Ein Klick auf einen Tag übernimmt ihn. Mit der
+Tastatur wählen die Pfeiltasten den Tag, `Bild auf` und `Bild ab` den Monat (mit `Umschalt` das Jahr), `Enter` übernimmt und
+`Esc` schließt. Tage, die das Feld nicht annimmt, sind durchgestrichen.
 
 ## Rollen: was wer sieht
 

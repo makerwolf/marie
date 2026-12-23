@@ -5,11 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderIn } from '../test/render';
 import { DateField } from './DateField';
 
-function Harness({ initial = '15.03.2026', onPick, readOnly = false }: { initial?: string; onPick?: (iso: string) => void; readOnly?: boolean }) {
+function Harness({ initial = '15.03.2026', onPick, readOnly = false, min, max }: { initial?: string; onPick?: (iso: string) => void; readOnly?: boolean; min?: string; max?: string }) {
   const [text, setText] = useState(initial);
   return (
     <>
-      <DateField label="Belegdatum" text={text} onTextChange={setText} picker readOnly={readOnly} {...(onPick !== undefined && { onPick })} />
+      <DateField label="Belegdatum" text={text} onTextChange={setText} readOnly={readOnly} {...(onPick !== undefined && { onPick })} {...(min !== undefined && { min })} {...(max !== undefined && { max })} />
       <button type="button">Danach</button>
     </>
   );
@@ -69,6 +69,37 @@ describe('the calendar of a date field', () => {
     await user.click(screen.getByRole('button', { name: 'Danach' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Belegdatum')).toHaveValue('15.03.2026');
+  });
+
+  it('offers only the days the field takes', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness initial="" min="2020-03-10" max="2020-03-20" />);
+    await user.click(opener());
+    // Today lies after the range: the calendar opens on its last day, and "Heute" is no choice.
+    expect(screen.getByRole('button', { name: 'Freitag, 20. März 2020' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Heute' })).toBeDisabled();
+    const outside = screen.getByRole('button', { name: 'Samstag, 21. März 2020' });
+    expect(outside).toHaveAttribute('aria-disabled', 'true');
+    await user.click(outside);
+    expect(screen.getByRole('dialog', { name: 'Kalender' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Belegdatum')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Dienstag, 10. März 2020' }));
+    expect(screen.getByLabelText('Belegdatum')).toHaveValue('10.03.2020');
+  });
+
+  it('leaves Ctrl+Enter to the page (book, next step) and does not open for it', async () => {
+    const user = userEvent.setup();
+    const onKey = vi.fn();
+    const listen = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Enter') onKey(event.ctrlKey);
+    };
+    document.addEventListener('keydown', listen);
+    renderIn(<Harness />);
+    opener().focus();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    document.removeEventListener('keydown', listen);
+    expect(onKey).toHaveBeenCalledExactlyOnceWith(true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('opens on today for an empty field, and has no button on a frozen one', async () => {
