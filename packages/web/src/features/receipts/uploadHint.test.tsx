@@ -14,34 +14,65 @@ afterEach(() => {
 
 const file = (name: string): File => new File([name], name, { type: 'application/pdf' });
 
-describe('the hint of an upload on the page "Belege"', () => {
-  it('goes with a dropped file, empties the field and is shown at the file', async () => {
-    const user = userEvent.setup();
-    mockApi(
-      signedInRoutes({
-        'GET /api/auth/session': () => ok(sessionView({ scopes: ['receipts:read', 'receipts:write', 'ledger:read'] })),
-        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null, withoutDate: 0, withoutAmount: 0 }),
-      }),
-    );
-    vi.mocked(uploadReceipt).mockImplementation(async (sent, options) => {
-      const known = sent.name === 'alt.pdf';
-      return { created: !known, duplicateOf: known ? 'r-0' : null, receipt: { id: 'r-1', extractionHint: known ? null : options?.extractionHint } } as unknown as CaptureResult;
-    });
-    renderApp('/receipts');
-    const field = await screen.findByTestId('upload-hint');
-    await user.type(field, 'Tankrechnung Firmenauto');
-    fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: [file('neu.pdf'), file('alt.pdf')] } });
-    // Two files: the question "one receipt or several?" comes first (ADR-0065 section 6); the hint stays in its field until something is sent.
-    await user.click(await screen.findByTestId('pages-each'));
-
-    await waitFor(() => expect(screen.getAllByTestId('upload-item-hint').map((node) => node.textContent)).toEqual([
-      'Hinweis beim Beleg gespeichert: „Tankrechnung Firmenauto“',
-      'Hinweis nicht übernommen, der Beleg war schon da: „Tankrechnung Firmenauto“',
-    ]));
-    expect(vi.mocked(uploadReceipt).mock.calls.map(([, options]) => options?.extractionHint)).toEqual(['Tankrechnung Firmenauto', 'Tankrechnung Firmenauto']);
-    expect(field).toHaveValue('');
+const routes = (extract: () => unknown = () => ok({ id: 'r' })) =>
+  signedInRoutes({
+    'GET /api/auth/session': () => ok(sessionView({ scopes: ['receipts:read', 'receipts:write', 'ledger:read'] })),
+    'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null, withoutDate: 0, withoutAmount: 0 }),
+    'POST /api/commands/receipt.extract': extract as never,
   });
 
+const dragged = (...names: string[]) => ({ dataTransfer: { types: ['Files'], files: names.map(file) } });
+const dropOn = (direction: 'expense' | 'income', ...names: string[]) => {
+  fireEvent.dragEnter(document.body, dragged(...names));
+  fireEvent.drop(screen.getByTestId(`drop-${direction}`), dragged(...names));
+};
+
+describe('expense or income on the page "Belege"', () => {
+  const start = async () => {
+    mockApi(routes());
+    vi.mocked(uploadReceipt).mockImplementation(async () => ({ created: true, duplicateOf: null, receipt: { id: 'r-1', extractionHint: null, files: [] } }) as unknown as CaptureResult);
+    renderApp('/receipts');
+    await screen.findByTestId('file-input');
+  };
+  const directions = () => vi.mocked(uploadReceipt).mock.calls.map(([, options]) => options?.direction);
+
+  it('asks nothing while no file is there', async () => {
+    await start();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /Beleg/u })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Was laden Sie hoch|Was ist das für ein Beleg/u)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drop-overlay')).not.toBeInTheDocument();
+  });
+
+  it.each(['expense', 'income'] as const)('a drop on the zone of %s uploads as that and the zones go', async (direction) => {
+    await start();
+    dropOn(direction, 'neu.pdf');
+    await waitFor(() => expect(directions()).toEqual([direction]));
+    expect(screen.queryByTestId('drop-overlay')).not.toBeInTheDocument();
+  });
+
+  it('marks the zone under the pointer and closes when the drag leaves', async () => {
+    await start();
+    fireEvent.dragEnter(document.body, dragged('a.pdf'));
+    fireEvent.dragOver(screen.getByTestId('drop-income'), dragged('a.pdf'));
+    expect(screen.getByTestId('drop-income')).toHaveAttribute('data-over', 'true');
+    expect(screen.getByTestId('drop-expense')).toHaveAttribute('data-over', 'false');
+    fireEvent.dragLeave(document.body, dragged('a.pdf'));
+    expect(screen.queryByTestId('drop-overlay')).not.toBeInTheDocument();
+  });
+
+  it('the two buttons share the file picker, each with its direction', async () => {
+    const user = userEvent.setup();
+    await start();
+    await user.click(screen.getByTestId('upload-income'));
+    await user.upload(screen.getByTestId('file-input'), file('a.pdf'));
+    await user.click(screen.getByRole('button', { name: 'Beleg hochladen' }));
+    await user.upload(screen.getByTestId('file-input'), file('b.pdf'));
+    await waitFor(() => expect(directions()).toEqual(['income', 'expense']));
+  });
+});
+
+describe('the question what a receipt is for', () => {
   describe('without a hint, while a local model is on', () => {
     const unread = (id: string, mimeType = 'application/pdf', providerOn = true) =>
       ({
@@ -50,15 +81,9 @@ describe('the hint of an upload on the page "Belege"', () => {
         receipt: { id, status: 'inbox', extraction: null, series: null, extractionHint: null, files: [{ id: 'f', mimeType }], extractionState: { providerOn, provider: 'ollama', model: 'm', setting: 'ollama', jobRunning: false } },
       }) as unknown as CaptureResult;
     const start = async (extract: () => unknown = () => ok({ id: 'r' })) => {
-      const api = mockApi(
-        signedInRoutes({
-          'GET /api/auth/session': () => ok(sessionView({ scopes: ['receipts:read', 'receipts:write', 'ledger:read'] })),
-          'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null, withoutDate: 0, withoutAmount: 0 }),
-          'POST /api/commands/receipt.extract': extract as never,
-        }),
-      );
+      const api = mockApi(routes(extract));
       renderApp('/receipts');
-      await screen.findByTestId('upload-hint');
+      await screen.findByTestId('file-input');
       return api;
     };
     const drop = (...names: string[]) => fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: names.map(file) } });
