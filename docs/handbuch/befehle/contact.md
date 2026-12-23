@@ -53,6 +53,9 @@ Eingabe:
   eInvoiceConsent: boolean;
   eInvoiceConsentDate: string | null;
   notes: string | null;
+  eInvoiceAddress: string | null;
+  eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+  buyerReference: string | null;
   id: string;
   archivedAt: string | null;
   createdAt: string;
@@ -93,6 +96,9 @@ Eingabe:
   eInvoiceConsent?: boolean;
   eInvoiceConsentDate?: string | null;
   notes?: string | null;
+  eInvoiceAddress?: string | null;
+  eInvoiceAddressScheme?: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+  buyerReference?: string | null;
 }
 ```
 
@@ -120,6 +126,9 @@ Eingabe:
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
+    eInvoiceAddress: string | null;
+    eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+    buyerReference: string | null;
     id: string;
     archivedAt: string | null;
     createdAt: string;
@@ -139,7 +148,7 @@ Eingabe:
 
 ## contact.get
 
-One contact, with whether any document uses it.
+One contact, with whether any document uses it and its contact persons that are not archived (`contact_person.list` for the archived ones).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -177,12 +186,30 @@ Eingabe:
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
+    eInvoiceAddress: string | null;
+    eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+    buyerReference: string | null;
     id: string;
     archivedAt: string | null;
     createdAt: string;
     updatedAt: string;
   };
   inUse: boolean;
+  persons: {
+    name: string | null;
+    department: string | null;
+    function: string | null;
+    email: string | null;
+    phone: string | null;
+    forInvoices: boolean;
+    forEstimates: boolean;
+    notes: string | null;
+    id: string;
+    contactId: string;
+    archivedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }[];
 }
 ```
 
@@ -219,6 +246,9 @@ Eingabe:
   eInvoiceConsent?: boolean;
   eInvoiceConsentDate?: string | null;
   notes?: string | null;
+  eInvoiceAddress?: string | null;
+  eInvoiceAddressScheme?: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+  buyerReference?: string | null;
   runId?: string;
   sourceSystem: string;
   sourceKind: string;
@@ -252,6 +282,9 @@ Eingabe:
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
+    eInvoiceAddress: string | null;
+    eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+    buyerReference: string | null;
     id: string;
     archivedAt: string | null;
     createdAt: string;
@@ -273,7 +306,7 @@ Eingabe:
 
 ## contact.list
 
-List contacts by name. `search` finds a part of the name or of the VAT ID. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page).
+List contacts by name. `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -319,6 +352,9 @@ Eingabe:
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
+    eInvoiceAddress: string | null;
+    eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+    buyerReference: string | null;
     id: string;
     archivedAt: string | null;
     createdAt: string;
@@ -364,6 +400,9 @@ Eingabe:
   eInvoiceConsent?: boolean;
   eInvoiceConsentDate?: string | null;
   notes?: string | null;
+  eInvoiceAddress?: string | null;
+  eInvoiceAddressScheme?: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+  buyerReference?: string | null;
   id: string;
 }
 ```
@@ -392,6 +431,9 @@ Eingabe:
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
+    eInvoiceAddress: string | null;
+    eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+    buyerReference: string | null;
     id: string;
     archivedAt: string | null;
     createdAt: string;

@@ -12,6 +12,10 @@ import { IdentifierHint } from './IdentifierHint';
 import { COUNTRIES, countryName, type Contact } from './model';
 
 type Input = CommandInput<'contact.create'>;
+type Scheme = NonNullable<Input['eInvoiceAddressScheme']>;
+
+/** The schemes the server takes (EN 16931 EAS codes), each with its name in the messages. */
+const SCHEMES = { EM: 'contact.eInvoiceScheme.EM', '0204': 'contact.eInvoiceScheme.0204', '9914': 'contact.eInvoiceScheme.9914', '9930': 'contact.eInvoiceScheme.9930', '0088': 'contact.eInvoiceScheme.0088' } as const satisfies Record<Scheme, string>;
 
 interface FormState {
   kind: 'company' | 'person';
@@ -36,6 +40,9 @@ interface FormState {
   consent: boolean;
   consentDate: string;
   notes: string;
+  eInvoiceAddress: string;
+  eInvoiceAddressScheme: Scheme;
+  buyerReference: string;
 }
 
 /** What the person chose last for a new contact (only a convenience: the first contact starts as a business). */
@@ -70,6 +77,9 @@ function initialState(contact: Contact | undefined, defaults: { isCustomer: bool
     consent: contact?.eInvoiceConsent ?? false,
     consentDate: contact?.eInvoiceConsentDate === null || contact?.eInvoiceConsentDate === undefined ? '' : isoToInput(contact.eInvoiceConsentDate),
     notes: contact?.notes ?? '',
+    eInvoiceAddress: contact?.eInvoiceAddress ?? '',
+    eInvoiceAddressScheme: contact?.eInvoiceAddressScheme ?? 'EM',
+    buyerReference: contact?.buyerReference ?? '',
   };
 }
 
@@ -129,6 +139,9 @@ export function ContactForm({
         eInvoiceConsent: state.consent,
         eInvoiceConsentDate: state.consent && consent.ok ? consent.iso : null,
         notes: blank(state.notes),
+        eInvoiceAddress: blank(state.eInvoiceAddress),
+        eInvoiceAddressScheme: blank(state.eInvoiceAddress) === null ? null : state.eInvoiceAddressScheme,
+        buyerReference: blank(state.buyerReference),
       };
       const result = contact === undefined ? await callCommand('contact.create', input) : await callCommand('contact.update', { ...input, id: contact.id });
       return result.contact;
@@ -269,6 +282,40 @@ export function ContactForm({
         </span>
       </label>
       {state.consent && <DateField label={t('contact.consentDate')} text={state.consentDate} onTextChange={(text) => set('consentDate', text)} />}
+      <fieldset>
+        <legend>{t('contact.eInvoice')}</legend>
+        <div className="stack-sm">
+          <Field label={t('contact.eInvoiceScheme')}>
+            {(aria) => (
+              <select className="select" {...aria} value={state.eInvoiceAddressScheme} onChange={(event) => set('eInvoiceAddressScheme', event.target.value as Scheme)}>
+                {(Object.keys(SCHEMES) as Scheme[]).map((scheme) => (
+                  <option key={scheme} value={scheme}>
+                    {t(SCHEMES[scheme])}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <TextField
+            label={t('contact.eInvoiceAddress')}
+            type={state.eInvoiceAddressScheme === 'EM' ? 'email' : 'text'}
+            value={state.eInvoiceAddress}
+            onChange={(event) => set('eInvoiceAddress', event.target.value)}
+            hint={t('contact.eInvoiceAddress.hint')}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={200}
+          />
+          <TextField
+            label={t('contact.buyerReference')}
+            value={state.buyerReference}
+            onChange={(event) => set('buyerReference', event.target.value)}
+            hint={t('contact.buyerReference.hint')}
+            autoComplete="off"
+            maxLength={200}
+          />
+        </div>
+      </fieldset>
       <Field label={t('contact.notes')}>{(aria) => <textarea className="input" rows={3} {...aria} value={state.notes} onChange={(event) => set('notes', event.target.value)} maxLength={2000} />}</Field>
       {!hideActions && (
         <div className="cluster">

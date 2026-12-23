@@ -139,7 +139,9 @@ One table for customers and suppliers (a contact can be both).
 | `default_payment_terms`, `default_language`, `default_currency` | |
 | `default_account_id`, `default_tax_code` | learned defaults for suppliers |
 | `bank_accounts[]` | IBANs, used for matching |
-| `e_invoice_address` | e.g. Peppol participant ID, later |
+| `e_invoice_address`, `e_invoice_address_scheme` | where the customer wants e-invoices (BT-49), an e-mail address unless another EAS scheme is chosen (ADR-0071) |
+| `buyer_reference` | the reference the customer wants on every invoice (BT-10) |
+| `contact_person[]` | persons or departments of the contact with an address of their own (table `contact_person`, ADR-0071) |
 
 ### item
 Reusable invoice line: `name`, `description`, `unit`, `unit_price`,

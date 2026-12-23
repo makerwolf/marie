@@ -57,6 +57,13 @@ export const profileOutput = profileFieldsInput.extend({ id, validFrom: z.string
 
 // --- contacts ----------------------------------------------------------------------------------------------------
 
+/**
+ * The EN 16931 electronic address schemes (EAS) MARIE offers for the e-invoice address of a contact (ADR-0071): `EM` (an e-mail
+ * address, the default), `0204` (Leitweg-ID), `9914` (Austrian VAT id), `9930` (German VAT id), `0088` (GLN).
+ */
+export const E_INVOICE_ADDRESS_SCHEMES = ['EM', '0204', '9914', '9930', '0088'] as const;
+export type EInvoiceAddressScheme = (typeof E_INVOICE_ADDRESS_SCHEMES)[number];
+
 export const contactFieldsInput = z.object({
   kind: z.enum(['company', 'person']).default('company'),
   /** Acts as a business towards this seller (decides the tax rules). Default: a company is, a person is not; a sole proprietor is a person and a business. */
@@ -79,6 +86,33 @@ export const contactFieldsInput = z.object({
   eInvoiceConsent: z.boolean().default(false),
   eInvoiceConsentDate: isoDate.nullable().default(null),
   notes: optionalText(2000).default(null),
+  /** Where the customer wants e-invoices (BT-49). With scheme `EM` it must be an e-mail address. */
+  eInvoiceAddress: optionalText(200).default(null),
+  /** The scheme of `eInvoiceAddress`; left out with an address it is `EM`. A scheme without an address is refused. */
+  eInvoiceAddressScheme: z.enum(E_INVOICE_ADDRESS_SCHEMES).nullable().default(null),
+  /** The reference the customer wants on every invoice (BT-10): a Leitweg-ID, a cost centre, a supplier number. */
+  buyerReference: optionalText(200).default(null),
+});
+
+export const contactPersonFieldsInput = z.object({
+  /** A person, a department, or both: at least one of the two. */
+  name: optionalText(200).default(null),
+  department: optionalText(200).default(null),
+  function: optionalText(200).default(null),
+  email: optionalText(200).default(null),
+  phone: optionalText(50).default(null),
+  /** Used by default for invoices, for estimates. */
+  forInvoices: z.boolean().default(false),
+  forEstimates: z.boolean().default(false),
+  notes: optionalText(2000).default(null),
+});
+
+export const contactPersonOutput = contactPersonFieldsInput.extend({
+  id,
+  contactId: id,
+  archivedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
 });
 
 export const contactOutput = contactFieldsInput.extend({
