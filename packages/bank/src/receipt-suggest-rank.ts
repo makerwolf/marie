@@ -31,7 +31,8 @@ export interface RankedMovement<M extends MovementForRanking> {
 
 /**
  * The movements the receipt fits, ordered by step (a movement with an equal amount whose text names the receipt's date comes before step 2), then by how close the dates are, then the newer booking first. A receipt in another
- * currency than the movement is found by its number only (the candidate is marked foreign), as in `bank_transaction.suggest`.
+ * currency than the movement is found by its number, or by its amount with the currency code in the movement's text (the candidate is
+ * marked foreign), as in `bank_transaction.suggest`.
  */
 export function rankMovementsForReceipt<M extends MovementForRanking>(receipt: SuggestCandidate, receiptCurrency: string, movements: readonly M[]): Array<RankedMovement<M>> {
   const ranked: Array<RankedMovement<M>> = [];

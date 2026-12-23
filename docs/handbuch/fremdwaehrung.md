@@ -47,8 +47,11 @@ Zentralbank (EZB) vom Tag der Leistung umgerechnet.
    - Unter dem Feld schlägt MARIE einen Betrag vor: **Nach dem EZB-Referenzkurs vom <Tag> wären das <Betrag>.**
      **Übernehmen** setzt ihn ein. Maßgeblich bleibt der Betrag auf dem Kontoauszug; er weicht meist um die Marge der
      Bank ab.
-   - Wählen Sie im Dialog eine Kontobewegung (vorgeschlagen wird sie nur, wenn die Belegnummer im Verwendungszweck
-     steht; sonst über **Andere Kontobewegung suchen**), entfällt das Feld: es gilt, was von der Bewegung offen ist.
+   - Wählen Sie im Dialog eine Kontobewegung, entfällt das Feld: es gilt, was von der Bewegung offen ist, abzüglich
+     der Spesen, die die Bank im Buchungstext nennt. Vorgeschlagen wird eine Bewegung, wenn die Belegnummer im
+     Buchungstext steht oder der Betrag des Belegs mit dem Währungskürzel („50,00 USD“, wie bei Kartenzahlungen
+     üblich; siehe [belege.md](belege.md#die-bank-nennt-den-betrag-in-fremder-währung)); sonst finden Sie sie über
+     **Andere Kontobewegung suchen**.
 2. **Kurs für die Umsatzsteuer**: Die Zeile zeigt den Kurs, mit dem gerechnet wird (Quelle, Tag, `1 EUR = 1,0894 USD`)
    und die daraus folgende Bemessungsgrundlage (**Nettosumme des Belegs umgerechnet**). Findet MARIE für den Tag und die
    7 Tage davor keinen Kurs, sagt es das und öffnet das Feld für den Kurs.
@@ -87,8 +90,8 @@ Steuercode für Einnahmen, der zum Beleg passt.
   nach dem Eingang, gilt der Tag des Eingangs). Der Kurs ist der letzte Referenzkurs der EZB am Tag oder bis 7 Tage
   davor oder der von Hand eingegebene (**Kurs für die Umsatzsteuer selbst eingeben**). Er wird mit der Buchung fixiert.
 - Der Kasten **Umrechnung** spricht bei einer Einnahme von **Gutgeschrieben** statt von **Bezahlt**.
-- Auf der Bankseite ordnen Sie den Beleg wie einen Ausgabebeleg in Fremdwährung einer Gutschrift zu: Er wird nur über
-  seine Nummer gefunden, der Betrag ist der Teil, den diese Zuordnung für den ganzen Beleg gutschreibt (Voreinstellung:
+- Auf der Bankseite ordnen Sie den Beleg wie einen Ausgabebeleg in Fremdwährung einer Gutschrift zu: Er wird über
+  seine Nummer gefunden oder darüber, dass sein Betrag mit dem Währungskürzel im Buchungstext steht; der Betrag ist der Teil, den diese Zuordnung für den ganzen Beleg gutschreibt (Voreinstellung:
   was von der Bewegung noch offen ist). In einer Sammelabrechnung kann ein Beleg in Fremdwährung nicht stehen.
 
 Beispiel (Kurs `1,25`, Auszahlung 120,00 USD mit 20 % Steuer auf 100,00 USD netto, 96,00 EUR gutgeschrieben): Steuer

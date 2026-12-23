@@ -141,6 +141,10 @@ describe('bank model', () => {
     expect(reasonText(german, { code: 'date_distance', days: -3 }, 'EUR')).toContain('3 Tage');
     expect(reasonText(german, { code: 'amount_equal_with_charges', amount: 13_800, charges: 230, remaining: -14_030 }, 'EUR')).toMatch(/138,00\s€ \+ 2,30\s€ = 140,30\s€/u);
     expect(reasonText(german, { code: 'amount_equal_with_charges', amount: 13_800, charges: 230, remaining: 13_570 }, 'EUR')).toMatch(/138,00\s€ − 2,30\s€ = 135,70\s€/u);
+    const foreign = { code: 'foreign_amount_in_remittance', amount: 5_000, currency: 'USD' } as const;
+    expect(reasonText(german, foreign, 'EUR')).toMatch(/^50,00\s\$ stehen im Buchungstext der Bank\.$/u);
+    expect(reasonText(german, { ...foreign, rate: '1.25000', converted: 4_000 }, 'EUR')).toMatch(/Mit ihrem Kurs 1,25 sind das 40,00\s€\.$/u);
+    expect(reasonText(english, { ...foreign, rate: '1.25000', converted: 4_000 }, 'EUR')).toMatch(/rate of 1\.25 this is €40\.00\.$/u);
   });
 
   it('puts the reason codes of a tax-office proposal into words from the message files, not from the API text', () => {

@@ -189,8 +189,8 @@ unten ein Entwurf, nichts wird von selbst gebucht. Der Treffer steht nicht noch 
 (gibt es nichts weiter, steht dort **Keine weiteren Vorschläge.**). Gibt es weitere Vorschläge mit demselben Betrag, sagt eine
 Zeile **Weitere Vorschläge mit gleichem Betrag stehen unten.**
 
-Die Regeln sind fest und gelten nur für den ersten Treffer der Rangfolge bei gleichem Betrag (kein Beleg in
-fremder Währung, keine Teilzahlung):
+Die Regeln sind fest und gelten nur für den ersten Treffer der Rangfolge bei gleichem Betrag (keine Teilzahlung;
+ein Beleg in fremder Währung nur, wenn sein Betrag mit dem Währungskürzel im Buchungstext steht):
 
 - Die Nummer steht im Verwendungszweck: sehr wahrscheinlich, außer ein zweiter Treffer hat das auch.
 - Bekannte IBAN, oder gleicher oder enthaltener Name (nicht nur ähnlich): sehr wahrscheinlich, wenn das Datum
@@ -205,6 +205,11 @@ Nennt die Bank im Buchungstext Spesen („SPESEN: 2,30“), gilt der Betrag auch
 ergeben (bei einem Eingang: Rechnung weniger Spesen). **Zuordnen** bucht dann beides in einer Buchung, die Spesen auf **Bankspesen und
 Kontoführung**; Karte und Vorschlag nennen sie ([belege.md](belege.md#die-bank-hat-spesen-dazugerechnet)). Von selbst bucht MARIE einen
 solchen Fall nie, auch nicht mit **Eindeutige Zuordnungen automatisch buchen**.
+
+Ein Beleg in fremder Währung wird über seine Nummer gefunden, oder darüber, dass sein Betrag mit dem Währungskürzel im Buchungstext steht
+(„50,00 USD“, wie es Banken bei Kartenzahlungen schreiben). Das zählt wie ein gleicher Betrag, mit denselben Regeln für **sehr
+wahrscheinlich**. Zugeordnet wird, was von der Bewegung nach Abzug der genannten Spesen bleibt
+([belege.md](belege.md#die-bank-nennt-den-betrag-in-fremder-währung)).
 
 ### Sammelzahlung: passt sehr wahrscheinlich
 

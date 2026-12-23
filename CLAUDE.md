@@ -1791,8 +1791,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Charges the bank names in its text, and what a booking does with the account (built 2026-12-23, no migration, ADR-0020 "As built
   (2026-12-23)", limits there): "SPESEN: 2,30" plus the document is an equal amount, one entry books both (`charges` of
   `bank_transaction.match`); "Beleg buchen" and the entry page name account, movement and the bank's text, and the dialog warns when a rest stays
-  open or no movement is linked. The list of words is MARIE's own; foreign amounts in a card text are not compared; nothing searches for
+  open or no movement is linked. The list of words is MARIE's own; nothing searches for
   entries booked without their movement; the sentences were not read by the owner.
+
+- The amount of a foreign-currency receipt in the bank's text (built 2026-12-23, no migration, ADR-0020 "As built (2026-12-23): the amount of a
+  foreign-currency receipt in the text of the bank", limits there): "50,00 USD" in the text of a movement counts like an equal amount for a
+  receipt over 50,00 USD (reason `foreign_amount_in_remittance`, with the bank's rate when it explains the debit), so it is proposed, chosen
+  beforehand and can be very likely; booked with the named charges, never by the rule. "138,00 US" (two letters) is a country and a Euro amount.
+  The format is that of one bank; no currency sign, no space as thousands separator; never run with a real statement; the sentences were not
+  read by the owner.
 
 - A tax code from the VAT category of an e-invoice (built 2026-12-23, no migration, ADR-0029 "As built (2026-12-23, a tax code from the VAT
   category of the file)", limits there): `receipt.line_proposals` gives a line without tax of an expense e-invoice from a supplier with a foreign
@@ -1808,10 +1815,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   sevdesk invoice in review: "Reverse Charge – Auslandsleistung" should stand in the tax code with "Bitte prüfen"; read the sentence behind the
   "i". Connect the MARIE connector of the Claude app again and say whether `receipt.get` then answers.
 
-- Charges in the bank's text (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Reverse
-  the entry of the invoice over 138,00 Euro that was booked without its movement, open the receipt again: the debit of 140,30 should be chosen
-  already, with the charges. Look at "Zahlung" in the preview and at the entry page. Read the sentences. Say whether MARIE should list the
-  entries on a bank account that are linked to no movement.
+- A foreign-currency receipt and its card payment (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open a receipt in US dollars whose card debit is on the account ("... USD ... SPESEN: ... KURS: ..."): the card
+  "Zahlung" should name the movement with the amount in dollars and the bank's rate, and the preview the charges. Read the sentences.
+
+- Charges in the bank's text (2026-12-23): done by the owner the same day (the receipt from abroad is booked on its debit with the charges).
+  Left: read the sentences, and say whether MARIE should list the entries on a bank account that are linked to no movement.
 
 - Calendar in the date fields (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On "Bank" choose "Benutzerdefiniert" and pick both days with the calendar; try it on a receipt, an invoice draft and in "Beleg buchen", on the

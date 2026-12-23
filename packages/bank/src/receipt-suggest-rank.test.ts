@@ -80,7 +80,7 @@ describe('rankMovementsForReceipt', () => {
     expect(order(receipt(), subscription).map(([id]) => id)).toEqual(['may', 'may-after', 'mar', 'jan']);
   });
 
-  it('finds a receipt in a foreign currency by its number only', () => {
+  it('finds a receipt in a foreign currency by its number when the text names no amount', () => {
     const usd = receipt({ openAmount: 120_00 });
     const found = rankMovementsForReceipt(usd, 'USD', [movement('same-amount'), movement('by-number', { remaining: 110_00, remittances: ['ER-2026-77'] })]);
     expect(found.map((entry) => [entry.movement.id, entry.step])).toEqual([['by-number', 2]]);
@@ -157,5 +157,17 @@ describe('a nearly equal amount (step 6)', () => {
 describe('rankMovementsForReceipt: charges of the bank', () => {
   it('finds the movement that is the receipt with its own charges, each movement its own', () => {
     expect(order(receipt(), [movement('with', { remaining: 122_30, charges: 2_30 }), movement('without', { remaining: 122_30 })])).toEqual([['with', 5]]);
+  });
+});
+
+describe('rankMovementsForReceipt: a foreign amount named in the text', () => {
+  const usd = receipt({ openAmount: 50_00, name: null, numbers: [], date: '2026-02-20' });
+  const card = movement('card', { bookingDate: '2026-02-22', remaining: 41_39, charges: 1_39, remittances: ['E-COMM 50,00 USD K1 20.02. 14:20 EXAMPLE SHOP SPESEN: 1,39 KURS: 1,25000'] });
+
+  it('counts as an equal amount and is very likely with the date in the text', () => {
+    const ranked = rankMovementsForReceipt(usd, 'USD', [movement('country', { remaining: 50_00, remittances: ['E-COMM 50,00 US K2 20.02. 12:00 EXAMPLE'] }), card]);
+    expect(ranked.map((entry) => [entry.movement.id, entry.step])).toEqual([['card', 5]]);
+    expect(ranked[0]?.reasons[0]).toEqual({ code: 'foreign_amount_in_remittance', amount: 50_00, currency: 'USD', rate: '1.25000', converted: 40_00 });
+    expect(isStrongForReceipt(ranked, true)).toBe(true);
   });
 });
