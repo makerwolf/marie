@@ -446,3 +446,35 @@ describe('an amount that fits with the charges of the bank', () => {
     expect(rankCandidates(movement, [{ ...voiceTool, foreign: true }], none)).toEqual([]);
   });
 });
+
+describe('a foreign amount named in the text', () => {
+  const text = 'E-COMM 50,00 USD K1 20.02. 14:20 EXAMPLE SHOP PALO ALTO 94303 840 SPESEN: 1,39 KURS: 1,25000 VOM:19.02.2026';
+  const movement = (remittance = text) => tx({ bookingDate: '2026-02-23', remaining: 41_39, charges: 1_39, currency: 'EUR', counterpartyName: null, counterpartyIban: null, remittances: [remittance] });
+  const usd = (extra: Partial<SuggestCandidate> = {}) => invoice('u', { kind: 'receipt', openAmount: 50_00, foreign: true, currency: 'USD', number: 'ER-1', numbers: ['ER-1234'], name: null, date: '2026-02-20', ...extra });
+  const reason = { code: 'foreign_amount_in_remittance', amount: 50_00, currency: 'USD', rate: '1.25000', converted: 40_00 };
+
+  it('counts as equal: step 5, with the date in the text very likely', () => {
+    const ranked = rankCandidates(movement(), [usd()], none);
+    expect(ranked.map((entry) => entry.step)).toEqual([5]);
+    expect(ranked[0]?.reasons[0]).toEqual(reason);
+    expect(ranked[0]?.reasons.some((item) => item.code === 'amount_equal' || item.code === 'amount_differs')).toBe(false);
+    expect(strongMatchIndex(ranked, { hasOtherProposal: false })).toBe(0);
+  });
+
+  it('is not very likely at step 5 without the date', () => {
+    const ranked = rankCandidates(movement(), [usd({ date: '2026-02-12' })], none);
+    expect(ranked.map((entry) => entry.step)).toEqual([5]);
+    expect(strongMatchIndex(ranked, { hasOtherProposal: false })).toBeNull();
+  });
+
+  it('takes the steps of an equal amount with a number, an IBAN or a name', () => {
+    expect(rankCandidates(movement(`${text} ER-1234`), [usd()], none)[0]?.step).toBe(1);
+    expect(rankCandidates(tx({ ...movement(), counterpartyName: 'Example Shop' }), [usd({ name: 'Example Shop' })], none)[0]?.step).toBe(4);
+    expect(rankCandidates(tx({ ...movement(), counterpartyIban: 'AT611904300234573201' }), [usd({ ibans: ['AT611904300234573201'] })], none)[0]?.step).toBe(3);
+  });
+
+  it('does not take the country code of a merchant or another currency', () => {
+    expect(rankCandidates(movement('E-COMM 50,00 US K2 20.02. 12:00 EXAMPLE 840 SPESEN: 1,39'), [usd()], none)).toEqual([]);
+    expect(rankCandidates(movement(), [usd({ currency: 'CAD' })], none)).toEqual([]);
+  });
+});
