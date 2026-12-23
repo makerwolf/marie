@@ -1850,6 +1850,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   code. A real drag from the desktop was tried in no browser (dispatched events in tests only); the areas one above the other in a narrow
   window were not seen; the sentences, also of the handbook, were not read by the owner.
 
+- "Beleg buchen" after a discarded draft (2026-12-23, web only): the e2e test "case 9" of `bank-settle.spec.ts` failed in every run since it
+  was written (not seen because the full e2e run had not been repeated after it). After "Entwurf verwerfen" the form showed the answer about
+  the movements from before the draft, with the bank account chosen, and the movement took the choice over once the new answer arrived; the
+  test "chose" the account that was chosen already, which is no choice. An answer older than the form's last opening now counts as loading
+  (`useBookPaymentData`), and the test waits for the movement and chooses the account by its own option. Unchanged on purpose: while the
+  movements load, the accounts are shown and can be chosen (a choice made then stays), so an account shown as chosen and not touched still
+  gives way to a movement that arrives; the button that makes the draft is off meanwhile.
+
 ## Waiting for the owner
 
 - Upload on the page "Belege" (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.

@@ -44,8 +44,15 @@ export function useBookPaymentData(receipt: ReceiptDetail, active: boolean): Boo
     refetchOnMount: 'always',
     enabled: movements && active,
   });
+  // An answer fetched before the question became active again is old: a draft made or discarded meanwhile changes which movements are open.
+  // It is not shown and nothing is chosen from it: the default would move under the person's hands once the new answer arrives.
+  const activeSince = useRef(0);
+  const wasActive = useRef(false);
+  if (active && !wasActive.current) activeSince.current = Date.now();
+  wasActive.current = active;
+  const outdated = movements && active && suggestQuery.data !== undefined && suggestQuery.dataUpdatedAt < activeSince.current && !suggestQuery.isError && suggestQuery.fetchStatus !== 'paused';
   const allAccounts = accountsQuery.data?.bankAccounts ?? [];
-  const answer = movements ? suggestQuery.data : undefined;
+  const answer = movements && !outdated ? suggestQuery.data : undefined;
   return {
     movements,
     collective: movements && ledger,
@@ -53,7 +60,7 @@ export function useBookPaymentData(receipt: ReceiptDetail, active: boolean): Boo
     answer: answer === undefined ? undefined : { ...answer, collective: movements && ledger ? answer.collective : [] },
     allAccounts,
     accounts: allAccounts.filter((account) => account.active),
-    loading: active && ((read && accountsQuery.isPending) || (movements && suggestQuery.isPending)),
+    loading: active && ((read && accountsQuery.isPending) || (movements && suggestQuery.isPending) || outdated),
     failed: accountsQuery.isError || (movements && suggestQuery.isError),
   };
 }
