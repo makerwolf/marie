@@ -465,12 +465,12 @@
   overflow-wrap: anywhere;
 }
 
-/* The part payment is closed by default: it is rare. */
 /* A quick button scrolls here: a little air above the heading. */
 .bookWithout {
   scroll-margin-top: var(--space-8);
 }
 
+/* The part payment is closed by default: it is rare. */
 .partDetails > summary {
   cursor: pointer;
   font-weight: 600;
