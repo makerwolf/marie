@@ -61,6 +61,12 @@ export interface ArchivedInvoiceQuery {
   readonly search?: string | undefined;
   readonly limit: number;
   readonly afterId?: string | undefined;
+  /**
+   * Default `date` (issue date), `newest` (descending). `oldest` is ascending; an invoice without the value comes last, ties go by id in the direction of the
+   * order. `number` sorts naturally, `name` is the contact name, else the customer name, `amount` the signed gross total.
+   */
+  readonly sort?: 'date' | 'number' | 'name' | 'amount' | undefined;
+  readonly order?: 'oldest' | 'newest' | undefined;
 }
 
 export interface ArchivedInvoiceRepository {

@@ -51,7 +51,7 @@ describe('the invoice archive', () => {
     renderApp('/invoices?tab=archive&q=Muster&period=2024-03&date=payment&min=5000');
     await screen.findByTestId('archive-table');
     await waitFor(() =>
-      expect(api.callsTo('POST /api/commands/archived_invoice.list').map((call) => call.body)).toContainEqual({ search: 'Muster', from: '2024-03-01', to: '2024-03-31', amountFrom: 5000, limit: 100 }),
+      expect(api.callsTo('POST /api/commands/archived_invoice.list').map((call) => call.body)).toContainEqual({ search: 'Muster', from: '2024-03-01', to: '2024-03-31', amountFrom: 5000, limit: 100, sort: 'date', order: 'newest' }),
     );
     expect(api.callsTo('POST /api/commands/invoice.list')).toHaveLength(0);
   });

@@ -8,6 +8,15 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 - The list of bank movements can be sorted by date, name or amount.
   `bank_transaction.list` takes `sort`.
+- The lists of invoices (with the archive), estimates, journal entries and
+  contacts can be sorted by their columns. `invoice.list`, `estimate.list`,
+  `archived_invoice.list`, `journal.list` and `contact.list` take `sort` and
+  `order`.
+
+### Fixed
+
+- The list of contacts was wider than a phone screen because of a header only
+  screen readers read.
 
 ### Fixed
 

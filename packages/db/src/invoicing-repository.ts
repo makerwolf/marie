@@ -36,7 +36,7 @@ import {
   type OpenInvoiceTotals,
 } from '@marie/invoicing';
 import { searchAmountOf } from '@marie/core';
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 import { parseSafeInteger } from './connection.js';
 import {
   type Db,
@@ -62,6 +62,7 @@ import {
   toSequence,
   uuidArray,
 } from './invoicing-document-mappers.js';
+import { naturalSortSql, sortedAfter, sortedOrder, textSortSql, type SortKeyType } from './list-sort.js';
 
 export { translateInvoicingDbError } from './invoicing-document-mappers.js';
 export * from './invoicing-master-repository.js';
@@ -336,6 +337,26 @@ export class PgDocumentRepository implements DocumentRepository {
     }));
   }
 
+  /** The value a row is sorted by, as SQL over `document d`. */
+  #sortKey(sort: NonNullable<DocumentFilter['sort']>, sortDate: RawBuilder<unknown>): { key: RawBuilder<unknown>; type: SortKeyType } {
+    if (sort === 'date') return { key: sortDate, type: 'date' };
+    if (sort === 'due') return { key: sql`d.due_date`, type: 'date' };
+    if (sort === 'validUntil') return { key: sql`d.valid_until`, type: 'date' };
+    if (sort === 'number') return { key: naturalSortSql(sql`d.number`), type: 'text' };
+    // The name the row shows (`contactName` of the output).
+    if (sort === 'name') {
+      return { key: textSortSql(sql`coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id), split_part(d.buyer_address, E'\\n', 1))`), type: 'text' };
+    }
+    if (sort === 'amount') return { key: sql`d.gross_total::bigint`, type: 'bigint' };
+    // `openAmount` of the output, only where a row shows one (a reopened invoice shows as issued, with 0).
+    return {
+      key: sql`(CASE WHEN d.type = 'estimate' THEN NULL WHEN d.status = 'reopened' THEN 0 WHEN d.status IN ('issued', 'partly_paid') THEN d.gross_total
+        - coalesce((SELECT sum(x.net + x.tax) FROM document_deduction x WHERE x.organization_id = d.organization_id AND x.final_document_id = d.id), 0)
+        - coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0) END)::bigint`,
+      type: 'bigint',
+    };
+  }
+
   async list(filter: DocumentFilter): Promise<readonly DocumentSummary[]> {
     // A reopened invoice is still the issued invoice for clients (see `documentStatus`).
     const status = filter.status === undefined ? sql`` : filter.status === 'issued' ? sql`AND d.status IN ('issued', 'reopened')` : sql`AND d.status = ${filter.status}`;
@@ -375,23 +396,32 @@ export class PgDocumentRepository implements DocumentRepository {
           OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND (unaccent(coalesce(l.description, l.name || ' ' || rich_text_search_text(l.description_rich))) ILIKE unaccent(${pattern}))))`;
       });
     const where = sql`d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${period} ${amountFrom} ${amountTo} ${only} ${sql.join(search, sql` `)}`;
-    // Keyset on (sort date, id), newest first; a document without a date (unpaid, with `payment` and no period) comes first.
+    // The default: (sort date, id), newest first; a document without a date (unpaid, with `payment` and no period) comes first. Every other order
+    // (ADR-0053 and the column sorts) puts a missing value last and looks the cursor up by id alone.
+    const sortBy = filter.sort ?? 'date';
+    const descending = filter.order !== 'oldest';
+    const sorted = sortBy === 'date' && descending ? undefined : this.#sortKey(sortBy, sortDate);
     let after = sql``;
-    if (filter.afterId !== undefined) {
+    if (filter.afterId !== undefined && sorted === undefined) {
       const found = (await sql<{ sort_date: string | null }>`SELECT ${sortDate}::text AS sort_date FROM document d WHERE ${where} AND d.id = ${filter.afterId}::uuid`.execute(this.#db)).rows[0];
       if (found === undefined) return [];
       after =
         found.sort_date === null
           ? sql`AND (${sortDate} IS NOT NULL OR d.id < ${filter.afterId}::uuid)`
           : sql`AND (${sortDate} < ${found.sort_date}::date OR (${sortDate} = ${found.sort_date}::date AND d.id < ${filter.afterId}::uuid))`;
+    } else if (filter.afterId !== undefined && sorted !== undefined) {
+      const found = (await sql<{ key: string | null }>`SELECT ${sorted.key}::text AS key FROM document d WHERE d.organization_id = ${this.#organizationId} AND d.id = ${filter.afterId}::uuid`.execute(this.#db)).rows[0];
+      if (found === undefined) return [];
+      after = sql`AND ${sortedAfter(sorted.key, sorted.type, sql`d.id`, { key: found.key, id: filter.afterId }, descending)}`;
     }
+    const order = sorted === undefined ? sql`${sortDate} DESC NULLS FIRST, d.id DESC` : sortedOrder(sorted.key, sql`d.id`, descending);
     const rows = (
       await sql<DocumentRow>`
         SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
           coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount,
           (SELECT t.title FROM document_title t WHERE t.organization_id = d.organization_id AND t.document_id = d.id) AS title
         FROM document d WHERE ${where} ${after}
-        ORDER BY ${sortDate} DESC NULLS FIRST, d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
+        ORDER BY ${order} LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     const records = await this.#withKindData(rows.map(toRecord));
     return records.map((record, index) => ({ ...record, paidAmount: (rows[index] as DocumentRow).paid_amount ?? 0 }));

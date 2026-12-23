@@ -132,6 +132,8 @@ test('the item is chosen by keyboard in the description of an invoice line and t
 test('free text stays possible, an item in use cannot be deleted, and an archived item is no longer offered until it is restored', async () => {
   await page.goto(draftUrl);
   await page.getByTestId('add-line').click();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(page.locator('#line-1-name')).toBeFocused();
   await page.locator('#line-1-name').fill('Reisekosten');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await saved(page);

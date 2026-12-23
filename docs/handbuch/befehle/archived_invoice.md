@@ -162,7 +162,7 @@ Eingabe:
 
 ## archived_invoice.list
 
-The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, title, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId.
+The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, newest issue date first (then id). `sort` picks another column: number (naturally), name (contact name, else customer name) or amount (gross total with its sign, not converted); `order` oldest is ascending, newest (default) descending; names and numbers are compared without case and accents, an invoice without the value comes last in both directions, ties go by id. Filter by contact, period of the issue date (`from`, `to`, inclusive) and gross amount without sign (`amountFrom`, `amountTo`, minor units). `search` as in invoice.list: words, all must match, case-insensitive, in the number, title, customer name, contact name, address or the text of a line; a word that reads as an amount also matches the gross total without sign. `total` is the number of all hits of the filter. An invoice that is also a document of MARIE is not listed. Page with afterId.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -180,6 +180,8 @@ Eingabe:
   search?: string;
   limit?: number;
   afterId?: string;
+  sort?: "date" | "number" | "name" | "amount";
+  order?: "oldest" | "newest";
 }
 ```
 

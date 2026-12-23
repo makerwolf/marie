@@ -26,6 +26,8 @@ async function saved(target: Page): Promise<void> {
 
 async function addLine(target: Page, index: number, description: string, price: string): Promise<void> {
   await target.getByTestId('add-line').click();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(target.locator(`#line-${index}-name`)).toBeFocused();
   await target.locator(`#line-${index}-name`).fill(description);
   await target.locator(`#line-${index}-price`).fill(price);
 }

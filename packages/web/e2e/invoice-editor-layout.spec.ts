@@ -295,6 +295,8 @@ test('the editor uses the whole work area: the positions are a table where the f
   // A row that cannot be saved yet (no description) comes back after leaving the page, with a note.
   await page.getByTestId('add-line').click();
   const index = await page.locator('[data-line-index]').count();
+  // The editor moves the focus to the new line a moment after the click; text filled in before that can land in the name.
+  await expect(page.locator(`#line-${index - 1}-name`)).toBeFocused();
   await page.locator(`#line-${index - 1}-price`).fill('25,00');
   await page.goto('/invoices');
   await page.goto(`/invoices/${ids['long']}`);

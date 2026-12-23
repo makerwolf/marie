@@ -16,6 +16,16 @@
   gap: var(--space-1);
 }
 
+/* The sort buttons above the rows: only where the header row is gone (below). */
+.sortBar {
+  display: none;
+}
+
+.sortLabel {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 .table .date {
   white-space: nowrap;
 }
@@ -32,12 +42,17 @@
 
 /* Narrow screens: a row becomes a small card, description and amount on top, the rest below. */
 @media (max-width: 40rem) {
+  /* Gone altogether, not only out of sight: its sort buttons must not be reachable beside those above the rows. */
   .table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    display: none;
+  }
+
+  .sortBar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-5);
+    padding: 0 var(--space-2);
   }
 
   .table,
