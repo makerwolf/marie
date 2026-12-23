@@ -209,6 +209,8 @@ One table for everything MARIE issues to customers.
 | `status` | `draft` → `issued` → (`accepted` / `declined` / `expired` for estimates; `partly_paid` / `paid` / `overdue` / `cancelled` for invoices) |
 | `number`, `number_sequence_id` | assigned at issue |
 | `contact_id`, `contact_snapshot` | snapshot frozen at issue |
+| `contact_person_id`, `buyer_reference` | the contact person and, for invoices, the customer's reference; frozen at issue with the buyer's electronic address ([ADR-0071](adr/0071-contact-persons-and-electronic-addresses.md)) |
+| `title` | what the document is about; kept beside it (table `document_title`), changeable after the issue ([ADR-0068](adr/0068-title-of-a-document.md)) |
 | `issue_date`, `service_date_from`, `service_date_to`, `due_date`, `valid_until` | |
 | `currency`, `fx_rate`, `language` | |
 | `tax_profile_snapshot` | VAT scheme valid at issue |
@@ -237,6 +239,11 @@ Rules:
 Converting an estimate copies lines and creates a link; both documents stay
 independent afterwards.
 
+### archived_invoice
+Issued invoices of closed imported years, with their original PDF and links to
+the entries that booked them. No `document`: nothing is computed, issued or
+filed from them ([ADR-0067](adr/0067-documents-of-closed-years-can-be-found.md)).
+
 ### dunning (after MVP)
 `reminder` rows per invoice with level, date, fees and the rendered letter.
 
@@ -264,7 +271,7 @@ payment confirmation, contract.
 |---|---|
 | `status` | `inbox` → `needs_review` → `ready` → `booked`; also `duplicate`, `rejected` |
 | `kind` | `invoice`, `till_receipt`, `credit_note`, `other` |
-| `file_ids[]` | original first, derived files after |
+| `file_ids[]` | original first; each a page or an attachment, in order, with a page range where several receipts share a file ([ADR-0065](adr/0065-several-files-of-a-receipt.md), [ADR-0066](adr/0066-one-file-with-several-documents.md)) |
 | `structured_format` | e.g. `zugferd`, `xrechnung`, `ebinterface`, or null |
 | `contact_id` | supplier |
 | `document_number`, `issue_date`, `service_date_from/to`, `due_date` | |
@@ -273,13 +280,15 @@ payment confirmation, contract.
 | `payment_hints` | IBAN, reference, "already paid by card" |
 | `checks[]` | results of plausibility checks (sums, rates, VAT ID, mandatory fields) |
 | `accepted_extraction_run_id` | which run the accepted values came from |
+| `owed_tax_entry_id` | the posted entry of the tax the recipient owes, booked before the payment ([ADR-0070](adr/0070-tax-owed-by-the-recipient-is-booked-when-it-arises.md)) |
 | `reviewed_by_actor`, `reviewed_at` | |
 
 ### receipt_line
 The booking-relevant split of a receipt: `description`, `net`, `tax_code`,
 `tax_rate_snapshot`, `tax`, `gross`, `account_id`, `fixed_asset_id?`,
 `private_share_percent?`. Many receipts have one line; a supermarket receipt
-with two tax rates has two.
+with two tax rates has two. A line marked `payment_difference` holds what was
+paid above or below the document ([ADR-0020](adr/0020-bank-statements-and-matching.md)).
 
 ### fx_rate
 Exchange rates per organization, currency and day (ADR-0026): `currency`,

@@ -24,7 +24,7 @@ titleTemplate: MARIE · Open-source bookkeeping for the self-employed
 
 <p class="m-status"><strong>Status: alpha, not ready for real bookkeeping.</strong> Most of the first phase (Austria) is built and checked with test data. Nothing here was reviewed by a tax advisor. MARIE is not tax advice.</p>
 
-<Shot name="uebersicht" alt="MARIE's overview page, in German: what is left to set up, what is to do, and the state of the VAT" />
+<Shot name="uebersicht" alt="MARIE's overview page, in German: what is left to set up and what is open today" />
 
 </section>
 

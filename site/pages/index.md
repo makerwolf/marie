@@ -24,7 +24,7 @@ titleTemplate: MARIE · Open-Source-Buchhaltung für Selbständige
 
 <p class="m-status"><strong>Stand: Alpha, nicht für die echte Buchhaltung bereit.</strong> Der größte Teil der ersten Phase (Österreich) ist gebaut und mit Testdaten geprüft. Nichts hier wurde von einer Steuerberaterin oder einem Steuerberater geprüft. MARIE ist keine Steuerberatung.</p>
 
-<Shot name="uebersicht" alt="Die Übersicht von MARIE: was noch einzurichten ist, was zu tun ist und der Stand der Umsatzsteuer" />
+<Shot name="uebersicht" alt="Die Übersicht von MARIE: was noch einzurichten ist und was heute offen ist" />
 
 </section>
 
@@ -63,7 +63,7 @@ Sie schreiben den Entwurf und sehen daneben das fertige Dokument. Vor dem Ausste
 Sie laden PDFs, Scans und Fotos hoch. MARIE liest, was auf dem Beleg steht, und schlägt die Angaben vor. Sie prüfen mit dem Dokument daneben und sehen die Buchung, bevor sie entsteht.
 
 - E-Rechnungen werden aus der Datei gelesen
-- die Erkennung läuft auf Ihrem Server, auf Wunsch mit einem lokalen Modell
+- die Erkennung läuft auf Ihrem Server, auf Wunsch mit einem lokalen Modell oder, nach Ihrer Zustimmung, mit einem externen Dienst
 - jeder gelesene Wert ist ein Vorschlag und so gekennzeichnet
 
 [Mehr über Belege](/handbuch/belege){.m-more}
@@ -81,7 +81,7 @@ Sie lesen Kontoauszüge ein oder holen die Bewegungen von der Bank. MARIE schlä
 
 - camt.053 und CSV, auf Wunsch der Abruf über YAXI
 - eine Zahlung für mehrere Dokumente in einer Buchung
-- nichts wird gebucht, ohne dass Sie es sehen
+- MARIE bucht nichts von selbst, außer Sie schalten es für eindeutige Fälle ein
 
 [Mehr über die Bank](/handbuch/bank){.m-more}
 

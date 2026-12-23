@@ -20,8 +20,12 @@ die Übersicht durch das, was noch einzurichten ist.
 
 <Shot name="start" alt="Der geführte Start fragt, woher die Daten kommen: von sevdesk umziehen oder neu beginnen" />
 
-<Shot name="uebersicht" alt="Die Übersicht: was noch einzurichten ist, was zu tun ist und der Stand der Umsatzsteuer">
+<Shot name="uebersicht" alt="Die Übersicht: was noch einzurichten ist und was heute offen ist">
 Die Übersicht sagt, was offen ist: Belege zu prüfen, Bankbewegungen zuzuordnen, Freigaben, die auf Sie warten.
+</Shot>
+
+<Shot name="geld" alt="Geld rein, Geld raus auf der Übersicht: Summen eines Jahres und ein Diagramm nach Monaten">
+Darunter steht, was auf Ihre Konten kam und was abging, für ein Jahr oder für einen Monat Tag für Tag.
 </Shot>
 
 Alles ist mit der Tastatur erreichbar. Die Befehlspalette öffnet jede Seite, und jede Seite hat ein Kürzel.
@@ -56,10 +60,11 @@ Wie Ihre Dokumente aussehen, legen Sie in einem Layout fest: Schrift, Farben, Lo
 
 ## Belege
 
-Sie ziehen Dateien auf die Seite und sagen, ob es Ausgaben oder Einnahmen sind. Ein Hinweis wie „Tankrechnung
-Firmenauto“ hilft der Erkennung bei der Kategorie.
+Sie ziehen Dateien auf die Seite. Dabei erscheinen zwei Flächen: eine für Ausgaben, eine für Einnahmen. Ist ein
+Modell eingerichtet, fragt MARIE danach, wofür der Beleg ist; ein Hinweis wie „Tankrechnung Firmenauto“ hilft bei
+der Kategorie.
 
-<Shot name="belege-hochladen" alt="Die Seite Belege beim Hochladen: Ausgabe oder Einnahme, ein Hinweis zum Beleg und die Liste der Dateien" />
+<Shot name="belege-hochladen" alt="Die Seite Belege nach dem Hochladen: Knöpfe für Belege und Einnahmen und die Liste der Dateien mit ihrem Ergebnis" />
 
 In der Prüfung liegt das Dokument neben den Feldern. MARIE sagt, woher ein Wert kommt und welche Felder Sie sich
 ansehen sollten.
