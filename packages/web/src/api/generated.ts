@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f30127ec5f6c3359";
+export const GENERATED_COMMANDS_VERSION = "cf28c868d19b7826";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3523,6 +3523,9 @@ export interface CommandTypes {
       eInvoiceConsent: boolean;
       eInvoiceConsentDate: string | null;
       notes: string | null;
+      eInvoiceAddress: string | null;
+      eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+      buyerReference: string | null;
       id: string;
       archivedAt: string | null;
       createdAt: string;
@@ -3551,6 +3554,9 @@ export interface CommandTypes {
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
+      eInvoiceAddress?: string | null;
+      eInvoiceAddressScheme?: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+      buyerReference?: string | null;
     };
     output: {
       contact: {
@@ -3573,6 +3579,9 @@ export interface CommandTypes {
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
+        eInvoiceAddress: string | null;
+        eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+        buyerReference: string | null;
         id: string;
         archivedAt: string | null;
         createdAt: string;
@@ -3587,7 +3596,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** One contact, with whether any document uses it. */
+  /** One contact, with whether any document uses it and its contact persons that are not archived (`contact_person.list` for the archived ones). */
   "contact.get": {
     input: {
       id: string;
@@ -3613,12 +3622,30 @@ export interface CommandTypes {
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
+        eInvoiceAddress: string | null;
+        eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+        buyerReference: string | null;
         id: string;
         archivedAt: string | null;
         createdAt: string;
         updatedAt: string;
       };
       inUse: boolean;
+      persons: {
+        name: string | null;
+        department: string | null;
+        function: string | null;
+        email: string | null;
+        phone: string | null;
+        forInvoices: boolean;
+        forEstimates: boolean;
+        notes: string | null;
+        id: string;
+        contactId: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      }[];
     };
   };
   /** Import a contact of another system as an ordinary contact (editable, archivable, usable on documents), with an external reference (source kind of the caller, target type contact) written in the same transaction. The same checks as contact.create. If the source contact was imported before, nothing changes and the existing contact is returned (created: false), whatever was edited since. A contact that exists already is never touched or merged; if another contact has the same VAT ID the new one is still made and matchesExisting says so. sourceNumber is the number the source knew the contact by (the customer number); sourceFingerprint is a SHA-256 of the source record as read, kept to notice later changes of the source. */
@@ -3643,6 +3670,9 @@ export interface CommandTypes {
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
+      eInvoiceAddress?: string | null;
+      eInvoiceAddressScheme?: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+      buyerReference?: string | null;
       runId?: string;
       sourceSystem: string;
       sourceKind: string;
@@ -3671,6 +3701,9 @@ export interface CommandTypes {
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
+        eInvoiceAddress: string | null;
+        eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+        buyerReference: string | null;
         id: string;
         archivedAt: string | null;
         createdAt: string;
@@ -3687,7 +3720,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** List contacts by name. `search` finds a part of the name or of the VAT ID. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page). */
+  /** List contacts by name. `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page). */
   "contact.list": {
     input: {
       search?: string;
@@ -3721,6 +3754,9 @@ export interface CommandTypes {
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
+        eInvoiceAddress: string | null;
+        eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+        buyerReference: string | null;
         id: string;
         archivedAt: string | null;
         createdAt: string;
@@ -3754,6 +3790,9 @@ export interface CommandTypes {
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
+      eInvoiceAddress?: string | null;
+      eInvoiceAddressScheme?: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+      buyerReference?: string | null;
       id: string;
     };
     output: {
@@ -3777,6 +3816,9 @@ export interface CommandTypes {
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
+        eInvoiceAddress: string | null;
+        eInvoiceAddressScheme: ("9914" | "9930" | "EM" | "0204" | "0088") | null;
+        buyerReference: string | null;
         id: string;
         archivedAt: string | null;
         createdAt: string;
@@ -3789,6 +3831,149 @@ export interface CommandTypes {
         };
         verified: boolean;
       }[];
+    };
+  };
+  /** Archive a contact person: it is no longer offered and no longer found by the search of the contacts. */
+  "contact_person.archive": {
+    input: {
+      id: string;
+    };
+    output: {
+      person: {
+        name: string | null;
+        department: string | null;
+        function: string | null;
+        email: string | null;
+        phone: string | null;
+        forInvoices: boolean;
+        forEstimates: boolean;
+        notes: string | null;
+        id: string;
+        contactId: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      };
+    };
+  };
+  /** Add a contact person to a contact: a name or a department (at least one), a function, an e-mail address, a telephone number, whether it is used by default for invoices and for estimates, a note. A person is no contact of its own; contact_person_unnamed without name and department. */
+  "contact_person.create": {
+    input: {
+      name?: string | null;
+      department?: string | null;
+      function?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      forInvoices?: boolean;
+      forEstimates?: boolean;
+      notes?: string | null;
+      contactId: string;
+    };
+    output: {
+      person: {
+        name: string | null;
+        department: string | null;
+        function: string | null;
+        email: string | null;
+        phone: string | null;
+        forInvoices: boolean;
+        forEstimates: boolean;
+        notes: string | null;
+        id: string;
+        contactId: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      };
+    };
+  };
+  /** Delete a contact person for good. No document names a contact person yet. */
+  "contact_person.delete": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      contactId: string;
+    };
+  };
+  /** The contact persons of one contact, by name or department. Archived ones are left out unless asked for. */
+  "contact_person.list": {
+    input: {
+      contactId: string;
+      includeArchived?: boolean;
+    };
+    output: {
+      persons: {
+        name: string | null;
+        department: string | null;
+        function: string | null;
+        email: string | null;
+        phone: string | null;
+        forInvoices: boolean;
+        forEstimates: boolean;
+        notes: string | null;
+        id: string;
+        contactId: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      }[];
+    };
+  };
+  /** Bring an archived contact person back. */
+  "contact_person.restore": {
+    input: {
+      id: string;
+    };
+    output: {
+      person: {
+        name: string | null;
+        department: string | null;
+        function: string | null;
+        email: string | null;
+        phone: string | null;
+        forInvoices: boolean;
+        forEstimates: boolean;
+        notes: string | null;
+        id: string;
+        contactId: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      };
+    };
+  };
+  /** Change a contact person. Give the whole entry as it should be (as contact_person.create, without contactId: a person stays with its contact). */
+  "contact_person.update": {
+    input: {
+      name?: string | null;
+      department?: string | null;
+      function?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      forInvoices?: boolean;
+      forEstimates?: boolean;
+      notes?: string | null;
+      id: string;
+    };
+    output: {
+      person: {
+        name: string | null;
+        department: string | null;
+        function: string | null;
+        email: string | null;
+        phone: string | null;
+        forInvoices: boolean;
+        forEstimates: boolean;
+        notes: string | null;
+        id: string;
+        contactId: string;
+        archivedAt: string | null;
+        createdAt: string;
+        updatedAt: string;
+      };
+      changedFields: string[];
     };
   };
   /** Send an issued invoice (any issued state), cancellation or estimate (issued, accepted, declined) by e-mail with its stored PDF attached. Not for drafts or reopened invoices. Subject and text default to document.send.defaults; warnings there must be listed in acknowledgedWarnings by their id. The mail goes out through the saved mail server settings; the delivery is recorded with the document and the PDF counts as having left MARIE. If the server refuses, the command fails with mail_failed and nothing is recorded. */
@@ -19179,6 +19364,12 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "contact.import": { scope: "import:write", risk: "irreversible", inverse: null },
   "contact.list": { scope: "contacts:read", risk: "read", inverse: null },
   "contact.update": { scope: "contacts:write", risk: "draft", inverse: "contact.update" },
+  "contact_person.archive": { scope: "contacts:write", risk: "draft", inverse: "contact_person.restore" },
+  "contact_person.create": { scope: "contacts:write", risk: "draft", inverse: "contact_person.archive" },
+  "contact_person.delete": { scope: "contacts:write", risk: "draft", inverse: "contact_person.create" },
+  "contact_person.list": { scope: "contacts:read", risk: "read", inverse: null },
+  "contact_person.restore": { scope: "contacts:write", risk: "draft", inverse: "contact_person.archive" },
+  "contact_person.update": { scope: "contacts:write", risk: "draft", inverse: "contact_person.update" },
   "document.send": { scope: "documents:send", risk: "irreversible", inverse: null },
   "document.send.defaults": { scope: "invoices:read", risk: "read", inverse: null },
   "document.set_title": { scope: "invoices:write", risk: "draft", inverse: "document.set_title" },

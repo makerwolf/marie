@@ -19,11 +19,12 @@ import {
   DOCUMENT_STORE,
   ORGANIZATION_PROFILE_STORE,
   type ContactFields,
+  type ContactPersonRecord,
   type ContactRecord,
   type IssuableType,
   type NumberSequence,
 } from './repository.js';
-import { contactFieldsInput, contactOutput, hintOutput, id, profileFieldsInput, profileOutput } from './schemas.js';
+import { contactFieldsInput, contactOutput, contactPersonFieldsInput, contactPersonOutput, hintOutput, id, profileFieldsInput, profileOutput } from './schemas.js';
 
 export { readLogo } from './engine.js';
 
@@ -118,7 +119,20 @@ export async function normalizedVatId(context: HandlerContext, countries: Countr
   return check.valid && check.normalized !== undefined ? check.normalized : value.trim();
 }
 
-export const contactFields = (input: z.output<typeof contactFieldsInput>): ContactFields => ({ ...input, isBusiness: input.isBusiness ?? input.kind === 'company' });
+/** The address for e-invoices and its scheme as stored: an address without scheme is an e-mail address, a scheme without address is refused (ADR-0071). */
+function eInvoiceAddressOf(input: z.output<typeof contactFieldsInput>): Pick<ContactFields, 'eInvoiceAddress' | 'eInvoiceAddressScheme'> {
+  const { eInvoiceAddress: address, eInvoiceAddressScheme: scheme } = input;
+  if (address === null) {
+    if (scheme !== null) throw new InvoicingError('e_invoice_address_invalid', 'A scheme without an address for e-invoices: give eInvoiceAddress too, or leave the scheme out.');
+    return { eInvoiceAddress: null, eInvoiceAddressScheme: null };
+  }
+  if ((scheme ?? 'EM') === 'EM' && !z.email().safeParse(address).success) {
+    throw new InvoicingError('e_invoice_address_invalid', 'The address for e-invoices is not an e-mail address. Correct it, or choose the scheme it belongs to.');
+  }
+  return { eInvoiceAddress: address, eInvoiceAddressScheme: scheme ?? 'EM' };
+}
+
+export const contactFields = (input: z.output<typeof contactFieldsInput>): ContactFields => ({ ...input, ...eInvoiceAddressOf(input), isBusiness: input.isBusiness ?? input.kind === 'company' });
 
 /** What `contact.create` does, for the commands that make contacts the same way (`contact.import`): the VAT ID is normalised if the module knows it, the hints say what looks wrong. */
 export async function createContactRecord(context: HandlerContext, countries: CountryRegistry, input: z.output<typeof contactFieldsInput>): Promise<{ contact: ContactRecord; hints: Hint[] }> {
@@ -206,6 +220,127 @@ const PREVIEW_FIELDS = [
   'legalName', 'addressLine1', 'addressLine2', 'postalCode', 'city', 'country', 'vatId', 'taxNumber', 'email', 'phone', 'web', 'bankAccountHolder', 'iban', 'bic',
   'companyRegisterNumber', 'invoiceFooterText', 'defaultPaymentDays', 'defaultIncomeAccountId', 'logoFileId', 'scanToPay',
 ] as const;
+
+/** A person needs a name or a department. */
+function requireNamed(fields: { readonly name: string | null; readonly department: string | null }): void {
+  if (fields.name === null && fields.department === null) throw new InvoicingError('contact_person_unnamed', 'A contact person needs a name or a department.');
+}
+
+/** A person of another organization is not in this organization's store: it is unknown here. */
+async function requirePerson(context: HandlerContext, personId: string): Promise<ContactPersonRecord> {
+  const person = await context.tx.get(CONTACT_STORE).getPerson(personId);
+  if (person === undefined) throw new InvoicingError('contact_person_not_found', `No contact person ${personId}.`);
+  return person;
+}
+
+/** The fields of a person that hold a value, or differ from the stored ones: names only, for the audit log. */
+const PERSON_FIELDS = ['name', 'department', 'function', 'email', 'phone', 'forInvoices', 'forEstimates', 'notes'] as const;
+
+/** What the audit log keeps of a contact person: ids and the names of fields, never names, addresses or telephone numbers (ADR-0071). */
+const personIds = (output: { person: { id: string; contactId: string }; changedFields?: readonly string[] }) => ({
+  id: output.person.id,
+  contactId: output.person.contactId,
+  ...(output.changedFields !== undefined && { changedFields: output.changedFields }),
+});
+
+function registerContactPersonCommands(registry: CommandRegistry): void {
+  registry.register(
+    defineCommand({
+      name: 'contact_person.create',
+      description:
+        'Add a contact person to a contact: a name or a department (at least one), a function, an e-mail address, a telephone number, whether it is used by default for invoices and for estimates, a note. ' +
+        'A person is no contact of its own; contact_person_unnamed without name and department.',
+      input: contactPersonFieldsInput.extend({ contactId: id }),
+      output: z.object({ person: contactPersonOutput }),
+      scope: 'contacts:write',
+      risk: 'draft',
+      inverse: 'contact_person.archive',
+      auditInput: (input) => ({ contactId: input.contactId, fields: PERSON_FIELDS.filter((field) => input[field] !== null && input[field] !== false) }),
+      auditOutput: personIds,
+      handler: async ({ contactId, ...fields }, context) => {
+        const repo = context.tx.get(CONTACT_STORE);
+        if ((await repo.get(contactId)) === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
+        requireNamed(fields);
+        return { person: contactPersonOutput.parse(await repo.createPerson(contactId, fields)) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'contact_person.update',
+      description: 'Change a contact person. Give the whole entry as it should be (as contact_person.create, without contactId: a person stays with its contact).',
+      input: contactPersonFieldsInput.extend({ id }),
+      output: z.object({ person: contactPersonOutput, changedFields: z.array(z.string()) }),
+      scope: 'contacts:write',
+      risk: 'draft',
+      inverse: 'contact_person.update',
+      auditInput: (input) => ({ id: input.id }),
+      auditOutput: personIds,
+      handler: async ({ id: personId, ...fields }, context) => {
+        const before = await requirePerson(context, personId);
+        requireNamed(fields);
+        const person = await context.tx.get(CONTACT_STORE).updatePerson(personId, fields);
+        return { person: contactPersonOutput.parse(person), changedFields: PERSON_FIELDS.filter((field) => before[field] !== person[field]) };
+      },
+    }),
+  );
+
+  for (const [name, archived, inverse, description] of [
+    ['contact_person.archive', true, 'contact_person.restore', 'Archive a contact person: it is no longer offered and no longer found by the search of the contacts.'],
+    ['contact_person.restore', false, 'contact_person.archive', 'Bring an archived contact person back.'],
+  ] as const) {
+    registry.register(
+      defineCommand({
+        name,
+        description,
+        input: z.object({ id }),
+        output: z.object({ person: contactPersonOutput }),
+        scope: 'contacts:write',
+        risk: 'draft',
+        inverse,
+        auditOutput: personIds,
+        handler: async (input, context) => {
+          await requirePerson(context, input.id);
+          return { person: contactPersonOutput.parse(await context.tx.get(CONTACT_STORE).setPersonArchived(input.id, archived)) };
+        },
+      }),
+    );
+  }
+
+  registry.register(
+    defineCommand({
+      name: 'contact_person.delete',
+      description: 'Delete a contact person for good. No document names a contact person yet.',
+      input: z.object({ id }),
+      output: z.object({ id, contactId: id }),
+      scope: 'contacts:write',
+      risk: 'draft',
+      inverse: 'contact_person.create',
+      handler: async (input, context) => {
+        const person = await requirePerson(context, input.id);
+        await context.tx.get(CONTACT_STORE).deletePerson(person.id);
+        return { id: person.id, contactId: person.contactId };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'contact_person.list',
+      description: 'The contact persons of one contact, by name or department. Archived ones are left out unless asked for.',
+      input: z.object({ contactId: id, includeArchived: z.boolean().default(false) }),
+      output: z.object({ persons: z.array(contactPersonOutput) }),
+      scope: 'contacts:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const repo = context.tx.get(CONTACT_STORE);
+        if ((await repo.get(input.contactId)) === undefined) throw new InvoicingError('contact_not_found', `No contact ${input.contactId}.`);
+        return { persons: (await repo.persons(input.contactId, input.includeArchived)).map((person) => contactPersonOutput.parse(person)) };
+      },
+    }),
+  );
+}
 
 export function registerMasterDataCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
@@ -397,15 +532,16 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
   registry.register(
     defineCommand({
       name: 'contact.get',
-      description: 'One contact, with whether any document uses it.',
+      description: 'One contact, with whether any document uses it and its contact persons that are not archived (`contact_person.list` for the archived ones).',
       input: z.object({ id }),
-      output: z.object({ contact: contactOutput, inUse: z.boolean() }),
+      output: z.object({ contact: contactOutput, inUse: z.boolean(), persons: z.array(contactPersonOutput) }),
       scope: 'contacts:read',
       risk: 'read',
       handler: async ({ id: contactId }, context) => {
         const contact = await context.tx.get(CONTACT_STORE).get(contactId);
         if (contact === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
-        return { contact: contactOutput.parse(contact), inUse: await context.tx.get(DOCUMENT_STORE).contactInUse(contactId) };
+        const persons = await context.tx.get(CONTACT_STORE).persons(contactId, false);
+        return { contact: contactOutput.parse(contact), inUse: await context.tx.get(DOCUMENT_STORE).contactInUse(contactId), persons: persons.map((person) => contactPersonOutput.parse(person)) };
       },
     }),
   );
@@ -413,7 +549,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
   registry.register(
     defineCommand({
       name: 'contact.list',
-      description: 'List contacts by name. `search` finds a part of the name or of the VAT ID. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page).',
+      description: 'List contacts by name. `search` finds a part of the name or of the VAT ID, or of the name, department or e-mail address of a contact person that is not archived. Archived contacts are left out unless asked for. Page with `after` (the name and id of the last contact of the previous page).',
       input: z.object({
         search: z.string().trim().min(1).max(200).optional(),
         isCustomer: z.boolean().optional(),
@@ -439,6 +575,8 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       },
     }),
   );
+
+  registerContactPersonCommands(registry);
 
   registry.register(
     defineCommand({

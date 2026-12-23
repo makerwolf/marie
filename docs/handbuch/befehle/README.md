@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 303 Befehle in 52 Gruppen.
+Stand: 309 Befehle in 53 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -40,6 +40,7 @@ Stand: 303 Befehle in 52 Gruppen.
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
+| [`contact_person.*`](contact_person.md) | 6 | – |
 | [`document.*`](document.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`estimate.*`](estimate.md) | 13 | [Angebote](../angebote.md) |
 | [`extraction_consent.*`](extraction_consent.md) | 2 | – |
@@ -92,8 +93,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 1 | ja | – | – | – |
 | `bank_fetch_key:write` | 2 | ja | – | – | – |
-| `contacts:read` | 3 | ja | ja | ja | ja |
-| `contacts:write` | 3 | ja | ja | – | ja |
+| `contacts:read` | 4 | ja | ja | ja | ja |
+| `contacts:write` | 8 | ja | ja | – | ja |
 | `documents:send` | 1 | ja | ja | – | – |
 | `estimates:issue` | 1 | ja | ja | – | – |
 | `estimates:read` | 4 | ja | ja | ja | ja |
@@ -201,6 +202,12 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`booking.record_income`](booking.md#bookingrecord_income) | `ledger:write` | `draft` |
 | [`chart.install_country_template`](chart.md#chartinstall_country_template) | `ledger:write` | `book` |
 | [`chart.install_template`](chart.md#chartinstall_template) | `ledger:write` | `book` |
+| [`contact_person.archive`](contact_person.md#contact_personarchive) | `contacts:write` | `draft` |
+| [`contact_person.create`](contact_person.md#contact_personcreate) | `contacts:write` | `draft` |
+| [`contact_person.delete`](contact_person.md#contact_persondelete) | `contacts:write` | `draft` |
+| [`contact_person.list`](contact_person.md#contact_personlist) | `contacts:read` | `read` |
+| [`contact_person.restore`](contact_person.md#contact_personrestore) | `contacts:write` | `draft` |
+| [`contact_person.update`](contact_person.md#contact_personupdate) | `contacts:write` | `draft` |
 | [`contact.archive`](contact.md#contactarchive) | `contacts:write` | `draft` |
 | [`contact.create`](contact.md#contactcreate) | `contacts:write` | `draft` |
 | [`contact.get`](contact.md#contactget) | `contacts:read` | `read` |
