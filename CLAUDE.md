@@ -181,6 +181,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   form since 2026-12-19; four full runs passed after, the failure was not
   reproduced on purpose.
 
+- Tests of the invoice and estimate editors now and then found an amount of 0,00 after `save-state` said saved (2026-12-17 to 2026-12-23, thought
+  to be input lost by the editors). "Position hinzufügen" moves the focus to the name of the new line in a `setTimeout`; Playwright's `fill`
+  selects a field and then inserts the text where the focus is, so on a busy machine the price landed in the name ("Leistung1.000,00", price
+  empty). Shown on 2026-12-23 by delaying that timer; some 240 invoices with slow answers and slow pages lost nothing. After a click on
+  `add-line` a test waits for `toBeFocused()` on the name. That the older cases (a discount, the second line) had this cause is likely, not shown.
+
 ## After moving the repository to another folder
 
 - `git worktree prune` (old agent worktrees under `.claude/worktrees/` point
@@ -1904,9 +1910,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   conversion; a journal entry in several currencies counts with its largest debit total; no button for the state and the roles. The number,
   open amount and payment date are computed per row without an index; not measured with many documents. On a phone the tables of invoices,
   estimates and contacts scroll sideways, so the right columns' buttons are reached by scrolling. PostgreSQL's `unaccent` folds some letters (ø, æ)
-  that the in-memory stores do not. Items, series and inquiries have no sort buttons. In one of two full e2e
-  runs of that evening `advance-part.spec.ts` "a second ordinary invoice deducts what is left" kept 0,00 as the deducted amount after `save-state`
-  said saved (passed three times alone; the editor was not touched): the same family as the typed input lost in both editors, not looked into. Seen in e2e screenshots with invented data; the
+  that the in-memory stores do not. Items, series and inquiries have no sort buttons.
+  Seen in e2e screenshots with invented data; the
   handbook sentences were not read by the owner.
 
 - Review before 2026.12.0-alpha.7 (2026-12-23, two read-only passes over the changes since alpha.6; nothing held the release back). Open, read from
@@ -1917,8 +1922,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   worktrees made before that evening hold the old commits. Never merge them into `main` and never push them; the old state is the local branch
   `backup/main-before-rewrite-2026-12-23`. Tests and documents take invented names, amounts and bank texts, also when a real case led to them.
   In one of three full e2e runs of that evening `invoices.spec.ts` "a draft: several rates and a discount" lacked the amount of line 2 in the total
-  after the save, as on 2026-12-17 and in `estimates.spec.ts` on 2026-12-19: probably a real fault of both editors (typed input lost while a save
-  runs), not a fault of the test only; the save path did not change in this release, the cause was not looked into.
+  after the save, as on 2026-12-17 and in `estimates.spec.ts` on 2026-12-19: most likely a fault of the tests, found the same evening ("Things
+  that went wrong before", the last entry), not of the editors.
 
 ## Waiting for the owner
 
