@@ -39,6 +39,8 @@ export const reasonOutput = z.discriminatedUnion('code', [
   z.object({ code: z.literal('amount_equal'), amount: minor }),
   /** Instead of amount_equal: the document's amount with the bank's charges is what is left of the movement. */
   z.object({ code: z.literal('amount_equal_with_charges'), amount: minor, charges: minor, remaining: minor }),
+  /** Instead of an amount reason, for a receipt in a foreign currency: the text names its amount; `converted` is its part of the movement at `rate`. */
+  z.object({ code: z.literal('foreign_amount_in_remittance'), amount: minor, currency: z.string(), rate: z.string().optional(), converted: minor.optional() }),
   z.object({ code: z.literal('amount_differs'), open: minor, remaining: minor }),
   /** Step 6, instead of amount_differs: difference is remaining minus open (positive: more was paid than the receipt states). */
   z.object({ code: z.literal('amount_near'), open: minor, remaining: minor, difference: minor }),
@@ -55,7 +57,7 @@ export const suggestionOutput = z.object({
   name: z.string().nullable(),
   /** Positive: what is open on the invoice, or what the receipt would move on the bank account. */
   openAmount: minor,
-  /** The currency of `openAmount`: the currency of the transaction, or, for a receipt in a foreign currency (found by its number only), its own. */
+  /** The currency of `openAmount`: the currency of the transaction, or, for a receipt in a foreign currency, its own. */
   currency: z.string(),
   /** Invoice: due date, else issue date. Receipt: issue date. */
   date: isoDate.nullable(),
@@ -295,7 +297,7 @@ export async function loadCandidatePool(context: HandlerContext, which: { readon
 /**
  * The candidates of a transaction in this currency and direction: the open invoices (a credit only), and the ready receipts that point the
  * way of the transaction (an income receipt or credit note is money received, an expense is money paid out). `suggest` takes foreign-currency
- * receipts too (found by number only), a settlement leaves them out.
+ * receipts too (found by number or by their amount in the text), a settlement leaves them out.
  */
 export function candidatesFor(pool: CandidatePool, currency: string, credit: boolean, withForeign: boolean): SuggestCandidate[] {
   const candidates: SuggestCandidate[] = credit ? pool.invoices.filter((invoice) => invoice.currency === currency).map((invoice) => invoice.candidate) : [];
@@ -327,6 +329,7 @@ export async function forwardSuggestion(context: HandlerContext, countries: Coun
     {
       bookingDate: transaction.bookingDate,
       remaining: Math.abs(openAmount),
+      currency: transaction.currency,
       counterpartyName: transaction.counterpartyName,
       counterpartyIban: transaction.counterpartyIban,
       remittances: remittancesOf(transaction),
@@ -1366,7 +1369,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       description:
         'Candidates for the part of a bank transaction that no link covers yet, in the direction of the transaction: issued invoices with an open amount for a credit; ' +
         'receipts that are ready and not booked for a debit (expense receipts) or a credit (credit notes of a supplier and income receipts). Fixed rules, no model; nothing is matched. ' +
-        'A receipt in a foreign currency is found only by its number (step 2): its amount is not compared, and the suggestion carries its currency. ' +
+        'A receipt in a foreign currency is not compared by amount and the suggestion carries its currency: it is found by its number (step 2). It also counts as equal (steps 1 and 3 to 5) when the text of the movement names its amount with its currency code ("50,00 USD"; a country code such as "US" does not count), with the reason foreign_amount_in_remittance (and `rate` and `converted` when a rate named there explains the movement). Then `charges` of the suggestion is what to pass to bank_transaction.match, and the receipt takes what is left less the charges as its amount by default. ' +
         'Order: first by step, then by how close the date (invoice due or issue date, receipt issue date) is to the booking date. ' +
         'Step 1: the invoice number, or the receipt\'s document number or payment reference, is found in the remittance text (also in a detail), and the amount is equal; ' +
         '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +

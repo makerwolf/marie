@@ -492,7 +492,12 @@ export function BookDialog({
                 )}
                 <VatRateLine receipt={receipt} baseCurrency={baseCurrency} day={vatRateDay} manualRate={rate.ok ? rate.rate : undefined} onMissing={openRateField} />
                 {selected.kind === 'movement' ? (
-                  <p data-testid="book-fx-from-movement">{w('bookPay.fx.amount', { amount: i18n.money(Math.abs(selected.movement.openAmount) + (selected.movement.openAmount > 0 ? (charges ?? 0) : -(charges ?? 0)), selected.movement.currency) })}</p>
+                  <p data-testid="book-fx-from-movement">
+                    {w(charges === undefined ? 'bookPay.fx.amount' : 'bookPay.fx.amount.charges', {
+                      amount: i18n.money(Math.abs(selected.movement.openAmount) + (selected.movement.openAmount > 0 ? (charges ?? 0) : -(charges ?? 0)), selected.movement.currency),
+                      charges: i18n.money(charges ?? 0, selected.movement.currency),
+                    })}
+                  </p>
                 ) : (
                 <div className="field">
                   <label htmlFor="book-paid-base">{w('book.fx.paid', { base: baseCurrency })}</label>

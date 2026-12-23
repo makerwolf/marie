@@ -616,8 +616,36 @@ Rejected: a payment-difference line on the receipt (the charge is the bank's, no
 charges by themselves without showing them (the owner wants to see what happens).
 
 Limits: charges the bank gives as a field of a camt file (`Chrgs`) are not read; a card payment in a foreign currency names the original
-amount in its text ("E-COMM 20,00 US"), which is not compared with a foreign-currency receipt; a document picked on the bank page through
+amount in its text, which was not compared with a foreign-currency receipt (built the same day, next section; "E-COMM 20,00 US" is no such
+text, "US" there is the merchant's country and the amount is Euro); a document picked on the bank page through
 the search is matched without the charges; a till receipt or a settlement proposal does not know them; the entry has two lines on the bank
 account (the document and the charges); the warning "Ohne Kontobewegung" needs `bank:read` and an account with imported movements, and does
 not stop the posting; entries booked before are not searched for a missing movement (the entry page says so only when it is opened); never
 run with a real statement; not looked at in dark mode or in English; the sentences were not read by the owner or a tax advisor.
+
+## As built (2026-12-23): the amount of a foreign-currency receipt in the text of the bank
+
+A receipt in another currency than the bank account was found by its number only, because its amount cannot be compared with the movement. A
+card payment names no document number, so such a receipt was proposed for no movement and had to be searched for. The bank does write the
+original amount into its text: "E-COMM 50,00 USD K1 20.02. 14:20 ... SPESEN: 1,39 KURS: 1,25000 VOM:19.02.2026" for a debit of 41.39 Euro.
+
+- **The amount with its currency code counts like an equal amount** (`packages/bank/src/foreign-amount.ts`, pure): the receipt's amount, written
+  with the decimals of its currency, and the three-letter code directly before or after it as a whole word. Steps 1 and 3 to 5, the order,
+  "very likely" and the movement chosen beforehand in "Beleg buchen" apply as for a receipt in the base currency (a card text names the day of
+  the purchase, so a receipt of that day without a rival is very likely). The reason is `foreign_amount_in_remittance {amount, currency}`.
+  Without it a foreign-currency receipt is found by its number as before (step 2, never very likely).
+- **A country is no currency:** "E-COMM 138,00 US" (two letters) is a Euro amount at a merchant in the United States, the case of the section
+  above. Only a three-letter code equal to the receipt's currency counts.
+- **The rate explains, it decides nothing:** when the same text names one labelled rate (Kurs, Wechselkurs, Umrechnungskurs, Devisenkurs, rate,
+  exchange rate, fx rate) and the amount divided or multiplied by it is the movement less the named charges, give or take one minor unit, the
+  reason carries `rate` and `converted` and the page says so. A rate that explains nothing is left out; the amount in the text still counts.
+- **What is booked did not change:** the receipt takes what is left of the movement less the named charges, the charges go into the same
+  entry (section above), and the tax base is converted with the reference rate of the day of the supply (ADR-0026), not with the bank's rate.
+  The rule that books by itself stays closed for a foreign-currency document.
+
+Limits: the format was seen in the statements of one bank; the labels of the rate are MARIE's own list; a currency sign ("$ 50.00") or a
+code apart from the amount is not read; a space as thousands separator ("1 234,56 USD") reads as 234,56; an amount after an apostrophe
+("1'050,00") is not matched; a movement linked in part names no charges, so its rate explains nothing; invoices in a foreign currency do
+not exist yet; a document picked through the search on the bank page is still matched without the charges; a settlement of several documents
+takes no foreign-currency receipt; the e2e screenshot was looked at in German light on a desktop only; never run with a real statement; the
+sentences were not read by the owner.
