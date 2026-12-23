@@ -3,10 +3,11 @@ import { useI18n } from '../../i18n';
 import { CheckInput, SelectInput, SignButton } from './controls';
 import { PositionControl } from './FreeControls';
 import type { Box } from './freePosition';
-import { footerFieldName, moved, withColumns, type FooterItem, type Layout, type LayoutOptions } from './model';
+import { columnAlignOf, footerFieldName, moved, withColumnAligns, withColumns, type ColumnAlign, type FooterItem, type Layout, type LayoutOptions } from './model';
 import styles from './Layouts.module.css';
 
 type Columns = Layout['footer']['columns'];
+const ALIGNS: readonly ColumnAlign[] = ['left', 'center', 'right'];
 
 /**
  * The footer: one to four columns; per column an ordered list of items, each a field of the company data or free text. Every move is a
@@ -69,6 +70,13 @@ export function FooterEditor({
                 </span>
               )}
               <PositionControl name={t('layouts.frames.name.footerColumn', { n })} free={freeOf(index)} sized disabled={disabled} ranges={options.ranges} pageWidthMm={pageWidthMm} notes={notesOf(index)} onSwitch={(toFree) => onSwitchFree(index, toFree)} onChange={(box) => onFree(index, box)} />
+              <SelectInput
+                label={t('layouts.footer.align', { n })}
+                value={columnAlignOf(footer, index)}
+                disabled={disabled}
+                choices={ALIGNS.map((align) => ({ value: align, label: t(`layouts.footer.align.${align}`) }))}
+                onChange={(align) => onChange(withColumnAligns(footer, columns.map((_, at) => (at === index ? (align as ColumnAlign) : (footer.columnAlign?.[at] ?? null)))))}
+              />
               {column.length === 0 && <p className="muted">{t('layouts.footer.columnEmpty')}</p>}
               <ol className={styles['footerItems']}>
                 {column.map((item, at) => {
