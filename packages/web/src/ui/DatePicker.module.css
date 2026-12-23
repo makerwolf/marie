@@ -34,6 +34,10 @@
 
 .panel {
   position: fixed;
+  /* The browser's own look of a popover centres it. */
+  inset: auto;
+  margin: 0;
+  color: var(--text);
   z-index: 40;
   width: 20rem;
   max-width: calc(100vw - 1rem);
@@ -93,6 +97,11 @@
   text-align: center;
 }
 
+/* A single day is chosen: the row does not light up as in a list. */
+.grid tbody tr:hover {
+  background: transparent;
+}
+
 .grid td {
   padding: 0;
 }
@@ -104,6 +113,13 @@
 
 .outside {
   color: var(--text-muted);
+}
+
+/* A day the field does not take: struck through, not paler only. */
+.day[aria-disabled='true'] {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  cursor: default;
 }
 
 /* Today has a frame, the chosen day a fill and bold figures: not colour alone. */

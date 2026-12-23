@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test as base, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { startHarness, type Harness } from './harness.ts';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -143,6 +143,25 @@ export async function captureScreen(page: Page, name: string, options: { fullPag
 export async function openFilterPanel(page: Page): Promise<void> {
   const button = page.getByTestId('filter-button');
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+}
+
+/** Opens the calendar of a date field and checks that it hangs at the field, inside the window, with nothing over it. */
+export async function openCalendar(page: Page, input: Locator, label: string): Promise<Locator> {
+  await page.getByRole('button', { name: `Kalender öffnen: ${label}`, exact: true }).click();
+  const calendar = page.getByRole('dialog', { name: 'Kalender' });
+  await expect(calendar).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [field, panel, size] = [await input.boundingBox(), await calendar.boundingBox(), page.viewportSize()];
+      if (field === null || panel === null || size === null) return 'not shown';
+      const inside = panel.x >= 0 && panel.y >= 0 && panel.x + panel.width <= size.width && panel.y + panel.height <= size.height;
+      const gap = Math.min(Math.abs(panel.y - (field.y + field.height)), Math.abs(field.y - (panel.y + panel.height)));
+      return inside && Math.abs(panel.x - field.x) <= 1 && gap <= 6 ? 'at the field' : JSON.stringify({ field, panel, size });
+    })
+    .toBe('at the field');
+  // A click without `force` on a day fails where something lies over it.
+  await calendar.locator('[data-day]:not([aria-disabled])').last().click({ trial: true });
+  return calendar;
 }
 
 export async function api<T>(context: BrowserContext, origin: string, path: string, body: unknown): Promise<T> {
