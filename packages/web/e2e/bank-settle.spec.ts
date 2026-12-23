@@ -174,7 +174,8 @@ test('case 1, keyboard only: three invoices in one sum, the amount of one change
   await expect(page.getByTestId('filter-button')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('bank-state')).toBeFocused();
-  await page.keyboard.press('Tab');
+  // the three sort buttons stand above the rows
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press('Tab');
   await expect(page.locator('[data-bank-row]:focus')).toHaveCount(1);
   for (let step = 0; step < 6; step += 1) {
     if ((await page.locator('[data-bank-row]:focus').textContent())?.includes('Sammelzahler') === true) break;

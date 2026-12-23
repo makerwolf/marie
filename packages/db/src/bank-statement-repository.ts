@@ -22,7 +22,7 @@ import {
   type StatementWarning,
 } from '@marie/bank';
 import { bankSearchTerms, type ParsedEntryDetail } from '@marie/bank';
-import { sql, type Kysely, type Selectable } from 'kysely';
+import { sql, type Kysely, type Selectable, type RawBuilder } from 'kysely';
 import { parseSafeInteger } from './connection.js';
 import { translateDbError } from './errors.js';
 import { seamConflictsOf } from './seam.js';
@@ -322,8 +322,29 @@ export class PgBankStatementRepository implements BankStatementRepository {
 
   async listTransactions(filter: BankTransactionFilter): Promise<readonly BankTransactionRecord[]> {
     const newest = filter.order === 'newest';
+    const sort = filter.sort ?? 'date';
+    // Sorted by name or amount (null: neither name nor IBAN): text folded (lower case, without accents, ß as ss), compared bytewise.
+    const key: RawBuilder<string | number | null> | undefined =
+      sort === 'date'
+        ? undefined
+        : sort === 'amount'
+          ? sql`bank_transaction.amount::bigint`
+          : sql`(replace(lower(unaccent(COALESCE(NULLIF(btrim(bank_transaction.counterparty_name), ''), NULLIF(btrim(bank_transaction.counterparty_iban), '')))), 'ß', 'ss') COLLATE "C")`;
+    // The cursor row is looked up by id alone: one that has left the filter (booked meanwhile) still says where to go on.
+    let after: RawBuilder<boolean> | undefined;
+    if (key !== undefined && filter.afterId !== undefined) {
+      const row = await this.#db.selectFrom('bank_transaction').select(sql<string | null>`${key}::text`.as('key')).where('id', '=', filter.afterId).executeTakeFirst();
+      if (row === undefined) return [];
+      const cursorKey = sort === 'amount' ? sql`${row.key}::bigint` : sql`${row.key}::text COLLATE "C"`;
+      after =
+        row.key === null
+          ? sql<boolean>`(${key} IS NULL AND bank_transaction.id ${newest ? sql`<` : sql`>`} ${filter.afterId}::uuid)`
+          : newest
+            ? sql<boolean>`(${key} < ${cursorKey} OR (${key} = ${cursorKey} AND bank_transaction.id < ${filter.afterId}::uuid) OR ${key} IS NULL)`
+            : sql<boolean>`(${key} > ${cursorKey} OR (${key} = ${cursorKey} AND bank_transaction.id > ${filter.afterId}::uuid) OR ${key} IS NULL)`;
+    }
     let cursor: { bookingDate: string; id: string } | undefined;
-    if (filter.afterId !== undefined) {
+    if (key === undefined && filter.afterId !== undefined) {
       const row = await this.#db.selectFrom('bank_transaction').select(['booking_date', 'id']).where('id', '=', filter.afterId).executeTakeFirst();
       if (row === undefined) return [];
       cursor = { bookingDate: row.booking_date, id: row.id };
@@ -372,9 +393,11 @@ export class PgBankStatementRepository implements BankStatementRepository {
             ]),
           );
         }
+        if (after !== undefined) conditions.push(after);
         return eb.and(conditions);
       })
-      .orderBy('booking_date', newest ? 'desc' : 'asc')
+      .$if(key === undefined, (qb) => qb.orderBy('booking_date', newest ? 'desc' : 'asc'))
+      .$if(key !== undefined, (qb) => qb.orderBy(key!, (ob) => (newest ? ob.desc() : ob.asc()).nullsLast()))
       .orderBy('id', newest ? 'desc' : 'asc')
       .limit(filter.limit);
     return (await query.execute()).map(toTransaction);

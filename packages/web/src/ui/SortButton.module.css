@@ -1,0 +1,28 @@
+/* The button over a column of a sortable list; where it stands is up to the list. */
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  /* The label, not the edge of the button, stands over the text of the column. */
+  margin-inline: calc(-1 * var(--space-2));
+}
+
+.sortButton:hover {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.sortButton[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 650;
+}

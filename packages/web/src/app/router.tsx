@@ -42,6 +42,7 @@ import { isKeyBackTarget, type KeyBackTarget } from '../features/bank/connection
 import { isReceiptTab, RECEIPT_FILTER_OPTIONS, SEARCH_MAX, type ReceiptTab } from '../features/receipts/receiptModel';
 import { listFiltersToSearch, parseListFilters, type ListFilterSearch } from '../features/filters/listFilters';
 import { ReceiptList } from '../features/receipts/ReceiptList';
+import { bankSortToSearch, parseBankSort, type BankSortDirection } from '../features/bank/bankSort';
 import { parseReceiptSort, receiptSortToSearch, type ReceiptSortDirection, type ReceiptSortKey } from '../features/receipts/receiptSort';
 import { VatOverview } from '../features/vat/VatOverview';
 import { VatPeriod } from '../features/vat/VatPeriod';
@@ -375,7 +376,8 @@ const estimateRoute = createRoute({
 const bankRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'bank',
-  validateSearch: (search: Record<string, unknown>): { account?: string; view?: BankView; state?: TxFilter; q?: string; tx?: string; upload?: true } & ListFilterSearch => ({
+  validateSearch: (search: Record<string, unknown>): { account?: string; view?: BankView; state?: TxFilter; q?: string; tx?: string; sort?: string; order?: BankSortDirection; upload?: true } & ListFilterSearch => ({
+    ...bankSortToSearch(parseBankSort(search)),
     ...listFiltersToSearch(parseListFilters(search, BANK_FILTER_OPTIONS)),
     ...(typeof search['account'] === 'string' && search['account'] !== '' && { account: search['account'] }),
     ...(isBankView(search['view']) && search['view'] !== 'transactions' && { view: search['view'] }),

@@ -1889,6 +1889,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file with the field; issued documents do not change. Not seen by eye, the frame handles not in a browser; no e2e; the sentences were not
   read by the owner.
 
+- Sorting the bank list (built 2026-12-23, no migration, `sort` of `bank_transaction.list`: date, name, amount; web: `bankSort.ts`, the shared
+  `lib/listSort.ts` and `ui/SortButton.tsx`, used by the receipt list too): amounts signed, so the largest debit stands last; the name is the
+  counterparty, else its IBAN; no button for the state (the filter "Stand" does that); three more stops for Tab above the rows. On a list wider
+  than 64rem a row with a proposal beside it is narrower, so its amount does not stand under "Betrag". The proposals above the list and
+  "Alle ansehen und buchen" keep their own order. Seen in e2e screenshots with three invented movements; the handbook sentences were not read by
+  the owner. The other lists (invoices, estimates, journal, contacts) still have no sort buttons.
+
 - Review before 2026.12.0-alpha.7 (2026-12-23, two read-only passes over the changes since alpha.6; nothing held the release back). Open, read from
   the code only: an invoice issued before this release, reopened and issued again without a change, is no longer refused with `nothing_changed`
   (the new fields `invoiceContactName` and `electronicAddress` are missing in the old snapshots), so a revision with the same content is made;
@@ -1901,6 +1908,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   runs), not a fault of the test only; the save path did not change in this release, the cause was not looked into.
 
 ## Waiting for the owner
+
+- Sorting the bank list (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On
+  "Bank" click "Datum", "Name" and "Betrag" above the rows, each twice, also with a movement open. Say whether "Betrag" should rather ignore the
+  sign (largest movement first, whether in or out) and whether the other lists should get the buttons too.
 
 - Information block at the bottom (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. In a layout with the "Belegdaten" at a free position choose "Vertikale Ausrichtung: Unten", look at the
