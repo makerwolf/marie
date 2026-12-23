@@ -1,10 +1,11 @@
 # ADR-0071: A company has contact persons, and a contact has an address for e-invoices
 
-- Status: proposed (2026-12-23). Nothing is built.
+- Status: accepted; slice 1 built (2026-12-23), slices 2 to 4 are open.
 - Decided by: the owner asked for persons that belong to a company, each
   with an e-mail address of their own, and for what e-invoices need of them
-  (2026-12-23). Everything below is MARIE's proposal; the points under "For
-  the owner" are open.
+  (2026-12-23) and, after reading the proposal, for slice 1 to be built
+  (the same day), which settles point 1 of "For the owner": entries, not
+  linked contacts. The other points there are open.
 - Changes: ADR-0022 (a person of the old system that belongs to an
   organization would no longer come in as a contact of its own, section 6).
 
@@ -62,7 +63,7 @@ e-invoice, often name one address for it, and those who take XRechnung
 refuse a file without an electronic address of the buyer and a buyer
 reference.
 
-## Decision (proposed)
+## Decision
 
 ### 1. Contact persons are entries of a contact, not contacts
 
@@ -229,3 +230,39 @@ not each employee.
   snapshot for as long as the document is kept. How that sits with a request
   for erasure was not checked at a source.
 - The consent in Austria once the directive of 2025 is transposed.
+
+## As built (2026-12-23, slice 1)
+
+Migration 0114: the table `contact_person` and the columns
+`e_invoice_address`, `e_invoice_address_scheme` and `buyer_reference` of
+`contact`. Commands `contact_person.create | update | archive | restore |
+delete | list`; `contact.get` returns the persons that are not archived;
+the search of `contact.list` finds a contact by name, department or e-mail
+address of such a person. On the contact page a section
+"Ansprechpersonen", in the form the group "E-Rechnung" with the address,
+its kind and "Referenz des Kunden". Schemes offered: `EM`, `0204`, `9914`,
+`9930`, `0088` (`E_INVOICE_ADDRESS_SCHEMES` in
+`packages/invoicing/src/schemas.ts`).
+
+Limits:
+
+- Nothing uses the new data yet: no document names a person, the XML, the
+  print and `document.send_defaults` are as before (slices 2 and 3), and
+  the import brings no persons (slice 4).
+- `contact_person.delete` is free while no document can name a person;
+  slice 2 must add the refusal.
+- `contact.update` takes the whole contact, so a caller that leaves the
+  three new fields out clears them, as with every other field. An agent
+  connected before sees the fields only after it reads the tool list again.
+- An address of scheme `EM` is checked as an e-mail address the way the
+  mail sending checks one (a domain with an umlaut is refused); an address
+  of another scheme is not checked at all (no Leitweg-ID or GLN check
+  digit). The e-mail address of a person is not checked.
+- The audit log of the person commands holds ids and the names of changed
+  fields. The audit log of `contact.create` and `contact.update` holds what
+  it held before, with the new fields in it.
+- The list of schemes is MARIE's choice, not the country module's
+  (section 2 says otherwise).
+- Seen in e2e screenshots (German, light: the page on a desktop and at
+  phone width, the dialog), not in dark mode or English, not on a real
+  phone or with a screen reader. The sentences were not read by the owner.

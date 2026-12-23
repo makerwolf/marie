@@ -137,7 +137,7 @@ umkehrbar.
 - `contact_person.create`, `contact_person.update`, `contact_person.archive`, `contact_person.restore`
   und `contact_person.delete` legen an, ändern, archivieren, holen zurück und löschen. Im Protokoll
   stehen dabei nur Kennungen und die Namen der geänderten Felder.
-- `contact.create` legt einen Kontakt an, `contact.update` ändert ihn (mit `expectedVersion`).
+- `contact.create` legt einen Kontakt an, `contact.update` ändert ihn.
 - `contact.archive` archiviert oder stellt wieder her.
 - `contact.import` legt einen Kontakt aus einem alten System an (Importlauf, nicht umkehrbar).
 - `identifier.check` prüft das Format einer UID-Nummer oder Steuernummer.

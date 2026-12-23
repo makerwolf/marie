@@ -6,6 +6,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **Contact persons**: a contact now holds the people and departments you work with, each with a function, an e-mail address and a telephone
+  number of its own, and the search of the contacts finds the company by them. A contact also takes the address at which the customer wants
+  e-invoices and the reference the customer wants on every invoice. Documents, the e-invoice and sending do not use them yet (ADR-0071,
+  slice 1; migration 0114).
+
 - **A tax code from the tax category of an e-invoice**: a received e-invoice of a supplier abroad that states reverse charge (AE) or an
   intra-Community supply (K) for a line now gets the matching tax code proposed on the review page, marked "Bitte prüfen", also for receipts
   captured before. `receipt.line_proposals` names it with `taxCodeSource` (ADR-0029).

@@ -52,7 +52,7 @@ export function ContactPersons({ contactId, canWrite }: { contactId: string; can
       {archive.error !== null && <ErrorNotice error={archive.error} />}
       {query.data !== undefined && rows.length === 0 && <p className="muted">{t('contactPersons.none')}</p>}
       {rows.length > 0 && (
-        <ul className="stack" data-testid="contact-persons" role="list">
+        <ul className="stack" data-testid="contact-persons" role="list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {rows.map((person) => {
             const name = labelOf(person);
             const uses = [person.forInvoices ? t('contactPersons.invoices') : null, person.forEstimates ? t('contactPersons.estimates') : null].filter((use) => use !== null);
