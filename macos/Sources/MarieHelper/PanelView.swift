@@ -24,6 +24,7 @@ struct PanelView: View {
 
     private var header: some View {
         HStack(spacing: 2) {
+            MarieMark().frame(width: 18, height: 18).padding(.trailing, 6)
             Text("MARIE")
                 .font(.system(size: 12, weight: .semibold))
                 .kerning(1.6)
@@ -38,7 +39,7 @@ struct PanelView: View {
                 .help(model.texts.quit)
                 .accessibilityLabel(model.texts.quit)
         }
-        .padding(.leading, 4)
+        .padding(.leading, 2)
     }
 }
 

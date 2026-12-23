@@ -57,7 +57,7 @@ struct MarieHelperApp: App {
     }
 }
 
-/// The server rack, with a dot while a command runs.
+/// MARIE's mark without its square, as a template image: the M over a line. While a command runs the line is three dots.
 struct MenuBarIcon: View {
     let busy: Bool
 
@@ -66,17 +66,40 @@ struct MenuBarIcon: View {
             .accessibilityLabel("MARIE Helper")
     }
 
-    private static func image(busy: Bool) -> NSImage {
-        let symbol = NSImage(systemSymbolName: "server.rack", accessibilityDescription: "MARIE Helper") ?? NSImage()
-        guard busy else {
-            symbol.isTemplate = true
-            return symbol
-        }
-        let size = NSSize(width: symbol.size.width + 4, height: symbol.size.height)
-        let image = NSImage(size: size, flipped: false) { _ in
-            symbol.draw(in: NSRect(origin: .zero, size: symbol.size))
+    static func image(busy: Bool, height: CGFloat = 18) -> NSImage {
+        // The strokes span 17...47 by 17...51 of the mark's 64 units; here they fill the height with room for the round ends.
+        let inset = height / 10
+        let unit = (height - 2 * inset) / 34
+        let size = NSSize(width: 30 * unit + 2 * inset, height: height)
+        let image = NSImage(size: size, flipped: true) { _ in
+            func point(_ p: CGPoint) -> NSPoint { NSPoint(x: (p.x - 17) * unit + inset, y: (p.y - 17) * unit + inset) }
+            NSColor.black.setStroke()
             NSColor.black.setFill()
-            NSBezierPath(ovalIn: NSRect(x: size.width - 7, y: 0, width: 7, height: 7)).fill()
+            let letter = NSBezierPath()
+            letter.move(to: point(MarkShape.letterPoints[0]))
+            MarkShape.letterPoints.dropFirst().forEach { letter.line(to: point($0)) }
+            letter.lineWidth = height / 9
+            letter.lineCapStyle = .round
+            letter.lineJoinStyle = .round
+            letter.stroke()
+
+            let start = point(MarkShape.linePoints[0]), end = point(MarkShape.linePoints[1])
+            let thickness = height / 13
+            if busy {
+                for step in 0..<3 {
+                    let x = start.x + (end.x - start.x) * CGFloat(step) / 2
+                    let dot = thickness * 1.5
+                    NSBezierPath(ovalIn: NSRect(x: x - dot / 2, y: start.y - dot / 2, width: dot, height: dot)).fill()
+                }
+            } else {
+                let line = NSBezierPath()
+                line.move(to: start)
+                line.line(to: end)
+                line.lineWidth = thickness
+                line.lineCapStyle = .round
+                NSColor.black.withAlphaComponent(0.7).setStroke()
+                line.stroke()
+            }
             return true
         }
         image.isTemplate = true
