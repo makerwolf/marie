@@ -58,6 +58,36 @@ describe('the calendar of a date field', () => {
     expect(screen.getByRole('button', { name: 'Voriges Jahr' })).toHaveFocus();
   });
 
+  it('stays open in Safari, where a press on a button gives the focus to the page around it', async () => {
+    const user = userEvent.setup();
+    // Safari does not focus a button that is clicked, but the nearest element around it that can take the focus: the `main` of the app.
+    const asSafari = (event: MouseEvent): void => {
+      if (event.defaultPrevented || !(event.target instanceof Element) || event.target.closest('button') === null) return;
+      event.preventDefault();
+      event.target.closest<HTMLElement>('[tabindex]:not(button)')?.focus();
+    };
+    window.addEventListener('mousedown', asSafari);
+    try {
+      renderIn(
+        <main tabIndex={-1}>
+          <Harness />
+        </main>,
+      );
+      await user.click(opener());
+      for (const [name, month] of [['Nächster Monat', 'April 2026'], ['Nächstes Jahr', 'April 2027'], ['Voriger Monat', 'März 2027'], ['Voriges Jahr', 'März 2026']] as const) {
+        await user.click(screen.getByRole('button', { name }));
+        expect(screen.getByRole('grid', { name: month })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name })).toHaveFocus();
+      }
+      // A press on the name of the month, in any browser.
+      await user.click(screen.getByText('März 2026'));
+      await user.click(screen.getByRole('button', { name: 'Freitag, 20. März 2026' }));
+      expect(screen.getByLabelText('Belegdatum')).toHaveValue('20.03.2026');
+    } finally {
+      window.removeEventListener('mousedown', asSafari);
+    }
+  });
+
   it('closes with Escape and a click elsewhere, and changes nothing', async () => {
     const user = userEvent.setup();
     renderIn(<Harness />);

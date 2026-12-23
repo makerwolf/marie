@@ -1774,7 +1774,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Calendar in every date field (built 2026-12-23, web only, no migration, `ui/DatePicker.tsx` inside `ui/DateField.tsx`): days outside `min` and
   `max` are struck through; other limits between fields (an end before its start) are said by the form only after the choice; two dates are chosen
   one after the other, not as a range; one more stop for Tab per field; the panel lies in the browser's top layer (`popover`). A filter change
-  keeps the scroll position on every list since then. Seen in e2e screenshots, not in Safari, on a real phone or with a screen reader. Date
+  keeps the scroll position on every list since then. In Safari the arrows for month and year closed it (found by the owner the same day, fixed:
+  Safari does not focus a clicked button; the tests make Chromium do the same, no test runs in WebKit). Seen in e2e screenshots, not on a real
+  phone or with a screen reader. Date
   fields that stand level by their lower edge sit 4 px above their neighbours (the empty line for the reading keeps the gap of the field);
   taking it away for all of them put a control of the advance invoice editor under the sticky bar (`advance-final.spec.ts`), so only the
   filter has it.
