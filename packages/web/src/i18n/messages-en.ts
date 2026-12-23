@@ -291,6 +291,7 @@ export const en: Record<keyof typeof de, string> = {
   'journal.fact.reverses': 'Reverses',
   'journal.fact.reverses.open': 'View the original booking',
   'journal.source.manual': 'Entered manually',
+  'journal.source.bank': 'Bank movement',
   'journal.source.allocation': 'Allocation',
   'journal.source.receipt': 'Receipt',
   'journal.source.document': 'Document',

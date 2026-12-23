@@ -6,7 +6,7 @@ import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
-import { EntryLines } from '../journal/JournalDetail';
+import { EntryLines } from '../journal/EntryLines';
 import { SettlementHint } from '../journal/SettlementParts';
 import { BookWithoutDocument, type BookResult } from './BookWithoutDocument';
 import { CustomerCredit } from './CustomerCredit';

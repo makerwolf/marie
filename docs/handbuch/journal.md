@@ -46,6 +46,9 @@ Die Seite einer Buchung heißt **Buchung n** (oder **Entwurf**) und zeigt:
 - **Datum**, **Status** und **Herkunft**: **Manuell erfasst**, **Zuordnung**, **Beleg**, **Dokument**,
   **Anlagevermögen**, **Eröffnungsbuchung** oder **Import**. Bei einem Beleg führt **Beleg öffnen** zu ihm, bei
   einer Rechnung **Rechnung ansehen**.
+- **Bankkonto**, **Kontobewegung** (Tag und Betrag, mit Link zur Bankseite) und **Buchungstext der Bank**, wenn die Buchung ein Bankkonto
+  bewegt. Deckt sie nur einen Teil der Kontobewegung, steht der Betrag dabei, der offen bleibt. Ist sie mit keiner Bewegung verknüpft, steht
+  das hier.
 - **Gebucht am** und bei einem Storno den Link **Ursprüngliche Buchung ansehen**. Bei einer stornierten Buchung
   steht **Storniert durch** mit dem Link **Stornobuchung ansehen**.
 - Oben auf der Seite die Schaltfläche **Stornieren** (siehe unten, wann sie fehlt).

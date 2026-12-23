@@ -115,6 +115,15 @@
   margin: 0;
 }
 
+.paymentFacts {
+  margin: 0;
+}
+
+/* The text of the bank is written by others: it wraps wherever it must. */
+.remittance {
+  overflow-wrap: anywhere;
+}
+
 .tax {
   display: flex;
   flex-direction: column;

@@ -277,4 +277,22 @@ describe.skipIf(!databaseTestsEnabled)('a settlement on PostgreSQL', () => {
     await run('journal.draft.discard', { id: entryId });
     expect(await receiptRow(a)).toEqual({ status: 'ready', journal_entry_id: null });
   });
+
+  it('a receipt matched with the charges of the bank: one draft entry and one link over both; discarding frees receipt and movement', async () => {
+    const receiptId = await readyReceipt(100_00); // gross 120.00
+    const tx = await importRow({ date: '2026-05-26', amount: -122_30, text: 'E-COMM 120,00 SPESEN: 2,30' });
+    expect(await view(tx)).toMatchObject({ charges: 2_30 });
+    const matched = await run('bank_transaction.match', { id: tx, target: { receiptId, charges: { amount: 2_30 } } });
+    const entryId = matched['entry'].id as string;
+    expect(matched['transaction']).toMatchObject({ state: 'drafted', openAmount: 0, charges: null });
+    expect(await linkRows(tx)).toEqual([{ journal_entry_id: entryId, amount: -122_30 }]);
+    expect(await rows(`SELECT sum(amount)::int AS s FROM journal_line WHERE entry_id = $1 AND account_id = $2`, [entryId, bank.ledgerAccountId])).toEqual([{ s: -122_30 }]);
+    expect(await rows(`SELECT amount::int AS amount, receipt_id FROM journal_line WHERE entry_id = $1 AND account_id = $2`, [entryId, fees])).toEqual(expect.arrayContaining([{ amount: 2_30, receipt_id: null }]));
+    expect(await receiptRow(receiptId)).toEqual({ status: 'ready', journal_entry_id: entryId });
+
+    await run('journal.draft.discard', { id: entryId });
+    expect(await receiptRow(receiptId)).toEqual({ status: 'ready', journal_entry_id: null });
+    expect(await linkRows(tx)).toEqual([]);
+    expect(await view(tx)).toMatchObject({ state: 'open', openAmount: -122_30, charges: 2_30 });
+  });
 });

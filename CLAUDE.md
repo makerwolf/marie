@@ -1788,7 +1788,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   cannot tell a paid but unbooked receipt from an unpaid one; no line on the overview; the box never ran with real books; the sentences were
   not read by the owner or a tax advisor (Q-09).
 
+- Charges the bank names in its text, and what a booking does with the account (built 2026-12-23, no migration, ADR-0020 "As built
+  (2026-12-23)", limits there): "SPESEN: 2,30" plus the document is an equal amount, one entry books both (`charges` of
+  `bank_transaction.match`); "Beleg buchen" and the entry page name account, movement and the bank's text, and the dialog warns when a rest stays
+  open or no movement is linked. The list of words is MARIE's own; foreign amounts in a card text are not compared; nothing searches for
+  entries booked without their movement; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Charges in the bank's text (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Reverse
+  the entry of the invoice over 138,00 Euro that was booked without its movement, open the receipt again: the debit of 140,30 should be chosen
+  already, with the charges. Look at "Zahlung" in the preview and at the entry page. Read the sentences. Say whether MARIE should list the
+  entries on a bank account that are linked to no movement.
 
 - Calendar in the date fields (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   On "Bank" choose "Benutzerdefiniert" and pick both days with the calendar; try it on a receipt, an invoice draft and in "Beleg buchen", on the

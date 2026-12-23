@@ -7,8 +7,8 @@ import { ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { useRefreshBank } from './bankQueries';
 import type { Reason } from './bankModel';
-import { DraftKeptError, bookProposal, bookProposals, buttonKindOf, errorOf, type ProposalOutcome, type StrongRow } from './listProposals';
-import { reasonText, useMatchRights } from './Matching';
+import { DraftKeptError, bookProposal, bookProposals, buttonKindOf, chargesOfRow, errorOf, type ProposalOutcome, type StrongRow } from './listProposals';
+import { ChargesLine, reasonText, useMatchRights } from './Matching';
 import styles from './Bank.module.css';
 
 /**
@@ -27,7 +27,8 @@ export function useCanBookProposal(): (row: StrongRow) => boolean {
   return useCallback(
     (row: StrongRow) => {
       const matching = row.kind === 'entry' ? rights.entry : row.kind === 'settlement' ? rights.invoice && rights.receipt : row.suggestion.kind === 'invoice' ? rights.invoice : rights.receipt;
-      return matching && (buttonKindOf(row) === 'link' || post);
+      // The bank's charges are booked on an expense: that needs the books too.
+      return matching && (chargesOfRow(row) === undefined || rights.entry) && (buttonKindOf(row) === 'link' || post);
     },
     [rights, post],
   );
@@ -89,6 +90,7 @@ export function StrongProposalPart({
   const summary = row === undefined ? undefined : what(row);
   const name = row === undefined ? undefined : row.kind === 'document' ? row.suggestion.name : row.kind === 'settlement' ? undefined : row.entry.documents[0]?.name;
   const reason = row === undefined ? undefined : firstReason(row);
+  const charges = row === undefined ? undefined : chargesOfRow(row);
   const action = row !== undefined && buttonKindOf(row) === 'link' ? t('bankStrongList.link') : t('bankStrongList.assign');
   return (
     <div className={styles['txProposal']} data-testid="bank-strong-proposal" data-kind={row?.kind}>
@@ -100,6 +102,11 @@ export function StrongProposalPart({
             <strong>{summary.label}</strong>
             {name !== null && name !== undefined && name !== '' && <span>{name}</span>}
           </p>
+          {charges !== undefined && (
+            <p>
+              <ChargesLine charges={charges} currency={row.currency} credit={row.openAmount > 0} />
+            </p>
+          )}
           {reason !== undefined && <p className="muted">{reason}</p>}
           {canBook && (
             <div>
@@ -249,6 +256,7 @@ export function StrongBulk({ rows, canBook }: { rows: readonly StrongRow[]; canB
                         <span className="num">{date(row.bookingDate)}</span>
                         <strong>{row.counterpartyName ?? t('bankTx.noCounterparty')}</strong>
                         <span className="num">{money(row.openAmount, row.currency)}</span>
+                        {chargesOfRow(row) !== undefined && <ChargesLine charges={chargesOfRow(row) as number} currency={row.currency} credit={row.openAmount > 0} />}
                         <span aria-hidden="true">→</span>
                         <span className={styles['kind']}>{summary.kind}</span>
                         <span>{summary.label}</span>

@@ -16,6 +16,9 @@ export interface MovementForRanking {
   /** The remittance of the movement and of each of its details. */
   readonly remittances: readonly string[];
   readonly currency: string;
+  /** As in `SuggestTransaction`. */
+  readonly charges?: number | null | undefined;
+  readonly credit?: boolean | undefined;
 }
 
 export interface RankedMovement<M extends MovementForRanking> {

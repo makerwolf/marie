@@ -435,7 +435,7 @@ Kategorie; die Bedingungen dafür prüft MARIE nicht.
 
 **Buchen** öffnet den Dialog **Beleg buchen**. Er hat drei Schritte, die nichts verbergen. Ist die Zahlung eindeutig
 (MARIE hat genau eine Kontobewegung vorgewählt, und das Formular braucht keine Eingabe mehr), legt der Dialog den
-Entwurf selbst an und öffnet gleich bei Schritt 2; dort nennt eine Zeile die Kontobewegung, und **Zahlung ändern**
+Entwurf selbst an und öffnet gleich bei Schritt 2; dort steht unter **Zahlung** die Kontobewegung, und **Zahlung ändern**
 verwirft diesen Entwurf und führt zum Formular zurück. Schließen Sie den Dialog dort mit **Abbrechen** oder Esc, wird
 der selbst angelegte Entwurf wieder verworfen; ein Entwurf, den Sie selbst mit **Entwurf erstellen und ansehen**
 angelegt haben, bleibt bei **Später entscheiden** stehen. Ist zum Beleg eine
@@ -458,7 +458,8 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
    - Bei fremder Währung kommen Felder für den bezahlten Betrag und den Kurs dazu
      ([fremdwaehrung.md](fremdwaehrung.md)). Mit einer Kontobewegung entfällt der Betrag: es gilt, was von ihr offen ist.
    - **Entwurf erstellen und ansehen** legt einen Buchungsentwurf an. Es ist noch nichts gebucht.
-2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen, dazu **Bitte beachten** mit Warnungen, etwa wenn die
+2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen. Darüber steht unter **Zahlung**, was mit dem Konto geschieht (siehe
+   [Was die Vorschau zur Zahlung sagt](#was-die-vorschau-zur-zahlung-sagt)). Dazu kommt **Bitte beachten** mit Warnungen, etwa wenn die
    Steuer auf dem Beleg vom Satz des Codes abweicht, der Zeitpunkt der Steuer angenommen wurde oder der Satz sich
    nach dem Zahltag richtet. Dann:
    - **Buchen und weiter** (Strg/⌘ Enter) bucht den Entwurf und öffnet gleich den nächsten Beleg; dort steht ganz oben
@@ -512,11 +513,30 @@ der Kontoauszug für den Zahltag noch, lassen Sie den Beleg am besten **bereit**
 Bewegung vor. Buchen Sie vorher, verknüpfen Sie nach dem Import auf der Bankseite die Bewegung mit dieser Buchung
 ([bank.md](bank.md#schon-gebucht-mit-einer-vorhandenen-buchung-verknüpfen)), statt sie noch einmal zu buchen.
 
-Vorschau und letzter Schritt nennen die Kontobewegung, auf der gebucht wurde. Verwerfen Sie den Entwurf, ist die
-Bewegung wieder offen. Die Bewegungen sieht nur, wer Bankbewegungen und Belege bearbeiten darf; die Sammelzahlung
+Verwerfen Sie den Entwurf, ist die Bewegung wieder offen. Die Bewegungen sieht nur, wer Bankbewegungen und Belege bearbeiten darf; die Sammelzahlung
 braucht dazu das Recht, Buchungen zu bearbeiten.
 
 Umgekehrt können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen ([bank.md](bank.md)).
+
+### Die Bank hat Spesen dazugerechnet
+
+Bei Kartenzahlungen ins Ausland bucht die Bank ihre Spesen oft mit dem Rechnungsbetrag zusammen ab und nennt sie im Buchungstext,
+zum Beispiel „SPESEN: 2,30“. MARIE liest das: Ergeben Beleg und Spesen genau die Abbuchung, gilt der Betrag als gleich, und die Bewegung wird
+wie jede andere passende vorgeschlagen. Der Grund nennt beide Beträge.
+
+Gebucht wird beides in einer Buchung: der Beleg mit seinem Betrag und die Spesen auf der Kategorie **Bankspesen und Kontoführung** ohne
+Vorsteuer. Am Beleg ändert sich nichts. Im Formular steht dafür das Häkchen **Spesen der Bank mitbuchen**, es ist gesetzt. Nehmen Sie es weg,
+bleiben die Spesen auf der Bankseite offen. Bei einem Beleg in fremder Währung gilt als bezahlt, was nach Abzug der Spesen bleibt.
+
+### Was die Vorschau zur Zahlung sagt
+
+Vorschau und letzter Schritt zeigen unter **Zahlung** das **Bankkonto**, die **Kontobewegung** mit Tag und Betrag, den **Buchungstext der Bank**
+und die Aufteilung: was davon auf den Beleg entfällt und was auf Spesen. Zwei Fälle hebt MARIE als Warnung hervor:
+
+- **… dieser Kontobewegung bleiben offen** (mit dem Betrag davor): Der Beleg erklärt nicht die ganze Abbuchung. Der Rest wartet auf der Bankseite.
+- **Ohne Kontobewegung**: Die Buchung liegt auf dem Bankkonto, ist aber mit keiner Bewegung verknüpft. Die Warnung nennt Konto, Datum und bis wann
+  die Bewegungen importiert sind. Steht die Zahlung schon auf dem Konto, führt **Kontobewegung suchen** zurück zur Auswahl; sonst bliebe die Abbuchung
+  offen. Sind für das Konto keine Bewegungen importiert, fehlt die Warnung.
 
 ## Steuer vor der Zahlung
 
@@ -756,6 +776,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - `receipt.line_proposals` schlägt Kategorie und Steuercode der Zeilen aus den früheren Belegen des Lieferanten vor; es speichert nichts, übernommen wird mit `receipt.update`.
 - `receipt.mark_ready`, `receipt.reject`, `receipt.reopen` führen die Stände.
 - `bank_transaction.suggest_for_receipt` sucht die Kontobewegung zu einem Beleg; `bank_transaction.match` bucht ihn darauf.
+- Nennt der Vorschlag Spesen (`charges`), geben Sie sie bei `bank_transaction.match` mit an, sonst bleiben sie offen.
 - `receipt.book` legt den Buchungsentwurf ohne Kontobewegung an; gebucht wird mit `journal.post`.
 - `receipt.owed_tax_open` und `receipt.book_owed_tax`: Steuer unbezahlter Einkäufe lesen und buchen.
 - `receipt.attach_file` fügt einem offenen Beleg eine Datei am Ende hinzu (Rolle `page` oder `attachment`; bis zu 20 Dateien; ein

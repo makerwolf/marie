@@ -292,6 +292,7 @@ export const de = {
   'journal.fact.reverses': 'Storniert',
   'journal.fact.reverses.open': 'Ursprüngliche Buchung ansehen',
   'journal.source.manual': 'Manuell erfasst',
+  'journal.source.bank': 'Kontobewegung',
   'journal.source.allocation': 'Zuordnung',
   'journal.source.receipt': 'Beleg',
   'journal.source.document': 'Dokument',

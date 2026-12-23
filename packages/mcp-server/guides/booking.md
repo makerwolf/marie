@@ -32,7 +32,7 @@ Each workflow ends when every entry it made is posted or waits in Freigaben, and
 3. `receipt.update` with what is missing: header, and lines with `accountId` and `taxCodeKey` per line. `receipt.derive_amounts` turns typed amounts into net/tax/gross without changing anything.
 4. `receipt.mark_ready`. A refusal lists the problems; fix them and repeat.
 5. Booking: when the payment is on the bank, prefer step 6. Otherwise `receipt.book` with `paymentDate` and `paymentAccount` (`bank`, `cash`, `private`), then `journal.post`. The entry is named by supplier and document number; give `description` (1 to 500 characters, also on `bank_transaction.match {receiptId}`) only when the person wants another booking text.
-6. Bank: `bank_transaction.suggest_for_receipt {receiptId}` names the open movements that may have paid the receipt (`strong` is a hint, `collective` a payment of several documents: `bank_transaction.settle`), or `bank_transaction.suggest` for a known debit; then `bank_transaction.match {receiptId}` (optional `supplyDate`), then `journal.post`.
+6. Bank: `bank_transaction.suggest_for_receipt {receiptId}` names the open movements that may have paid the receipt (`strong` is a hint, `collective` a payment of several documents: `bank_transaction.settle`), or `bank_transaction.suggest` for a known debit; then `bank_transaction.match {receiptId}` (optional `supplyDate`), then `journal.post`. A suggestion with `charges` (the bank's own, named in its text) is matched with `charges: {amount}` in the target, which books document and charges in one entry; without it the charges stay open.
 
 ### Income receipt (document of another party about money received)
 
@@ -43,7 +43,7 @@ A payout statement, a credit note a customer issues in place of an invoice (`kin
 1. `bank_transaction.list {state: "open"}`.
 2. Per transaction `bank_transaction.suggest`. Step 1 and 2 candidates (number found in the text) are strong; step 3 to 5 (amount only) need a second look. Also ask `bank_transaction.suggest_entries` before booking: a receipt, an invoice payment or an entry booked on this bank account before its statement came is linked with `bank_transaction.match {entryId}` (nothing new is booked), not booked a second time.
 3. Pick one:
-   - an invoice paid or a ready receipt: `bank_transaction.match`;
+   - an invoice paid or a ready receipt: `bank_transaction.match` (pass the `charges` of the suggestion on; without them they stay open);
    - no document (bank fees, private withdrawal, transfer between own accounts, payment to the tax office): `bank_transaction.book` with the matching `kind`;
    - several things in one amount (fee kept back, set-off, several invoices): `bank_transaction.settle`;
    - not business or a duplicate: `bank_transaction.ignore` with a reason.

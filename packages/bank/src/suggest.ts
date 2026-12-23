@@ -10,6 +10,9 @@
  *   5  the amount is equal
  *   6  the amount is nearly equal (an expense receipt only) and something else speaks for it; never strong
  *
+ * "Equal" also when the document and the charges the bank names in its text add up to the movement (`charges.ts`): on a debit the
+ * movement is the document plus the charges, on a credit the document less them.
+ *
  * Within a step the candidate whose date lies closest to the booking date comes first. A card payment is booked a day or more
  * after the purchase and names the day of the purchase in its text ("POS 3,00 AT K2 21.01. 13:46"): a candidate whose date
  * stands there counts as dated on the day itself (`dateInRemittance`).
@@ -24,6 +27,10 @@ export interface SuggestTransaction {
   readonly counterpartyIban: string | null;
   /** The remittance of the entry and of each of its details. */
   readonly remittances: readonly string[];
+  /** The charges the bank names in the text (`chargesOf`), positive; absent or null: none. */
+  readonly charges?: number | null | undefined;
+  /** Money received: the charges were taken off the document's amount rather than added to it. */
+  readonly credit?: boolean | undefined;
 }
 
 export interface SuggestCandidate {
@@ -61,6 +68,8 @@ export interface SuggestCandidate {
 export type SuggestReason =
   | { readonly code: 'number_in_remittance'; readonly number: string }
   | { readonly code: 'amount_equal'; readonly amount: number }
+  /** Instead of `amount_equal`: `amount` (the document) with `charges` is `remaining` (the movement). */
+  | { readonly code: 'amount_equal_with_charges'; readonly amount: number; readonly charges: number; readonly remaining: number }
   | { readonly code: 'amount_differs'; readonly open: number; readonly remaining: number }
   /** Step 6, instead of `amount_differs`; `difference` is remaining minus open (positive: more was paid than the receipt states). */
   | { readonly code: 'amount_near'; readonly open: number; readonly remaining: number; readonly difference: number }
@@ -237,7 +246,10 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
     const reasons: SuggestReason[] = [];
     const found = findNumber(candidate.numbers, transaction.remittances);
     const foreign = candidate.foreign === true;
-    const equal = !foreign && candidate.openAmount === transaction.remaining;
+    const exact = !foreign && candidate.openAmount === transaction.remaining;
+    const charges = transaction.charges ?? null;
+    const withCharges = !foreign && !exact && charges !== null && candidate.openAmount + (transaction.credit === true ? -charges : charges) === transaction.remaining;
+    const equal = exact || withCharges;
     const difference = transaction.remaining - candidate.openAmount;
     const near =
       !foreign && !equal && found === undefined && candidate.kind === 'receipt' && candidate.differenceAllowed === true && Math.abs(difference) <= NEAR_AMOUNT_MAX_DIFFERENCE;
@@ -245,7 +257,9 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
     // Amounts in two currencies are not compared: a foreign-currency candidate carries no amount reason.
     if (!foreign) {
       reasons.push(
-        equal
+        withCharges
+          ? { code: 'amount_equal_with_charges', amount: candidate.openAmount, charges: charges as number, remaining: transaction.remaining }
+          : equal
           ? { code: 'amount_equal', amount: candidate.openAmount }
           : near
             ? { code: 'amount_near', open: candidate.openAmount, remaining: transaction.remaining, difference }

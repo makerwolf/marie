@@ -11,7 +11,8 @@ import { useStrongView, useSuggestQuery } from './strongView';
 import styles from './Bank.module.css';
 
 export type MatchResult = CommandOutput<'bank_transaction.match'>;
-export type MatchTarget = { readonly invoiceId: string; readonly amount?: number } | { readonly receiptId: string } | { readonly entryId: string };
+type Charges = { readonly charges?: { readonly amount: number } };
+export type MatchTarget = ({ readonly invoiceId: string; readonly amount?: number } & Charges) | ({ readonly receiptId: string } & Charges) | { readonly entryId: string };
 
 /** One reason of a suggestion in words. The names come from third parties and are put into the sentence as plain text. */
 export function reasonText(i18n: Translator, reason: Reason, currency: string): string {
@@ -21,6 +22,13 @@ export function reasonText(i18n: Translator, reason: Reason, currency: string): 
       return t('bankSuggest.reason.number', { number: reason.number });
     case 'amount_equal':
       return t('bankSuggest.reason.amountEqual', { amount: money(reason.amount, currency) });
+    case 'amount_equal_with_charges':
+      // A debit is the document plus the charges, a credit the document less them: the figures say which.
+      return t(Math.abs(reason.remaining) >= Math.abs(reason.amount) ? 'bankSuggest.reason.withCharges' : 'bankSuggest.reason.lessCharges', {
+        amount: money(Math.abs(reason.amount), currency),
+        charges: money(reason.charges, currency),
+        remaining: money(Math.abs(reason.remaining), currency),
+      });
     case 'amount_differs':
       return t('bankSuggest.reason.amountDiffers', { open: money(reason.open, currency), remaining: money(reason.remaining, currency) });
     case 'amount_near':
@@ -85,8 +93,15 @@ export function partAgainstOpen(amount: number | undefined, open: number, curren
   return i18n.t('bankPart.moreThanOpen', { open: i18n.money(open, currency) });
 }
 
-/** What an assign button sends: an invoice gets the part amount if one is typed; a receipt is booked whole. */
-export const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
+/**
+ * What an assign button sends: an invoice gets the part amount if one is typed, else the bank's charges of the suggestion; a receipt is
+ * booked whole, with the charges.
+ */
+export function targetWith(kind: 'invoice' | 'receipt', id: string, amount: number | undefined, charges?: number): MatchTarget {
+  const extra = charges === undefined ? {} : { charges: { amount: charges } };
+  if (kind === 'receipt') return { receiptId: id, ...extra };
+  return amount === undefined ? { invoiceId: id, ...extra } : { invoiceId: id, amount };
+}
 
 /** What the person may do with a document of this kind: matching an invoice needs the books, a receipt the receipts. */
 export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt: boolean; entry: boolean } {
@@ -94,6 +109,20 @@ export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt
   const ledger = useCan('ledger:write');
   const receipts = useCan('receipts:write');
   return { canWrite: bank, invoice: bank && ledger, receipt: bank && receipts, entry: bank && ledger };
+}
+
+/** The charges a confirmed suggestion books beside its document: those it names, for a person who may write the books. */
+export const chargesOfSuggestion = (suggestion: Pick<Suggestion, 'charges'>, rights: { readonly entry: boolean }): number | undefined =>
+  rights.entry && typeof suggestion.charges === 'number' ? suggestion.charges : undefined;
+
+/** "dazu 2,30 € Spesen der Bank", beside the amount of a document that a movement pays with the bank's charges. */
+export function ChargesLine({ charges, currency, credit }: { charges: number; currency: string; credit: boolean }) {
+  const { t, money } = useI18n();
+  return (
+    <span className="muted" data-testid="charges-line">
+      {t(credit ? 'bankSuggest.charges.credit' : 'bankSuggest.charges', { amount: money(charges, currency) })}
+    </span>
+  );
 }
 
 /** The candidates of `bank_transaction.suggest`, each with the reasons in words and a button that makes the draft. */
@@ -133,6 +162,8 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
           const allowed = suggestion.kind === 'invoice' ? rights.invoice : rights.receipt;
           const label = suggestion.number ?? suggestion.name ?? '';
           const openProblem = suggestion.kind === 'invoice' ? partAgainstOpen(part.amount, suggestion.openAmount, suggestion.currency, transaction, i18n) : undefined;
+          // A typed part amount of an invoice goes as it is: the charges are part of no such amount.
+          const charges = suggestion.kind === 'invoice' && part.amount !== undefined ? undefined : chargesOfSuggestion(suggestion, rights);
           return (
             <li key={`${suggestion.kind}-${suggestion.id}`} className={styles['suggestion']} data-testid="suggestion" data-step={suggestion.step}>
               <div className="stack-sm">
@@ -149,6 +180,12 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
                 <p className="muted">
                   {t('bankSuggest.open', { amount: money(suggestion.openAmount, suggestion.currency) })}
                   {suggestion.date !== null && ` · ${date(suggestion.date)}`}
+                  {charges !== undefined && (
+                    <>
+                      {' · '}
+                      <ChargesLine charges={charges} currency={transaction.currency} credit={transaction.amount > 0} />
+                    </>
+                  )}
                 </p>
                 {openProblem !== undefined && (
                   <p className="field-error" data-testid="suggestion-part-too-high">
@@ -180,7 +217,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
                   aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${suggestion.kind}`), name: label })}
                   onClick={() => {
                     setChosen(suggestion.id);
-                    match.mutate(targetWith(suggestion.kind, suggestion.id, part.amount));
+                    match.mutate(targetWith(suggestion.kind, suggestion.id, part.amount, charges));
                   }}
                   data-testid="assign"
                 >

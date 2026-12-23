@@ -588,3 +588,36 @@ movement without a word.
   nothing where a difference is stored or not allowed; no e2e of the difference; the settlement with such a receipt has no
   test of its own; nothing was seen by eye, on a phone, in dark mode or in English; the sentences were not read by the
   owner.
+
+## As built (2026-12-23): charges the bank names in its text, and a booking that says what it does
+
+The owner's case (with invented amounts): an invoice over 138.00 Euro from abroad, debited as 140.30, with "SPESEN: 2,30" in the text of the bank. No movement
+was proposed (the amount differs, the text holds no number), the dialog fell back to the bank account without a movement and to today's date,
+and the person took the booking for one on the movement. The debit stayed open as a whole. The entry page named neither the bank
+account nor the text of the bank.
+
+- **Charges are read from the text** (`packages/bank/src/charges.ts`): a label (Spesen, Entgelt and four of its compounds, Gebühr, fee,
+  charge) as a whole word, then an amount with two decimals. The first text that names one counts; two amounts in one text, another
+  currency or a movement that is linked in part give none. The words are MARIE's own list; only the form "SPESEN: ..." was seen in a real statement.
+- **An amount that adds up counts like an equal amount:** document plus charges is the debit, or document minus charges is the credit. Steps
+  1, 3, 4 and 5 and "very likely" apply as they are, with the reason `amount_equal_with_charges` in place of `amount_equal`. Not for the entries that
+  exist already, and never booked by the rule of clear proposals.
+- **One entry for both:** `bank_transaction.match` takes `charges {amount, accountId?}` beside a receipt or an invoice. The entry is the one
+  `bank_transaction.settle` makes of a document and a movement without a document; the receipt keeps its amount, so this is no payment
+  difference (2026-12-22), which stays for what no text explains. Category and tax code are those the country module declares for bank charges
+  (Austria: "Bankspesen und Kontoführung", no input tax, as the chart had them). A foreign-currency receipt takes what is left after the charges.
+  Nothing is added silently: a call without `charges` leaves them open.
+- **The person sees what is booked:** the preview, the last step and the entry page show the same block, read from `journal.documents`, so also
+  for a draft opened again: the bank account, the movement with its amount, the text of the bank, what of it is the document, what the charges, and
+  what stays open. A rest that stays open is a warning. So is a booking on a bank account whose movements are imported and which is linked to none:
+  it names account and date and leads to the search.
+
+Rejected: a payment-difference line on the receipt (the charge is the bank's, not the supplier's, and would have to be typed); booking the
+charges by themselves without showing them (the owner wants to see what happens).
+
+Limits: charges the bank gives as a field of a camt file (`Chrgs`) are not read; a card payment in a foreign currency names the original
+amount in its text ("E-COMM 20,00 US"), which is not compared with a foreign-currency receipt; a document picked on the bank page through
+the search is matched without the charges; a till receipt or a settlement proposal does not know them; the entry has two lines on the bank
+account (the document and the charges); the warning "Ohne Kontobewegung" needs `bank:read` and an account with imported movements, and does
+not stop the posting; entries booked before are not searched for a missing movement (the entry page says so only when it is opened); never
+run with a real statement; not looked at in dark mode or in English; the sentences were not read by the owner or a tax advisor.
