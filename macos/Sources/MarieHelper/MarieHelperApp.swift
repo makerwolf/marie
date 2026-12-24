@@ -28,6 +28,15 @@ enum Main {
             MainActor.assumeIsolated { Snapshot.write(to: arguments[flag + 1]) }
             return
         }
+        if let flag = arguments.firstIndex(of: "--iconset"), arguments.count > flag + 1 {
+            do {
+                try AppIcon.writeIconset(to: arguments[flag + 1])
+            } catch {
+                FileHandle.standardError.write(Data("The app icon was not written: \(error)\n".utf8))
+                exit(1)
+            }
+            return
+        }
         MarieHelperApp.main()
     }
 }
