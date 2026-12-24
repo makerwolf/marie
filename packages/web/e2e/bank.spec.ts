@@ -625,6 +625,24 @@ test('a card payment in US dollars: "Beleg buchen" takes the movement that names
   await captureScreen(page, '124-book-foreign-card', { fullPage: false });
 });
 
+test('the page takes the whole width of the window and shows the text of the bank whole', async () => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto('/bank?state=all');
+  const text = page.getByTestId('tx-row-text').filter({ hasText: 'EXAMPLE SHOP' });
+  await expect(text).toBeVisible();
+  const free = await page.evaluate(() => {
+    const main = document.getElementById('main') as HTMLElement;
+    return window.innerWidth - main.getBoundingClientRect().right;
+  });
+  expect(free, 'no empty margin beside the page').toBeLessThanOrEqual(20);
+  const cut = (): Promise<boolean> => text.evaluate((element) => element.scrollWidth > element.clientWidth);
+  expect(await cut()).toBe(false);
+  // Narrower than the text, it goes on in a second line.
+  await page.setViewportSize({ width: 1160, height: 800 });
+  expect(await cut()).toBe(false);
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
 test('the page keeps its place: opening, choosing another, closing a transaction and going back on a phone move no row', async () => {
   const rowTop = async (row: ReturnType<Page['locator']>): Promise<number> => ((await row.boundingBox()) as { y: number }).y;
   const scrolled = (): Promise<number> => page.evaluate(() => window.scrollY);

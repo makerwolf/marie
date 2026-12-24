@@ -396,7 +396,12 @@ const bankRoute = createRoute({
   }),
   component: function BankRoute() {
     const search = bankRoute.useSearch();
-    return <BankPage search={search} />;
+    // Around every state of the page (loading, empty, error), so that its width never changes while it loads.
+    return (
+      <div data-full-width>
+        <BankPage search={search} />
+      </div>
+    );
   },
 });
 const bankFetchKeyRoute = createRoute({

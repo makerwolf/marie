@@ -288,6 +288,12 @@
   white-space: nowrap;
 }
 
+/* The text of the bank is shown whole: on one line where the window is wide enough, else on several. */
+.txMain .txText {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .txAmount {
   text-align: right;
   font-weight: 600;
@@ -532,6 +538,11 @@
 
   .txMain {
     grid-area: main;
+  }
+
+  /* One line only, so that the rows stay short: the opened transaction shows the text whole. */
+  .txMain .txText {
+    white-space: nowrap;
   }
 
   .txAmount {

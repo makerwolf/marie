@@ -146,6 +146,10 @@ Zeitraum, Richtung und Betrag gelten zusammen mit Stand und Suche; sie stehen in
 **Alle Filter entfernen** nimmt alle weg. Bleibt die Liste wegen der Filter leer, sagt sie das und bietet dasselbe an
 (statt „Nichts offen“). Über der Liste stehen die Vorschläge für private Zahlungen und wiederkehrende Belege (siehe unten).
 
+Die Seite nutzt die ganze Breite des Browserfensters. Die Liste zeigt den Verwendungszweck vollständig, bei Bedarf über mehrere
+Zeilen. Wo die Liste schmal ist (auf dem Handy oder in einem kleineren Fenster neben einer geöffneten Bewegung), bleibt er auf eine Zeile
+gekürzt; ganz steht er dann in der geöffneten Bewegung.
+
 Eine Bewegung öffnet sich auf breiten Bildschirmen als Seitenfenster neben der Liste, auf schmalen als eigene
 Seite (**Zurück zur Liste**). Sie zeigt **Angaben der Bank**: Betrag (dazu **Zugeordnet** und **Noch offen**, sobald etwas
 zugeordnet ist), Buchungsdatum, Gegenpartei und Verwendungszweck. Valuta, IBAN, Ende-zu-Ende-Referenz, Bankreferenz und
@@ -156,7 +160,7 @@ mit Stand (**Entwurf**, **Gebucht**, **Storniert**) und Betrag, mit Links zur Bu
 ### Die Liste sortieren
 
 Über den Zeilen stehen die Schaltflächen **Datum**, **Name** und **Betrag**, jede über ihrer Spalte; auf einem schmalen Bildschirm
-oder neben einer geöffneten Bewegung stehen sie in einer Zeile nach „Sortieren nach“. Ein Klick sortiert danach: **Name** aufsteigend
+oder in einem kleineren Fenster neben einer geöffneten Bewegung stehen sie in einer Zeile nach „Sortieren nach“. Ein Klick sortiert danach: **Name** aufsteigend
 (A bis Z), **Datum** und **Betrag** absteigend (neueste und größte zuerst). Ein zweiter Klick auf die gewählte Schaltfläche kehrt die
 Richtung um; ein Pfeil zeigt, wonach und wie herum sortiert ist (ein Screenreader liest „aufsteigend“ oder „absteigend“ dazu). Der
 Name ist der der Gegenpartei, ohne ihn ihre IBAN, verglichen ohne Rücksicht auf Groß- und Kleinschreibung und auf Akzente; Bewegungen

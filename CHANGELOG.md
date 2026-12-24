@@ -17,6 +17,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   one click, three more open "Ohne Beleg buchen" for a transfer, the tax
   office or a category. The rarely used ways stand behind "Weitere
   Möglichkeiten", the bank's further data behind "Alle Angaben".
+- The page "Bank" takes the whole width of the window, and the list shows the
+  text of the bank whole, on several lines if need be. In a narrow list (on a
+  phone, or beside an open movement in a small window) it stays one line.
 
 ### Fixed
 
