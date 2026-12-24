@@ -1973,7 +1973,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - A "Gutschrift" on an income receipt is recognised (built 2026-12-24, no migration, ADR-0045 "As built (2026-12-24, a "Gutschrift" is
   recognised)", limits there, `text-rules-11`, `joint-4`): the kind "Gutschrift statt Rechnung" is proposed, quietly for a title
-  ("Honorargutschrift" too), with "Bitte prüfen" for a mention in the text. Nothing checks for an own invoice over the same supply; never tried
+  ("Honorargutschrift" too, letter-spaced too, or "§ 11 (7) UStG"; `text-rules-12`), with "Bitte prüfen" for a mention in the text. Nothing checks for an own invoice over the same supply; never tried
   with a real document or model; not seen by eye; the sentences were not read by the owner.
 
 ## Waiting for the owner

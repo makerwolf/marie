@@ -20,6 +20,10 @@ const CREDIT_NOTE = /GUTSCHRIFT|CREDIT NOTE|CREDIT MEMO|STORNO(?!BEDING|GEB|KOST
 const SELF_BILLING = /GUTSCHRIFT|CREDIT NOTE|CREDIT MEMO|SELF[- ]?BILL/;
 /** Such a word as a title: it begins a text run among the first lines, compounds too ("Honorargutschrift"). */
 const SELF_BILLING_RUN = /^(?:\p{L}*gutschrift|credit\s+(?:note|memo)|self[- ]?bill)/iu;
+/** The provision a credit note in place of an invoice stands on: "gem. § 11 (7) UStG 1994", "§ 11 Abs. 7 und 8 UStG" (ADR-0045 section 4). */
+const SELF_BILLING_LAW = /§\s*11\s*(?:abs(?:atz|\.)?\s*\(?|\()\s*[78]\b[^\n]{0,30}ustg/i;
+/** Five or more letters that stand alone, one or two spaces apart: a word printed letter-spaced ("G U T S C H R I F T"). */
+const SPACED_WORD = /(?<!\p{L})(?:\p{L} {1,2}){4,}\p{L}(?!\p{L})/gu;
 /** The correction words hold "Rechnung" but name no invoice: they stand for a credit note, as in the title check. */
 const CORRECTION = /RECHNUNGSKORREKTUR|KORREKTURRECHNUNG/g;
 /** A text run that begins with a credit word, or with an invoice word ("Rechnung an" is the label of the recipient). */
@@ -37,11 +41,18 @@ export interface KindReading {
   readonly conflict: boolean;
 }
 
+/** Letter-spaced words written together. A double space parts two words only when it leaves three letters or more everywhere: uneven gaps occur inside a word too. */
+const unspaced = (text: string): string =>
+  text.replace(SPACED_WORD, (run) => {
+    const words = run.split('  ').map((word) => word.replace(/ /g, ''));
+    return words.every((word) => word.length >= 3) ? words.join(' ') : words.join('');
+  });
+
 /** The text runs of the first lines. */
-const titleRuns = (ctx: TextContext): string[] => ctx.lines.slice(0, TITLE_LINES).flatMap((line) => line.text.split('  ').map((run) => run.trim()));
+const titleRuns = (ctx: TextContext): string[] => ctx.lines.slice(0, TITLE_LINES).flatMap((line) => unspaced(line.text).split('  ').map((run) => run.trim()));
 
 export function readKind(ctx: TextContext): KindReading {
-  const upper = ctx.text.toUpperCase();
+  const upper = unspaced(ctx.text).toUpperCase();
   const runs = titleRuns(ctx);
   const creditTitle = runs.some((run) => CREDIT_RUN.test(run));
   const invoiceTitle = runs.some((run) => INVOICE_RUN.test(run));
@@ -60,8 +71,10 @@ export function finalKind(reading: KindReading, totalPrinted: 'negative' | 'posi
 
 /** Whether the text names a credit note, as a title or somewhere (less sure): what an income receipt needs to know (the caller decides by the direction). */
 export function setCreditWord(ctx: TextContext, fields: Fields): void {
-  const title = titleRuns(ctx).some((run) => SELF_BILLING_RUN.test(run));
-  if (title || SELF_BILLING.test(ctx.text.toUpperCase())) fields.creditWord = scored(true as const, title ? RULE_CONFIDENCE.kind : RULE_CONFIDENCE.creditWordInText);
+  const law = ctx.lines.filter((line) => SELF_BILLING_LAW.test(line.text));
+  // the title, or the provision itself (not in a sentence that denies it: "keine Gutschrift im Sinne des § 11 Abs 7 UStG")
+  const sure = titleRuns(ctx).some((run) => SELF_BILLING_RUN.test(run)) || law.some((line) => !/\b(?:kein|nicht)/i.test(line.text));
+  if (sure || law.length > 0 || SELF_BILLING.test(unspaced(ctx.text).toUpperCase())) fields.creditWord = scored(true as const, sure ? RULE_CONFIDENCE.kind : RULE_CONFIDENCE.creditWordInText);
 }
 
 export function setKind(kind: DocumentKind | undefined, fields: Fields): void {
