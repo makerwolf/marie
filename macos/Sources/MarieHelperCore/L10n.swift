@@ -49,6 +49,18 @@ public struct L10n: Sendable {
     public var settingsMenu: String { t("Einstellungen…", "Settings…") }
     public var settingsTitle: String { t("Einstellungen", "Settings") }
     public var quit: String { t("Beenden", "Quit") }
+    public var openPanel: String { t("MARIE Helper öffnen", "Open MARIE Helper") }
+    public var editMenu: String { t("Bearbeiten", "Edit") }
+    public var undo: String { t("Widerrufen", "Undo") }
+    public var redo: String { t("Wiederholen", "Redo") }
+    public var cut: String { t("Ausschneiden", "Cut") }
+    public var copy: String { t("Kopieren", "Copy") }
+    public var paste: String { t("Einsetzen", "Paste") }
+    public var selectAll: String { t("Alles auswählen", "Select All") }
+    public var find: String { t("Suchen…", "Find…") }
+    public var windowMenu: String { t("Fenster", "Window") }
+    public var closeWindow: String { t("Schließen", "Close") }
+    public var minimize: String { t("Im Dock ablegen", "Minimize") }
     public var openSettings: String { t("Einrichten…", "Set up…") }
     public func failed(_ action: String) -> String { t("\(action) fehlgeschlagen", "\(action) failed") }
 

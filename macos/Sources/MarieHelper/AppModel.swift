@@ -28,8 +28,9 @@ final class AppModel {
     }
     private(set) var health: [MarieEnvironment: HealthState] = [:]
     private(set) var runs: [MarieEnvironment: CommandRun] = [:]
-    /// Set by the panel, which has to appear before any action can be chosen.
-    var openWindow: OpenWindowAction?
+    /// The panel lies above every window and alert, so it gives way to them.
+    @ObservationIgnored var closePanel: () -> Void = {}
+    @ObservationIgnored private let windows = WindowKeeper()
 
     @ObservationIgnored private var processes: [MarieEnvironment: RunningProcess] = [:]
 
@@ -80,16 +81,17 @@ final class AppModel {
     // MARK: Windows
 
     func showOutput(_ environment: MarieEnvironment) {
-        openWindow?(id: "output", value: environment)
-        NSApp.activate(ignoringOtherApps: true)
+        closePanel()
+        windows.showOutput(environment, model: self)
     }
 
     func showSettings() {
-        openWindow?(id: "settings")
-        NSApp.activate(ignoringOtherApps: true)
+        closePanel()
+        windows.showSettings(model: self)
     }
 
     func openInBrowser(_ environment: MarieEnvironment) {
+        closePanel()
         if let url = Validation.webURL(settings.urlString(for: environment)) { NSWorkspace.shared.open(url) }
     }
 
@@ -132,6 +134,7 @@ final class AppModel {
     }
 
     private func confirm(_ action: MarieAction, in environment: MarieEnvironment) -> Bool {
+        closePanel()
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = texts.confirmTitle(action, in: environment)

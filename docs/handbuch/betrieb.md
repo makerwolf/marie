@@ -355,7 +355,8 @@ in der Menüleiste und kennt drei Umgebungen: die Entwicklung (der Server aus de
 (`deploy/marie`) und eine auf einem Server, der über SSH erreichbar ist. Für jede gibt es Start, Stopp, Neustart, Status und Logs, für die ersten beiden die Migration und für den Server
 "Ship", das den Stand von `main` überträgt und dort aktualisiert; ein Punkt zeigt, ob die Installation antwortet. Stopp, Neustart, "Aktualisieren" und "Ship" fragen bei den beiden
 Produktionsumgebungen vorher nach. Quellordner, Adressen und der Name des Servers stehen in den Einstellungen der App auf dem Mac, nicht im
-Repository. Die App führt nur aus, was auch im Terminal ginge; sie ist kein Teil von MARIE und für den Betrieb nicht nötig.
+Repository. Ein Klick auf das Symbol öffnet das Fenster, ein Rechtsklick ein kurzes Menü mit Einstellungen und Beenden; das geht auch, wenn ein
+Programm wie Thaw das Symbol versteckt. Die App führt nur aus, was auch im Terminal ginge; sie ist kein Teil von MARIE und für den Betrieb nicht nötig.
 
 ## Für Agenten
 
