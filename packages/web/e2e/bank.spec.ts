@@ -364,9 +364,14 @@ test('the main path with the keyboard only: to the transaction, to "Zuordnen", t
   // the very likely matches of the list have their button for all above the list
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('bank-strong-bulk-open')).toBeFocused();
-  // the number of the invoice stands in the text: a clear proposal, so the line below names the setting that would book it by itself
-  await page.keyboard.press('Tab');
-  await expect(page.getByTestId('auto-book-note').getByRole('link')).toBeFocused();
+  // the number of the invoice stands in the text: a clear proposal, so the line below names the setting that would book it by itself;
+  // between the two stand the links and buttons of the matches in the block
+  const note = page.getByTestId('auto-book-note').getByRole('link');
+  for (let step = 0; step < 16; step += 1) {
+    await page.keyboard.press('Tab');
+    if (await note.evaluate((element) => element === document.activeElement)) break;
+  }
+  await expect(note).toBeFocused();
   // the sort buttons stand above the rows
   for (const key of ['date', 'name', 'amount']) {
     await page.keyboard.press('Tab');
@@ -588,6 +593,33 @@ test('a credit is matched to a ready income receipt: the suggestion carries the 
   await expect(proposal).toContainText('GS-2026-9');
   await proposal.scrollIntoViewIfNeeded();
   await captureScreen(page, '123-bank-list-proposal', { fullPage: false });
+  // The block above the list and the dialog that shows every match whole (ADR-0020, 2026-12-24), on a desktop and a phone.
+  const block = page.getByTestId('bank-strong-block');
+  await expect(block.getByTestId('bank-strong-quick').filter({ hasText: 'GS-2026-9' })).toHaveCount(1);
+  const overflow = (): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const desktop = page.viewportSize() as { width: number; height: number };
+  for (const [size, viewport] of [['desktop', desktop], ['phone', { width: 360, height: 780 }]] as const) {
+    await page.setViewportSize(viewport);
+    await block.scrollIntoViewIfNeeded();
+    expect(await overflow(), `block, ${size}`).toBeLessThanOrEqual(0);
+    await captureScreen(page, `125-bank-strong-block-${size}`, { fullPage: false });
+    await block.getByTestId('bank-strong-bulk-open').click();
+    const dialog = page.getByRole('dialog');
+    const card = dialog.getByTestId('bank-strong-card').filter({ hasText: 'GS-2026-9' });
+    await expect(card.getByTestId('bank-strong-lines')).toContainText('Gutschrift');
+    const sideways = await card.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(sideways, `card, ${size}`).toBeLessThanOrEqual(0);
+    await captureScreen(page, `126-bank-strong-dialog-${size}`, { fullPage: false });
+    await card.getByRole('button', { name: 'Beleg hier anzeigen' }).click();
+    await expect(card.getByTestId('bank-strong-preview').locator('canvas')).toBeVisible();
+    await card.getByTestId('bank-strong-preview').scrollIntoViewIfNeeded();
+    await captureScreen(page, `127-bank-strong-preview-${size}`, { fullPage: false, locales: ['de-AT'] });
+    // Escape closes the dialog from inside the viewer too.
+    await card.getByTestId('bank-strong-preview').getByRole('region').focus();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('bank-strong-dialog')).toHaveCount(0);
+  }
+  await page.setViewportSize(desktop);
   await proposal.getByTestId('bank-strong-assign').click();
   await expect(item).toHaveCount(0);
   expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');

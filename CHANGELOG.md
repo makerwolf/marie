@@ -6,6 +6,13 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- The very likely matches on the page "Bank" are shown above the list, the
+  first three with a link to the receipt or invoice and a button that books.
+  The dialog for all of them shows the whole movement, the document with its
+  lines, every reason, and the file on request.
+  `bank_transaction.strong_proposals` gives the movement's `amount`,
+  `valueDate`, `counterpartyIban`, `remittance`, `endToEndId` and
+  `bankReference`.
 - The list of bank movements can be sorted by date, name or amount.
   `bank_transaction.list` takes `sort`.
 - The lists of invoices (with the archive), estimates, journal entries and

@@ -678,3 +678,24 @@ buttons wrap to two rows in the side panel and to three on a phone of 360 px, wh
 overpayment is one click further away; the capture of `bank-settle.spec.ts` "case 8" scrolls to the top before its phone accessibility check
 (a quick button failed `target-size` once, the cause, half under the sticky header, is a guess); seen in three e2e screenshots (German, light),
 not in dark mode, in English, on a real phone or with a screen reader; the sentences were not read by the owner.
+
+## As built (2026-12-24): the very likely matches shown whole
+
+The block above the list and its dialog said a count, a date, a name, an amount and a number: nobody could open the receipt or read the bank's
+text before booking. No migration.
+
+- `bank_transaction.strong_proposals` gives with every proposal the movement as `bank_transaction.get` does: `amount`, `valueDate`,
+  `counterpartyIban`, `remittance`, `endToEndId`, `bankReference`.
+- **The block** (`StrongBulk.tsx`) shows the first three matches with the bank's text (two lines by CSS, the whole text in the page), the
+  first reason, a link to the document and the booking button of the list row (the same `useBookOne`, so one booking runs at a time and a
+  refusal shows at both places). After success a status line says it and takes the keyboard focus.
+- **The dialog** shows a card per match (`StrongCard.tsx`): the whole movement, the document from `receipt.get` or `invoice.get`, a
+  receipt's lines, every reason. A card reads its document only when it comes near the visible area, since there can be 200; what the
+  proposal says stays when the read fails, and booking stays possible. A file is asked for only on "Beleg hier anzeigen" (every opening is
+  logged) and only with `files:read`. Links open a new tab, so that the choice in the dialog is kept.
+
+Limits: invoice lines are not shown; the category name and tax code label come from the lists of today (a code the country module does not
+know for the date shows as its key); keyboard shortcuts of the viewer do not work inside a dialog; the dialog's look ahead works for the
+window only, not for its own scroll area, so a card loads when it becomes visible; a settlement and an entry were seen in component tests
+only, not in a browser; after a quick booking the block takes the next match into its three, without saying which; nothing was seen on a
+real phone or with a screen reader; the sentences were not read by the owner.

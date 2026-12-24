@@ -746,3 +746,178 @@
 .fetchResult:empty {
   position: absolute;
 }
+
+/* --- very likely matches: the block above the list and the cards of its dialog (ADR-0020, 2026-12-24) ---------------- */
+.strongBlock {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.strongHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.quickRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.quickRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.quickPart {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.quickPart p {
+  margin: 0;
+}
+
+/* The bank's text: two lines at most; the whole of it stays in the document. */
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+@container (min-width: 52rem) {
+  .quickRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 13rem;
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  .quickAction {
+    justify-self: end;
+  }
+}
+
+.matchCards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.matchCard {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.matchHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--tap);
+  cursor: pointer;
+}
+
+.matchHead input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+}
+
+.matchColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@container (min-width: 40rem) {
+  .matchColumns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+}
+
+.matchColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.docLines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.docLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.docLine > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.docActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.preview {
+  height: min(34rem, 65vh);
+  min-height: 18rem;
+}
+
+/* Label and value beside each other; in a narrow card (a phone) the value stands below its label, so that it keeps the width. */
+.matchCard .facts {
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+}
+
+@container (max-width: 28rem) {
+  .matchCard .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .matchCard .facts dd {
+    margin-bottom: var(--space-2);
+  }
+}

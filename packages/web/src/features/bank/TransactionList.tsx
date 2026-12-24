@@ -15,7 +15,8 @@ import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from '
 import type { RowAnchor } from './rowAnchor';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalsBlock } from './SeriesProposals';
-import { StrongBulk, StrongProposalPart, useBookOne, useCanBookProposal, useStrongProposals } from './StrongProposals';
+import { StrongBulk } from './StrongBulk';
+import { StrongProposalPart, useBookOne, useCanBookProposal, useStrongProposals } from './StrongProposals';
 import styles from './Bank.module.css';
 import { MoreButton } from '../../ui/MoreButton';
 import { SortButton } from '../../ui/SortButton';
@@ -206,7 +207,7 @@ export function TransactionList({
           <p className="hint">{t('bankTx.private.bulk.hint')}</p>
         </div>
       )}
-      <StrongBulk rows={strong} canBook={canBookStrong} />
+      <StrongBulk key={`${bankAccountId}-${filter}`} rows={strong} canBook={canBookStrong} bookOne={bookOne} wide={wide} />
       <AutoBookNote rows={strong} />
       <SeriesProposalsBlock bankAccountId={bankAccountId} />
       {query.isPending && (
