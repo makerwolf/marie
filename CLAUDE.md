@@ -1876,7 +1876,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   states; the look follows `packages/shared-ui/tokens.css`, copied into `Theme.swift`, the symbol is the mark of `packages/web/public/mark.svg` without its square), not in the real menu
   bar, and no command ran out of the app (the status script of the development environment ran by hand in an empty environment). Not part of `pnpm check` (`cd macos &&
   swift test`); ad-hoc signed; the app icon is drawn at the build (`AppIcon.swift`, 2026-12-24; no images outside `docs/assets`; seen in Thaw's group by the owner); since the same day the symbol is an own `NSStatusItem` with a right-click menu, because Thaw could not press
-  SwiftUI's `MenuBarExtra` (pressed in a test build from inside the app, not yet through Thaw itself); "Migration" of the local production installation is `marie up`, the remote one has "Ship" in its place (the owner, 2026-12-23);
+  SwiftUI's `MenuBarExtra` (pressed in a test build from inside the app, not yet through Thaw itself); in the Dock while a window is open (2026-12-24); "Migration" of the local production installation is `marie up`, the remote one has "Ship" in its place (the owner, 2026-12-23);
   the sentences were not read by the owner.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer column)"):
