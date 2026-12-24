@@ -66,7 +66,8 @@ struct MenuBarIcon: View {
             .accessibilityLabel("MARIE Helper")
     }
 
-    static func image(busy: Bool, height: CGFloat = 18) -> NSImage {
+    /// 15 points: at 18 the mark stood larger than its neighbours in the menu bar.
+    static func image(busy: Bool, height: CGFloat = 15) -> NSImage {
         // The strokes span 17...47 by 17...51 of the mark's 64 units; here they fill the height with room for the round ends.
         let inset = height / 10
         let unit = (height - 2 * inset) / 34
