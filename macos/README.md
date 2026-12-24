@@ -54,6 +54,9 @@ nothing. After a change of the look:
 swift build && "$(swift build --show-bin-path)/MarieHelper" --snapshot /tmp/marie-helper
 ```
 
+The app icon is the mark too. `build-app.sh` lets the program draw it (`MarieHelper --iconset <folder.iconset>`, `AppIcon.swift`), so no picture
+lies in the repository. Menu bar managers such as Thaw show the app icon for a hidden symbol they have no picture of.
+
 ## Limits
 
 - SSH must work with a key (`BatchMode`): no password is asked. A host that is not yet known is refused; connect

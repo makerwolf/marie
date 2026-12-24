@@ -12,8 +12,15 @@ binary="$(swift build -c release --show-bin-path)/MarieHelper"
 
 app="$here/build/MARIE Helper.app"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/MarieHelper"
+
+# The icon is drawn by the program itself, so the repository holds no picture of it.
+iconset="$here/build/AppIcon.iconset"
+rm -rf "$iconset"
+"$binary" --iconset "$iconset"
+iconutil --convert icns --output "$app/Contents/Resources/AppIcon.icns" "$iconset"
+rm -rf "$iconset"
 
 # NSAllowsArbitraryLoads: the health check may go to a plain http address in the own network.
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -23,6 +30,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>de</string>
   <key>CFBundleExecutable</key><string>MarieHelper</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>io.github.makerwolf.marie.helper</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>MARIE Helper</string>
