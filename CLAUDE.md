@@ -1956,7 +1956,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   step leads to the list ("Zu den Belegen"). The order is oldest first, not that of the list the person came from (its sort and filters
   are not known to the page); a ready receipt that waits for its payment is offered too; at most 200 receipts per state are read.
 
+- The page "Bank" over the whole width (built 2026-12-24, web only, no migration): `data-full-width` around the page in `router.tsx`, so every state
+  of it has the same width; the text of the bank wraps in the list (`.txText`), in a list narrower than 44rem it stays one line (the open movement
+  shows it whole). The owner had seen the list wide and then narrow: no page kept a wrong width in some 180 random page changes in Chromium and
+  WebKit, and the bank page never had the full width before; what changes the list is opening a movement (1088 to 488 px), so that is the likely
+  cause, not a proven one. The other lists keep 72rem. Seen in screenshots with invented movements (German, light, 1280 to 2560 px, phone), not
+  with proposals beside the rows on a wide window.
+
 ## Waiting for the owner
+
+- The bank list over the whole width (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Look at "Bank" with a wide window, then open a movement (the list gives way to it). If the page still jumps to
+  narrow without that, say what you did just before. Say whether receipts, invoices and the journal should take the whole width too.
 
 - The next receipt after a booking (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Book a receipt from the tab "Bereit": the preview should offer "Buchen und weiter", and after "Nur buchen"

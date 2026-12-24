@@ -252,7 +252,9 @@ export function TransactionList({
                     <span className={styles['txMain']}>
                       <strong>{name ?? t('bankTx.noCounterparty')}</strong>
                       <MarkOf marks={marks} id={transaction.id} />
-                      <span className="muted">{transaction.remittance ?? ''}</span>
+                      <span className={`muted ${styles['txText']}`} data-testid="tx-row-text">
+                        {transaction.remittance ?? ''}
+                      </span>
                       {proposalOf.has(transaction.id) && (
                         <span data-testid="bank-private-proposal">{t(proposalOf.get(transaction.id) === 'withdrawal' ? 'bankTx.private.withdrawal' : 'bankTx.private.deposit')}</span>
                       )}
