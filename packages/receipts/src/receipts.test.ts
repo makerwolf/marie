@@ -1159,8 +1159,8 @@ describe('income receipts (ADR-0045, slice 1)', () => {
       };
       const withReader = setup({ readStructured: async () => found, ownVatId: async () => 'ATU12345678' });
       const asIncome = (await run(withReader, 'receipt.capture', { fileName: 'a.xml', contentBase64: encodeBase64(samplePdf('n')), direction: 'income' }))['receipt'];
-      // a credit note in the document, but an income receipt has no credit_note kind: the kind becomes other, the direction stays
-      expect(asIncome).toMatchObject({ direction: 'income', kind: 'other' });
+      // a credit note about money received is self-billing (section 4)
+      expect(asIncome).toMatchObject({ direction: 'income', kind: 'self_billing' });
       expect(asIncome['checks'].map((check: { code: string }) => check.code)).not.toContain('buyer_not_organization');
       const asExpense = (await run(withReader, 'receipt.capture', { fileName: 'b.xml', contentBase64: encodeBase64(samplePdf('o')) }))['receipt'];
       expect(asExpense).toMatchObject({ direction: 'expense', kind: 'credit_note' });

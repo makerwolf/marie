@@ -435,6 +435,8 @@ export const predictionInput = z.object({
     subject: predicted(z.string().min(1).max(300)).optional(),
     /** A note of the text layer: what kind of supply the document says it is (ADR-0057 "A tax note on the document"). */
     taxNote: predicted(z.enum(['intra_community_supply', 'parking_without_tax', 'third_country_without_tax'])).optional(),
+    /** The text names a credit note ("Gutschrift") somewhere; decides the kind of an income receipt only (ADR-0045). */
+    creditWord: predicted(z.literal(true)).optional(),
   }),
 }) satisfies z.ZodType<ModelPrediction>;
 

@@ -754,8 +754,20 @@ describe('recognised text of a scan or photo (ADR-0060 slice 4)', () => {
     expect(f.taxNote).toEqual({ value: 'intra_community_supply', confidence: 0.8, reasons: ['ocr_grounded', 'recognised_once'] });
   });
 
+  it('says when the text names a credit note, surer of a title than of a mention; a cancellation is none', () => {
+    const title = { value: true, confidence: 0.8, reasons: ['kind_keyword'] };
+    const mention = { value: true, confidence: 0.6, reasons: ['kind_word_in_text'] };
+    for (const line of ['Gutschrift Nr. 5', 'Honorargutschrift', 'Provisionsgutschrift 3/2026', 'Credit note', 'Self-billing invoice']) {
+      expect(read(['Muster Plattform', 'Abrechnung', line, 'Gesamtbetrag  100,00']).creditWord, line).toEqual(title);
+    }
+    expect(read(['Rechnung', 'Bei Retoure erhalten Sie eine Gutschrift', 'Gesamtbetrag  100,00'])).toMatchObject({ documentKind: { value: 'invoice' }, creditWord: mention });
+    expect(read(['Muster Verlag', 'Abrechnung', 'Gesamtbetrag  100,00', 'Den Betrag erhalten Sie als Gutschrift auf Ihr Konto']).creditWord).toEqual(mention);
+    expect(read(['Gutschrift', 'Rechnung', 'Gesamtbetrag  100,00']).creditWord).toEqual(title);
+    for (const line of ['Rechnung', 'Stornorechnung', 'Rechnungskorrektur']) expect(read([line, 'Gesamtbetrag  100,00']), line).not.toHaveProperty('creditWord');
+  });
+
   it('has its own version', () => {
-    expect(TEXT_RULES_VERSION).toBe('text-rules-10');
+    expect(TEXT_RULES_VERSION).toBe('text-rules-11');
   });
 });
 

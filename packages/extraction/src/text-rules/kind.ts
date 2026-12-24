@@ -16,6 +16,10 @@ const INVOICE = /RECHNUNG|INVOICE/;
 const TILL_RECEIPT = /KASSABON|KASSENBON|\bBON\b|BELEG|RECEIPT|QUITTUNG/;
 /** The credit note words of the model path; "Stornobedingungen" in the terms of an invoice is no credit note. */
 const CREDIT_NOTE = /GUTSCHRIFT|CREDIT NOTE|CREDIT MEMO|STORNO(?!BEDING|GEB|KOST|FRIST)|RECHNUNGSKORREKTUR|KORREKTURRECHNUNG/;
+/** The words of a credit note that the recipient of a supply writes in place of an invoice; a cancellation or a correction is none. */
+const SELF_BILLING = /GUTSCHRIFT|CREDIT NOTE|CREDIT MEMO|SELF[- ]?BILL/;
+/** Such a word as a title: it begins a text run among the first lines, compounds too ("Honorargutschrift"). */
+const SELF_BILLING_RUN = /^(?:\p{L}*gutschrift|credit\s+(?:note|memo)|self[- ]?bill)/iu;
 /** The correction words hold "Rechnung" but name no invoice: they stand for a credit note, as in the title check. */
 const CORRECTION = /RECHNUNGSKORREKTUR|KORREKTURRECHNUNG/g;
 /** A text run that begins with a credit word, or with an invoice word ("Rechnung an" is the label of the recipient). */
@@ -33,9 +37,12 @@ export interface KindReading {
   readonly conflict: boolean;
 }
 
+/** The text runs of the first lines. */
+const titleRuns = (ctx: TextContext): string[] => ctx.lines.slice(0, TITLE_LINES).flatMap((line) => line.text.split('  ').map((run) => run.trim()));
+
 export function readKind(ctx: TextContext): KindReading {
   const upper = ctx.text.toUpperCase();
-  const runs = ctx.lines.slice(0, TITLE_LINES).flatMap((line) => line.text.split('  ').map((run) => run.trim()));
+  const runs = titleRuns(ctx);
   const creditTitle = runs.some((run) => CREDIT_RUN.test(run));
   const invoiceTitle = runs.some((run) => INVOICE_RUN.test(run));
   const keyword: DocumentKind | undefined = INVOICE.test(upper.replace(CORRECTION, ' ')) ? 'invoice' : TILL_RECEIPT.test(upper) ? 'till_receipt' : undefined;
@@ -49,6 +56,12 @@ export function finalKind(reading: KindReading, totalPrinted: 'negative' | 'posi
   if (reading.kind === undefined && !reading.creditWordElsewhere) return undefined;
   if (reading.kind !== 'credit_note' && reading.creditWordElsewhere && totalPrinted === 'negative') return 'credit_note';
   return reading.kind;
+}
+
+/** Whether the text names a credit note, as a title or somewhere (less sure): what an income receipt needs to know (the caller decides by the direction). */
+export function setCreditWord(ctx: TextContext, fields: Fields): void {
+  const title = titleRuns(ctx).some((run) => SELF_BILLING_RUN.test(run));
+  if (title || SELF_BILLING.test(ctx.text.toUpperCase())) fields.creditWord = scored(true as const, title ? RULE_CONFIDENCE.kind : RULE_CONFIDENCE.creditWordInText);
 }
 
 export function setKind(kind: DocumentKind | undefined, fields: Fields): void {

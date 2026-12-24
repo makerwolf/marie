@@ -52,6 +52,8 @@ export interface ModelPrediction {
     readonly subject?: PredictedField<string> | undefined;
     /** A note of the text layer that says what kind of supply the document is (ADR-0057 "A tax note on the document"). */
     readonly taxNote?: PredictedField<DocumentNote> | undefined;
+    /** The text names a credit note ("Gutschrift") somewhere: on an income receipt that is the kind `self_billing`, on an expense it says nothing. */
+    readonly creditWord?: PredictedField<true> | undefined;
   };
 }
 
@@ -216,18 +218,24 @@ export function proposeFromPrediction(
   };
 
   // The direction of the receipt never changes by a run: a kind it does not offer becomes `other`.
-  const proposed: ReceiptKind = f.documentKind?.value ?? currentKind;
+  // A "Gutschrift" about money received is written by the customer or platform in place of an invoice: self-billing (ADR-0045 section 4), whether the reader took the
+  // document for a credit note or its text only names one. A credit note by a word of the text (`kind_keyword`) without that word is a cancellation: no self-billing.
+  const income = direction === 'income';
+  const named = income && f.creditWord?.value === true;
+  const creditNote = f.documentKind?.value === 'credit_note';
+  const selfBilled = named || (income && creditNote && f.documentKind?.reasons?.includes('kind_keyword') !== true);
+  const kindField: PredictedField<unknown> | undefined = named && !creditNote ? f.creditWord : f.documentKind;
+  const proposed: ReceiptKind = selfBilled ? 'self_billing' : (f.documentKind?.value ?? currentKind);
   const kind: ReceiptKind = kindFitsDirection(direction, proposed) ? proposed : 'other';
-  // A "Gutschrift" that a customer or platform writes is self-billing, an income receipt of the kind `other` (the kind does not fit the direction). Its amounts are
-  // negative only by the convention for credit notes (`sign_inferred`), not as printed: they are turned back, as for a credit note of an expense receipt (ADR-0060).
+  // The amounts of such a credit note are negative only by the convention for credit notes (`sign_inferred`), not as printed: they are turned back, as for a credit
+  // note of an expense receipt (ADR-0060).
   const signInferred = [f.net, f.tax, f.gross, f.taxBreakdown].some((field) => field?.reasons?.includes('sign_inferred') === true);
-  const selfBilling = direction === 'income' && f.documentKind?.value === 'credit_note' && signInferred;
-  const turn = (value: number): number => ((kind === 'credit_note' || selfBilling) && value < 0 ? -value : value);
+  const turn = (value: number): number => ((kind === 'credit_note' || (income && creditNote && signInferred)) && value < 0 ? -value : value);
   const patch: { -readonly [K in keyof ReceiptPatch]: ReceiptPatch[K] } = {};
 
-  if (f.documentKind?.value != null) {
+  if (kindField?.value != null) {
     patch.kind = kind;
-    add('kind', f.documentKind, kind);
+    add('kind', kindField, kind);
   }
   const text = (name: ExtractionFieldName & ('supplierName' | 'supplierVatId' | 'documentNumber'), field: PredictedField<string> | undefined, max: number): void => {
     const value = cut(field?.value, max);

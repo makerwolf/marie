@@ -34,6 +34,7 @@ export const LOWERING_REASONS = [
   'tax_summary_expected',
   'no_tax_summary',
   'kind_no_keyword',
+  'kind_word_in_text',
   'role_unknown',
   'label_generic',
   'ocr_not_found',

@@ -13,7 +13,7 @@ import { readAmounts, readOnlyAmount, type AmountReading } from './amounts.js';
 import { createContext } from './context.js';
 import { readDates } from './dates.js';
 import { NO_IDENTITY, readCurrency, readIdentifiers, type OwnIdentity } from './identifiers.js';
-import { finalKind, readKind, setKind } from './kind.js';
+import { finalKind, readKind, setKind, setCreditWord } from './kind.js';
 import { findSupplierName, readCompanyName } from './names.js';
 import { readNumbers } from './numbers.js';
 import { parkingWithoutTax } from './parking.js';
@@ -25,7 +25,7 @@ export { hasUsableText } from './context.js';
 export { detectDocuments, type DocumentRange } from './documents.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
-export const TEXT_RULES_VERSION = 'text-rules-10';
+export const TEXT_RULES_VERSION = 'text-rules-11';
 
 /** Where the text came from: the text layer of a PDF, or the text recognition of a scan or photo (ADR-0059, ADR-0060 slice 4). */
 export type TextSource = 'text_layer' | 'ocr';
@@ -103,6 +103,7 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
   if ((recognised || parking !== null) && amounts === null && !reading.conflict) amounts = readOnlyAmount(ctx);
   const kind = reading.conflict ? undefined : finalKind(reading, amounts === null ? 'none' : amounts.printedNegative ? 'negative' : 'positive');
   setKind(kind, fields);
+  setCreditWord(ctx, fields);
   if (note !== null) fields.taxNote = scored(note, recognised ? unprotected({ confidence: 1, reasons: ['grounded'] }) : { confidence: 1, reasons: ['grounded'] });
   if (parking !== null) {
     const spec: ConfidenceSpec = { confidence: RULE_CONFIDENCE.recognisedCap, reasons: ['grounded'] };

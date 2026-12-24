@@ -139,8 +139,16 @@ describe('proposeFromStructured', () => {
     expect(proposal.patch.paymentHints).toEqual({ reference: 'R'.repeat(140) });
   });
 
+  it('takes a credit note, or a file that calls itself self-billed, on an income receipt as self-billing (ADR-0045)', () => {
+    expect(proposeFromStructured(invoice({ creditNote: true }), 'other', 'income')).toMatchObject({ kind: 'self_billing', patch: { kind: 'self_billing' } });
+    for (const typeCode of ['389', '261', 'SelfBilling']) {
+      expect(proposeFromStructured(invoice({ typeCode }), 'other', 'income').kind).toBe('self_billing');
+      expect(proposeFromStructured(invoice({ typeCode }), 'invoice').kind).toBe('invoice');
+    }
+    expect(proposeFromStructured(invoice({ typeCode: '380' }), 'other', 'income').kind).toBe('other');
+  });
+
   it('never gives an income receipt a kind its direction does not offer (ADR-0045)', () => {
-    expect(proposeFromStructured(invoice({ creditNote: true }), 'other', 'income')).toMatchObject({ kind: 'other', patch: { kind: 'other' } });
     expect(proposeFromStructured(invoice(), 'self_billing', 'income')).toMatchObject({ kind: 'self_billing' });
     expect(proposeFromStructured(invoice(), 'invoice', 'income')).toMatchObject({ kind: 'other' });
     expect(proposeFromStructured(invoice({ creditNote: true }), 'invoice')).toMatchObject({ kind: 'credit_note' });

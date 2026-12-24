@@ -253,6 +253,7 @@ export const receiptsDe = {
   'extraction.reason.tax_summary_expected': 'Das Dokument nennt Steuersätze, eine Steuerübersicht wurde aber nicht gefunden.',
   'extraction.reason.no_tax_summary': 'Im Dokument wurde keine Steuerübersicht gefunden.',
   'extraction.reason.kind_no_keyword': 'Im Dokument steht kein Wort, das die Art des Belegs bestätigt.',
+  'extraction.reason.kind_word_in_text': 'Das Wort „Gutschrift“ steht nur im Text, nicht als Titel.',
   'extraction.reason.role_unknown': 'Zu diesem Wert fand sich im Dokument keine passende Bezeichnung.',
   'extraction.reason.role_not_checked': 'Die Stelle im Dokument konnte nicht geprüft werden.',
   'extraction.reason.sign_inferred': 'Das Vorzeichen wurde aus der Art des Belegs abgeleitet.',

@@ -105,6 +105,11 @@ export const PredictionSchema = z.strictObject({
     subject: scored(SubjectSchema).optional(),
     /** A note on the document that says what kind of supply it is, found in the text layer (never asked of the model; ADR-0057 "A tax note on the document"). Absent when none. */
     taxNote: scored(z.enum(TAX_NOTES)).optional(),
+    /**
+     * The text names a credit note ("Gutschrift", "credit note") somewhere, whatever its title says. It is no kind: on an expense an invoice may mention one. On a
+     * document about money received it means self-billing (ADR-0045 section 4), which the reader cannot decide, as it does not know the direction. Absent when not.
+     */
+    creditWord: scored(z.literal(true)).optional(),
   }),
 });
 export type Prediction = z.infer<typeof PredictionSchema>;

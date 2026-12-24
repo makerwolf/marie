@@ -35,7 +35,8 @@ Was MARIE einträgt, wenn es eine E-Rechnung findet:
   aus der Steuerkategorie der Datei: bei Reverse Charge (AE) und bei einer innergemeinschaftlichen Lieferung (K).
   Er ist mit **Bitte prüfen** markiert. Andere Kategorien ergeben keinen Steuercode.
 - Die Art **Gutschrift** bei Typ 381, einer UBL-`CreditNote` oder einem ebInterface-`CreditMemo` (und bei einer
-  Rechnung mit durchwegs negativen Beträgen, die dann positiv eingetragen werden).
+  Rechnung mit durchwegs negativen Beträgen, die dann positiv eingetragen werden). Bei einer Einnahme heißt die Art
+  **Gutschrift statt Rechnung**, auch bei Typ 389 und 261 und bei `SelfBilling` von ebInterface.
 - Den Stand **Zu prüfen**.
 
 Die Zeilen übernimmt MARIE nur, wenn die Steuerübersicht zu den Gesamtbeträgen passt; sonst steht nur der Kopf, und
@@ -365,6 +366,7 @@ Die Gründe lauten zum Beispiel: Der Betrag ist negativ, die Art ist aber keine 
 auf; die Schreibweise ist nicht gültig (Aufbau oder Prüfziffer); das Fälligkeitsdatum liegt vor dem Belegdatum;
 nicht im Text des Dokuments gefunden; im Dokument steht der Wert bei einer anderen oder bei mehreren Bezeichnungen;
 das Dokument nennt Steuersätze, aber keine Steuerübersicht; im Dokument steht kein Wort, das die Art bestätigt;
+das Wort „Gutschrift“ steht bei einer Einnahme nur im Text, nicht als Titel;
 das Vorzeichen wurde aus der Art abgeleitet. Die Marke gehört zum vorgeschlagenen Wert: Sobald Sie das Feld ändern,
 verschwindet sie. Schreiben Sie den Vorschlag zurück, kommt sie wieder. Läuft ein Lesevorgang noch, während Sie
 schon tippen, überschreibt er Ihre Eingaben nicht.
