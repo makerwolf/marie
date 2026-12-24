@@ -13,7 +13,7 @@
 import type { Prediction } from '../schema.js';
 
 /** Changes with every change of how the two readings are put together; stored with the run (together with the version of the rules). */
-export const JOINT_VERSION = 'joint-3';
+export const JOINT_VERSION = 'joint-4';
 
 /**
  * The fields of a reading by rules that make it worth keeping (ADR-0060): the same test for a reading without a model and for one next to a model that failed.
@@ -231,6 +231,9 @@ export function mergeReadings(rules: Prediction, model: Prediction): Prediction 
   // The tax note: from either (the rules' first); never compared.
   const note = taxMissed ? m['taxNote'] : hasValue(r['taxNote']) ? r['taxNote'] : m['taxNote'];
   if (note !== undefined) out['taxNote'] = note;
+
+  // The word "Gutschrift" somewhere in the text: only the rules look for it.
+  if (r['creditWord'] !== undefined) out['creditWord'] = r['creditWord'];
 
   // What only the model knows, and the name: the model's, never the rules' guess.
   for (const name of ['supplierName', 'supplierAddress', 'subject', 'lines']) if (m[name] !== undefined) out[name] = m[name];

@@ -197,6 +197,11 @@ describe('mergeReadings: the amounts are one block', () => {
       expect(out['documentKind']).toMatchObject({ value: 'invoice' });
       expect(out['documentKind']?.reasons).toContain('readers_differ');
     });
+    it('keeps the word of a credit note that the rules found, whatever the kinds are', () => {
+      const creditWord = f(true, 0.8, 'kind_keyword');
+      expect(merged({ creditWord, documentKind: f('invoice', 0.8, 'kind_keyword') }, { ...modelSame, documentKind: f('invoice', 0.8, 'kind_keyword') })['creditWord']).toEqual(creditWord);
+      expect(merged({}, modelSame)).not.toHaveProperty('creditWord');
+    });
     it('two kinds that are neither a credit note differ in the ordinary way, with the rules\' value', () => {
       const out = merged({ documentKind: f('invoice', 0.8, 'kind_keyword') }, { ...modelSame, documentKind: f('till_receipt', 0.8, 'kind_keyword') });
       expect(out['documentKind']?.value).toBe('invoice');

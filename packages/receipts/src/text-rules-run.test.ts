@@ -395,15 +395,16 @@ describe('an income receipt that is a "Gutschrift" of a customer or platform (se
   const credit = (reasons: string[]): ModelPrediction => ({
     fields: {
       documentKind: { value: 'credit_note', confidence: 0.8, reasons: ['kind_keyword'] },
+      creditWord: { value: true, confidence: 0.8, reasons: ['kind_keyword'] },
       net: { value: -10000, confidence: 0.5, reasons },
       tax: { value: -2000, confidence: 0.5, reasons },
       gross: { value: -12000, confidence: 0.5, reasons },
       taxBreakdown: { value: [{ rateBp: 2000, base: -10000, tax: -2000 }], confidence: 0.5, reasons: [...reasons, 'arithmetic_ok'] },
     },
   });
-  it('turns amounts that are negative only by convention back to positive, and keeps the kind as it was decided', () => {
+  it('turns amounts that are negative only by convention back to positive, and is of the kind self_billing', () => {
     const proposal = proposeFromPrediction(credit(['grounded', 'sign_inferred']), 'other', 'income');
-    expect(proposal.kind).toBe('other');
+    expect(proposal.kind).toBe('self_billing');
     expect(proposal.patch).toMatchObject({ netTotal: 10000, taxTotal: 2000, grossTotal: 12000 });
     expect(proposal.lines).toEqual([expect.objectContaining({ net: 10000, tax: 2000 })]);
   });

@@ -254,6 +254,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.reason.tax_summary_expected': 'The document names tax rates, but no tax summary was found.',
   'extraction.reason.no_tax_summary': 'No tax summary was found in the document.',
   'extraction.reason.kind_no_keyword': 'No word in the document confirms the kind of document.',
+  'extraction.reason.kind_word_in_text': 'The words “credit note” stand only in the text, not as the title.',
   'extraction.reason.role_unknown': 'No fitting label was found for this value in the document.',
   'extraction.reason.role_not_checked': 'The place in the document could not be checked.',
   'extraction.reason.sign_inferred': 'The sign was derived from the kind of document.',

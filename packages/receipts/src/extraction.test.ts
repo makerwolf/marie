@@ -57,12 +57,28 @@ describe('proposeFromPrediction', () => {
   it('never gives an income receipt a kind its direction does not offer (ADR-0045)', () => {
     const asked = (documentKind: 'invoice' | 'credit_note' | 'till_receipt' | 'other', direction: 'income' | 'expense') =>
       proposeFromPrediction({ fields: { documentKind: { value: documentKind } } }, 'other', direction);
-    expect(asked('credit_note', 'income')).toMatchObject({ kind: 'other', patch: { kind: 'other' } });
+    expect(asked('credit_note', 'income')).toMatchObject({ kind: 'self_billing', patch: { kind: 'self_billing' } });
     expect(asked('invoice', 'income')).toMatchObject({ kind: 'other' });
     expect(asked('other', 'income')).toMatchObject({ kind: 'other' });
     expect(asked('credit_note', 'expense')).toMatchObject({ kind: 'credit_note', patch: { kind: 'credit_note' } });
-    // no kind from the run: the receipt keeps its own (self_billing is never proposed, never removed)
+    // no kind from the run: the receipt keeps its own 
     expect(proposeFromPrediction({ fields: {} }, 'self_billing', 'income').kind).toBe('self_billing');
+  });
+
+  it('takes the word "Gutschrift" anywhere in the text as self-billing on an income receipt only', () => {
+    const creditWord = { value: true as const, confidence: 0.8, reasons: ['kind_keyword'] };
+    const named = (documentKind: 'invoice' | 'other' | undefined, direction: 'income' | 'expense') =>
+      proposeFromPrediction({ fields: { creditWord, ...(documentKind !== undefined && { documentKind: { value: documentKind, confidence: 0.3, reasons: ['kind_no_keyword'] } }) } }, direction === 'income' ? 'other' : 'invoice', direction);
+    for (const documentKind of ['invoice', 'other', undefined] as const) {
+      const proposal = named(documentKind, 'income');
+      expect(proposal).toMatchObject({ kind: 'self_billing', patch: { kind: 'self_billing' } });
+      // the mark is that of the word, not of the kind it replaced
+      expect(proposal.fields.filter((field) => field.name === 'kind')).toEqual([{ name: 'kind', value: 'self_billing', confidence: 0.8, reasons: ['kind_keyword'] }]);
+    }
+    // the word of the text was another one ("Stornorechnung"): no self-billing
+    expect(proposeFromPrediction({ fields: { documentKind: { value: 'credit_note', confidence: 0.8, reasons: ['kind_keyword'] } } }, 'other', 'income').kind).toBe('other');
+    expect(named('invoice', 'expense')).toMatchObject({ kind: 'invoice', patch: { kind: 'invoice' } });
+    expect(named(undefined, 'expense').patch).toEqual({});
   });
 
   it('takes no lines when the arithmetic of the breakdown did not pass, and says so', () => {
@@ -180,6 +196,7 @@ describe('a line from the totals (ADR-0057 section 1)', () => {
 describe('fieldLevel', () => {
   it('takes the kind with its word in the text as supported, although its rule value stays under the threshold', () => {
     expect(fieldLevel(0.8, ['kind_keyword'])).toBe('supported');
+    expect(fieldLevel(0.6, ['kind_word_in_text'])).toBe('check');
     expect(fieldLevel(0.5, ['kind_no_keyword'])).toBe('check');
     expect(fieldLevel(0.5, ['no_text_layer'])).toBe('check');
     expect(fieldLevel(0.3, ['kind_keyword', 'kind_sign_mismatch'])).toBe('doubt');

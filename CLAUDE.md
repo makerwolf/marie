@@ -1970,7 +1970,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   whose movement is also in view in the list shows twice, each with its button; invoice lines are not shown; a collective payment and an entry were
   seen in component tests only; seen in e2e screenshots, not on a real phone; the sentences were not read by the owner.
 
+- A "Gutschrift" on an income receipt is recognised (built 2026-12-24, no migration, ADR-0045 "As built (2026-12-24, a "Gutschrift" is
+  recognised)", limits there, `text-rules-11`, `joint-4`): the kind "Gutschrift statt Rechnung" is proposed, quietly for a title
+  ("Honorargutschrift" too), with "Bitte prüfen" for a mention in the text. Nothing checks for an own invoice over the same supply; never tried
+  with a real document or model; not seen by eye; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- "Gutschrift" as income (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open an income receipt that is a credit note of the customer and use "Noch einmal lesen lassen": "Art des Belegs" should be "Gutschrift statt Rechnung".
 
 - The very likely matches (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On "Bank"
   open "Beleg ansehen" in the block above the list, then "Ansehen und buchen" and "Beleg hier anzeigen". Say whether three matches in the block are

@@ -30,6 +30,8 @@ export const RULE_CONFIDENCE = {
   companyName: { confidence: 0.6, reasons: ['grounded', 'role_unknown'] },
   currency: { confidence: 0.9, reasons: ['grounded'] },
   kind: { confidence: 0.8, reasons: ['kind_keyword'] },
+  /** The word of a credit note in the running text, not as a title: it may speak of something else ("Gutschrift auf Ihr Konto"). */
+  creditWordInText: { confidence: 0.6, reasons: ['kind_word_in_text'] },
   /** The only amount of money on a recognised document, no label (ADR-0060 slice 4). */
   onlyAmount: { confidence: 0.7, reasons: ['grounded', 'only_on_document'] },
   /** What no check protects against a misread character, on recognised text: at most this sure (ADR-0060 slice 4). */

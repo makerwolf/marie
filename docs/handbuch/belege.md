@@ -600,7 +600,9 @@ mit der Art **Gutschrift** hoch.
 
 - **Art des Belegs**: **Gutschrift statt Rechnung** oder **Sonstiges Einnahmedokument** (voreingestellt; für alles
   andere über Geld, das Sie erhalten haben). **Rechnung**, **Kassabon** und **Gutschrift** gibt es bei einer Einnahme
-  nicht.
+  nicht. Steht „Gutschrift“ als Titel auf dem Dokument (auch „Honorargutschrift“ und ähnliche Wörter), schlägt MARIE
+  beim Lesen **Gutschrift statt Rechnung** vor; steht das Wort nur im Text, mit **Bitte prüfen**. Die Art passt, wenn
+  Ihr Kunde Ihre Leistung an Ihrer Stelle abrechnet. Haben Sie dafür selbst eine Rechnung gestellt, passt sie nicht.
 - Statt **Lieferant** und **UID-Nummer des Lieferanten** heißen die Felder **Aussteller** und **UID-Nummer des
   Ausstellers**.
 - **Kategorie**: nur Einnahmenkategorien. **Steuercode**: nur Codes für Einnahmen. Neben den Umsatzsteuersätzen

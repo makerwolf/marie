@@ -30,6 +30,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- **A "Gutschrift" uploaded as income was read as "Sonstiges Einnahmedokument".**
+  Its kind is now "Gutschrift statt Rechnung", also for words such as
+  "Honorargutschrift". When the word stands only in the running text, the page
+  asks for a look.
 - **"Nächster Beleg" was missing after booking a receipt from the tab
   "Bereit".** Receipts that are ready now count as well, after those in
   review and in the inbox. When no other receipt waits, the window "Gebucht"

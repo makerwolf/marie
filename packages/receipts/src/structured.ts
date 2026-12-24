@@ -15,6 +15,8 @@ export interface StructuredInvoice {
   readonly specification: string | null;
   readonly container: 'xml' | 'pdf';
   readonly creditNote: boolean;
+  /** The type of the document as the file names it (UNTDID 1001, or the document type of ebInterface); absent in a reader that does not give it. */
+  readonly typeCode?: string | null | undefined;
   readonly number: string | null;
   readonly issueDate: string | null;
   readonly currency: string | null;
@@ -80,15 +82,19 @@ const cut = (value: string | null, max: number): string | undefined => {
 
 const turn = (value: number, sign: 1 | -1): number => (value === 0 ? 0 : value * sign);
 
+/** Self-billed invoice and self-billed credit note (UNTDID 1001), and the document type of ebInterface. */
+const SELF_BILLED_TYPES: ReadonlySet<string> = new Set(['389', '261', 'SelfBilling']);
+
 /**
  * The values of a structured e-invoice as a proposal. The direction of the receipt never changes by it (ADR-0045): a kind the direction does
- * not offer (a credit note on an income receipt) becomes `other`.
+ * not offer becomes `other`. A credit note on an income receipt, and a file that calls itself self-billed, is the kind `self_billing` (section 4).
  */
 export function proposeFromStructured(invoice: StructuredInvoice, defaultKind: ReceiptKind, direction: ReceiptDirection = 'expense'): StructuredProposal {
   const { totals, vatBreakdown } = invoice;
   const negative = !invoice.creditNote && totals.gross !== null && totals.gross < 0 && !vatBreakdown.some((row) => row.basis !== null && row.basis > 0);
   const read: ReceiptKind = invoice.creditNote || negative ? 'credit_note' : defaultKind;
-  const kind: ReceiptKind = kindFitsDirection(direction, read) ? read : 'other';
+  const selfBilled = direction === 'income' && (invoice.creditNote || SELF_BILLED_TYPES.has(invoice.typeCode ?? ''));
+  const kind: ReceiptKind = selfBilled ? 'self_billing' : kindFitsDirection(direction, read) ? read : 'other';
   const sign: 1 | -1 = negative ? -1 : 1;
   const amount = (value: number | null): { readonly value: number } | undefined => (value === null ? undefined : { value: turn(value, sign) });
 
