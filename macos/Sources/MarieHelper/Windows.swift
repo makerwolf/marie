@@ -2,10 +2,12 @@ import AppKit
 import MarieHelperCore
 import SwiftUI
 
-/// The output windows, one per environment, and the settings window.
+/// The output windows, one per environment, and the settings window. While one of them is open (also minimized), the app stands in
+/// the Dock and in the app switcher; with the last one closed it is in the menu bar only.
 @MainActor
-final class WindowKeeper {
+final class WindowKeeper: NSObject, NSWindowDelegate {
     private var windows: [String: NSWindow] = [:]
+    private var open: Set<NSWindow> = []
 
     func showOutput(_ environment: MarieEnvironment, model: AppModel) {
         show("output-\(environment)", title: model.texts.outputTitle(environment), resizable: true) {
@@ -20,8 +22,17 @@ final class WindowKeeper {
     private func show(_ key: String, title: String, resizable: Bool, content: () -> some View) {
         let window = windows[key] ?? make(key, title: title, resizable: resizable, content: content())
         windows[key] = window
+        open.insert(window)
+        // Before the activation: macOS shows the app's menu only for an app that is a regular one by then.
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        open.remove(window)
+        if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
     }
 
     private func make(_ key: String, title: String, resizable: Bool, content: some View) -> NSWindow {
@@ -31,6 +42,7 @@ final class WindowKeeper {
         window.title = title
         window.styleMask = resizable ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
+        window.delegate = self
         if resizable { window.setContentSize(NSSize(width: 760, height: 480)) }
         window.center()
         // Restores the place of the last time, if there is one.
@@ -39,7 +51,7 @@ final class WindowKeeper {
     }
 }
 
-/// The menu of an app without a menu bar of its own is not seen, but its shortcuts work: copy and paste, close, quit.
+/// The app's menu: seen while a window is open, and the source of the shortcuts for copy and paste, close and quit.
 @MainActor
 enum MainMenu {
     static func make(_ texts: L10n) -> NSMenu {

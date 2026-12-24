@@ -64,6 +64,9 @@ SwiftUI's `MenuBarExtra`: that one does nothing when it is pressed through the a
 open a symbol they hide. While the symbol is hidden, the panel opens at the pointer. Its identifier "MARIE Helper" must not change: the managers
 sort it by that.
 
+While a window is open (settings, or the output of a command, also minimized) the app stands in the Dock too; the panel alone does not bring it
+there.
+
 ## Limits
 
 - SSH must work with a key (`BatchMode`): no password is asked. A host that is not yet known is refused; connect
