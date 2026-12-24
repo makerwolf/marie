@@ -618,7 +618,7 @@ mit der Art **Gutschrift** hoch.
   Nennt das Dokument die Steuer in Euro, tragen Sie sie ein. MARIE bucht den Betrag, der sich aus der eigenen
   Umrechnung ergibt, und warnt beim Buchen, wenn beide voneinander abweichen. Wechselt die Währung auf Euro,
   verschwindet das Feld und der Betrag wird gelöscht. Mehr in [fremdwaehrung.md](fremdwaehrung.md).
-- Bei **Gutschrift statt Rechnung** steht ein Hinweis: MARIE prüft nicht, ob das Dokument die Bedingungen nach
+- Bei **Gutschrift statt Rechnung** steht hinter dem **i** neben **Art des Belegs** ein Hinweis: MARIE prüft nicht, ob das Dokument die Bedingungen nach
   § 11 Abs 7 und 8 UStG erfüllt. Das liegt bei Ihnen.
 
 **Richtung ändern.** Solange der Beleg änderbar ist (nicht gebucht, ohne Buchungsentwurf, nicht abgelehnt), steht

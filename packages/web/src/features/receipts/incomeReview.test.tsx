@@ -88,7 +88,15 @@ describe('the review of an income receipt (ADR-0045)', () => {
     expect(screen.getByLabelText('Aussteller')).toHaveValue('Plattform Ltd');
     expect(screen.getByLabelText('UID-Nummer des Ausstellers')).toBeInTheDocument();
     expect(screen.queryByLabelText('Lieferant')).not.toBeInTheDocument();
-    expect(screen.getByTestId('self-billing-note')).toHaveTextContent('§ 11 Abs 7 und 8 UStG');
+    // the note stands behind the "i" of the field, and goes with the kind
+    expect(kind).toHaveAccessibleDescription(/§ 11 Abs 7 und 8 UStG/u);
+    const info = screen.getByRole('button', { name: 'Erklärung zu: Art des Belegs' });
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(info);
+    expect(document.querySelector('.info-tip-bubble')).toHaveTextContent('MARIE prüft nicht');
+    await userEvent.selectOptions(kind, 'other');
+    expect(screen.queryByRole('button', { name: 'Erklärung zu: Art des Belegs' })).not.toBeInTheDocument();
+    expect(kind).not.toHaveAccessibleDescription();
     expect(screen.getByTestId('direction-value')).toHaveTextContent('Einnahme');
   });
 
@@ -97,7 +105,7 @@ describe('the review of an income receipt (ADR-0045)', () => {
     const kind = await screen.findByLabelText('Art des Belegs');
     expect(within(kind).getAllByRole('option').map((option) => option.textContent)).toEqual(['Rechnung', 'Kassabon', 'Gutschrift', 'Sonstiger Beleg']);
     expect(screen.getByLabelText('Lieferant')).toBeInTheDocument();
-    expect(screen.queryByTestId('self-billing-note')).not.toBeInTheDocument();
+    expect(screen.queryByText(/§ 11 Abs 7 und 8 UStG/u)).not.toBeInTheDocument();
     expect(screen.getByTestId('direction-change')).toHaveTextContent('Als Einnahme behandeln');
   });
 
