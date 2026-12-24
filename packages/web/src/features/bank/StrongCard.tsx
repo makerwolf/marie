@@ -253,7 +253,7 @@ export function StrongCard({ row }: { row: StrongRow }) {
               [t('bankStrongList.openAmount'), row.openAmount === row.amount ? null : <span className="num">{money(row.openAmount, row.currency)}</span>],
               [t('bankTx.bookingDate'), date(row.bookingDate)],
               [t('bankTx.valueDate'), row.valueDate === null ? null : date(row.valueDate)],
-              [t('bankTx.counterparty'), row.counterpartyName === null ? null : <span className={styles['plain']}>{row.counterpartyName}</span>],
+              [t('bankTx.counterparty'), row.counterpartyName === null || row.counterpartyName === row.counterpartyIban ? null : <span className={styles['plain']}>{row.counterpartyName}</span>],
               [t('bankTx.iban'), row.counterpartyIban === null ? null : <span className={`mono ${styles['plain']}`}>{row.counterpartyIban}</span>],
               [t('bankTx.remittance'), row.remittance === null ? null : <span className={styles['plain']}>{row.remittance}</span>],
               [t('bankTx.endToEnd'), row.endToEndId === null ? null : <span className={`mono ${styles['plain']}`}>{row.endToEndId}</span>],
@@ -264,6 +264,16 @@ export function StrongCard({ row }: { row: StrongRow }) {
             <p>
               <ChargesLine charges={charges} currency={row.currency} credit={row.openAmount > 0} />
             </p>
+          )}
+          {row.kind !== 'entry' && (
+            <div className="stack-sm">
+              <h4 className={styles['subhead']}>{t('bankStrongList.reasons')}</h4>
+              <ul className={styles['reasons']} aria-label={t('bankSuggest.reasons')}>
+                {reasons(row).map((reason, index) => (
+                  <li key={`${index}-${reason}`}>{reason}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
         <div className={styles['matchColumn']}>
@@ -285,13 +295,6 @@ export function StrongCard({ row }: { row: StrongRow }) {
           )}
         </div>
       </div>
-      {row.kind !== 'entry' && (
-        <ul className={styles['reasons']} aria-label={t('bankSuggest.reasons')}>
-          {reasons(row).map((reason, index) => (
-            <li key={`${index}-${reason}`}>{reason}</li>
-          ))}
-        </ul>
-      )}
       {preview !== undefined && <Preview document={preview} />}
     </div>
   );

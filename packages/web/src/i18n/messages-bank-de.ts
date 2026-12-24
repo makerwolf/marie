@@ -251,6 +251,8 @@ export const bankDe = {
   'bankStrongList.result.refused': '{label}: nicht gebucht. {reason}',
   'bankStrongList.result.draftKept': '{label}: als Entwurf angelegt, nicht gebucht. {reason}',
   'bankStrongList.bulk.openOne': 'Ansehen und buchen',
+  'bankStrongList.quick.hint': 'Die Schaltfläche beim Treffer bucht sofort. Jede Buchung können Sie danach stornieren.',
+  'bankStrongList.reasons': 'Warum das passt',
   'bankStrongList.more': 'und {count, plural, one {# weitere} other {# weitere}}',
   'bankStrongList.result.linked': '{label}: verknüpft.',
   'bankStrongList.movement': 'Kontobewegung',

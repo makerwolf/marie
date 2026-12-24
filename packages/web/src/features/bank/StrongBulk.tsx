@@ -212,7 +212,7 @@ export function StrongBulk({ rows, canBook, bookOne, wide }: { rows: readonly St
             })}
           </ul>
           {rows.length > QUICK && <p className="muted">{t('bankStrongList.more', { count: rows.length - QUICK })}</p>}
-          {allowed.length > 0 && <p className="hint">{t('bankStrongList.bulk.hint')}</p>}
+          {allowed.length > 0 && <p className="hint">{t('bankStrongList.quick.hint')}</p>}
         </section>
       )}
       {message !== undefined && (

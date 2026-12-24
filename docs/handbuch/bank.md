@@ -400,7 +400,7 @@ sehr wahrscheinlich** zeigt, nach denselben Regeln.
 Bewegung (Datum, Gegenpartei, Betrag und höchstens zwei Zeilen Buchungstext; ein Klick auf den Namen öffnet sie),
 daneben der Beleg, die Rechnung oder die Buchung mit dem ersten Grund und einem Link dorthin (**Beleg ansehen**,
 **Rechnung ansehen**, **Buchung ansehen**; bei einer Sammelzahlung ist jede Nummer ein Link). **Zuordnen und buchen**
-bucht wie die Schaltfläche in der Zeile; danach verschwindet der Treffer, und darunter steht „… zugeordnet und
+bucht sofort, wie die Schaltfläche in der Zeile; danach verschwindet der Treffer, und darunter steht „… zugeordnet und
 gebucht.“ Sind es mehr als drei, steht dort „und n weitere“.
 
 ### Alle ansehen und buchen
@@ -414,7 +414,7 @@ einer Karte je Treffer:
   Umsatzsteuer und die Positionen mit Kategorie, Steuercode und Betrag, damit Sie sehen, was gebucht wird. Bei einer
   **Rechnung** stehen Kunde, Nummer, Datum, Fälligkeit, Gesamtbetrag, offener Betrag und Titel da, bei einer
   Sammelzahlung jedes Dokument, bei **Schon gebucht** die Angaben der Buchung.
-- Darunter **alle** Gründe, warum MARIE zuordnet.
+- **Warum das passt:** alle Gründe, aus denen MARIE die beiden zuordnet.
 - **Beleg hier anzeigen** zeigt die Datei in der Karte (bei mehreren Dateien mit einer Auswahl); **Beleg ausblenden**
   schließt sie wieder. Erst der Klick lädt die Datei, und jedes Öffnen steht im Zugriffsprotokoll. Ohne das Recht,
   Dateien zu lesen, fehlt die Schaltfläche.

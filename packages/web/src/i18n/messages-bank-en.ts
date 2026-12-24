@@ -253,6 +253,8 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankStrongList.result.refused': '{label}: not posted. {reason}',
   'bankStrongList.result.draftKept': '{label}: made as a draft, not posted. {reason}',
   'bankStrongList.bulk.openOne': 'Review and post',
+  'bankStrongList.quick.hint': 'The button at a match posts at once. You can reverse every booking afterwards.',
+  'bankStrongList.reasons': 'Why it fits',
   'bankStrongList.more': 'and {count, plural, one {# more} other {# more}}',
   'bankStrongList.result.linked': '{label}: linked.',
   'bankStrongList.movement': 'Transaction',
