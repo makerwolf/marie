@@ -1963,7 +1963,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   cause, not a proven one. The other lists keep 72rem (the owner, 2026-12-24: only the bank page). Seen in screenshots with invented movements (German, light, 1280 to 2560 px, phone), not
   with proposals beside the rows on a wide window.
 
+- The very likely matches shown whole (built 2026-12-24, no migration, ADR-0020 "As built (2026-12-24): the very likely matches shown whole", limits
+  there): the block above the bank list shows the first three matches with the bank's text, a link to the document and "Zuordnen und buchen" (posts
+  at once); the dialog has a card per match with the whole movement, the receipt and its lines, every reason, the file on request and links in a
+  new tab (`StrongBulk.tsx`, `StrongCard.tsx`). `bank_transaction.strong_proposals` gives the movement's text, IBAN, value date and references. A match
+  whose movement is also in view in the list shows twice, each with its button; invoice lines are not shown; a collective payment and an entry were
+  seen in component tests only; seen in e2e screenshots, not on a real phone; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- The very likely matches (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On "Bank"
+  open "Beleg ansehen" in the block above the list, then "Ansehen und buchen" and "Beleg hier anzeigen". Say whether three matches in the block are
+  right, and whether the match in the list row is still needed beside it.
 
 - The bank list over the whole width (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Look at "Bank" with a wide window, then open a movement (the list gives way to it). If the page still jumps to
