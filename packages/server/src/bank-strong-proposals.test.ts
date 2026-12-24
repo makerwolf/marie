@@ -117,6 +117,16 @@ describe('bank_transaction.strong_proposals (in memory, Austrian module)', () =>
     expect((await strong()).proposals).toEqual([]);
   });
 
+  it('gives the whole movement with every proposal, null where the bank gave nothing', async () => {
+    await readyReceipt();
+    await readyReceipt({ documentNumber: 'ER-2026-99' });
+    await one({ amount: -120_00, bookingDate: '2026-05-13', valueDate: '2026-05-12', remittance: 'Zahlung ER-2026-77', counterpartyName: 'Papier Müller GmbH', counterpartyIban: 'AT611904300234573201', endToEndId: 'E2E-1', bankReference: 'REF-1' });
+    await one({ amount: -120_00, bookingDate: '2026-05-14', remittance: 'Zahlung ER-2026-99' });
+    const [full, bare] = (await strong()).proposals.sort((a, b) => a.bookingDate.localeCompare(b.bookingDate));
+    expect(full).toMatchObject({ amount: -120_00, valueDate: '2026-05-12', counterpartyIban: 'AT611904300234573201', remittance: 'Zahlung ER-2026-77', endToEndId: 'E2E-1', bankReference: 'REF-1' });
+    expect(bare).toMatchObject({ amount: -120_00, valueDate: null, counterpartyIban: null, endToEndId: null, bankReference: null });
+  });
+
   it('proposes an entry that is booked already, and it beats the document of the same number', async () => {
     const receiptId = await readyReceipt();
     const entry = await bookEarly(receiptId);

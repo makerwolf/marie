@@ -30,6 +30,13 @@ const common = {
   /** What no link covers yet, signed like the transaction. */
   openAmount: minor,
   currency: z.string(),
+  /** The movement as the bank wrote it, as bank_transaction.get gives it. */
+  amount: minor,
+  valueDate: isoDate.nullable(),
+  counterpartyIban: z.string().nullable(),
+  remittance: z.string().nullable(),
+  endToEndId: z.string().nullable(),
+  bankReference: z.string().nullable(),
   /** As the list shows it: the name, else the IBAN, else null. */
   counterpartyName: z.string().nullable(),
   /** The rule of clear proposals holds (ADR-0020, amendment of 2026-12-20): a document found by its number and amount, alone, in the base currency, the movement untouched. Only a `document` can be clear. */
@@ -101,6 +108,12 @@ export async function computeStrongProposals(
       bookingDate: transaction.bookingDate,
       openAmount,
       currency: transaction.currency,
+      amount: transaction.amount,
+      valueDate: transaction.valueDate,
+      counterpartyIban: transaction.counterpartyIban,
+      remittance: transaction.remittance,
+      endToEndId: transaction.endToEndId,
+      bankReference: transaction.bankReference,
       counterpartyName: transaction.counterpartyName !== null && transaction.counterpartyName !== '' ? transaction.counterpartyName : transaction.counterpartyIban,
     };
     if (winner === 'entry' && entry !== undefined) {
@@ -157,6 +170,7 @@ export function registerBankStrongProposalCommands(registry: CommandRegistry, co
       description:
         'The open bank transactions that have ONE very likely proposal, each with it (ADR-0020): `kind` document (the `strong` suggestion of bank_transaction.suggest: `suggestion`), ' +
         'settlement (the `strong` proposal of bank_transaction.suggest_settlement, a collective payment: `settlement`) or entry (the `strong` entry of bank_transaction.suggest_entries, booked already: `entry`). ' +
+        'Each proposal also holds the movement: `bookingDate`, `valueDate`, `amount`, `openAmount`, `currency`, `counterpartyName`, `counterpartyIban`, `remittance`, `endToEndId`, `bankReference`. ' +
         'The same rules as those three commands; the entry beats the others when it fits at least as well, then the collective payment beats the single document. ' +
         'Left out: a transaction with a `taxOffice`, `privateProposal` or `seriesProposal` (they have their own commands), and every transaction whose document or entry is also the proposal of another transaction (ambiguous). ' +
         'A kind of proposal is left out silently when the caller lacks its scope: invoices need invoices:read, receipts receipts:read, entries ledger:read. ' +

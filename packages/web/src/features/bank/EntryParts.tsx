@@ -13,10 +13,13 @@ export function entryLabel(entry: EntrySuggestion, t: Translator['t']): string {
  * What an entry that is booked already is, for the card and the rows: number or draft, date, description (plain text), the documents it
  * belongs to with links, what is free on the bank account, and the reasons the server found.
  */
-export function EntryFacts({ entry, transaction }: { entry: EntrySuggestion; transaction: Transaction }) {
+export function EntryFacts({ entry, transaction, newTab = false }: { entry: EntrySuggestion; transaction: Pick<Transaction, 'currency' | 'openAmount'>; newTab?: boolean }) {
   const i18n = useI18n();
   const { t, money, date } = i18n;
   const sourceKey = `journal.source.${entry.sourceType}`;
+  // In a dialog the links open a new tab, so that what was chosen there is not lost.
+  const tab = newTab ? ({ target: '_blank', rel: 'noopener' } as const) : {};
+  const suffix = newTab ? ` ${t('bankStrongList.newTab.suffix')}` : '';
   return (
     <div className="stack-sm">
       <p className="cluster">
@@ -33,12 +36,14 @@ export function EntryFacts({ entry, transaction }: { entry: EntrySuggestion; tra
           {entry.documents.map((document) => (
             <li key={`${document.kind}-${document.id}`}>
               {document.kind === 'invoice' ? (
-                <Link to="/invoices/$invoiceId" params={{ invoiceId: document.id }}>
+                <Link to="/invoices/$invoiceId" params={{ invoiceId: document.id }} {...tab}>
                   {t('bankTx.link.invoice', { number: document.number ?? '' })}
+                  {suffix}
                 </Link>
               ) : (
-                <Link to="/receipts/$receiptId" params={{ receiptId: document.id }}>
+                <Link to="/receipts/$receiptId" params={{ receiptId: document.id }} {...tab}>
                   {document.number === null ? t('settle.doc.receiptNoNumber') : t('settle.doc.receipt', { number: document.number })}
+                  {suffix}
                 </Link>
               )}
               {document.name !== null && document.name !== '' && <span className={styles['plain']}> · {document.name}</span>}
@@ -59,8 +64,8 @@ export function EntryFacts({ entry, transaction }: { entry: EntrySuggestion; tra
       )}
       <EntryLinkNote entry={entry} transaction={transaction} />
       <p>
-        <Link to="/journal/$entryId" params={{ entryId: entry.entryId }} data-testid="entry-open">
-          {t('bankEntry.open')}
+        <Link to="/journal/$entryId" params={{ entryId: entry.entryId }} data-testid="entry-open" {...tab}>
+          {newTab ? t('bankStrongList.newTab.entry') : t('bankEntry.open')}
         </Link>
       </p>
     </div>
@@ -68,7 +73,7 @@ export function EntryFacts({ entry, transaction }: { entry: EntrySuggestion; tra
 }
 
 /** What the link will cover, when that is not the whole of both: a smaller entry leaves some of the movement open, a larger one keeps a rest. */
-export function EntryLinkNote({ entry, transaction }: { entry: EntrySuggestion; transaction: Transaction }) {
+export function EntryLinkNote({ entry, transaction }: { entry: EntrySuggestion; transaction: Pick<Transaction, 'currency' | 'openAmount'> }) {
   const { t, money } = useI18n();
   const open = Math.abs(transaction.openAmount);
   const link = Math.abs(entry.linkAmount);

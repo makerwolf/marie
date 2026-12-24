@@ -394,11 +394,36 @@ sehr wahrscheinlich** zeigt, nach denselben Regeln.
   Beleg auch zu einer anderen Bewegung passt, eine mit Vorschlag für Finanzamt, Privatkonto oder wiederkehrenden Beleg.
   Sie öffnen Sie wie bisher.
 
-Über der Liste steht, wie viele Bewegungen so einen Treffer haben. **Alle ansehen und buchen** öffnet eine Liste mit
-Datum, Gegenpartei, Betrag und Treffer; alle Haken sind gesetzt, nehmen Sie heraus, was Sie lieber selbst ansehen.
-**n zuordnen und buchen** arbeitet sie nacheinander ab und zeigt je Bewegung, ob sie gebucht wurde oder warum nicht.
-Gebucht wird nichts ohne Ihren Klick, und jede Buchung können Sie danach mit **Stornieren** zurücknehmen
-([journal.md](journal.md)). Betrachtet werden die neuesten 200 offenen Bewegungen des Bankkontos.
+### Der Block über der Liste
+
+Über der Liste steht, wie viele Bewegungen so einen Treffer haben, und darunter stehen die ersten drei: links die
+Bewegung (Datum, Gegenpartei, Betrag und höchstens zwei Zeilen Buchungstext; ein Klick auf den Namen öffnet sie),
+daneben der Beleg, die Rechnung oder die Buchung mit dem ersten Grund und einem Link dorthin (**Beleg ansehen**,
+**Rechnung ansehen**, **Buchung ansehen**; bei einer Sammelzahlung ist jede Nummer ein Link). **Zuordnen und buchen**
+bucht wie die Schaltfläche in der Zeile; danach verschwindet der Treffer, und darunter steht „… zugeordnet und
+gebucht.“ Sind es mehr als drei, steht dort „und n weitere“.
+
+### Alle ansehen und buchen
+
+Die Schaltfläche oben im Block (bei einem einzigen Treffer heißt sie **Ansehen und buchen**) öffnet ein Fenster mit
+einer Karte je Treffer:
+
+- **Kontobewegung:** Betrag (und was noch offen ist, falls abweichend), Buchungsdatum, Valuta, Gegenpartei, IBAN, der
+  ganze Buchungstext, Ende-zu-Ende-Referenz, Bankreferenz und die Spesen, die die Bank im Text nennt.
+- **Beleg:** Lieferant (bei einer Einnahme Kunde), Nummer, Belegdatum, Leistungszeitraum, Fälligkeit, Brutto, Netto,
+  Umsatzsteuer und die Positionen mit Kategorie, Steuercode und Betrag, damit Sie sehen, was gebucht wird. Bei einer
+  **Rechnung** stehen Kunde, Nummer, Datum, Fälligkeit, Gesamtbetrag, offener Betrag und Titel da, bei einer
+  Sammelzahlung jedes Dokument, bei **Schon gebucht** die Angaben der Buchung.
+- Darunter **alle** Gründe, warum MARIE zuordnet.
+- **Beleg hier anzeigen** zeigt die Datei in der Karte (bei mehreren Dateien mit einer Auswahl); **Beleg ausblenden**
+  schließt sie wieder. Erst der Klick lädt die Datei, und jedes Öffnen steht im Zugriffsprotokoll. Ohne das Recht,
+  Dateien zu lesen, fehlt die Schaltfläche.
+- **Beleg in neuem Tab öffnen** führt zur Seite des Belegs, ohne dass Ihre Auswahl im Fenster verloren geht.
+
+Alle Haken sind gesetzt; nehmen Sie heraus, was Sie lieber selbst ansehen. **n zuordnen und buchen** arbeitet die
+übrigen nacheinander ab und zeigt je Bewegung, ob sie gebucht wurde oder warum nicht. Gebucht wird nichts ohne Ihren
+Klick, und jede Buchung können Sie danach mit **Stornieren** zurücknehmen ([journal.md](journal.md)). Betrachtet werden
+die neuesten 200 offenen Bewegungen des Bankkontos.
 
 ## Eindeutige Zuordnungen automatisch buchen
 
