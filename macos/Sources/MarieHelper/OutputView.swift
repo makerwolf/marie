@@ -35,7 +35,6 @@ struct OutputView: View {
             LogTextView(text: run?.buffer.text ?? "")
         }
         .frame(minWidth: 480, minHeight: 280)
-        .navigationTitle(model.texts.outputTitle(environment))
     }
 }
 

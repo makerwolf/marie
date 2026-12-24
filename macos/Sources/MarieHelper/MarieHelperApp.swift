@@ -4,9 +4,20 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: StatusItemController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let model = AppModel.shared
+        NSApp.mainMenu = MainMenu.make(model.texts)
+        let statusItem = StatusItemController(model: model)
+        model.closePanel = { [weak statusItem] in statusItem?.closePanel() }
+        self.statusItem = statusItem
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let model = AppModel.shared
         if model.anyBusy {
+            model.closePanel()
             let alert = NSAlert()
             alert.messageText = model.texts.quitTitle
             alert.informativeText = model.texts.quitText
@@ -37,44 +48,19 @@ enum Main {
             }
             return
         }
-        MarieHelperApp.main()
-    }
-}
-
-struct MarieHelperApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    private let model = AppModel.shared
-
-    var body: some Scene {
-        // The menu bar item is the first scene, so no window opens at launch.
-        MenuBarExtra {
-            PanelView(model: model)
-        } label: {
-            MenuBarIcon(busy: model.anyBusy)
+        MainActor.assumeIsolated {
+            let app = NSApplication.shared
+            let delegate = AppDelegate()
+            app.delegate = delegate
+            app.setActivationPolicy(.accessory)
+            // `run` ends with the process; the application holds its delegate weakly.
+            withExtendedLifetime(delegate) { app.run() }
         }
-        .menuBarExtraStyle(.window)
-
-        WindowGroup("MARIE Helper", id: "output", for: MarieEnvironment.self) { $environment in
-            if let environment { OutputView(model: model, environment: environment) }
-        }
-        .defaultSize(width: 760, height: 480)
-
-        Window(model.texts.settingsTitle, id: "settings") {
-            SettingsView(model: model)
-        }
-        .windowResizability(.contentSize)
     }
 }
 
 /// MARIE's mark without its square, as a template image: the M over a line. While a command runs the line is three dots.
-struct MenuBarIcon: View {
-    let busy: Bool
-
-    var body: some View {
-        Image(nsImage: Self.image(busy: busy))
-            .accessibilityLabel("MARIE Helper")
-    }
-
+enum MenuBarIcon {
     /// 15 points: at 18 the mark stood larger than its neighbours in the menu bar.
     static func image(busy: Bool, height: CGFloat = 15) -> NSImage {
         // The strokes span 17...47 by 17...51 of the mark's 64 units; here they fill the height with room for the round ends.

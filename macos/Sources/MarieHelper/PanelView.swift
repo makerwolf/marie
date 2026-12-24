@@ -4,7 +4,6 @@ import SwiftUI
 
 struct PanelView: View {
     let model: AppModel
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -16,10 +15,6 @@ struct PanelView: View {
         .padding(12)
         .frame(width: 348)
         .background(Theme.bg)
-        .onAppear {
-            model.openWindow = openWindow
-            model.refreshHealth()
-        }
     }
 
     private var header: some View {

@@ -57,6 +57,13 @@ swift build && "$(swift build --show-bin-path)/MarieHelper" --snapshot /tmp/mari
 The app icon is the mark too. `build-app.sh` lets the program draw it (`MarieHelper --iconset <folder.iconset>`, `AppIcon.swift`), so no picture
 lies in the repository. Menu bar managers such as Thaw show the app icon for a hidden symbol they have no picture of.
 
+## The symbol in the menu bar
+
+A click opens the panel, a right click a short menu (open, settings, quit). The symbol is an `NSStatusItem` of its own (`StatusItem.swift`), not
+SwiftUI's `MenuBarExtra`: that one does nothing when it is pressed through the accessibility interface, which is how menu bar managers such as Thaw
+open a symbol they hide. While the symbol is hidden, the panel opens at the pointer. Its identifier "MARIE Helper" must not change: the managers
+sort it by that.
+
 ## Limits
 
 - SSH must work with a key (`BatchMode`): no password is asked. A host that is not yet known is refused; connect
