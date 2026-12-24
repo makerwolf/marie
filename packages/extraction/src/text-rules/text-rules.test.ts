@@ -766,8 +766,27 @@ describe('recognised text of a scan or photo (ADR-0060 slice 4)', () => {
     for (const line of ['Rechnung', 'Stornorechnung', 'Rechnungskorrektur']) expect(read([line, 'Gesamtbetrag  100,00']), line).not.toHaveProperty('creditWord');
   });
 
+  it('reads a letter-spaced title, with one or two spaces between the letters', () => {
+    const title = { value: true, confidence: 0.8, reasons: ['kind_keyword'] };
+    for (const line of ['H O N O R A R G U T S C H R I F T gem. § 11 (7) UStG 1994', 'H O N O R A R G U T S C H R I F T', 'G  U  T  S  C  H  R  I  F  T', 'I H R E  G U T S C H R I F T']) {
+      const f = read(['Muster Zeitung', line, 'Gesamtbetrag  100,00']);
+      expect(f.creditWord, line).toEqual(line.startsWith('I') ? { value: true, confidence: 0.6, reasons: ['kind_word_in_text'] } : title);
+    }
+    expect(read(['Muster Handel', 'R E C H N U N G', 'Gesamtbetrag  100,00'])).toMatchObject({ documentKind: { value: 'invoice' } });
+    expect(read(['Muster Handel', 'G U T S C H R I F T', 'Gesamtbetrag  100,00'])).toMatchObject({ documentKind: { value: 'credit_note' }, gross: { value: -10000 } });
+    // single letters that are no word
+    expect(read(['Rechnung', 'Größe  A B C D E', 'Gesamtbetrag  100,00'])).not.toHaveProperty('creditWord');
+  });
+
+  it('takes the provision of a credit note in place of an invoice as its name, unless the sentence denies it', () => {
+    const word = (line: string) => read(['Muster Zeitung', 'Honorarabrechnung', 'Gesamtbetrag  100,00', line]).creditWord?.confidence;
+    for (const line of ['gem. § 11 (7) UStG 1994', 'gemäß § 11 Abs. 7 und 8 UStG', 'nach §11 Abs 8 UStG 1994', 'laut § 11 Absatz 7 UStG']) expect(word(line), line).toBe(0.8);
+    expect(word('Dies ist keine Abrechnung im Sinne des § 11 Abs 7 UStG')).toBe(0.6);
+    for (const line of ['§ 11 Abs 1 Z 3 UStG', '§ 117 UStG', '§ 11 Abs 12 UStG', '§ 11 (7) EStG']) expect(word(line), line).toBeUndefined();
+  });
+
   it('has its own version', () => {
-    expect(TEXT_RULES_VERSION).toBe('text-rules-11');
+    expect(TEXT_RULES_VERSION).toBe('text-rules-12');
   });
 });
 

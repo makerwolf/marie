@@ -32,7 +32,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 - **A "Gutschrift" uploaded as income was read as "Sonstiges Einnahmedokument".**
   Its kind is now "Gutschrift statt Rechnung", also for words such as
-  "Honorargutschrift". When the word stands only in the running text, the page
+  "Honorargutschrift", for a letter-spaced title and for a reference to
+  § 11 (7) UStG. When the word stands only in the running text, the page
   asks for a look.
 - **"Nächster Beleg" was missing after booking a receipt from the tab
   "Bereit".** Receipts that are ready now count as well, after those in

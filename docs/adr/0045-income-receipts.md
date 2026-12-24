@@ -475,12 +475,16 @@ Reported by the owner: a reading never proposed `self_billing`; a credit note on
 - A structured e-invoice that is a credit note, or that calls itself self-billed (type 389 or 261, `SelfBilling` of ebInterface), is `self_billing`.
 - A cancellation or correction without such a word ("Stornorechnung") stays `other`. An expense is read as before.
 
+- Since `text-rules-12` (the same day, found on a real title the owner showed): a letter-spaced title ("G U T S C H R I F T") is read as one word, for
+  the kind only (invoice and credit note titles of expenses too), and the provision itself ("gem. § 11 (7) UStG 1994", Abs 7 or 8) counts like the
+  title, wherever it stands; in a line that says "kein" or "nicht" it only asks for a look.
+
 The kind is a proposal by a word. It does not say that the conditions of § 11 Abs 8 UStG hold (section 4), and it does not see whether the person wrote
 an invoice of their own for the same supply; the document is then no `self_billing`.
 
 Limits: a line among the first twelve that begins with "Gutschrift auf Ihr Konto" counts as a title; a document with both "Rechnung" and
-"Gutschrift" as titles gets the kind, but the rules state no amounts (ADR-0060); receipts read before keep their kind until read again; tried with
-invented texts only, no real document and no real model; the benchmark was not run again.
+"Gutschrift" as titles gets the kind, but the rules state no amounts (ADR-0060); receipts read before keep their kind until read again; labels and names
+printed letter-spaced are not read; tried with invented texts and PDFs only, no real document and no real model; the benchmark was not run again.
 
 ## Alternatives considered
 
