@@ -208,7 +208,7 @@ export function ReviewFields({
     const info = marks[name];
     return { mark: info === undefined ? undefined : <FieldMark info={info} />, info: fieldInfo(info, help, t) };
   };
-  const kindProposal = proposal('kind');
+  const kindProposal = proposal('kind', form.header.kind === 'self_billing' ? t('review.selfBilling.note') : undefined);
   const statedTotals = statedTotalsOf(receipt);
 
   // --- the server's calculation -------------------------------------------------------------------------------------
@@ -453,6 +453,7 @@ export function ReviewFields({
   };
 
   const kindId = useId();
+  const kindDescribedBy = [kindProposal.mark !== undefined && `${kindId}-mark`, kindProposal.info !== undefined && `${kindId}-info`].filter(Boolean).join(' ');
   const formId = useId();
   const header = form.header;
   const fieldError = (name: string): string | undefined => errors[name];
@@ -481,18 +482,13 @@ export function ReviewFields({
         <div className={styles['grid']}>
           <div className="field">
             <FieldHead htmlFor={kindId} label={t('review.kind')} {...kindProposal} infoId={`${kindId}-info`} markId={`${kindId}-mark`} />
-            <select id={kindId} className="select" {...(kindProposal.mark !== undefined && { 'aria-describedby': kindProposal.info === undefined ? `${kindId}-mark` : `${kindId}-mark ${kindId}-info` })} value={header.kind} onChange={(event) => setHeader({ kind: event.target.value as Kind })}>
+            <select id={kindId} className="select" {...(kindDescribedBy !== '' && { 'aria-describedby': kindDescribedBy })} value={header.kind} onChange={(event) => setHeader({ kind: event.target.value as Kind })}>
               {KINDS_BY_DIRECTION[receipt.direction].map((kind) => (
                 <option key={kind} value={kind}>
                   {t(income && kind === 'other' ? 'kind.other.income' : `kind.${kind}`)}
                 </option>
               ))}
             </select>
-            {header.kind === 'self_billing' && (
-              <div className="hint" data-testid="self-billing-note">
-                {t('review.selfBilling.note')}
-              </div>
-            )}
           </div>
           <TextField label={t(income ? 'review.issuer' : 'review.supplier')} {...proposal('supplierName')} value={header.supplierName} onChange={(event) => setHeader({ supplierName: event.target.value })} error={fieldError('supplierName')} hint={fieldWarning('supplierName')} autoComplete="off" name="supplierName" />
           <TextField label={t(income ? 'review.issuerVatId' : 'review.supplierVatId')} {...proposal('supplierVatId')} value={header.supplierVatId} onChange={(event) => setHeader({ supplierVatId: event.target.value })} error={fieldError('supplierVatId')} autoComplete="off" spellCheck={false} name="supplierVatId" />

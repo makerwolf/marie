@@ -684,7 +684,11 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   await expect(fields.getByLabel('Aussteller', { exact: true })).toBeVisible();
   await expect(fields.getByLabel('Lieferant', { exact: true })).toHaveCount(0);
   await fields.getByLabel('Art des Belegs').selectOption({ label: 'Gutschrift statt Rechnung' });
-  await expect(page.getByTestId('self-billing-note')).toContainText('§ 11 Abs 7 und 8 UStG');
+  const kindInfo = page.getByRole('button', { name: 'Erklärung zu: Art des Belegs' });
+  await kindInfo.click();
+  await expect(page.locator('.info-tip-bubble')).toContainText('§ 11 Abs 7 und 8 UStG');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.info-tip-bubble')).toHaveCount(0);
   await fields.getByLabel('Aussteller', { exact: true }).fill('Plattform Ltd');
   await fields.getByLabel('Belegnummer').fill('GS-2026-7');
   await fields.getByLabel('Belegdatum').fill('10.4.2026');
@@ -709,7 +713,7 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   await page.reload();
   await expect(page.getByRole('tab', { name: 'Felder' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('direction-value')).toHaveText('Einnahme');
-  await expect(page.getByTestId('self-billing-note')).toBeVisible();
+  await expect(kindInfo).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await captureScreen(page, 'phone-35-income-review');
   await page.setViewportSize({ width: 1280, height: 800 });
