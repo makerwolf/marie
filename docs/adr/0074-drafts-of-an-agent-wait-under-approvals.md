@@ -80,3 +80,25 @@ journal and the bank's "Vorbereitet (Entwurf)".
 
 Drafts of invoices and estimates made by an agent; approving several at once
 (the owner's decision of 2026-12-25).
+
+## As built (2026-12-26)
+
+- `packages/server/src/agent-drafts.ts` lists the drafts beside the requests
+  (`GET /api/pending-actions`) and decides them
+  (`POST /api/agent-drafts/<entry>/approve|decline`). The command layer knows
+  no journal: a command says what declining it also runs (`onDecline`) and
+  which waiting request a person closes by running it (`closesRequest`).
+- `journal_entry` stores `created_by_actor_type` and `created_by_grant_id`,
+  set by the database and frozen with the maker's id.
+- `receipt.list` takes `bookingDraft`; the tab's address is
+  `status=drafted`. The status of the receipt itself stays `ready`.
+- The page of a receipt with a draft says "Entwurf", and the document search
+  of the bank page no longer offers such a receipt.
+
+Limits: an agent that sends `journal.post` twice for one entry has two
+requests, and approving one leaves the other, which can only be declined; an
+agent that discards its own draft leaves its request in the same way;
+declining a posting of an agent's draft needs `ledger:write` of the person;
+the overview counts a draft of an agent under "Buchungsentwürfe im Journal"
+and under the approvals; the checklist of the year close still counts a
+receipt with a draft as ready.

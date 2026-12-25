@@ -85,7 +85,8 @@ declining told the agent nothing.
   (only on a rejected action).
 
 Limits: there is no way to approve several at once (the owner's decision);
-the draft of a declined posting stays until someone discards it; the agent
+the draft of a declined posting stays until someone discards it (until
+[ADR-0074](0074-drafts-of-an-agent-wait-under-approvals.md)); the agent
 is not told of a decision, it has to ask; a grant sees nothing of what an
 earlier grant of the same program sent; `approval.status` gives no reason
 for the four commands with a field of their own; the note is lost when the

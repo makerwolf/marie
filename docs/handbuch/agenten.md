@@ -149,7 +149,8 @@ Dort stehen zwei Arten von Karten:
 
 Zu sehen sind die Entwürfe der Zugänge, die Sie selbst erteilt haben, auch wenn ein Zugang inzwischen beendet ist.
 Buchungsentwürfe, die eine Person angelegt hat, stehen nicht hier. Ein älterer Entwurf, bei dem sich nicht mehr
-feststellen lässt, von welchem Zugang er stammt, steht nur im Journal.
+feststellen lässt, von welchem Zugang er stammt, steht nur im Journal und,
+wenn er zu einem Beleg gehört, bei den Belegen unter **Entwurf**.
 
 ### Ein Vorhaben freigeben oder ablehnen
 
@@ -194,8 +195,7 @@ Tastatur: mit Tab oder den Pfeiltasten zu einer Karte, `a` gibt sie frei, `d` ö
 Tippen in einem Feld und nicht in einer geöffneten Datei). Im Feld lehnt `Strg` oder `Cmd` mit `Enter` ab, `Esc` bricht
 ab. Nach einer Entscheidung springt der Fokus zur nächsten Karte.
 
-Wenn die Freigabe an einer Geschäftsregel scheitert (zum Beispiel ist der Zeitraum schon eingereicht, oder die
-Buchung wurde inzwischen von Ihnen gebucht), bleibt das Vorhaben offen und die Regel steht in Worten bei der Karte:
+Wenn die Freigabe an einer Geschäftsregel scheitert (zum Beispiel ist der Zeitraum schon eingereicht), bleibt das Vorhaben offen und die Regel steht in Worten bei der Karte:
 "Die Freigabe konnte nicht ausgeführt werden und bleibt offen. Sie können es später erneut versuchen oder sie
 ablehnen." Wurde es inzwischen anderswo entschieden, sagt das die Seite und aktualisiert die Liste.
 
