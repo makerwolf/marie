@@ -7,12 +7,12 @@
  *   /oauth/*          the authorization server         /.well-known/oauth-*         discovery
  *   everything else   the web build (if configured)
  */
-import { createAuthorizationServer, scopeCatalog, type AuthorizationServer, type StaticClient } from '@marie/auth-server';
+import { createAuthorizationServer, scopeCatalog, type AuthorizationServer, type GrantResolver, type StaticClient } from '@marie/auth-server';
 import { CommandExecutor, DOCUMENT_AVAILABLE_HOOK, HUMAN_ONLY_SCOPES } from '@marie/core';
 import { documentAvailableHook } from '@marie/bank';
 import { OWED_TAX_PORT } from '@marie/ledger';
 import { owedTaxPort } from '@marie/receipts';
-import { PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, sweepOAuthRecords, type createDatabase } from '@marie/db';
+import { PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
@@ -201,6 +201,8 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
 
   let connection: AgentConnectionInfo | undefined;
   const transport = { trustedProxies: options.trustedProxies ?? 0, publicOrigin: options.publicOrigin };
+  // Late-bound like `connection`: the authorization side is made after the API handler.
+  let grantResolver: GrantResolver | undefined;
   const api = createApiHandler({
     db: options.db,
     registry,
@@ -229,6 +231,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     maxFileBytes,
     importDrafts,
     agentConnection: () => connection,
+    agentGrants: () => grantResolver,
     onCommandError: (report) => log(formatCommandError(report)),
     log,
   });
@@ -267,6 +270,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const roles = roleScopes(registry);
   const grantTtlSeconds = agents.grantTtlSeconds ?? 90 * DAY;
   const { login, resolveGrant } = createAgentLogin({ db: options.db, auth, roles, transport, grantTtlSeconds });
+  grantResolver = resolveGrant;
   const client: StaticClient = {
     clientId: agents.clientId ?? 'marie-local-agent',
     clientName: agents.clientName ?? 'Local agent',
@@ -342,6 +346,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   // Housekeeping: expired authorization records, and the signing key schedule (a new key signs after the next start).
   const timers = [
     setInterval(() => void sweepOAuthRecords(options.db, clock()).catch((error: unknown) => log(`[oauth] sweep failed: ${String(error)}`)), 3_600_000),
+    setInterval(() => void sweepAgentUploads(options.db, clock()).catch((error: unknown) => log(`[agent-uploads] sweep failed: ${String(error)}`)), 3_600_000),
     setInterval(
       () =>
         void ensureSigningKeys(options.db, options.secrets, clock(), agents.keyRotationDays === undefined ? {} : { rotationDays: agents.keyRotationDays })

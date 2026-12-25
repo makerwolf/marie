@@ -6,6 +6,7 @@
  * cross-site rule, then routing, then authentication where the route needs it, then the body (bounded), then the work.
  * An unauthenticated caller never makes the server read a large body.
  */
+import type { GrantResolver } from '@marie/auth-server';
 import { CommandExecutor, DomainError, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry, type PendingAction } from '@marie/core';
 import { FileError, base64Length, decodeBase64, readFileStream, sniffMimeType } from '@marie/files';
 import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/db';
@@ -26,6 +27,7 @@ import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupArchiveService } from './backup-archive-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
 import type { UpdateService } from '../update/update-service.js';
+import { handleAgentUpload } from './agent-uploads.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
 import { ClientGoneError, writeChunk } from './stream-write.js';
@@ -70,6 +72,8 @@ export interface ApiOptions {
   readonly importDrafts?: ImportDraftService | undefined;
   /** How an agent connects (MCP address, authorization server, client id); read per request, because the port is known late. */
   readonly agentConnection?: (() => AgentConnectionInfo | undefined) | undefined;
+  /** Whether an agent's grant still holds, for the upload addresses (ADR-0073); read per request, because it is made later. */
+  readonly agentGrants?: (() => GrantResolver | undefined) | undefined;
   /** The backup key of the installation (ADR-0034); absent: its routes answer 404. */
   readonly backupKeys?: BackupKeyService | undefined;
   /** Backups started and downloaded in the web app; absent (no MARIE_BACKUP_DIR): `server` of the status is null and the routes answer 409 `backup_service_unavailable`. */
@@ -678,6 +682,15 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   });
 
   // Bytes ----------------------------------------------------------------------------------------
+  // Files of an agent (ADR-0073): the key of receipt.request_upload is the only credential, no session.
+  route('PUT', '/api/agent-uploads/([1-9][0-9]?)', async (req, res, info) => {
+    await handleAgentUpload(
+      { db: options.db, executor, agentGrants: options.agentGrants, maxFileBytes: options.maxFileBytes, now: () => auth.now(), log },
+      req,
+      res,
+      Number(info.segments[3]),
+    );
+  });
   route('POST', '/api/files/receipts', async (req, res, info) => {
     const signed = await authenticate(req);
     if (!signed.scopes.has('receipts:write')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');

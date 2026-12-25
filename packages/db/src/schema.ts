@@ -159,6 +159,26 @@ export interface AgentGrantTable {
   auto_approve: Generated<string[]>;
 }
 
+export interface AgentUploadTable {
+  id: Generated<string>;
+  organization_id: string;
+  grant_id: string;
+  key_hash: Buffer;
+  created_at: Date;
+  expires_at: Date;
+  cancelled_at: Date | null;
+}
+
+export interface AgentUploadFileTable {
+  upload_id: string;
+  number: number;
+  organization_id: string;
+  spec: ColumnType<unknown, string, never>;
+  claimed_at: Date | null;
+  used_at: Date | null;
+  receipt_id: string | null;
+}
+
 export interface AuditHeadTable {
   organization_id: string;
   last_seq: number;
@@ -1434,6 +1454,8 @@ export interface Database {
   invitation_enrolment: InvitationEnrolmentTable;
   tax_profile_period: TaxProfilePeriodTable;
   agent_grant: AgentGrantTable;
+  agent_upload: AgentUploadTable;
+  agent_upload_file: AgentUploadFileTable;
   audit_head: AuditHeadTable;
   audit_event: AuditEventTable;
   account: AccountTable;
