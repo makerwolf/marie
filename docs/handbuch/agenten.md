@@ -229,6 +229,37 @@ Arbeiten Sie in einem Ordner mit dem Quellcode von MARIE, lädt Claude Code dies
 (`marie-basics`, `marie-booking`, `marie-import`). Eine eigene Kopie unter `~/.claude/skills` brauchen Sie nicht mehr;
 entfernen Sie sie, damit sie der Anleitung des Servers nicht widerspricht.
 
+## Belege hochladen lassen
+
+Ein Agent, der auf Ihrem Rechner Befehle ausführen darf, kann Belege selbst hochladen. Sagen Sie ihm zum Beispiel:
+"Lade die Rechnungen in `~/Downloads/Juli` als Ausgaben in MARIE hoch." Nennen Sie ihm die Dateien oder den Ordner;
+er soll nur hochladen, was Sie genannt haben. Der Agent braucht dafür die Berechtigung "Belege erfassen und bearbeiten".
+
+Der Agent lässt sich eine Upload-Adresse geben und schickt jede Datei mit `curl` dorthin. So muss das Modell den
+Inhalt der Datei nicht abschreiben. Die Belege landen wie bei einem Upload in der Web-App im Eingang; gebucht wird
+dadurch nichts.
+
+| Womit Sie arbeiten | Geht es? |
+|---|---|
+| Claude Code im Terminal oder im Reiter **Code** der Desktop-App | Ja, wenn der Agent `curl` ausführen darf und MARIE erreicht. Vielleicht fragt er, ob er den Rechner von MARIE ansprechen darf. |
+| Chat der Claude-Desktop-App (über `mcp-remote`) | Nein: Der Chat kann auf Ihrem Rechner keine Befehle ausführen. Laden Sie die Dateien auf der Seite **Belege** hoch. |
+| Ein anderer Agent, der Befehle ausführen kann | Ja |
+
+Erwartet ist das aus der Bauweise dieser Programme; geprüft wurde es mit keinem davon.
+
+Grenzen:
+
+- Eine Upload-Adresse gilt 15 Minuten und nur für die Dateien, für die sie angefordert wurde (höchstens 50). Mit ihr
+  lässt sich nichts lesen.
+- Ein Agent hat höchstens 10 offene Upload-Adressen auf einmal.
+- Jede Datei darf so groß sein wie beim Upload in der Web-App.
+- Beenden Sie den Zugang des Agenten, gilt auch seine Upload-Adresse sofort nicht mehr.
+- Der Schlüssel der Adresse steht im Gespräch mit dem Agenten. Wer ihn innerhalb der 15 Minuten liest, kann Dateien in
+  Ihren Eingang legen.
+- Meldet `curl`, dass es dem Zertifikat von MARIE nicht vertraut, lassen Sie den Agenten die Prüfung nicht abschalten
+  (`-k`): Der Schlüssel ginge an jeden, der antwortet. Richten Sie stattdessen das Zertifikat ein.
+- Kontoauszüge lassen sich so noch nicht hochladen.
+
 ## Import begleiten
 
 Für die Zuordnungen des Imports kann ein Agent Vorschläge machen (Näheres in [import-sevdesk.md](import-sevdesk.md)).

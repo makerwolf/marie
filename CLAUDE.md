@@ -1977,7 +1977,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   Nothing checks for an own invoice over the same supply; never tried
   with a real document or model; not seen by eye; the sentences were not read by the owner.
 
+- Upload address for agents (ADR-0073 slice 1, built 2026-12-25, migration 0119, limits in its "As built"): `receipt.request_upload` gives a key for
+  15 minutes and one address per file, `PUT /api/agent-uploads/<n>` runs `receipt.capture` or `receipt.attach_file` as the agent. Never tried with a
+  real agent, through Caddy or Tailscale, or in PowerShell; not for bank statements and not for downloads (slices 2 and 3, both still Base64 through
+  the model); the chat of the desktop app has no way in; the handbook sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Upload by an agent (ADR-0073, 2026-12-25): `pnpm db:migrate` (migration 0119), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. In Claude Code connect MARIE (`/mcp`) and say "Lade <Datei> als Ausgabe in MARIE hoch", then a folder with several
+  files. Say whether the agent took the upload address by itself or tried `receipt.capture`, and read "Belege hochladen lassen" in the handbook.
 
 - "Gutschrift" as income (2026-12-24): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open an income receipt that is a credit note of the customer and use "Noch einmal lesen lassen": "Art des Belegs" should be "Gutschrift statt Rechnung".
 

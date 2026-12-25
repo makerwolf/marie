@@ -502,6 +502,7 @@ Prüfhilfe, keine Wahrscheinlichkeit.
 
 Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 
+- Ein Agent schickt die Datei besser an eine Upload-Adresse (`receipt.request_upload`, [agenten.md](agenten.md#belege-hochladen-lassen)); abgelegt und gelesen wird sie wie mit `receipt.capture`.
 - `receipt.capture` legt die Datei ab und liest dabei eine strukturierte E-Rechnung; ein Modelllauf startet danach.
 - `receipt.extract` stößt das Lesen für einen Beleg im Eingang an (durch das Modell, ohne Modell durch die Regeln, mit allen Seiten) (Wiederholung nach Fehlschlag
   oder Beleg, der vor dem Einschalten kam). Er kehrt sofort zurück; `receipt.get` zeigt `extractionState`.

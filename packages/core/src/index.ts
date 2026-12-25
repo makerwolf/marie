@@ -13,3 +13,4 @@ export * from './inquiries.js';
 export * from './members.js';
 export * from './handover.js';
 export * from './list-sort.js';
+export * from './agent-uploads.js';

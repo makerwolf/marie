@@ -1,6 +1,8 @@
 /** Shared setup of the in-memory invoicing tests: stores, the real Austrian module, the real renderer. */
 import {
+  AGENT_UPLOAD_STORE,
   COMMIT_HOOKS,
+  InMemoryAgentUploadStore,
   CommitHookList,
   CommandExecutor,
   CommandRegistry,
@@ -61,6 +63,7 @@ import {
 } from '@marie/ledger';
 import { EXTRACTION_SETTING_STORE, EXTRACTION_TOKEN_STORE, InMemoryExtractionSettingRepository, InMemoryExtractionTokenRepository, type ExtractionTokenSealer, InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands, owedTaxPort } from '@marie/receipts';
 import { einvoiceRenderer, structuredReader } from './commands.js';
+import { registerAgentUploadCommands } from './agent-uploads.js';
 import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
 import type { ExtractionJob } from './extraction-job.js';
@@ -203,7 +206,9 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   if (options.extractionSetting === 'off') void extractionSettings.save({ state: 'off', url: null, model: null, trustedNetwork: false });
   else if (options.extractionSetting !== undefined) void extractionSettings.save({ state: 'ollama', url: options.extractionSetting.url, model: options.extractionSetting.model, trustedNetwork: false });
   const connections = new InMemoryBankConnectionRepository();
+  const agentUploads = new InMemoryAgentUploadStore();
   const storeEntries = [
+    [AGENT_UPLOAD_STORE, agentUploads],
     [LEDGER_STORE, ledger],
     [FILING_STORE, filings],
     [TAX_PROFILE_STORE, new InMemoryTaxProfileRepository()],
@@ -294,6 +299,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerJournalReversePreviewCommands(registry);
   registerJournalDocumentsCommands(registry);
   registerSetupCommands(registry);
+  registerAgentUploadCommands(registry, { baseUrl: () => 'https://marie.test' });
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.
   const mailbox: MailMessage[] = [];
   const sender: MailSender = {
@@ -314,7 +320,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   });
   const executor = new CommandExecutor({ registry, unitOfWork });
   options.extraction?.attach({ executor, files });
-  return { members, inquiries, ledger, filings, banks, fetchKeys, extractionSettings, extractionTokens, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
+  return { agentUploads, members, inquiries, ledger, filings, banks, fetchKeys, extractionSettings, extractionTokens, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
 }
 export type Env = ReturnType<typeof setup>;
 
