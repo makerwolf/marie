@@ -52,6 +52,21 @@ jobs:
       # With MARIE_TEST_DATABASE_URL set, vitest runs the database tests as part of the check.
       - run: pnpm check
 
+  # The app for the Mac (macos/). "xcode-27" is GitHub's runner image with Xcode 27.
+  macos-app:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # One run per test target, each of which must report its tests as passed: the test process can end early without a
+      # word and with status 0 (macos/Tests/MarieTests/Support.swift).
+      - shell: bash
+        run: |
+          for target in MarieCoreTests MarieTests; do
+            swift test --package-path macos --filter "^$target\." 2>&1 | tee "$RUNNER_TEMP/$target.log"
+            grep -qE 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/$target.log"
+          done
+
   # The Proxmox installer scripts with stand-ins for qm, curl and tailscale (no network, no Proxmox).
   proxmox-installer:
     runs-on: ubuntu-latest

@@ -348,15 +348,15 @@ liest MARIE jedes hochgeladene Foto und jeden Scan, auch ohne Modell, in einem e
 Speicher, einige Sekunden); Fotos und Scans, die vor dem Einspielen der Dateien hochgeladen wurden, bleiben im Eingang,
 bis sie noch einmal hochgeladen werden.
 
-## Helfer für die Menüleiste (macOS)
+## Server-Steuerung mit der App für den Mac
 
-Wer MARIE auf einem Mac entwickelt oder betreibt, kann die App "MARIE Helper" bauen ([../../macos/README.md](../../macos/README.md)). Sie sitzt
-in der Menüleiste und kennt drei Umgebungen: die Entwicklung (der Server aus dem Quellordner), eine Installation auf diesem Mac
-(`deploy/marie`) und eine auf einem Server, der über SSH erreichbar ist. Für jede gibt es Start, Stopp, Neustart, Status und Logs, für die ersten beiden die Migration und für den Server
-"Ship", das den Stand von `main` überträgt und dort aktualisiert; ein Punkt zeigt, ob die Installation antwortet. Stopp, Neustart, "Aktualisieren" und "Ship" fragen bei den beiden
-Produktionsumgebungen vorher nach. Quellordner, Adressen und der Name des Servers stehen in den Einstellungen der App auf dem Mac, nicht im
-Repository. Ein Klick auf das Symbol öffnet das Fenster, ein Rechtsklick ein kurzes Menü mit Einstellungen und Beenden; das geht auch, wenn ein
-Programm wie Thaw das Symbol versteckt. Solange die Einstellungen oder eine Ausgabe offen sind, steht die App auch im Dock. Die App führt nur aus, was auch im Terminal ginge; sie ist kein Teil von MARIE und für den Betrieb nicht nötig.
+Wer MARIE auf einem Mac entwickelt oder betreibt, kann die [App für den Mac](app-fuer-mac.md) bauen und darin die
+**Server-Steuerung** einschalten. Sie kennt drei Umgebungen: die Entwicklung (der Server aus dem Quellordner), eine
+Installation auf diesem Mac (`deploy/marie`) und eine auf einem Server, der über SSH erreichbar ist. Für jede gibt es
+Start, Stopp, Neustart, Status und Logs, für die ersten beiden die Migration und für den Server "Ship", das den Stand von
+`main` überträgt und dort aktualisiert. Quellordner, Adressen und der Name des Servers stehen in den Einstellungen der
+App auf dem Mac, nicht im Repository. Die App führt nur aus, was auch im Terminal ginge; für den Betrieb ist sie nicht
+nötig.
 
 ## Für Agenten
 
@@ -376,8 +376,8 @@ erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `au
 - Das Wiederherstellungsblatt wurde im Druck nicht begutachtet; die Eingabeaufforderungen von
   `restore` und `setup.sh --recovery` wurden nie von Hand getippt (der Smoke-Test nutzt die Umgebung).
 - Die Backups sagen in ihrer Liste nicht, ob sie die Exporte aus dem alten System enthalten.
-- Der Helfer für die Menüleiste wurde gebaut und gestartet, sein Fenster wurde nur in erzeugten Bildern angesehen, und keiner seiner Befehle lief aus der
-  App heraus gegen eine echte Installation.
+- Die Server-Steuerung der App für den Mac wurde noch nicht mit einem echten Befehl gegen eine echte Installation
+  ausprobiert.
 
 ## Siehe auch
 

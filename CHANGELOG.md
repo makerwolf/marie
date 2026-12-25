@@ -6,6 +6,13 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **An app for the Mac** (ADR-0072, first slice; built with
+  `macos/build-app.sh`, no download yet, macOS 14 or later): MARIE in a window
+  of its own with the tabs of macOS, several installations with a sign-in
+  each, downloads, a question before unsaved drafts are closed, and the
+  server control of the former "MARIE Helper", off until it is switched on.
+  It replaces "MARIE Helper" and takes over its settings once; quit and delete
+  the old app by hand.
 - An approval of a booking shows what the booking rests on: the bank movement
   with its whole text, the receipt or invoice with its lines, and the file on
   request. The movement folds out behind the button "Kontobewegung", with a

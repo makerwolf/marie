@@ -1,21 +1,85 @@
-# MARIE Helper
+# MARIE for the Mac
 
-A menu bar app for macOS (14 or newer) that operates three MARIE installations: the development server of the
-source folder, a production installation on this Mac (Docker, `deploy/marie`) and one on a server reached through
-SSH. For each: migrate, start, stop, restart, status and logs. German, or English when the Mac's first language is
-not German.
+A desktop app for macOS 14 or newer, slice 1 of [ADR-0072](../docs/adr/0072-desktop-app-for-macos.md). It shows the web
+app of a MARIE server in windows with the tabs of macOS, and it is a menu bar app that shows whether each installation
+answers. The bookkeeping is the server's; the app holds none of its screens. German, or English when the Mac's first
+language is not German. What a person does with it: [the handbook](../docs/handbuch/app-fuer-mac.md) (German).
+
+Not built: scanning with the iPhone, notifications, updates, signing for other Macs (slices 2 to 5 of the ADR).
+
+## Areas
+
+- **Bookkeeping** (`Browser*.swift`): a `WKWebView` per tab, one window group per installation. The page gets no way to
+  call the app: no script message handler, no user script. Navigation rules (new tab, default browser, the bank's sign-in
+  in the same tab), downloads into "Downloads", the question about unsaved input (`beforeunload`; the
+  drafts of invoices and estimates, the receipt review, the layout editor, the import steps and the backup key answer), pages for a server that does not answer and for an untrusted certificate.
+- **Servers** (`ServerArea.swift`, `PanelView.swift`, `OutputView.swift`): the server control, off until it is switched on.
+  In the menu bar panel always, in the window as the switch "Buchhaltung | Server" when it is on and an installation is
+  operated.
+
+The rules (addresses, navigation, commands, stored settings) are in `MarieCore`; windows and drawing in `Marie`.
+
+The menu bar symbol is an `NSStatusItem` of its own (`StatusItem.swift`), not SwiftUI's `MenuBarExtra`: that one does
+nothing when it is pressed through the accessibility interface, which is how menu bar managers such as Thaw open a symbol
+they hide. Its identifier "MARIE Helper" (the old name of the app) must not change: the managers sort it by that. A click
+opens the panel, a right click a short menu. While a window is open (also minimized) the app stands in the Dock.
+
+## Settings
+
+"Einstellungen…" (⌘,): a list of installations (name, address, development mark, standard), "Server-Steuerung", and per
+operated installation the fields of its commands. Plain http is accepted only for this Mac and private networks. Another
+origin for an installation gives it a new, empty cookie store.
+
+The app replaces "MARIE Helper": at its first start it reads that app's preferences once, without changing them, and
+enters its three installations with server control on. Quit and delete the old app by hand. A development server that the
+old app started counts as started elsewhere; its log stays in `~/Library/Logs/MARIE Helper`.
 
 ## Build
 
 ```bash
 cd macos
 swift test
-./build-app.sh      # -> macos/build/MARIE Helper.app
+./build-app.sh      # -> macos/build/MARIE.app
 ```
 
-The app is signed ad hoc: build it on the Mac that runs it. Move it to `/Applications` if it should stay.
-Then open "Einstellungen…" in its panel. The settings are stored in the preferences of the Mac, not in the
-repository.
+Swift tools 6.0 or newer. The version is taken from `../package.json`. The app is signed ad hoc: build it on the Mac that
+runs it, and move it to `/Applications` if it should stay.
+
+## Tests
+
+`swift test` covers `MarieCore` and, in `MarieTests`, the web view and the windows against small servers on 127.0.0.1
+with invented pages. The windows are invisible but real, and the tests make and remove cookie stores.
+
+With the toolchain this was written with (Swift 6.4) a run prints **two** lines "Test run with … passed", one per test
+target; both must be there. The test process can end early without a word and with status 0 (AppKit stops the main run
+loop now and then; `Tests/MarieTests/Support.swift`), so the exit status alone proves nothing. An older toolchain may
+print one line for both targets; the CI job (`.github/workflows/ci.yml`) therefore runs each target by itself with
+`--filter` and wants a line from each.
+
+## Pictures
+
+`Marie --snapshot <folder>` writes pictures of the panel, the windows with their strips and error pages, the area
+"Server", the first start, the settings, the output window and the menu bar symbol, light and dark, with invented states
+and pages, and ends. It runs no command. After a change of the look:
+
+```bash
+swift build && "$(swift build --show-bin-path)/Marie" --snapshot /tmp/marie-app
+```
+
+The colours are MARIE's own (`packages/shared-ui/tokens.css`, copied into `Sources/Marie/Theme.swift`), the mark is that
+of `packages/web/public/mark.svg`. `build-app.sh` lets the program draw the app icon (`Marie --iconset <folder.iconset>`),
+so no picture lies in the repository.
+
+## Where things are stored
+
+| What | Where |
+|---|---|
+| Settings, open tabs, zoom, window places | preferences `io.github.makerwolf.marie` |
+| Cookies and web storage, one store per installation | `~/Library/WebKit/io.github.makerwolf.marie/WebsiteDataStore/` |
+| Downloads | `~/Downloads` |
+| Development server: log and process group | `~/Library/Logs/MARIE/dev-server.log`, `dev-server.pid` |
+
+The app writes no log of its own. The development server's log is never shortened.
 
 ## What each action runs
 
@@ -35,48 +99,44 @@ installation folder; remote commands run as
 | Aktualisieren | | `marie update` | `marie update` |
 | Ship | | | `deploy/proxmox/ship.sh <host>` with `MARIE_TARGET_DIR=<folder>` |
 
-"Ship" is the prominent button of the remote installation, which has no "Migration". The row shows the one of start and stop
-that fits the status; the other one is in the "…" menu, with "Web-App bauen" and "Aktualisieren".
-Stop, restart, update and ship of a production installation ask first. "Status" in the panel is
-`GET <url>/api/health`, every 10 seconds.
-
-The development server is started detached and keeps running when the app quits. Its output is appended to
-`~/Library/Logs/MARIE Helper/dev-server.log`.
-
-## Look
-
-The panel uses MARIE's own colours (`packages/shared-ui/tokens.css`, copied into `Sources/MarieHelper/Theme.swift`), light and dark, and MARIE's mark
-(`packages/web/public/mark.svg`); the menu bar symbol is the mark without its square, with three dots under the M while a command runs.
-`MarieHelper --snapshot <folder>` writes pictures of the panel, the output window, the settings window and the menu bar symbol with invented states and ends; it runs
-nothing. After a change of the look:
-
-```bash
-swift build && "$(swift build --show-bin-path)/MarieHelper" --snapshot /tmp/marie-helper
-```
-
-The app icon is the mark too. `build-app.sh` lets the program draw it (`MarieHelper --iconset <folder.iconset>`, `AppIcon.swift`), so no picture
-lies in the repository. Menu bar managers such as Thaw show the app icon for a hidden symbol they have no picture of.
-
-## The symbol in the menu bar
-
-A click opens the panel, a right click a short menu (open, settings, quit). The symbol is an `NSStatusItem` of its own (`StatusItem.swift`), not
-SwiftUI's `MenuBarExtra`: that one does nothing when it is pressed through the accessibility interface, which is how menu bar managers such as Thaw
-open a symbol they hide. While the symbol is hidden, the panel opens at the pointer. Its identifier "MARIE Helper" must not change: the managers
-sort it by that.
-
-While a window is open (settings, or the output of a command, also minimized) the app stands in the Dock too; the panel alone does not bring it
-there.
+"Ship" is the prominent button of the remote installation, which has no "Migration". The row shows the one of start and
+stop that fits the status; the other one is in the "…" menu, with "Web-App bauen" and "Aktualisieren". Stop, restart,
+update and ship of a production installation ask first. The state in the panel is `GET <url>/api/health`, every 10
+seconds. The development server is started detached and keeps running when the app quits.
 
 ## Limits
 
-- SSH must work with a key (`BatchMode`): no password is asked. A host that is not yet known is refused; connect
-  once in a terminal first.
-- "Stop" of the development server ends whatever listens on the port, also a server started elsewhere. The log of
-  such a server is not available to the app.
+- Password managers do not fill the sign-in by themselves; whether their shortcut works is not confirmed.
+- A web view is not Safari, and the web app's end-to-end tests run in Chromium.
+- No start at login, no download, no updates.
+- SSH must work with a key (`BatchMode`): no password is asked. A host that is not yet known is refused; connect once in
+  a terminal first.
+- "Stop" of the development server ends whatever listens on the port, also a server started elsewhere. The log of such a
+  server is not available to the app.
 - An address with a certificate the Mac does not trust (Caddy's internal authority, not yet installed) shows as
   "gestoppt".
 - "ship" sends the committed `main`, not the working tree.
 - Stopping the remote logs ends the SSH connection; `docker compose logs` on the server ends with its next line.
 - One command per environment at a time; a followed log ends when another command of its environment starts.
-- The log file of the development server is never shortened.
 - Node 24 has to be installed with nvm under `~/.nvm`.
+
+## Checks by hand
+
+No test covers these. None has been run with this app unless it is noted here.
+
+- [ ] First start with the address of a real server; sign in; quit; start again: still signed in ("Angemeldet bleiben").
+- [ ] Password manager: its shortcut on the sign-in page and on the code.
+- [ ] A real invoice or estimate draft with unsaved input: close the tab, close the window, ⌘Q, reload. Each asks once.
+- [ ] Upload a receipt through the file panel.
+- [ ] Upload by dragging from Finder onto "Belege", on each of the two areas.
+- [ ] Download a PDF, a CSV and the handover package; "Im Finder zeigen".
+- [ ] Print an invoice page (⌘P).
+- [ ] To the bank's sign-in and back.
+- [ ] Two installations side by side: separate sign-ins, no shared tab bar, the development strip.
+- [ ] An address with an untrusted certificate shows the explanation, no page.
+- [ ] Stop the server with a window open, start it again: the page comes back by itself.
+- [ ] Quit with several tabs, start again: the same tabs.
+- [ ] "Server": a real command of each operated environment, its output, the question before a production action.
+- [ ] Shut down the Mac with a window open, once with unsaved input.
+- [ ] VoiceOver: toolbar, tabs, panel, first start, settings, the error pages.
+- [ ] The menu bar symbol with a menu bar manager (Thaw).
