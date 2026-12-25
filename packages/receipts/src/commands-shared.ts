@@ -815,6 +815,23 @@ export async function codesOwedByRecipient(context: HandlerContext, countries: C
   return keys;
 }
 
+/**
+ * The codes of a day that carry no tax and that the recipient does not owe under: with one of them the VAT a document shows is not deducted. A day
+ * before what the country module knows is judged by its first known day, as for the owed codes; after the knowledge none is named.
+ */
+export async function codesWithoutTax(context: HandlerContext, countries: CountryRegistry, on: string): Promise<ReadonlySet<string>> {
+  const module = countries.get((await organizationOf(context)).country);
+  const keys = new Set<string>();
+  try {
+    for (const code of module.tax.codes(on < module.meta.knowledgeFrom ? module.meta.knowledgeFrom : on)) {
+      if (code.category !== 'reverse_charge' && code.category !== 'intra_community' && !(code.category === 'taxable' && code.rate > 0)) keys.add(code.key);
+    }
+  } catch (error) {
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+  }
+  return keys;
+}
+
 /** The tax codes a purchase of this date can carry, as the country module knows them; empty outside its knowledge. */
 export async function inputTaxCodesOf(context: HandlerContext, countries: CountryRegistry, on: string): Promise<readonly TaxCode[]> {
   const organization = await organizationOf(context);
@@ -856,6 +873,7 @@ export async function checkContextOf(context: HandlerContext, detail: ReceiptDet
       baseCurrency: organization.baseCurrency,
       ...(countries !== undefined && detail.lines.some((line) => line.paymentDifference) && { taxedCodes: await codesWithTax(context, countries, on) }),
       ...(countries !== undefined && detail.lines.some((line) => line.tax !== 0) && { owedTaxCodes: await codesOwedByRecipient(context, countries, on) }),
+      ...(countries !== undefined && detail.taxTotal !== null && detail.lines.some((line) => line.taxCodeKey !== null) && { untaxedCodes: await codesWithoutTax(context, countries, on) }),
       ...(countries !== undefined && detail.lines.some((line) => line.taxCodeKey !== null && line.accountId !== null) && (await deductionExclusionOf(context, countries, detail, on))),
     };
   }

@@ -119,9 +119,6 @@ export function TemplateFields({
         <AmountBlock
           lines={form.lines}
           onLines={(lines) => set({ lines })}
-          override={{ open: false, net: '', tax: '', gross: '' }}
-          onOverride={() => undefined}
-          hideOverride
           descriptions
           owed={owed}
           derived={data.derived}

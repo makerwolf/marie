@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { AmountBlock } from '../receipts/AmountBlock';
 import { useOwedContext } from '../receipts/useOwedContext';
-import { emptyLine, toDeriveInput, type LineForm, type OverrideForm } from '../receipts/reviewForm';
+import { emptyLine, toDeriveInput, type LineForm } from '../receipts/reviewForm';
 import { useDebounced } from '../receipts/useDebounced';
 import type { TaxCodeInfo } from '../receipts/taxCodes';
 import { counterpartyOf, type BankAccount, type Transaction } from './bankModel';
@@ -20,8 +20,6 @@ type TransferTarget = 'transaction' | 'account' | 'cash';
 
 const KIND_LABEL = { category: 'bankBook.kind.category', private: 'bankBook.kind.private', transfer: 'bankBook.kind.transfer', tax_office: 'bankBook.kind.tax_office' } as const;
 const KIND_HINT = { category: 'bankBook.kind.category.hint', private: 'bankBook.kind.private.hint', transfer: 'bankBook.kind.transfer.hint', tax_office: 'bankBook.kind.tax_office.hint' } as const;
-
-const NO_OVERRIDE: OverrideForm = { open: false, net: '', tax: '', gross: '' };
 
 /** What is booked in the category way: the lines the server calculated, for an amount that must equal what is still open. */
 function CategoryLines({ transaction, lines, onLines, derived, pending }: { transaction: Transaction; lines: readonly LineForm[]; onLines: (lines: readonly LineForm[]) => void; derived: CommandOutput<'receipt.derive_amounts'> | undefined; pending: boolean }) {
@@ -40,8 +38,6 @@ function CategoryLines({ transaction, lines, onLines, derived, pending }: { tran
   );
   const codesQuery = useQuery({ ...commandQuery('tax_code.list', { on }, 10 * 60_000), placeholderData: keepPreviousData });
   const taxCodes: readonly TaxCodeInfo[] = (codesQuery.data?.codes ?? []).filter((code) => code.direction === 'both' || code.direction === (credit ? 'output' : 'input'));
-  const [override, setOverride] = useState<OverrideForm>(NO_OVERRIDE);
-
   const owed = useOwedContext();
 
   const sum = derived?.sums?.gross;
@@ -50,8 +46,6 @@ function CategoryLines({ transaction, lines, onLines, derived, pending }: { tran
       <AmountBlock
         lines={lines}
         onLines={onLines}
-        override={override}
-        onOverride={setOverride}
         derived={derived}
         pending={pending}
         accounts={accounts}
@@ -63,7 +57,6 @@ function CategoryLines({ transaction, lines, onLines, derived, pending }: { tran
         showMissing={false}
         errors={{}}
         warnings={{}}
-        hideOverride
       />
       {sum !== undefined && !pending && sum !== wanted && (
         <Alert kind="warn" live={false}>
@@ -128,7 +121,7 @@ export function BookWithoutDocument({
 
   // The server's calculation of the lines (net, tax and gross of each), asked after a short pause in typing.
   const on = transaction.bookingDate;
-  const deriveText = JSON.stringify(toDeriveInput({ header: undefined as never, lines, override: NO_OVERRIDE, difference: null }, on, transaction.currency));
+  const deriveText = JSON.stringify(toDeriveInput({ header: undefined as never, lines, document: null, difference: null }, on, transaction.currency));
   const debounced = useDebounced(deriveText, 300);
   const derived = useQuery({
     queryKey: ['command', 'receipt.derive_amounts', debounced],

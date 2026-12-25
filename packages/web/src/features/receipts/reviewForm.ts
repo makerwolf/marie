@@ -7,7 +7,9 @@ import type { ApiError } from '../../api/errors';
 import type { CommandInput, CommandOutput } from '../../api/client';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { parseMoneyText, parsePercentText } from '../../lib/moneyInput';
+import { statedTotalsOf } from './extractionModel';
 import type { DifferenceForm } from './paymentDifferenceModel';
+import type { DocumentTotals } from './receiptTotalsModel';
 import type { ReceiptDetail } from './receiptModel';
 
 export type Derived = CommandOutput<'receipt.derive_amounts'>;
@@ -85,17 +87,14 @@ export interface HeaderForm {
   readonly extractionHint: string;
 }
 
-export interface OverrideForm {
-  readonly open: boolean;
-  readonly net: string;
-  readonly tax: string;
-  readonly gross: string;
-}
-
 export interface ReviewForm {
   readonly header: HeaderForm;
   readonly lines: readonly LineForm[];
-  readonly override: OverrideForm;
+  /**
+   * The amounts of the document as far as they are known independent of its lines (a run read them, or they differ from the lines); null when
+   * the totals simply follow the lines.
+   */
+  readonly document: DocumentTotals | null;
   /** The payment difference, kept apart from the lines of the document; null when there is none. */
   readonly difference: DifferenceForm | null;
 }
@@ -118,6 +117,24 @@ export const newKey = (): string => `line-${(counter += 1)}`;
 
 export function emptyLine(overrides: Partial<LineForm> = {}): LineForm {
   return { key: newKey(), accountId: null, taxCodeKey: null, description: '', amount: '', mode: 'gross', rate: '', rateTyped: false, tax: '', taxTyped: false, asset: null, importedAsset: false, privateShare: null, ...overrides };
+}
+
+/** A line nothing was typed into: it is not stored (the form of a receipt without lines holds one). */
+export const isBlankLine = (line: LineForm): boolean => line.amount.trim() === '' && line.rate.trim() === '' && line.tax.trim() === '';
+
+/**
+ * The amounts of the document at load: what a run read and the receipt still holds (`statedTotalsOf`), else a stored total that differs from
+ * the sum of the document's lines (printed totals, which must not be lost on saving).
+ */
+function documentTotalsOf(receipt: ReceiptDetail, sums: { net: number; tax: number }): DocumentTotals | null {
+  const stated = statedTotalsOf(receipt);
+  const held = (stored: number | null, sum: number): number | null => (stored !== null && stored !== sum ? stored : null);
+  const known = {
+    net: stated?.net ?? held(receipt.netTotal, sums.net),
+    tax: stated?.tax ?? held(receipt.taxTotal, sums.tax),
+    gross: stated?.gross ?? held(receipt.grossTotal, sums.net + sums.tax),
+  };
+  return known.net === null && known.tax === null && known.gross === null ? null : known;
 }
 
 /** Number formatting for the texts the form shows back (the locale's way of writing an amount). */
@@ -160,11 +177,6 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
     }),
   );
   const sums = documentLines.reduce((total, line) => ({ net: total.net + line.net, tax: total.tax + line.tax }), { net: 0, tax: 0 });
-  // Printed totals that differ from the lines are kept as the override, so that they are not lost on saving.
-  const differs = (stored: number | null, sum: number): string => (stored !== null && documentLines.length > 0 && stored !== sum ? format.amount(stored) : '');
-  const net = differs(receipt.netTotal, sums.net);
-  const tax = differs(receipt.taxTotal, sums.tax);
-  const gross = differs(receipt.grossTotal, sums.net + sums.tax);
   return {
     header: {
       kind: receipt.kind,
@@ -181,7 +193,7 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
       statedTax: typeof receipt.statedTaxBase === 'number' ? (format.baseAmount ?? format.amount)(receipt.statedTaxBase) : '',
     },
     lines: lines.length > 0 ? lines : [emptyLine()],
-    override: { open: net !== '' || tax !== '' || gross !== '', net, tax, gross },
+    document: documentTotalsOf(receipt, sums),
     difference:
       difference === undefined
         ? null
@@ -208,9 +220,7 @@ export function toDeriveInput(form: ReviewForm, on: string, currency?: string): 
     taxTyped: line.taxTyped,
     taxCodeKey: line.taxCodeKey,
   }));
-  const { override } = form;
-  const printed = override.open && (override.net.trim() !== '' || override.tax.trim() !== '' || override.gross.trim() !== '');
-  return { on, ...(currency !== undefined && { currency }), lines, ...(printed && { override: { net: override.net, tax: override.tax, gross: override.gross } }) };
+  return { on, ...(currency !== undefined && { currency }), lines };
 }
 
 export type FieldErrors = Record<string, string>;
@@ -297,15 +307,15 @@ export function toUpdateInput(
     }
     lines.push({ description: description !== '' ? description : (line.asset?.designation.trim() ?? ''), accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: result.net, tax: result.tax, asset, privateShareBp, privateShareNote });
   });
-  if (derived !== undefined && Object.keys(derived.overrideErrors).length > 0) problems['override'] = 'amounts.error.override';
-  const totals = derived?.totals ?? null;
+  const sums = derived?.sums ?? null;
+  const documentGross = form.document?.gross ?? sums?.gross ?? null;
   // The payment difference: what was paid minus the gross of the document. Equal amounts mean there is none.
   let differenceNet = 0;
   if (form.difference !== null) {
     const paid = parseMoneyText(form.difference.paid);
     if (!paid.ok) problems['difference'] = paid.code === 'empty' ? 'payDiff.error.required' : paid.code === 'ambiguous' ? 'amounts.error.ambiguousAmount' : 'amounts.error.invalidAmount';
-    else if (totals === null || lines.length === 0) problems['difference'] = 'payDiff.error.noLines';
-    else differenceNet = paid.minor - totals.gross;
+    else if (documentGross === null || lines.length === 0) problems['difference'] = 'payDiff.error.noLines';
+    else differenceNet = paid.minor - documentGross;
   }
   if (Object.keys(problems).length > 0) return { problems };
   const stored = options.paymentHints ?? {};
@@ -313,7 +323,9 @@ export function toUpdateInput(
   const paymentReference = orNull(form.header.paymentReference);
   const hintsChanged = (iban ?? undefined) !== stored.iban || (paymentReference ?? undefined) !== stored.reference;
   const { iban: _iban, reference: _reference, ...otherHints } = stored;
-  const documentTotals = lines.length === 0 ? null : totals;
+  // What the document states wins; else the totals follow the lines.
+  const lineSums = lines.length === 0 ? null : sums;
+  const totalOf = (key: 'net' | 'tax' | 'gross'): number | null => form.document?.[key] ?? lineSums?.[key] ?? null;
   if (form.difference !== null && differenceNet !== 0) {
     const { accountId, taxCodeKey, description } = form.difference;
     lines.push({ description: description.trim() !== '' ? description : (options.differenceName ?? 'Zahlungsdifferenz'), accountId, taxCodeKey, net: differenceNet, tax: 0, paymentDifference: true, privateShareBp: 0, privateShareNote: null });
@@ -329,9 +341,9 @@ export function toUpdateInput(
     serviceDateTo: serviceDateTo ?? null,
     dueDate: dueDate ?? null,
     currency: options.currency,
-    netTotal: documentTotals === null ? null : documentTotals.net,
-    taxTotal: documentTotals === null ? null : documentTotals.tax,
-    grossTotal: documentTotals === null ? null : documentTotals.gross,
+    netTotal: totalOf('net'),
+    taxTotal: totalOf('tax'),
+    grossTotal: totalOf('gross'),
     ...(statedTaxBase !== undefined && { statedTaxBase }),
     extractionHint: orNull(form.header.extractionHint),
     lines,

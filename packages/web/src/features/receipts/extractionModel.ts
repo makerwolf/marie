@@ -116,7 +116,19 @@ export interface FieldMarkInfo {
   readonly lines?: number | undefined;
 }
 
-export type Marks = Partial<Record<FieldName, FieldMarkInfo>>;
+/** The three totals of a document are one thing to look at, drawn once: at the totals area. */
+const TOTAL_FIELDS = ['netTotal', 'taxTotal', 'grossTotal'] as const;
+type TotalField = (typeof TOTAL_FIELDS)[number];
+const isTotalField = (name: FieldName): name is TotalField => (TOTAL_FIELDS as readonly FieldName[]).includes(name);
+
+export interface TotalsMarkInfo extends FieldMarkInfo {
+  /** The reasons of all totals that ask for a look, the worst first, each once. */
+  readonly reasons: readonly NonNullable<FieldMarkInfo['reason']>[];
+}
+
+export type MarkName = Exclude<FieldName, TotalField> | 'totals';
+
+export type Marks = Partial<Record<Exclude<FieldName, TotalField>, FieldMarkInfo>> & { totals?: TotalsMarkInfo };
 
 /** The two fields of a run that are proposed per line. */
 const LINE_FIELDS = ['lineCategories', 'lineTaxCodes'] as const;
@@ -180,6 +192,18 @@ export function historyAgreementOf(
   return agreed;
 }
 
+/** One mark for the totals the run proposed and the receipt still holds: the worst level of them, with the reasons of those to look at. */
+function totalsMarkOf(run: ModelRun, noTextLayerSaidOnce: boolean): TotalsMarkInfo {
+  const rank: Record<FieldLevel, number> = { doubt: 0, check: 1, supported: 2 };
+  const totals = run.fields.filter((field) => isTotalField(field.name) && field.unchanged).sort((a, b) => rank[a.level] - rank[b.level]);
+  const reasons = totals.flatMap((field) => {
+    if (field.level === 'supported') return [];
+    const telling = tellingReason(field, { noTextLayerSaidOnce });
+    return telling === undefined ? [] : [telling === 'readers_differ' ? differingReason(field) : telling];
+  });
+  return { level: totals[0]?.level ?? 'supported', reason: reasons[0], reasons: [...new Set(reasons)] };
+}
+
 /**
  * The marks of a receipt: one per proposed field that the server still reports as `unchanged` and that `untouched` says the person
  * has not changed in the form (the mark comes back when they restore the text). A run that was not applied has no marks.
@@ -191,6 +215,10 @@ export function marksOf(extraction: Extraction | null, untouched: (name: FieldNa
   for (const field of extraction.fields) {
     if (isLineField(field.name)) continue; // per line, below
     if (!field.unchanged || !untouched(field.name)) continue;
+    if (isTotalField(field.name)) {
+      marks.totals ??= totalsMarkOf(extraction, noTextLayerSaidOnce);
+      continue;
+    }
     const fromBooks = field.reasons.includes('name_by_vat_id') || field.reasons.includes('name_by_search');
     const telling = tellingReason(field, { noTextLayerSaidOnce });
     marks[field.name] = { level: field.level, reason: telling === 'readers_differ' ? differingReason(field) : telling, ...(fromBooks && { source: 'books' as const }) };
@@ -225,38 +253,30 @@ export function fieldsToLookAt(run: ModelRun, lineState?: LineState): number {
 }
 
 /** The same marks as `fieldsToLookAt`, by name: what the note lists under "Mehr dazu" (a line field with its number of lines). */
-export function fieldsToLookAtByName(run: ModelRun, lineState?: LineState): { name: FieldName; lines: number }[] {
+export function fieldsToLookAtByName(run: ModelRun, lineState?: LineState): { name: MarkName; lines: number }[] {
   return Object.entries(marksOf(run, () => true, lineState))
     .filter(([, mark]) => mark !== undefined && mark.level !== 'supported')
-    .map(([name, mark]) => ({ name: name as FieldName, lines: mark?.lines ?? 1 }));
+    .map(([name, mark]) => ({ name: name as MarkName, lines: mark?.lines ?? 1 }));
 }
 
 export type StatedTotals = { readonly net?: number; readonly tax?: number; readonly gross?: number };
 
-type Totalled = Pick<ReceiptDetail, 'extraction' | 'lines' | 'netTotal' | 'taxTotal' | 'grossTotal'>;
+type Totalled = Pick<ReceiptDetail, 'extraction' | 'netTotal' | 'taxTotal' | 'grossTotal'>;
 
 /**
- * The totals the document states (ADR-0057 section 1), as far as a run read them and the receipt still holds them. For a model run: each
- * total that is among its proposed fields and still unchanged (this is also where its mark belongs). For a structured e-invoice: the totals
- * that differ from the lines or stand without lines (equal to the lines they say nothing the lines do not). Null: nothing to show.
+ * The totals the document states (ADR-0057 section 1), as far as a run read them and the receipt still holds them. For a model or rules run:
+ * each total that is among its proposed fields and still unchanged. For a structured e-invoice: every total the receipt holds, also one that
+ * equals the lines (the file states it). Null: nothing is known.
  */
 export function statedTotalsOf(receipt: Totalled): StatedTotals | null {
   const run = receipt.extraction;
-  if (run === null || (run.method !== 'structured' && run.outcome !== 'applied')) return null;
-  // The payment difference is not part of the document: its totals are compared without it.
-  const ofDocument = receipt.lines.filter((line) => !line.paymentDifference);
-  const sums = { net: ofDocument.reduce((total, line) => total + line.net, 0), tax: ofDocument.reduce((total, line) => total + line.tax, 0) };
+  if (run === null || run === undefined || (run.method !== 'structured' && run.outcome !== 'applied')) return null;
   const held = { net: receipt.netTotal, tax: receipt.taxTotal, gross: receipt.grossTotal };
-  const lineSum = { net: sums.net, tax: sums.tax, gross: sums.net + sums.tax };
   const stated: { net?: number; tax?: number; gross?: number } = {};
   for (const key of ['net', 'tax', 'gross'] as const) {
     const value = held[key];
     if (value === null) continue;
-    if (run.method !== 'structured') {
-      if (run.fields.some((field) => field.name === `${key}Total` && field.unchanged)) stated[key] = value;
-    } else if (ofDocument.length === 0 || value !== lineSum[key]) {
-      stated[key] = value;
-    }
+    if (run.method === 'structured' || run.fields.some((field) => field.name === `${key}Total` && field.unchanged)) stated[key] = value;
   }
   return Object.keys(stated).length === 0 ? null : stated;
 }

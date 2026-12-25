@@ -46,7 +46,7 @@ describe('the difference line in the review form', () => {
   it('is kept apart from the lines of the document and left out of the calculation', () => {
     const form = formFromReceipt(stored, format);
     expect(form.lines).toHaveLength(1);
-    expect(form.override.open).toBe(false);
+    expect(form.document).toBeNull();
     expect(form.difference).toEqual({ paid: '120,02', accountId: 'a-fees', taxCodeKey: 'AT:vat.input.none', description: 'Zahlungsdifferenz' });
     expect(toDeriveInput(form, '2026-05-03').lines).toHaveLength(1);
   });

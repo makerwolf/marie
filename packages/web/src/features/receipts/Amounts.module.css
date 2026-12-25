@@ -186,62 +186,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Totals are text: the sums of the lines, never an input. */
-.totals {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-6);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-top: 2px solid var(--line-strong);
-}
-
-.totals > div {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.totals dt {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.totalMark {
-  display: block;
-  max-width: 16rem;
-  text-align: right;
-  text-transform: none;
-  letter-spacing: normal;
-}
-
-.totals dd {
-  margin: 0;
-  font-size: var(--text-lg);
-}
-
-.grossTotal dd {
-  font-weight: 700;
-}
-
-.override {
-  padding: var(--space-3) var(--space-4);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.overrideFields {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
 .warn {
   color: var(--warn);
   font-size: var(--text-sm);
@@ -287,44 +231,4 @@
     grid-row: auto;
     grid-column: 1 / -1;
   }
-
-  .overrideFields {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* The totals a document states: read-only, for comparing with the lines. */
-.stated {
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.statedTitle {
-  margin: 0;
-  font-size: var(--text-base);
-}
-
-.statedList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-6);
-  margin: var(--space-2) 0 0;
-}
-
-.statedList > div {
-  display: flex;
-  flex-direction: column;
-  max-width: 18rem;
-}
-
-.statedList dt {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.statedList dd {
-  margin: 0;
 }

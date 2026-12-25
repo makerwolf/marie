@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/errors';
-import { checksByField, descriptionAfterCategory, fieldOfValidationError, formFromReceipt, privateShareFieldOf, referenceDate, toDeriveInput, toUpdateInput, type Derived } from './reviewForm';
+import { checksByField, descriptionAfterCategory, fieldOfValidationError, formFromReceipt, privateShareFieldOf, referenceDate, toDeriveInput, toUpdateInput, emptyLine, type Derived } from './reviewForm';
 import type { ReceiptDetail } from './receiptModel';
 
 const format = { amount: (minor: number) => (minor / 100).toFixed(2).replace('.', ','), percentBp: (bp: number) => String(bp / 100) };
@@ -34,12 +34,29 @@ describe('the review form', () => {
       ['5,50', 'gross', '0,50', true, false],
     ]);
     expect(form.lines.every((line) => line.taxStored === true)).toBe(true);
-    expect(form.override.open).toBe(false);
+    expect(form.document).toBeNull();
   });
 
-  it('keeps a printed total that differs from the lines as the override', () => {
+  it('keeps a printed total that differs from the lines as the document’s', () => {
     const form = formFromReceipt({ ...RECEIPT, grossTotal: 1760 } as ReceiptDetail, format);
-    expect(form.override).toEqual({ open: true, net: '', tax: '', gross: '17,60' });
+    expect(form.document).toEqual({ net: null, tax: null, gross: 1760 });
+  });
+
+  it('knows what a run read and the receipt still holds, also where it equals the lines', () => {
+    const extraction = { method: 'rules', outcome: 'applied', fields: [{ name: 'grossTotal', unchanged: true }, { name: 'netTotal', unchanged: false }] };
+    expect(formFromReceipt({ ...RECEIPT, extraction } as unknown as ReceiptDetail, format).document).toEqual({ net: null, tax: null, gross: 1750 });
+    expect(formFromReceipt({ ...RECEIPT, extraction: { method: 'structured' } } as unknown as ReceiptDetail, format).document).toEqual({ net: 1500, tax: 250, gross: 1750 });
+  });
+
+  it('saves the document’s totals over the line sums, the sums where nothing is known, and keeps them without lines', () => {
+    const options = { currency: 'EUR', accountName: () => undefined };
+    const stored = formFromReceipt({ ...RECEIPT, grossTotal: 1760 } as ReceiptDetail, format);
+    const built = toUpdateInput('r-1', stored, derived(), options);
+    expect('input' in built && built.input).toMatchObject({ netTotal: 1500, taxTotal: 250, grossTotal: 1760 });
+    const dropped = toUpdateInput('r-1', { ...stored, document: null }, derived(), options);
+    expect('input' in dropped && dropped.input).toMatchObject({ netTotal: 1500, taxTotal: 250, grossTotal: 1750 });
+    const blank = toUpdateInput('r-1', { ...stored, lines: [emptyLine()] }, derived({ lines: [{ blank: true, complete: false, errors: {}, rateBp: null, net: null, tax: null, gross: null, snappedFromBp: null, derived: [], codeRateBp: null }], sums: null, totals: null }), options);
+    expect('input' in blank && blank.input).toMatchObject({ netTotal: null, taxTotal: null, grossTotal: 1760, lines: [] });
   });
 
   it('a receipt without lines starts with one empty line', () => {
@@ -54,14 +71,13 @@ describe('the review form', () => {
     expect(referenceDate({ ...header, serviceTo: 'x', issueDate: '' }, '2026-11-26')).toBe('2026-11-26');
   });
 
-  it('the derive input carries the texts as typed, the code per line, and the override only when something is in it', () => {
+  it('the derive input carries the texts as typed, the code per line, and no printed totals', () => {
     const form = formFromReceipt(RECEIPT, format);
     const input = toDeriveInput(form, '2026-03-10', 'EUR');
     expect(input.on).toBe('2026-03-10');
     expect(input.currency).toBe('EUR');
     expect(input.lines[0]).toEqual({ amount: '12,00', mode: 'gross', rate: '', rateTyped: false, tax: '2,00', taxTyped: true, taxCodeKey: 'AT:vat.standard' });
     expect(input.override).toBeUndefined();
-    expect(toDeriveInput({ ...form, override: { open: true, net: '', tax: '', gross: '17,60' } }, '2026-03-10').override).toEqual({ net: '', tax: '', gross: '17,60' });
   });
 
   it('builds the update from the server’s numbers, not from anything it calculated itself', () => {

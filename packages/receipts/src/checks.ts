@@ -27,6 +27,11 @@ export interface CheckContext {
    * difference is judged and the country registry is at hand: the difference line takes none of them.
    */
   readonly taxedCodes?: ReadonlySet<string> | undefined;
+  /**
+   * The tax codes of the day that carry no tax and do not make the recipient owe it (`codesWithoutTax`). Given for an expense receipt with a
+   * stated tax: VAT on the document that is not deducted stays in the amount, so it is no difference.
+   */
+  readonly untaxedCodes?: ReadonlySet<string> | undefined;
   /** The tax codes of the day of the receipt that make the recipient owe the tax: a line with one of them carries no tax. */
   readonly owedTaxCodes?: ReadonlySet<string> | undefined;
   /**
@@ -178,7 +183,15 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
   const sum = (pick: (line: ReceiptDetail['lines'][number]) => number) => ofDocument.reduce((total, line) => total + pick(line), 0);
   const lineNet = sum((line) => line.net);
   const lineTax = sum((line) => line.tax);
-  if (ofDocument.length > 0) {
+  // The document shows more tax than is deducted, a line has a code without tax, and what was paid is all there: the rest is part of the amount.
+  const taxNotDeducted =
+    !income &&
+    receipt.grossTotal !== null &&
+    Math.abs(receipt.grossTotal - (lineNet + lineTax)) <= tolerance &&
+    receipt.taxTotal !== null &&
+    Math.abs(receipt.taxTotal) - Math.abs(lineTax) > tolerance &&
+    ofDocument.some((line) => line.taxCodeKey !== null && context.untaxedCodes?.has(line.taxCodeKey) === true);
+  if (ofDocument.length > 0 && !taxNotDeducted) {
     if (receipt.netTotal !== null && Math.abs(receipt.netTotal - lineNet) > tolerance) {
       warning('net_total_differs', `The net total ${receipt.netTotal} differs from the sum of the lines ${lineNet} by more than ${tolerance} minor unit(s).`);
     }

@@ -424,8 +424,10 @@ const taxCodes: readonly TaxCode[] = [
     // read at RIS on 2026-11-29); nothing shown, nothing to deduct. The category is 'exempt': the posting
     // policy refuses a tax amount other than 0 (tax_not_allowed) and books no VAT line, and the code has
     // no report lines, so it feeds no U 30 figure. Not reviewed by a tax advisor.
+    // Also for a document that shows foreign VAT: it is not deductible input tax, because § 12 Abs 1 Z 1 lit a UStG covers only supplies
+    // "im Inland" (read at RIS on 2026-12-26). The whole amount is then recorded as net.
     key: 'AT:vat.input.none',
-    labels: { 'de-AT': 'Ohne Vorsteuer (keine Umsatzsteuer ausgewiesen)', en: 'No input tax (no VAT shown)' },
+    labels: { 'de-AT': 'Ohne Vorsteuer (keine oder ausländische Umsatzsteuer)', en: 'No input tax (no VAT or foreign VAT)' },
     direction: 'input',
     category: 'exempt',
     rate: 0,

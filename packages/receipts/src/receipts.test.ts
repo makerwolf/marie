@@ -310,6 +310,20 @@ describe('receipt commands (in memory, toy country)', () => {
       expect((rounded['checks'] as Array<{ code: string }>).map((check) => check.code)).not.toContain('net_total_differs');
     });
 
+    it('VAT a document shows and a code without tax does not deduct is no difference, as long as the gross amount fits', async () => {
+      const receiptId = await readyReceipt();
+      const codes = async (totals: { netTotal: number; taxTotal: number; grossTotal: number }, taxCodeKey: string) => {
+        const changed = await run(env, 'receipt.update', { id: receiptId, ...totals, lines: [{ description: 'Paper', accountId: id('cost'), taxCodeKey, net: 110_00, tax: 0 }] });
+        return (changed['checks'] as Array<{ code: string }>).map((check) => check.code).filter((code) => code.endsWith('_total_differs'));
+      };
+      const printed = { netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00 };
+      expect(await codes(printed, 'XX:vat.zero')).toEqual([]);
+      // not under a code that carries tax or makes the recipient owe it, and not when money is missing
+      expect(await codes(printed, 'XX:vat.std')).toEqual(['net_total_differs', 'tax_total_differs']);
+      expect(await codes(printed, 'XX:vat.rc')).toEqual(['net_total_differs', 'tax_total_differs']);
+      expect(await codes({ netTotal: 110_00, taxTotal: 10_00, grossTotal: 120_00 }, 'XX:vat.zero')).toEqual(['tax_total_differs', 'gross_total_differs']);
+    });
+
     it('checks accounts and dates when data is entered', async () => {
       const receiptId = (await capture(env, samplePdf('checks')))['receipt'].id as string;
       const line = (accountId: string) => ({ lines: [{ description: 'x', accountId, taxCodeKey: 'XX:vat.std', net: 100, tax: 10 }] });

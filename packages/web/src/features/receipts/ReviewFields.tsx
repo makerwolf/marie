@@ -12,7 +12,7 @@ import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import { FieldHead } from '../../ui/FieldHead';
 import { AmountBlock, privateShareAfterCategoryOf } from './AmountBlock';
-import { historyAgreementOf, lineMarksOf, marksOf, statedTotalsOf, type FieldName, type LineMark, type LineState, type Marks } from './extractionModel';
+import { historyAgreementOf, lineMarksOf, marksOf, type FieldName, type LineMark, type LineState, type MarkName, type Marks } from './extractionModel';
 import { FieldMark, fieldInfo } from './FieldMark';
 import styles from './Review.module.css';
 import { KINDS_BY_DIRECTION, frozenReason, type ReceiptDetail } from './receiptModel';
@@ -22,6 +22,7 @@ import {
   fieldOfValidationError,
   privateShareFieldOf,
   formFromReceipt,
+  isBlankLine,
   referenceDate,
   toDeriveInput,
   toUpdateInput,
@@ -51,15 +52,15 @@ export function checkMessage(i18n: Translator, check: Check): string {
   return i18n.has(key) ? i18n.t(key, { line: check.line ?? 0 }) : check.message;
 }
 
-/** The lines and the printed totals as typed, without the identity of the rows. */
+/** The lines as typed, without the identity of the rows. */
 function signatureOfLines(form: ReviewForm): string {
-  return JSON.stringify({ lines: form.lines.map(({ key: _key, ...rest }) => rest), override: form.override });
+  return JSON.stringify(form.lines.map(({ key: _key, ...rest }) => rest));
 }
 
 /** A form-state signature that ignores the identity of rows: what the person would call "changed". */
 function signature(form: ReviewForm): string {
   const difference = form.difference === null ? null : { ...form.difference, preselect: undefined };
-  return JSON.stringify({ header: form.header, lines: form.lines.map(({ key: _key, ...rest }) => rest), override: form.override, difference });
+  return JSON.stringify({ header: form.header, lines: form.lines.map(({ key: _key, ...rest }) => rest), document: form.document, difference });
 }
 
 export interface ReviewApi {
@@ -173,7 +174,7 @@ export function ReviewFields({
       case 'netTotal':
       case 'taxTotal':
       case 'grossTotal':
-        // The marks of the totals stand on the totals the document states (ADR-0057), not on the sums of the lines: they stay while the server says unchanged.
+        // The mark of the totals is about the document's amounts, not the sums of the lines: it stays while the server says unchanged.
         return true;
       default:
         return false;
@@ -204,12 +205,11 @@ export function ReviewFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lineState is rebuilt every render from the form and the history agreement
   }, [readOnly, receipt.extraction, documentLines, form.lines, reference.lines, historyAgreement]);
   /** The mark beside the label of a field, with its reason and the help of the field behind the "i". */
-  const proposal = (name: FieldName, help?: string): { mark: ReactNode; info: ReactNode } => {
+  const proposal = (name: Exclude<MarkName, 'totals'>, help?: string): { mark: ReactNode; info: ReactNode } => {
     const info = marks[name];
     return { mark: info === undefined ? undefined : <FieldMark info={info} />, info: fieldInfo(info, help, t) };
   };
   const kindProposal = proposal('kind', form.header.kind === 'self_billing' ? t('review.selfBilling.note') : undefined);
-  const statedTotals = statedTotalsOf(receipt);
 
   // --- the server's calculation -------------------------------------------------------------------------------------
   const on = referenceDate(form.header, today);
@@ -307,20 +307,11 @@ export function ReviewFields({
   const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks, receipt.lines.findIndex((line) => line.paymentDifference) + 1), [dirty, receipt.checks, receipt.lines]);
   const errors: Record<string, string> = { ...Object.fromEntries(Object.entries(externalErrors ?? {}).map(([field, code]) => [field, i18n.has(`error.domain.${code}`) ? i18n.t(`error.domain.${code}` as 'error.domain.asset_on_credit_note') : code])), ...serverErrors };
   const warnings: Record<string, string> = {};
-  // A total the lines do not add up to is said beside the stated total, where the document's value stands; elsewhere in the amount block.
-  const statedDiffers: { net?: string; tax?: string; gross?: string } = {};
-  const saidBesideStated = new Set<Check>();
-  for (const check of checks['amounts'] ?? []) {
-    const key = check.code === 'net_total_differs' ? 'net' : check.code === 'tax_total_differs' ? 'tax' : check.code === 'gross_total_differs' ? 'gross' : undefined;
-    if (key !== undefined && statedTotals?.[key] !== undefined) {
-      statedDiffers[key] = checkMessage(i18n, check);
-      saidBesideStated.add(check);
-    }
-  }
   for (const [field, list] of Object.entries(checks)) {
     for (const check of list) {
+      // The totals area says it, with both amounts and what to do.
+      if (check.code === 'net_total_differs' || check.code === 'tax_total_differs' || check.code === 'gross_total_differs') continue;
       const text = checkMessage(i18n, check);
-      if (saidBesideStated.has(check)) continue;
       // Only what blocks "ready" is an error, and only once the person asked for it; the rest are hints.
       if (check.severity === 'error' && (showMissing || receipt.status === 'ready' || receipt.status === 'needs_review')) errors[field] ??= text;
       else if (check.severity === 'warning') warnings[field] ??= text;
@@ -521,8 +512,7 @@ export function ReviewFields({
         <AmountBlock
           lines={form.lines}
           onLines={(lines) => setForm((current) => ({ ...current, lines }))}
-          override={form.override}
-          onOverride={(override) => setForm((current) => ({ ...current, override }))}
+          document={{ totals: form.document, expense: !income, mark: marks.totals, onDrop: () => setForm((current) => ({ ...current, document: null })) }}
           derived={derive.data}
           pending={pending}
           accounts={accounts}
@@ -539,7 +529,7 @@ export function ReviewFields({
             <PaymentDifference
               value={form.difference}
               onChange={setDifference}
-              gross={derive.data?.totals?.gross ?? null}
+              gross={form.document?.gross ?? derive.data?.sums?.gross ?? null}
               accounts={accounts}
               accountsLoading={accountsQuery.isPending}
               taxCodes={taxCodes}
@@ -563,16 +553,6 @@ export function ReviewFields({
           proposed={readOnly ? undefined : proposed}
           lineMarks={lineMarkByKey}
           historyNote={historyNote}
-          stated={
-            statedTotals === null
-              ? undefined
-              : {
-                  totals: statedTotals,
-                  marks: { net: statedTotals.net === undefined ? undefined : proposal('netTotal'), tax: statedTotals.tax === undefined ? undefined : proposal('taxTotal'), gross: statedTotals.gross === undefined ? undefined : proposal('grossTotal') },
-                  differs: statedDiffers,
-                  hasLines: documentLines.length > 0,
-                }
-          }
         />
         {offersStatedTax && (
           <TextField
@@ -634,9 +614,6 @@ interface ProposedValues {
   readonly taxCodeKey?: string | undefined;
   readonly codeFromDocument?: boolean | undefined;
 }
-
-/** A line nothing was typed into: it is not stored (the form of a receipt without lines holds one). */
-const isBlankLine = (line: LineForm): boolean => line.amount.trim() === '' && line.rate.trim() === '' && line.tax.trim() === '';
 
 /** The name of a currency in the language of the screen (`Euro`); the code when the runtime does not know it. */
 function currencyName(code: string, locale: string): string {

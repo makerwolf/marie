@@ -3,7 +3,9 @@ import { useI18n, type Translator } from '../../i18n';
 import { Combobox, type ComboOption } from '../../ui/Combobox';
 import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
-import { LINE_DESCRIPTION_MAX, descriptionAfterCategory, emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
+import { LINE_DESCRIPTION_MAX, descriptionAfterCategory, emptyLine, isBlankLine, type Derived, type LineForm } from './reviewForm';
+import { ReceiptTotals, type DocumentCompare } from './ReceiptTotals';
+import { carriesNoTax } from './paymentDifferenceModel';
 import { AssetFields, type AssetRules } from './AssetFields';
 import { FieldHead, InfoTip, isShown } from '../../ui/FieldHead';
 import { infoParts, lineMark } from './FieldMark';
@@ -13,7 +15,6 @@ import { PrivateSplit, type PrivateSplitProps } from './PrivateSplitFields';
 import { splitPrivatePart } from './privateSplit';
 import { parsePercentText } from '../../lib/moneyInput';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
-import type { StatedTotals } from './extractionModel';
 import { chipRates, documentRateBp, isOwedCode, lineTaxState, owedSiblingOf, rateFitsLine, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
@@ -30,8 +31,6 @@ export interface MarkWithInfo {
 export interface AmountBlockProps {
   readonly lines: readonly LineForm[];
   readonly onLines: (lines: readonly LineForm[]) => void;
-  readonly override: OverrideForm;
-  readonly onOverride: (override: OverrideForm) => void;
   /** The server's calculation for the lines as they stand now; undefined until the first answer. */
   readonly derived: Derived | undefined;
   /** The lines changed and the answer is not here yet. */
@@ -50,7 +49,7 @@ export interface AmountBlockProps {
   readonly owed?: { readonly baseCurrency: string; readonly mayDeductInputVat: boolean | null } | undefined;
   readonly disabled: boolean;
   readonly showMissing: boolean;
-  /** Messages by field key (`line.0.account`, `line.0.amount`, `amounts`, `override`): from saving, from the server's checks. */
+  /** Messages by field key (`line.0.account`, `line.0.amount`, `amounts`): from saving, from the server's checks. */
   readonly errors: Readonly<Record<string, string>>;
   readonly warnings: Readonly<Record<string, string>>;
   /** The asset choice per line (ADR-0028): the rules of the country, and what the choice needs from the receipt. Absent: no such control. */
@@ -63,18 +62,10 @@ export interface AmountBlockProps {
   } | undefined;
   /** The private share per line (ADR-0051): offered on expense receipts only. */
   readonly privateShare?: boolean | undefined;
-  /** The mark of a model's proposal (ADR-0030) for the lines; it stands in the row of the heading, its reason behind the "i" there. The marks of the totals stand on `stated`. */
+  /** The mark of a model's proposal (ADR-0030) for the lines; it stands in the row of the heading, its reason behind the "i" there. The mark of the totals stands in `document`. */
   readonly marks?: { readonly lines?: MarkWithInfo } | undefined;
-  /**
-   * The totals the document states (ADR-0057 section 1), read-only: the values, their marks with the reasons, and a sentence per total
-   * that the lines do not add up to (the server's check, worded by the page). Absent: nothing was read, or nothing is held any more.
-   */
-  readonly stated?: {
-    readonly totals: StatedTotals;
-    readonly marks: { readonly net?: MarkWithInfo | undefined; readonly tax?: MarkWithInfo | undefined; readonly gross?: MarkWithInfo | undefined };
-    readonly differs: { readonly net?: string; readonly tax?: string; readonly gross?: string };
-    readonly hasLines: boolean;
-  } | undefined;
+  /** The amounts of the receipt's document, compared with the sums under the lines. Absent: a booking or template without a document. */
+  readonly document?: DocumentCompare | undefined;
   /**
    * Values the supplier history proposed (ADR-0057 section 6), by the key of the line: while a field still holds the proposed value, it carries the
    * mark of the history. The values are in the form already; this only says where they came from.
@@ -89,8 +80,6 @@ export interface AmountBlockProps {
   readonly historyNote?: string | undefined;
   /** A field for the description of each line (a blank one is saved as the name of the category). Absent: the lines have none (a booking without a document). */
   readonly descriptions?: boolean | undefined;
-  /** No "printed totals differ" section (a booking without a document has no printed totals). */
-  readonly hideOverride?: boolean;
   /** Under the totals: the payment difference of a receipt, which is no line of the document. */
   readonly afterTotals?: ReactNode;
 }
@@ -122,7 +111,7 @@ function rateText(i18n: Translator, bp: number | null): string {
 /**
  * The amount block, as the owner shaped it on real receipts: one line per tax rate; the amount as printed with a gross/net
  * switch; the category and the tax code; tax rate and tax as a linked pair (type one, the server calculates the other);
- * one-click rates; totals as plain text, always the sums of the lines. Every number shown is the server's.
+ * one-click rates; totals as plain text, the sums of the lines next to what the document states (ReceiptTotals). Every number of a line is the server's.
  */
 export function AmountBlock(props: AmountBlockProps) {
   const i18n = useI18n();
@@ -255,8 +244,8 @@ export function AmountBlock(props: AmountBlockProps) {
     update(index, { rate: rateText(i18n, bp), rateTyped: true, taxTyped: false, taxStored: false, tax: '', ...(!keep && line.taxCodeKey === null && matching !== undefined && { taxCodeKey: matching.key }) });
   };
 
-  // The line a split made: its description takes the focus once.
-  const [focusKey, setFocusKey] = useState<string | null>(null);
+  // A line made by a button (a split, the gap to the document) takes the focus once: at its description, or at its category.
+  const [focus, setFocus] = useState<{ readonly key: string; readonly target: 'description' | 'category' } | null>(null);
 
   const split = (index: number, amount: string, description: string): ReturnType<PrivateSplitProps['onSplit']> => {
     const made = splitPrivatePart(
@@ -267,13 +256,22 @@ export function AmountBlock(props: AmountBlockProps) {
       { amount: (minor) => i18n.amount(minor, props.currency), percentBp: i18n.percentBp },
     );
     if (!made.ok) return made.problem;
-    setFocusKey(made.newKey);
+    setFocus({ key: made.newKey, target: 'description' });
     props.onLines(made.lines);
     return null;
   };
 
-  const totals = derived?.totals ?? null;
   const sums = derived?.sums ?? null;
+  /** The line that the totals area offers for what the document has more: a blank last line is filled, else one is added. */
+  const addDocumentLine = ({ gross, tax }: { gross: number; tax: number | null }): void => {
+    const values = { amount: i18n.amount(gross, props.currency), mode: 'gross', rate: '', rateTyped: false, tax: tax === null ? '' : i18n.amount(tax, props.currency), taxTyped: tax !== null, taxStored: false } as const;
+    const last = lines.at(-1);
+    const blank = last !== undefined && isBlankLine(last);
+    const line = blank ? { ...last, ...values } : emptyLine(values);
+    setFocus({ key: line.key, target: 'category' });
+    props.onLines(blank ? [...lines.slice(0, -1), line] : [...lines, line]);
+  };
+
   return (
     <section className={styles['block']} aria-labelledby="amounts-title" aria-busy={pending}>
       <div className="field-head">
@@ -306,8 +304,8 @@ export function AmountBlock(props: AmountBlockProps) {
             index={index}
             line={line}
             onSplit={(amount, description) => split(index, amount, description)}
-            takeFocus={line.key === focusKey}
-            onFocused={() => setFocusKey(null)}
+            takeFocus={line.key === focus?.key ? focus.target : undefined}
+            onFocused={() => setFocus(null)}
             result={derived?.lines[index]}
             pending={pending}
             disabled={disabled}
@@ -346,58 +344,22 @@ export function AmountBlock(props: AmountBlockProps) {
         </div>
       )}
 
-      <dl className={styles['totals']} aria-label={t('amounts.totals')} data-testid="totals">
-        <div>
-          <dt>{t('amounts.net')}</dt>
-          <dd className="num" data-testid="total-net">{totals === null ? '–' : i18n.money(totals.net, props.currency)}</dd>
-        </div>
-        <div>
-          <dt>{t('amounts.tax')}</dt>
-          <dd className="num" data-testid="total-tax">{totals === null ? '–' : i18n.money(totals.tax, props.currency)}</dd>
-        </div>
-        <div className={styles['grossTotal']}>
-          <dt>{t('amounts.gross')}</dt>
-          <dd className="num" data-testid="total-gross">{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
-        </div>
-      </dl>
-      {props.stated !== undefined && <StatedTotalsBlock stated={props.stated} currency={props.currency} />}
+      <ReceiptTotals
+        document={props.document}
+        sums={sums}
+        lineCount={lines.filter((line) => !isBlankLine(line)).length}
+        hasUntaxedLine={lines.some((line, index) => {
+          const code = codeOf(line.taxCodeKey);
+          return derived?.lines[index]?.complete === true && code !== undefined && carriesNoTax(code);
+        })}
+        splitBooking={lines.some((line) => line.privateShare !== null || line.asset !== null)}
+        pending={pending}
+        currency={props.currency}
+        readOnly={disabled}
+        rates={rates}
+        onAddLine={addDocumentLine}
+      />
       {props.afterTotals}
-
-      {!disabled && props.hideOverride !== true && (
-        <div className="stack-sm">
-          <button
-            type="button"
-            className="btn btn-quiet btn-sm"
-            aria-expanded={props.override.open}
-            aria-controls="amounts-override"
-            onClick={() => props.onOverride({ ...props.override, open: !props.override.open })}
-          >
-            {t('amounts.override.toggle')}
-          </button>
-          {props.override.open && (
-            <div id="amounts-override" className={styles['override']}>
-              <p className="hint">{t('amounts.override.hint')}</p>
-              <div className={styles['overrideFields']}>
-                {(['net', 'tax', 'gross'] as const).map((field) => (
-                  <OverrideInput
-                    key={field}
-                    label={t(`amounts.${field}`)}
-                    value={props.override[field]}
-                    onChange={(value) => props.onOverride({ ...props.override, [field]: value })}
-                    error={derived?.overrideErrors[field] === undefined ? undefined : t(`amounts.error.${derived.overrideErrors[field]}` as 'amounts.error.invalidAmount')}
-                    note={
-                      sums !== null && derived !== undefined && derived.warnings.some((warning) => warning.code === 'total_differs' && warning.field === field)
-                        ? t('amounts.warn.total_differs', { diff: i18n.money(derived.overrideDiff[field], props.currency) })
-                        : undefined
-                    }
-                  />
-                ))}
-              </div>
-              {props.errors['override'] !== undefined && <p className="field-error">{props.errors['override']}</p>}
-            </div>
-          )}
-        </div>
-      )}
 
       {derived !== undefined && derived.warnings.some((warning) => warning.code !== 'total_differs' && !(warning.code === 'tax_shown_reverse_charge' && isOwedCode(codeOf(lines[warning.line ?? -1]?.taxCodeKey ?? null)))) && (
         <ul className={styles['hints']} aria-label={t('amounts.hints')} data-testid="amount-hints">
@@ -421,72 +383,6 @@ export function AmountBlock(props: AmountBlockProps) {
         </ul>
       )}
     </section>
-  );
-}
-
-/** The totals a document states, as read-only values with the marks of the proposal; a total the lines do not add up to says so in a sentence. */
-function StatedTotalsBlock({ stated, currency }: { stated: NonNullable<AmountBlockProps['stated']>; currency: string }) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const id = useId();
-  return (
-    <section className={styles['stated']} aria-labelledby={`${id}-title`} data-testid="stated-totals">
-      <span className="field-title">
-        <h3 id={`${id}-title`} className={styles['statedTitle']}>
-          {t('amounts.stated.title')}
-        </h3>
-        <InfoTip id={`${id}-info`} about={t('amounts.stated.title')}>
-          {t('amounts.stated.lead')}
-        </InfoTip>
-      </span>
-      {!stated.hasLines && <p className="hint">{t('amounts.stated.noLines')}</p>}
-      <dl className={styles['statedList']}>
-        {(['net', 'tax', 'gross'] as const).map((key) => {
-          const value = stated.totals[key];
-          if (value === undefined) return null;
-          const { mark, info } = stated.marks[key] ?? {};
-          const differs = stated.differs[key];
-          const describedBy = [isShown(mark) ? `${id}-${key}-mark` : undefined, isShown(info) ? `${id}-${key}-info` : undefined, differs !== undefined ? `${id}-${key}-differs` : undefined].filter((entry) => entry !== undefined).join(' ');
-          return (
-            <div key={key} data-testid={`stated-${key}`}>
-              <dt id={`${id}-${key}-label`}>
-                {t(`amounts.${key}`)}
-                {isShown(info) && (
-                  <InfoTip id={`${id}-${key}-info`} about={t(`amounts.${key}`)}>
-                    {info}
-                  </InfoTip>
-                )}
-              </dt>
-              <dd className="num" {...(describedBy !== '' && { 'aria-describedby': describedBy })} data-testid={`stated-${key}-value`}>
-                {i18n.money(value, currency)}
-              </dd>
-              {isShown(mark) && (
-                <dd id={`${id}-${key}-mark`} className={styles['totalMark']}>
-                  {mark}
-                </dd>
-              )}
-              {differs !== undefined && (
-                <dd id={`${id}-${key}-differs`} className={styles['warn']} data-testid={`stated-${key}-differs`}>
-                  {differs}
-                </dd>
-              )}
-            </div>
-          );
-        })}
-      </dl>
-    </section>
-  );
-}
-
-function OverrideInput({ label, value, onChange, error, note }: { label: string; value: string; onChange: (value: string) => void; error: string | undefined; note: string | undefined }) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input id={id} className="input num" inputMode="decimal" autoComplete="off" value={value} onChange={(event) => onChange(event.target.value)} {...(error !== undefined && { 'aria-invalid': true })} />
-      {error !== undefined && <div className="field-error">{error}</div>}
-      {note !== undefined && <div className={styles['warn']}>{note}</div>}
-    </div>
   );
 }
 
@@ -555,7 +451,7 @@ function LineEditor({
   accountMark: 'history' | 'content' | undefined;
   codeMark: 'history' | 'category' | 'document' | 'noTax' | 'foreign' | 'einvoice' | undefined;
   onSplit: PrivateSplitProps['onSplit'];
-  takeFocus: boolean;
+  takeFocus: 'description' | 'category' | undefined;
   onFocused: () => void;
 }) {
   const i18n = useI18n();
@@ -594,9 +490,10 @@ function LineEditor({
   });
 
   const descriptionField = useRef<HTMLInputElement>(null);
+  const categoryField = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!takeFocus) return;
-    descriptionField.current?.focus();
+    if (takeFocus === undefined) return;
+    (takeFocus === 'category' ? categoryField : descriptionField).current?.focus();
     onFocused();
   }, [takeFocus, onFocused]);
 
@@ -619,6 +516,7 @@ function LineEditor({
             </p>
           ) : (
             <Combobox
+              inputRef={categoryField}
               label={t('amounts.category')}
               options={accountOptions}
               loading={accountsLoading}

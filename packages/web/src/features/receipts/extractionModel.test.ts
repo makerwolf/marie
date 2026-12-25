@@ -65,7 +65,7 @@ describe('the count of the note and the marks of the page', () => {
   it('count one mark per field name, walking every name', () => {
     for (const name of (Object.keys(ALL_FIELDS) as FieldName[]).filter((name) => name !== 'lineCategories' && name !== 'lineTaxCodes')) {
       const one = run([f(name, 'check', ['no_text_layer'])]);
-      expect(Object.keys(marksOf(one, () => true))).toEqual([name]);
+      expect(Object.keys(marksOf(one, () => true))).toEqual([name.endsWith('Total') ? 'totals' : name]);
       expect(fieldsToLookAt(one)).toBe(1);
     }
   });
@@ -73,14 +73,21 @@ describe('the count of the note and the marks of the page', () => {
   it('count the same for all fields together, and leave out quiet and changed fields', () => {
     const names = (Object.keys(ALL_FIELDS) as FieldName[]).filter((name) => name !== 'lineCategories' && name !== 'lineTaxCodes');
     const all = run(names.map((name) => f(name, 'check')));
-    expect(fieldsToLookAt(all)).toBe(names.length);
+    // the three totals are one thing to look at
+    expect(fieldsToLookAt(all)).toBe(names.length - 2);
     expect(fieldsToLookAt(all)).toBe(marksToLookAt(marksOf(all, () => true)));
     expect(fieldsToLookAt(run([f('supplierName', 'supported'), f('issueDate', 'doubt', [], false), f('dueDate', 'doubt')]))).toBe(1);
   });
 
-  it('says what is read for the first real run: eight fields, none of them quiet', () => {
+  it('merges the totals into one mark: the worst level of those still held, with their reasons, each once', () => {
+    const mixed = run([f('netTotal', 'supported'), f('taxTotal', 'check', ['arithmetic_failed']), f('grossTotal', 'doubt', ['arithmetic_failed'])]);
+    expect(marksOf(mixed, () => true).totals).toEqual({ level: 'doubt', reason: 'arithmetic_failed', reasons: ['arithmetic_failed'] });
+    expect(marksOf(run([f('taxTotal', 'doubt', [], false), f('grossTotal', 'supported')]), () => true).totals).toEqual({ level: 'supported', reason: undefined, reasons: [] });
+  });
+
+  it('says what is read for the first real run: seven things to look at, none of them quiet', () => {
     const names: FieldName[] = ['kind', 'supplierName', 'documentNumber', 'currency', 'issueDate', 'servicePeriod', 'netTotal', 'grossTotal'];
-    expect(fieldsToLookAt(run(names.map((name) => f(name, 'check', ['no_text_layer']))))).toBe(8);
+    expect(fieldsToLookAt(run(names.map((name) => f(name, 'check', ['no_text_layer']))))).toBe(7);
   });
 });
 
@@ -99,8 +106,8 @@ describe('statedTotalsOf', () => {
 
   it('takes the totals of a structured run only when they stand without lines or differ from them', () => {
     const structured = { method: 'structured', syntax: 'cii', specification: null, container: 'xml', problems: [], createdAt: '' };
-    expect(statedTotalsOf(receipt(structured, [line], [100, 20, 120]))).toBeNull();
-    expect(statedTotalsOf(receipt(structured, [line], [100, 25, 125]))).toEqual({ tax: 25, gross: 125 });
+    expect(statedTotalsOf(receipt(structured, [line], [100, 20, 120]))).toEqual({ net: 100, tax: 20, gross: 120 });
+    expect(statedTotalsOf(receipt(structured, [line], [100, 25, 125]))).toEqual({ net: 100, tax: 25, gross: 125 });
     expect(statedTotalsOf(receipt(structured, [], [100, 20, 120]))).toEqual({ net: 100, tax: 20, gross: 120 });
   });
 });
