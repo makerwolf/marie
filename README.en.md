@@ -316,7 +316,7 @@ packages/
   shared-ui/       design tokens and wording shared by the app and the sign-in pages
   bench/           receipt benchmark: schema, metrics, synthetic receipts
 deploy/            Docker image, Compose file, the `marie` script, smoke test
-macos/             menu bar helper for macOS (not needed to operate MARIE)
+macos/             app for the Mac: MARIE in its own window, server control (not needed to operate MARIE)
 site/              the website (GitHub Pages)
 scripts/           repository checks, generators
 docs/              handbook, planning documents, decision records, notes

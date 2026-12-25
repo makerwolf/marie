@@ -1,0 +1,187 @@
+# Die App für den Mac
+
+Mit der App "MARIE" arbeiten Sie in einem eigenen Fenster statt im Browser, und ein Symbol in der Menüleiste
+zeigt, ob Ihr MARIE erreichbar ist. Die App zeigt die Weboberfläche Ihres Servers: Buchhaltung, Belege und
+Rechnungen sind dieselben wie im Browser. **MARIE selbst läuft weiter auf Ihrem Server**; die App allein führt keine
+Bücher und braucht eine Verbindung zu ihm. Nötig ist die App nicht, alles geht auch im Browser.
+
+Geplant sind das Scannen mit dem iPhone, Mitteilungen und automatische Aktualisierungen; heute gibt es das noch nicht.
+
+## Wo Sie es finden
+
+Einen Download gibt es noch nicht. Sie bauen die App selbst auf dem Mac, auf dem sie laufen soll. Dafür brauchen Sie:
+
+- macOS 14 oder neuer,
+- den Quellcode von MARIE auf diesem Mac,
+- eine aktuelle Version von Xcode, dem Entwicklerprogramm von Apple.
+
+Öffnen Sie das Programm **Terminal**, wechseln Sie in den Ordner `macos` des Quellcodes und führen Sie
+`./build-app.sh` aus. Danach liegt `MARIE.app` im Ordner `macos/build`. Ziehen Sie sie in den Ordner **Programme**,
+wenn sie bleiben soll, und öffnen Sie sie. Für eine neue Version bauen Sie sie noch einmal.
+
+Fragt macOS, ob MARIE Geräte im lokalen Netzwerk finden oder auf den Ordner **Downloads** zugreifen darf, erlauben
+Sie es, wenn Ihr Server in Ihrem eigenen Netz steht und Sie Dateien aus MARIE speichern wollen.
+
+## Der erste Start
+
+1. Die App fragt unter **Mit MARIE verbinden**: "Unter welcher Adresse läuft Ihr MARIE?"
+2. Tragen Sie bei **Name** eine Bezeichnung ein (vorgeschlagen ist "MARIE") und bei **Adresse** die Adresse, unter
+   der Sie MARIE im Browser öffnen, zum Beispiel `https://marie.example`. Ohne `https://` nimmt die App es an; für
+   eine Installation auf diesem Mac nimmt sie `http://`.
+3. Wählen Sie **Verbinden**. Die App prüft, ob dort ein MARIE antwortet, und öffnet dann die Anmeldung
+   ([erste-schritte.md](erste-schritte.md)).
+
+Antwortet niemand, können Sie **Trotzdem speichern** wählen, etwa wenn der Server gerade aus ist. Antwortet dort etwas
+anderes als MARIE oder vertraut Ihr Mac dem Zertifikat nicht, sagt die App es und speichert nicht.
+
+Ohne `https://` geht es nur auf diesem Mac und in privaten Netzen. Überall sonst würde Ihr Passwort lesbar übertragen.
+
+## Fenster und Tabs
+
+- **Neuer Tab** (⌘T) und **Neues Fenster** (⌘N) stehen im Menü **Ablage**. Ein Link, den MARIE in einem neuen Tab
+  öffnet, wird ein Tab der App. Es sind die Tabs von macOS: Sie können sie ziehen und zu Fenstern machen.
+- In der Symbolleiste stehen **Zurück**, **Vorwärts**, **Neu laden**, die Auswahl der Installation und
+  **Im Browser öffnen**. Eine Adresszeile gibt es nicht.
+- Beim nächsten Start öffnet die App die Fenster und Tabs wieder, die offen waren (höchstens 20). Seiten wie die
+  Anmeldung öffnet sie nicht wieder. Eingaben kommen nicht zurück.
+- Schließen Sie das letzte Fenster, läuft die App in der Menüleiste weiter. Im Dock steht sie nur, solange ein Fenster
+  offen ist.
+
+## Mehrere Installationen
+
+Sie können mehrere MARIE eintragen, etwa die eigene Buchhaltung und eine zum Ausprobieren. Unter **Einstellungen…**
+(⌘, oder das Zahnrad im Menüleisten-Fenster):
+
+- **Installation hinzufügen**, dann **Name** und **Adresse** ausfüllen.
+- **Als Entwicklung kennzeichnen** zeigt im Fenster oben einen farbigen Streifen **Entwicklung**, damit Sie eine
+  Installation zum Ausprobieren nicht mit den echten Büchern verwechseln.
+- **Standard-Installation** ist die, die die App ohne gemerkte Fenster öffnet.
+- **Entfernen…** nimmt nur den Eintrag aus der App. MARIE und seine Daten bleiben.
+
+Ein Fenster gehört immer zu einer Installation. Wählen Sie in der Symbolleiste eine andere, zeigt die App deren
+Fenster oder öffnet eines. **Jede Installation hat eine eigene Anmeldung.** Ändern Sie die Adresse einer Installation,
+melden Sie sich dort neu an.
+
+## Anmeldung und Passwortmanager
+
+Die Anmeldung ist die von MARIE: E-Mail-Adresse, Passwort und Code. Ihre Anmeldung im Browser gilt nicht in der App
+und umgekehrt.
+
+Passwortmanager **füllen die Felder in der App nicht von selbst aus**. Vielleicht hilft die Tastenkombination Ihres
+Passwortmanagers; das ist noch nicht bestätigt. Sonst kopieren Sie Passwort und Code aus ihm.
+
+Setzen Sie auf einem Gerät, das nur Sie benutzen, das Häkchen **Angemeldet bleiben**. Die Anmeldung gilt dann in der
+Regel 30 Tage, auch nach dem Beenden der App. Die Dauer stellen Sie unter [Einstellungen](einstellungen.md) bei
+**Angemeldet bleiben für (Tage)** ein. Ohne das Häkchen müssen Sie sich viel früher wieder anmelden.
+
+## Was im Browser aufgeht
+
+Links zu anderen Websites öffnet Ihr Standardbrowser, E-Mail- und Telefonlinks das zugehörige Programm. Mit **Im
+Browser öffnen** öffnen Sie die gezeigte Seite selbst im Browser; dort melden Sie sich eigens an.
+
+## Anmeldung bei der Bank
+
+Verbinden Sie ein Bankkonto ([bankabruf.md](bankabruf.md)), führt MARIE Sie zur Anmeldung Ihrer Bank und zurück. Das
+geschieht **im Fenster der App**. Oben steht so lange **Fremde Seite:** mit dem Namen der Seite, und mit **Zurück zu
+MARIE** brechen Sie ab. Prüfen Sie den Namen, bevor Sie Zugangsdaten eingeben. Mit einer echten Bank wurde das in der
+App noch nicht ausprobiert.
+
+## Dateien
+
+- **Hochladen** geht wie im Browser über die Schaltflächen, zum Beispiel **Beleg hochladen**, und die Dateiauswahl.
+- **Heruntergeladenes** (ein PDF, eine Datei für FinanzOnline, eine Liste) liegt im Ordner **Downloads**. Oben
+  erscheint "„Name“ liegt in „Downloads“." mit **Im Finder zeigen**. Gibt es den Namen schon, bekommt die neue Datei
+  eine Nummer. Klappt es nicht, steht dort "„Name“ konnte nicht geladen werden."
+- **Drucken** mit ⌘P druckt die gezeigte Seite.
+
+## Ungespeicherte Eingaben
+
+Hat ein **Rechnungs- oder Angebotsentwurf** ungespeicherte Eingaben und Sie schließen den Tab oder das Fenster, laden
+neu, beenden die App oder ändern die Adresse der Installation, fragt die App unter **Ungespeicherte Eingaben**.
+**Abbrechen** behält die Eingaben, **Verwerfen** wirft sie weg.
+
+**Andere Seiten fragen nicht**, auch nicht das Prüfen eines Belegs. Speichern Sie dort, bevor Sie schließen.
+
+## Wenn etwas nicht geht
+
+- **Der Server antwortet nicht:** Die App lädt die Seite von selbst, sobald er wieder antwortet. **Erneut versuchen**
+  geht auch; mit Server-Steuerung gibt es zusätzlich **Starten**.
+- **Zertifikat nicht vertrauenswürdig:** Die App baut die Verbindung nicht auf und bietet kein "trotzdem". Hat Ihr
+  Server ein eigenes Zertifikat, importieren Sie es (oder die Stelle, die es ausgestellt hat) in der
+  Schlüsselbundverwaltung und stellen Sie es auf **Immer vertrauen**. Kennen Sie das Zertifikat nicht, tun Sie das
+  nicht.
+- **Die Seite konnte nicht geladen werden:** **Erneut versuchen**.
+
+## Die Menüleiste
+
+Ein Klick auf das Symbol öffnet ein kleines Fenster mit Ihren Installationen und deren Zustand (**läuft**, **gestoppt**,
+**unbekannt**). Ein Klick auf die Adresse öffnet das Fenster der Installation, **…** bietet **Im Browser öffnen**. Ein
+Rechtsklick auf das Symbol öffnet ein Menü mit **MARIE öffnen** (das kleine Fenster), **Einstellungen…** und
+**Beenden**. Von selbst startet die App beim Anmelden am Mac nicht.
+
+## Server-Steuerung
+
+Die **Server-Steuerung** ist für Personen, die MARIE selbst betreiben ([betrieb.md](betrieb.md)). Sie ist
+ausgeschaltet, bis Sie sie in den Einstellungen einschalten. **Sie führt Befehle auf diesem Mac aus** und auf Ihrem
+Server, mit Ihren Rechten. Schalten Sie sie nur ein, wenn Sie das wollen; zum Buchen brauchen Sie sie nicht.
+
+Bei jeder Installation legen Sie mit **Wird betrieben als** fest, wie sie betrieben wird:
+
+| Wahl | Was die App steuert | Was Sie eintragen |
+|---|---|---|
+| **nicht von hier** | nichts | nichts |
+| **Entwicklung** | den Server aus dem Quellcode auf diesem Mac | **Quellcode-Ordner** |
+| **Produktion (lokal)** | eine Installation auf diesem Mac | **Installationsordner**, bei Bedarf **Compose-Projekt** und **Env-Datei** |
+| **Produktion (remote)** | eine Installation auf einem Server | **Rechner (SSH)**, **Ordner auf dem Server**, **Quellcode-Ordner** |
+
+Dann gibt es, je nach Art, **Start**, **Stopp**, **Neustart**, **Migration**, **Status**, **Logs**, **Web-App bauen**,
+**Aktualisieren** und **Ship** (überträgt den Stand `main` auf den Server und aktualisiert ihn). Bevor die App eine
+Installation in Produktion stoppt, neu startet, aktualisiert oder "Ship" ausführt, fragt sie nach. Die Anmeldung am
+Server muss mit einem SSH-Schlüssel gehen; ein Passwort fragt die App nicht.
+
+Die Befehle stehen im Menüleisten-Fenster und, solange die Server-Steuerung eingeschaltet ist und eine Installation
+betrieben wird, im Bereich **Server** jedes Fensters: oben in der Mitte wählen Sie **Buchhaltung** oder **Server**. Die
+Seite der Buchhaltung bleibt dabei geladen. Die Ausgabe der Befehle steht daneben. Läuft beim Beenden noch ein Befehl,
+fragt die App (**Ein Befehl läuft noch**); ein gestarteter Entwicklungsserver läuft weiter.
+
+## Tastenkürzel
+
+| Kürzel | Wirkung |
+|---|---|
+| ⌘T / ⌘N | **Neuer Tab** / **Neues Fenster** |
+| ⌘W / ⇧⌘W | **Schließen** (Tab) / **Fenster schließen** |
+| ⌃⇥ / ⌃⇧⇥ | nächster / vorheriger Tab |
+| ⌘R | **Neu laden** |
+| ⌘[ / ⌘] | **Zurück** / **Vorwärts** |
+| ⌘F, ⌘G, ⇧⌘G | **Suchen…** auf der Seite, **Weitersuchen**, **Rückwärts suchen** |
+| ⌘+ / ⌘− / ⌘0 | **Vergrößern** / **Verkleinern** / **Originalgröße** |
+| ⌘P | **Drucken…** |
+| ⌥⌘1 / ⌥⌘2 | **Buchhaltung** / **Server** |
+| ⌘, | **Einstellungen…** |
+| ⌘M | **Im Dock ablegen** |
+| ⌘H / ⌥⌘H | **MARIE ausblenden** / **Andere ausblenden** |
+| ⌘Q | **Beenden** |
+
+Die Kürzel von MARIE selbst, etwa ⌘K, ⌘S und ⌘↩ ([erste-schritte.md](erste-schritte.md)), gelten auch in der App.
+
+## Umstieg von "MARIE Helper"
+
+"MARIE" ersetzt die frühere App "MARIE Helper". Beim ersten Start übernimmt sie einmal deren Einstellungen, ohne sie zu
+ändern: die drei Installationen mit eingeschalteter Server-Steuerung. Läuft die alte App noch, sagt die neue es
+(**„MARIE Helper“ läuft noch**). Beenden und löschen Sie die alte selbst, sonst stehen zwei Symbole in der Menüleiste.
+
+## Für Agenten
+
+Die App hat keine eigenen Befehle. Agenten arbeiten mit dem Server ([agenten.md](agenten.md)).
+
+## Grenzen
+
+- Die App ist neu. Wie sie im Alltag mit echten Büchern arbeitet, mit einer echten Bank, mit Passwortmanagern, beim
+  Drucken, beim Hineinziehen von Dateien und mit VoiceOver, wurde noch nicht geprüft.
+- Kein Download und keine automatische Aktualisierung: Sie bauen die App selbst.
+- Die Darstellung stammt von der Technik von Safari; die Oberfläche wird vor allem in einem anderen Browser getestet.
+
+## Siehe auch
+
+- [erste-schritte.md](erste-schritte.md), [betrieb.md](betrieb.md), [bankabruf.md](bankabruf.md)
+- [../adr/0072-desktop-app-for-macos.md](../adr/0072-desktop-app-for-macos.md) (englisch)
