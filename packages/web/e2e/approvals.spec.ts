@@ -335,6 +335,8 @@ test('decline: nothing is posted, the history says declined', async () => {
   const card = page.locator(`[data-pending-id="${pendingId}"]`);
   await expect(card).toBeVisible();
   await card.getByRole('button', { name: 'Ablehnen: Buchung festschreiben' }).click();
+  await expect(card.getByRole('textbox', { name: 'Was soll der Agent anders machen? (freiwillig)' })).toBeFocused();
+  await card.getByRole('button', { name: 'Ablehnen: Buchung festschreiben' }).click();
   await expect(page.getByText('Abgelehnt: Buchung festschreiben. Es wurde nichts verändert.')).toBeVisible();
   await expect(card).toHaveCount(0);
   expect((await owner.command<{ status: string }>('journal.get', { id: entryId })).status).toBe('draft');
@@ -362,6 +364,8 @@ test('an approval that a business rule refuses stays pending and says why', asyn
   await expect(page.locator(`[data-pending-id="${pendingId}"]`)).toBeVisible();
   await page.locator(`[data-pending-id="${pendingId}"]`).focus();
   await page.keyboard.press('d');
+  await expect(page.getByRole('textbox', { name: 'Was soll der Agent anders machen? (freiwillig)' })).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByText('Abgelehnt: Buchung festschreiben.')).toBeVisible();
 });
 

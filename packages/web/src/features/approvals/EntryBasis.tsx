@@ -93,7 +93,7 @@ function Notices({ entry, documents }: { entry: Entry; documents: EntryDocuments
             <Alert key={account.id} kind={early ? 'info' : 'warn'} live={false} title={t('entryPayment.noMovement')}>
               <span>
                 {t('entryPayment.noMovement.body', { account: account.name, date: date(entry.entryDate) })}{' '}
-                {t(early ? 'entryPayment.noMovement.early' : 'entryPayment.noMovement.choose', { through: date(through) })}
+                {t(early ? 'entryPayment.noMovement.early' : 'approvals.basis.noMovement.choose', { through: date(through) })}
               </span>
             </Alert>
           );
