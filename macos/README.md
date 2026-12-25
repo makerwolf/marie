@@ -11,8 +11,8 @@ Not built: scanning with the iPhone, notifications, updates, signing for other M
 
 - **Bookkeeping** (`Browser*.swift`): a `WKWebView` per tab, one window group per installation. The page gets no way to
   call the app: no script message handler, no user script. Navigation rules (new tab, default browser, the bank's sign-in
-  in the same tab), downloads into "Downloads", the question about unsaved input (`beforeunload`; today only the invoice
-  and estimate drafts answer), pages for a server that does not answer and for an untrusted certificate.
+  in the same tab), downloads into "Downloads", the question about unsaved input (`beforeunload`; the
+  drafts of invoices and estimates, the receipt review, the layout editor, the import steps and the backup key answer), pages for a server that does not answer and for an untrusted certificate.
 - **Servers** (`ServerArea.swift`, `PanelView.swift`, `OutputView.swift`): the server control, off until it is switched on.
   In the menu bar panel always, in the window as the switch "Buchhaltung | Server" when it is on and an installation is
   operated.

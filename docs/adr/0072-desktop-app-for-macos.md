@@ -1,7 +1,7 @@
 # ADR-0072: A desktop app for macOS: MARIE in a window of its own, with the iPhone as scanner
 
-- Status: accepted (2026-12-25), slice 1 in work. Slice 0 was tried the same
-  day ("What slice 0 showed").
+- Status: accepted (2026-12-25), slice 1 built (2026-12-26, "As built (slice
+  1)"). Slice 0 was tried before ("What slice 0 showed").
 - Decided by: the owner chose the points under "Decided by the owner" on
   2026-12-25. Everything else is a proposal.
 - Changes: ADR-0004 (a client for the desktop besides the browser). The
@@ -242,6 +242,46 @@ Not in slice 1: scanning, notifications, updates, signing for others. It is
 built on the Mac that runs it, like the helper today. The old "MARIE
 Helper.app" has to be quit and removed by hand, otherwise two symbols stand in
 the menu bar.
+
+## As built (slice 1, 2026-12-26)
+
+All five steps, in `macos/`; what a person does with it is in the
+[handbook](../handbuch/app-fuer-mac.md), how it is built and what no test
+covers in [macos/README.md](../../macos/README.md).
+
+Decided while building:
+
+- Taken-over settings make the server the standard installation if it had an
+  address, not the installation on this Mac.
+- The red close button and ⌘W close one tab, ⇧⌘W the window. At most 20 tabs
+  are opened again; sign-in pages and foreign pages are not.
+- Another origin for an installation gives it a new, empty store; the old one
+  is removed. The app asks first when a tab holds input.
+- "Trotzdem speichern" is offered only when nothing answers at an address, not
+  for an untrusted certificate or another program.
+- The web view names itself as Safari with "MARIE/<version>" at the end, so
+  the list of sessions says "Safari · macOS" and cannot tell the two apart.
+- The app has no way for a page to call it, and no script runs in a page
+  except the question about unsaved input.
+
+Tried once by script against a real MARIE server with invented data
+(2026-12-26): signing in with password and code, the list of sessions, an
+invoice draft and a receipt review that report unsaved input and stop doing so
+once saved (the draft), a PDF drawn by the viewer, its download with the same
+bytes, a second tab that is signed in and another store that is not.
+
+Limits:
+
+- Never used by a person: the started app, the real take-over of settings, the
+  file panel, dragging files, printing, the bank, an untrusted certificate,
+  the shortcuts, ⌘Q with an open question, shutting down the Mac, VoiceOver, a
+  password manager's shortcut, macOS 14, a server command out of the window.
+- Pages without a `beforeunload` answer (contacts, most settings) close without
+  a question.
+- A page in a hidden window does not draw a PDF until the window is seen
+  (macOS pauses it); this is how the web view works, not a fault of the page.
+- The CI job (`macos-app`, runner `xcode-27`) never ran; whether the tests of
+  the windows pass on GitHub's machine is not known.
 
 ## Risks
 

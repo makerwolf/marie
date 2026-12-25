@@ -49,7 +49,7 @@ public struct L10n: Sendable {
     public var settingsMenu: String { t("Einstellungen…", "Settings…") }
     public var settingsTitle: String { t("Einstellungen", "Settings") }
     public var quit: String { t("Beenden", "Quit") }
-    public var openPanel: String { t("MARIE öffnen", "Open MARIE") }
+    public var openMarie: String { t("MARIE öffnen", "Open MARIE") }
     public var editMenu: String { t("Bearbeiten", "Edit") }
     public var undo: String { t("Widerrufen", "Undo") }
     public var redo: String { t("Wiederholen", "Redo") }

@@ -96,11 +96,13 @@ App noch nicht ausprobiert.
 
 ## Ungespeicherte Eingaben
 
-Hat ein **Rechnungs- oder Angebotsentwurf** ungespeicherte Eingaben und Sie schließen den Tab oder das Fenster, laden
+Hat ein **Rechnungs- oder Angebotsentwurf**, die **Prüfung eines Belegs**, ein **Layout** oder ein Schritt des
+**Imports** ungespeicherte Eingaben und Sie schließen den Tab oder das Fenster, laden
 neu, beenden die App oder ändern die Adresse der Installation, fragt die App unter **Ungespeicherte Eingaben**.
 **Abbrechen** behält die Eingaben, **Verwerfen** wirft sie weg.
 
-**Andere Seiten fragen nicht**, auch nicht das Prüfen eines Belegs. Speichern Sie dort, bevor Sie schließen.
+**Andere Seiten fragen nicht**, zum Beispiel Kontakte und die meisten Einstellungen. Speichern Sie dort, bevor Sie
+schließen.
 
 ## Wenn etwas nicht geht
 
@@ -116,8 +118,8 @@ neu, beenden die App oder ändern die Adresse der Installation, fragt die App un
 
 Ein Klick auf das Symbol öffnet ein kleines Fenster mit Ihren Installationen und deren Zustand (**läuft**, **gestoppt**,
 **unbekannt**). Ein Klick auf die Adresse öffnet das Fenster der Installation, **…** bietet **Im Browser öffnen**. Ein
-Rechtsklick auf das Symbol öffnet ein Menü mit **MARIE öffnen** (das kleine Fenster), **Einstellungen…** und
-**Beenden**. Von selbst startet die App beim Anmelden am Mac nicht.
+Rechtsklick auf das Symbol öffnet ein Menü mit **MARIE öffnen** (das Fenster der Standard-Installation),
+**Einstellungen…** und **Beenden**. Von selbst startet die App beim Anmelden am Mac nicht.
 
 ## Server-Steuerung
 

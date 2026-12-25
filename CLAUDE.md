@@ -101,7 +101,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm test:db` | Database tests; needs `pnpm db:up`; uses throw-away databases |
 | `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; six spec files at once, the largest first (`MARIE_E2E_WORKERS`; about 2.3 minutes on 16 cores; with 8 it is 1.9 minutes, but one run in three has a failing test), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
 | `pnpm test:e2e:only receipts bank` | The named spec files only, without building first (after a change under `packages/web/src` or in a server package run `pnpm web:build` before). A file is the smallest unit: its tests build on each other, so `--grep` for single tests fails |
-| `cd macos && swift test` / `macos/build-app.sh` | Tests and bundle of the menu bar helper for macOS ([macos/README.md](macos/README.md)); not part of `pnpm check` |
+| `cd macos && swift test` / `macos/build-app.sh` | Tests and bundle of the app for macOS ([macos/README.md](macos/README.md)); not part of `pnpm check`. A run of the tests must print two lines "Test run with … passed": the process can end early with status 0 |
 | `deploy/smoke-test.sh` | Deployment check in an own Compose project: install, backup, restore, update ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
 | `pnpm db:migrate` | Apply migrations to the development database `marie` |
 | `pnpm web:build` | Build the web app to `packages/web/dist` |
@@ -1887,13 +1887,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   movements load, the accounts are shown and can be chosen (a choice made then stays), so an account shown as chosen and not touched still
   gives way to a movement that arrives; the button that makes the draft is off meanwhile.
 
-- Menu bar helper for macOS (built 2026-12-23, `macos/`, Swift package without dependencies, limits in `macos/README.md`): built, its 25
-  unit tests pass, and it was started; its panel, output window, settings window and menu bar symbol were seen in pictures it renders itself (`MarieHelper --snapshot <folder>`, light and dark, invented
-  states; the look follows `packages/shared-ui/tokens.css`, copied into `Theme.swift`, the symbol is the mark of `packages/web/public/mark.svg` without its square), not in the real menu
-  bar, and no command ran out of the app (the status script of the development environment ran by hand in an empty environment). Not part of `pnpm check` (`cd macos &&
-  swift test`); ad-hoc signed; the app icon is drawn at the build (`AppIcon.swift`, 2026-12-24; no images outside `docs/assets`; seen in Thaw's group by the owner); since the same day the symbol is an own `NSStatusItem` with a right-click menu, because Thaw could not press
-  SwiftUI's `MenuBarExtra` (pressed in a test build from inside the app, not yet through Thaw itself); in the Dock while a window is open (2026-12-24); "Migration" of the local production installation is `marie up`, the remote one has "Ship" in its place (the owner, 2026-12-23);
-  the sentences were not read by the owner.
+- App for macOS (ADR-0072 slice 1, built 2026-12-26, `macos/`, limits in its "As built (slice 1)" and in `macos/README.md`): "MARIE.app" replaces
+  "MARIE Helper" (menu bar panel and commands as before, server control as a switch) and shows the web app in windows with the tabs of macOS,
+  one store per installation. Tried by script against a real server with invented data, never used by a person; the list of checks by hand is in
+  `macos/README.md`. The accessibility identifier of the menu bar symbol stays "MARIE Helper" on purpose (Thaw sorts by it). The CI job
+  `macos-app` (runner `xcode-27`) never ran. Nothing tells the sessions of the app from those of Safari. Tests, pictures and test copies must
+  not touch the owner's running app: another bundle id (`io.github.makerwolf.marie.check`), a temporary folder. The probe of slice 0 stays on
+  the branch `spike/desktop-app`, not merged. Next: slice 2 (signing, updates), only on the owner's word. The sentences were not read by the owner.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer column)"):
   `footer.columnAlign` of a layout, left, centred or right per column, a select "Ausrichtung" in the section "Fußzeile"; absent means as
@@ -2048,10 +2048,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   Under "Einstellungen, Layouts", section "Fußzeile", set "Ausrichtung" per column (left, centred, right), look at the preview with
   "PDF-Vorschau" on and off and at the page number beside a right-aligned right column, then "Übernehmen".
 
-- Menu bar helper (2026-12-23): `cd macos && ./build-app.sh`, open `macos/build/MARIE Helper.app` (move it to `/Applications` to keep it).
-  The source folder is set already; under "Einstellungen…" enter the VM as `root@<vm>` with its address. Try Status, Start, Logs and Stopp of
-  the development environment first, then Status of the VM. Say what the panel should show differently and whether an action is missing
-  (backup, setup link).
+- App for macOS (ADR-0072 slice 1, 2026-12-26): quit "MARIE Helper", then `cd macos && ./build-app.sh`, move `macos/build/MARIE.app` to
+  `/Applications`, open it, and delete the old app. Go through "Checks by hand" in `macos/README.md`: above all the sign-in with the
+  shortcut of 1Password, a draft with unsaved input and ⌘Q, dragging a receipt from the Finder, a PDF download, printing, the bank and
+  back, the same tabs after a restart, one command in "Server". Work a day in it instead of the browser and say what is missing.
 
 - Upload on the page "Belege" (2026-12-23): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   Drag a PDF onto "Belege" and drop it on each of the two areas once, in Safari too; press "Einnahme hochladen"; with the model on answer

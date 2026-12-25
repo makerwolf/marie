@@ -57,7 +57,7 @@ final class StatusItemController: NSObject {
     private func showMenu() {
         let menu = NSMenu()
         for (title, action) in [
-            (model.texts.openPanel, #selector(openPanel)), (model.texts.settingsMenu, #selector(openSettings)), (nil, nil),
+            (model.texts.openMarie, #selector(openMarie)), (model.texts.settingsMenu, #selector(openSettings)), (nil, nil),
             (model.texts.quit, #selector(quit)),
         ] as [(String?, Selector?)] {
             guard let title else {
@@ -69,12 +69,13 @@ final class StatusItemController: NSObject {
         menu.popUp(positioning: nil, at: anchor().point, in: nil)
     }
 
+    @objc private func openMarie() { model.showStart() }
     @objc private func openSettings() { model.showSettings() }
     @objc private func quit() { NSApp.terminate(nil) }
 
     // MARK: Panel
 
-    @objc func openPanel() {
+    private func openPanel() {
         guard panel == nil else { return }
         model.refreshHealth()
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
