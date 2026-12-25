@@ -36,6 +36,10 @@ public enum Takeover {
                 name: texts.name(environment), address: (try? TypedAddress.origin(written))?.description ?? written,
                 operation: environment, isDevelopment: environment == .development))
         }
+        // The installation the person works with is the one on the server, if there was one.
+        if value("remoteURL")?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            settings.standardID = settings.installation(for: .remoteProduction)?.id
+        }
         settings.save(to: defaults)
     }
 }

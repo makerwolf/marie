@@ -8,7 +8,7 @@ public struct L10n: Sendable {
         german = preferredLanguages.first.map { $0.lowercased().hasPrefix("de") } ?? true
     }
 
-    private func t(_ de: String, _ en: String) -> String { german ? de : en }
+    func t(_ de: String, _ en: String) -> String { german ? de : en }
 
     public func name(_ environment: MarieEnvironment) -> String {
         switch environment {

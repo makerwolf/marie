@@ -35,8 +35,16 @@ private let german = L10n(preferredLanguages: ["de-AT"])
             == [CommandSettings.defaultDevURL, CommandSettings.defaultProdURL, "https://marie.example"])
         #expect(Set(settings.installations.map(\.storeID)).count == 3)
         #expect(settings.fields.remoteHost == "root@marie.example")
-        #expect(settings.standard?.isDevelopment == false)
+        // The one on the server, which had an address.
+        #expect(settings.standard?.operation == .remoteProduction)
         #expect(kept.count == 2)
+    }
+
+    @Test func withoutAnAddressOnAServerTheStandardStaysTheLocalOne() {
+        let (settings, _, _, remove) = takeOver(["remoteHost": "root@marie.example", "remoteURL": "  "])
+        defer { remove() }
+        #expect(settings.standardID == nil)
+        #expect(settings.standard?.operation == .localProduction)
     }
 
     @Test func nothingSetGivesAnEmptyListAndIsRemembered() throws {
@@ -139,6 +147,31 @@ private let german = L10n(preferredLanguages: ["de-AT"])
         let store = installation.storeID
         installation.setAddress(address)
         #expect((installation.storeID != store) == renews)
+    }
+}
+
+@Suite struct StaleStores {
+    @Test func rememberedForAnotherAddressAndForARemovalUntilForgotten() {
+        let suite = Scratch()
+        defer { suite.remove() }
+        var settings = AppSettings()
+        settings.append(Installation(address: "https://marie.example"))
+        settings.append(Installation(address: "https://other.example"))
+        let first = settings.installations[0], second = settings.installations[1]
+        var changed = first
+        changed.setAddress("https://marie.example/path")
+        changed.name = "A"
+        settings[first.id] = changed
+        #expect(settings.staleStores.isEmpty)
+        changed.setAddress("https://new.example")
+        settings[first.id] = changed
+        settings[second.id] = nil
+        #expect(settings.staleStores == [first.storeID, second.storeID])
+        settings.save(to: suite.defaults)
+        var loaded = AppSettings.load(from: suite.defaults)
+        #expect(loaded.staleStores == [first.storeID, second.storeID])
+        loaded.forgetStaleStore(first.storeID)
+        #expect(loaded.staleStores == [second.storeID])
     }
 }
 

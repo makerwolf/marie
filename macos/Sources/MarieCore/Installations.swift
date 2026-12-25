@@ -26,6 +26,11 @@ public struct Installation: Codable, Equatable, Identifiable, Sendable {
         address = new
     }
 
+    /// Where its windows go: nil without an address that may be opened.
+    public var home: Origin? {
+        try? TypedAddress.origin(CommandSettings.effectiveAddress(address, operation: operation))
+    }
+
     private static func origin(of address: String) -> String {
         Validation.webURL(address).flatMap(Origin.init)?.description ?? address
     }
@@ -41,11 +46,14 @@ public struct AppSettings: Equatable, Sendable {
     public var fields = CommandSettings()
     /// The stored list could not be read; it was kept under `unreadableKey`.
     public private(set) var listWasUnreadable = false
+    /// Cookie stores no installation uses any more and that are still to be deleted.
+    public private(set) var staleStores: [UUID] = []
 
     static let installationsKey = "installations"
     static let unreadableKey = "installationsUnreadable"
     private static let serverControlKey = "serverControl"
     private static let standardKey = "standardInstallation"
+    private static let staleKey = "staleStores"
 
     public init() {}
 
@@ -54,6 +62,7 @@ public struct AppSettings: Equatable, Sendable {
         settings.fields = CommandSettings.load(from: defaults)
         settings.serverControl = defaults.bool(forKey: serverControlKey)
         settings.standardID = defaults.string(forKey: standardKey).flatMap(UUID.init)
+        settings.staleStores = (defaults.stringArray(forKey: staleKey) ?? []).compactMap(UUID.init)
         if let stored = defaults.object(forKey: installationsKey) {
             if let data = stored as? Data, let list = try? JSONDecoder().decode([Installation].self, from: data) {
                 for installation in list { settings.append(installation) }
@@ -81,6 +90,7 @@ public struct AppSettings: Equatable, Sendable {
         fields.save(to: defaults)
         defaults.set(serverControl, forKey: Self.serverControlKey)
         defaults.set(standardID?.uuidString, forKey: Self.standardKey)
+        defaults.set(staleStores.map(\.uuidString), forKey: Self.staleKey)
         if let data = try? JSONEncoder().encode(installations) { defaults.set(data, forKey: Self.installationsKey) }
     }
 
@@ -90,6 +100,8 @@ public struct AppSettings: Equatable, Sendable {
         get { installations.first { $0.id == id } }
         set {
             guard let index = installations.firstIndex(where: { $0.id == id }) else { return }
+            let store = installations[index].storeID
+            if newValue?.storeID != store { staleStores.append(store) }
             if let newValue {
                 installations[index] = newValue
                 if let operation = newValue.operation { release(operation, except: id) }
@@ -98,6 +110,10 @@ public struct AppSettings: Equatable, Sendable {
                 if standardID == id { standardID = nil }
             }
         }
+    }
+
+    public mutating func forgetStaleStore(_ id: UUID) {
+        staleStores.removeAll { $0 == id }
     }
 
     public mutating func append(_ installation: Installation) {
