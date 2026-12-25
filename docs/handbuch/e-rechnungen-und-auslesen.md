@@ -231,7 +231,7 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 ### Was die Seite zeigt
 
 Der Hinweiskasten ist klein: Auf den ersten Blick stehen nur die Überschrift, die Zahl der Felder, die Sie prüfen sollten, und der Knopf
-zum Lesen. Welche Felder das sind (etwa „Lieferant“, „Brutto laut Dokument“, „Kategorie von 2 Zeilen“), woher die Werte kommen, welches Modell gelesen hat, was beim Lesen aufgefallen ist und der Weg zu den Einstellungen stehen unter
+zum Lesen. Welche Felder das sind (etwa „Lieferant“, „Summen“, „Kategorie von 2 Zeilen“), woher die Werte kommen, welches Modell gelesen hat, was beim Lesen aufgefallen ist und der Weg zu den Einstellungen stehen unter
 **Mehr dazu** (bei Auffälligkeiten mit ihrer Zahl, etwa „Mehr dazu, eine Auffälligkeit“). Ein Klick klappt das auf, ein zweiter wieder zu.
 
 | Lage | Hinweiskasten |
@@ -371,13 +371,14 @@ das Vorzeichen wurde aus der Art abgeleitet. Die Marke gehört zum vorgeschlagen
 verschwindet sie. Schreiben Sie den Vorschlag zurück, kommt sie wieder. Läuft ein Lesevorgang noch, während Sie
 schon tippen, überschreibt er Ihre Eingaben nicht.
 
-**Laut Dokument.** Unter den Beträgen steht, auch wenn es keine Zeile gibt, ein Kasten **Laut Dokument** mit den
-Summen (Netto, Steuer, Brutto), die das Lesen im Dokument gefunden hat, soweit sie gefunden wurden. Sie sind nur zum
-Vergleichen; die Summen darüber bleiben die der Zeilen. Druckt ein Beleg Netto und Steuer so gerundet, dass sie um einen Cent über dem bezahlten Brutto liegen, bleiben Brutto und gedruckte Steuer stehen und das Netto der Zeile gibt um den Rundungscent nach; das gedruckte Netto sehen Sie dann hier. Die Marken der Summen stehen an diesen Werten und bleiben, solange
-der Beleg den vorgeschlagenen Wert noch hält. Ergeben die Zeilen etwas anderes als eine Summe des Dokuments, steht
-daneben der Satz der Prüfung, zum Beispiel **Die gedruckte Bruttosumme weicht von den Zeilen ab.** Bei einer
-strukturierten E-Rechnung zeigt der Kasten die Summen nur, wenn es keine Zeile gibt oder die Zeilen nicht zu ihnen
-passen.
+**Die Summen des Belegs.** Die Summen, die das Lesen im Dokument gefunden hat, stehen im Bereich unter den Zeilen
+und werden dort mit den Summen der Zeilen verglichen (siehe [Belege](belege.md)): Passt alles, steht **Stimmt mit dem
+Beleg überein**; sonst stehen **Auf dem Beleg** und **Erfasst** nebeneinander. Ohne Zeile nennt der Bereich den Betrag
+des Belegs. Druckt ein Beleg Netto und Steuer so gerundet, dass sie um einen Cent über dem bezahlten Brutto liegen,
+bleiben Brutto und gedruckte Steuer stehen und das Netto der Zeile gibt um den Rundungscent nach. Netto, Steuer und
+Brutto haben gemeinsam eine Marke; sie bleibt, solange der Beleg den vorgeschlagenen Wert noch hält. Eine Summe aus
+dem Dokument bleibt auch gespeichert, wenn Sie danach die Zeilen ändern. Bei einer strukturierten E-Rechnung gelten
+die Summen der Datei als Summen des Belegs.
 
 **Warum keine Zeilen.** Entsteht keine Zeile (ein Parkschein ohne Umsatzsteuer bekommt eine, siehe unten), sagt der Kasten oben den Grund: **Das Modell hat keine Steueraufteilung
 gefunden, und aus den Summen ließ sich keine Zeile bilden** oder **Das Modell hat eine Steueraufteilung gefunden, aber
@@ -385,7 +386,8 @@ ihre Rechnung ging nicht auf**. In beiden Fällen erfassen Sie die Zeilen von Ha
 **Die Zeilen wurden nicht übernommen**.
 
 Die Zahl der Felder im Kasten (**Bitte prüfen Sie # Felder.**) ist die Zahl der Marken, die die Seite zeigt; der
-Leistungszeitraum zählt einmal, obwohl seine Marke an zwei Feldern steht. Die Kategorie und der Steuercode jeder
+Leistungszeitraum zählt einmal, obwohl seine Marke an zwei Feldern steht, und die drei Summen zählen zusammen einmal
+(**Summen**). Die Kategorie und der Steuercode jeder
 Zeile zählen je Zeile einzeln, solange eine Marke an ihnen steht; die ruhige Marke **Wie bisher** zählt nicht.
 
 ### Was das Modell inhaltlich vorschlägt
@@ -419,7 +421,7 @@ MARIE im Text eines Ausgabenbelegs ein Wort wie „Parkschein“, „Parkticket�
 oder „Handyparken“ (oder die Bitte, das Ticket hinter die Windschutzscheibe zu legen) und
 **nirgends einen Hinweis auf eine Steuer** (kein Steuerwort, kein Prozentzeichen, keine UID-Nummer), legt es **eine Zeile
 über den ganzen Betrag ohne Steuer** an. Vorgeschlagen werden die Kategorie **Kfz-Kosten** (außer frühere Belege desselben
-Lieferanten hatten übereinstimmend eine andere) und der Steuercode **Ohne Vorsteuer (keine Umsatzsteuer ausgewiesen)** mit
+Lieferanten hatten übereinstimmend eine andere) und der Steuercode **Ohne Vorsteuer (keine oder ausländische Umsatzsteuer)** mit
 der Marke **Bitte prüfen** (hinter dem **i**: **Auf dem Beleg steht keine Umsatzsteuer.**). Das geht auch ohne Modell, bei PDFs mit Text ebenso wie bei
 Fotos und Scans.
 
@@ -527,8 +529,8 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   Beleg, der vor dem 2. Dezember 2026 hochgeladen wurde oder zu einer Zeit ohne UID der Firma.
 - Die inhaltlichen Vorschläge gibt es für Belege, die das Modell liest; eine strukturierte E-Rechnung bekommt keine, und
   eine eigene Zeile je Artikel (statt je Steuersatz) und Fahrzeuge gehören nicht dazu. Die Zeile aus den Summen hat keinen Text, wenn die Steuer kein ganzer
-  Prozentsatz der Basis ist; mit nur dem Brutto entsteht keine Zeile. Speichern Sie Zeilen mit anderen Summen, ersetzt die Summe der Zeilen
-  die vorgeschlagenen Summen, und **Laut Dokument** verschwindet. Ein früher abgelegter Beleg wird nur auf Wunsch noch einmal gelesen (siehe oben); die
+  Prozentsatz der Basis ist; mit nur dem Brutto entsteht keine Zeile. Speichern Sie Zeilen mit anderen Summen, bleiben die gelesenen
+  Summen gespeichert, und der Bereich unter den Zeilen zeigt die Abweichung. Ein früher abgelegter Beleg wird nur auf Wunsch noch einmal gelesen (siehe oben); die
   E-Rechnung wird auch im Import aus dem alten System nicht gelesen.
 - Die Pfade der CII-Dateien sind gegen Muster und MARIEs eigenen Schreiber geprüft, nicht gegen das Schema;
   ebInterface kennt keine Steuerkategorie in Version 4. MARIE ist kein Validator. Mit einer E-Rechnung eines echten

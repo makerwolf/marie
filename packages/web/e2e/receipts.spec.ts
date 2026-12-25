@@ -557,6 +557,37 @@ test('rules over the text of a PDF: without a model, an uploaded invoice arrives
   await expect(fields.getByLabel('Lieferant', { exact: true })).toHaveValue('');
   await expect(page.getByTestId('amount-line').first().getByTestId('line-result')).toContainText(/Brutto 120,00\s€/u);
   await captureScreen(page, '39-rules-review');
+
+  // The totals area (nothing of this is saved): the sums next to what the document states.
+  const totals = page.getByTestId('totals');
+  await expect(page.getByTestId('total-gross')).toContainText(/120,00\s€/u);
+  await expect(page.getByTestId('totals-match').or(page.getByTestId('totals-unsure'))).toBeVisible();
+  await totals.scrollIntoViewIfNeeded();
+  await captureScreen(page, 'totals-1-match', { fullPage: false, settle: () => totals.scrollIntoViewIfNeeded() });
+  const line = page.getByTestId('amount-line').first();
+  await line.getByLabel('Betrag laut Beleg').fill('96,00');
+  await expect(page.getByTestId('totals-differ')).toContainText(/Es fehlen 24,00\s€/u);
+  await expect(page.getByTestId('document-gross')).toContainText(/120,00\s€/u);
+  const intoView = () => page.getByTestId('totals-drop').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await intoView();
+  await captureScreen(page, 'totals-2-differs', { fullPage: false, settle: intoView });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await intoView();
+  await captureScreen(page, 'phone-totals-2-differs', { fullPage: false, settle: intoView });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await line.getByLabel('Betrag laut Beleg').fill('120,00');
+  await line.getByLabel('Steuercode').selectOption('AT:vat.input.none');
+  await expect(totals).toContainText('Die Umsatzsteuer dieses Belegs wird nicht abgezogen.');
+  await expect(page.getByTestId('total-tax')).toContainText(/0,00\s€/u);
+  await expect(page.getByTestId('total-gross')).toContainText(/120,00\s€/u);
+  await totals.scrollIntoViewIfNeeded();
+  await captureScreen(page, 'totals-4-not-deducted', { fullPage: false, settle: () => totals.scrollIntoViewIfNeeded() });
+  // Leave without saving: later tests find the receipt as it was read.
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.reload();
+  await expect(page.getByTestId('total-gross')).toContainText(/120,00\s€/u);
+
   // The note does not claim that nothing can be read.
   await expect(page.getByText('Das Dokument wurde noch nicht gelesen')).toHaveCount(0);
   await page.goto('/receipts?status=needs_review');

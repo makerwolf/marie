@@ -257,9 +257,22 @@ wie er auf dem Beleg steht.
   Platzhalter. Wechseln Sie die Kategorie, folgt eine Beschreibung, die noch der Name der bisherigen Kategorie ist, der
   neuen; jeder andere Text bleibt. Das Feld gibt es auch in der Vorlage einer Belegserie, nicht aber beim Buchen ohne
   Beleg auf der Bankseite.
-- **Summen** (Netto, Steuer, Brutto) sind immer die Summen der Zeilen und werden nicht eingegeben. Weicht die
-  gedruckte Summe ab, schalten Sie **Gedruckte Summe weicht ab** ein und tragen sie ein; sie wird als Beleginhalt
-  gespeichert, gebucht wird nach den Zeilen. Die Abweichung ist ein Hinweis, keine Sperre.
+- **Summen**: Unter den Zeilen stehen **Netto**, **Umsatzsteuer** und **Brutto** untereinander. Es sind die Summen
+  der Zeilen; sie werden nicht eingegeben. Kennt MARIE auch die Beträge des Belegs (weil es ihn gelesen hat oder weil
+  die gespeicherten Summen von den Zeilen abweichen), sagt derselbe Bereich, ob beides zusammenpasst:
+  - **Stimmt mit dem Beleg überein** (gegebenenfalls **bis auf Rundung**). Ist das Lesen unsicher, steht stattdessen
+    **Bitte prüfen** oder **Unsicher** mit dem Satz **So wurde der Beleg gelesen. Vergleichen Sie den Betrag mit dem
+    Dokument.**
+  - Weicht etwas ab, nennt ein Kasten den Unterschied (zum Beispiel **Es fehlen 60,00 €**), und darunter stehen die
+    Beträge **Auf dem Beleg** und **Erfasst** nebeneinander. **Zeile über … ergänzen** legt eine Zeile über den
+    fehlenden Betrag an; wählen Sie dort die Kategorie und prüfen Sie Steuercode und Steuer. **Falsch gelesen: …
+    stimmt** verwirft die Beträge des Belegs, die Summen folgen dann den Zeilen (mit **Speichern** bleibt das so). Sie
+    können auch so buchen; gebucht wird der erfasste Betrag.
+  - Ist noch keine Zeile erfasst, steht da **Auf dem Beleg stehen …** und der Knopf **Zeile über … anlegen**.
+  - Zeigt ein Ausgabenbeleg Umsatzsteuer, die Sie nicht abziehen (Steuercode ohne Vorsteuer, zum Beispiel bei
+    ausländischer Umsatzsteuer), ist das keine Abweichung: MARIE zeigt den **Betrag auf dem Beleg** mit der darin
+    enthaltenen Umsatzsteuer, die **Vorsteuer, die Sie abziehen** (0,00) und **Ihre Ausgabe**. Gilt das nur für einen
+    Teil der Zeilen, nennt ein Satz darunter den Rest.
 - Ein reines `1.234` ist mehrdeutig; MARIE verlangt Komma und Cent (`1234,00`).
 - Fehler im Format erscheinen sofort; „noch fehlt“-Fehler erst nach einem Versuch zu speichern oder als bereit zu
   markieren.

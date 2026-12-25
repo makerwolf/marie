@@ -137,9 +137,9 @@ describe('ExtractionNote, run of a local model', () => {
     expect(list.getByText(/Steueraufteilung gefunden, aber ihre Rechnung ging nicht auf/u)).toBeInTheDocument();
   });
 
-  it('counts the marks the page draws: the service period once, the totals with their fields', () => {
+  it('counts the marks the page draws: the service period once, the totals once', () => {
     renderIn(<ExtractionNote extraction={model({ fields: [field('servicePeriod', 'check'), field('netTotal', 'check'), field('grossTotal', 'check')] })} />);
-    expect(screen.getByTestId('extraction-look')).toHaveAttribute('data-count', '3');
+    expect(screen.getByTestId('extraction-look')).toHaveAttribute('data-count', '2');
   });
 
   it('a run that was not applied says that nothing went into the receipt and gives no count', () => {
@@ -266,7 +266,7 @@ describe('ExtractionNote, reading a receipt in review once more', () => {
     renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'check'), field('issueDate', 'supported'), field('grossTotal', 'check')] })} {...props} />);
     const list = within(screen.getByTestId('extraction-look-list'));
     expect(screen.getByTestId('extraction-more')).toContainElement(screen.getByTestId('extraction-look-list'));
-    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Lieferant', 'Brutto laut Dokument']);
+    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Lieferant', 'Summen']);
   });
 
   it('shows title, fields to look at and the button at once, and folds the rest open under "Mehr dazu"', async () => {

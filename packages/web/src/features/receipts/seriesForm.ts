@@ -170,7 +170,7 @@ export function deriveInputOf(lines: readonly LineForm[], on: string, currency: 
   const form: ReviewForm = {
     header: { kind: 'invoice', supplierName: '', supplierVatId: '', documentNumber: '', issueDate: '', serviceFrom: '', serviceTo: '', dueDate: '', iban: '', paymentReference: '', statedTax: '', extractionHint: '' },
     lines,
-    override: { open: false, net: '', tax: '', gross: '' },
+    document: null,
     difference: null,
   };
   return toDeriveInput(form, on, currency);

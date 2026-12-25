@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { FieldHead, isShown } from './FieldHead';
 import { useI18n } from '../i18n';
 import styles from './Combobox.module.css';
@@ -43,6 +43,7 @@ export function Combobox({
   mark,
   info,
   loading = false,
+  inputRef,
 }: {
   label: string;
   options: readonly ComboOption[];
@@ -58,11 +59,14 @@ export function Combobox({
   info?: ReactNode;
   /** The options are still being fetched: the list says so, and nothing can be chosen yet. */
   loading?: boolean;
+  /** The text field, for a caller that moves the focus to it. */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const { t } = useI18n();
   const id = useId();
   const listId = `${id}-list`;
-  const input = useRef<HTMLInputElement>(null);
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
   const selected = options.find((option) => option.value === value);
   const [query, setQuery] = useState<string | undefined>(undefined);
   const [open, setOpen] = useState(false);

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderIn } from '../../test/render';
 import { AmountBlock } from './AmountBlock';
-import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
+import { emptyLine, type Derived, type LineForm } from './reviewForm';
 import type { TaxCodeInfo } from './taxCodes';
 
 const CODES: TaxCodeInfo[] = [
@@ -22,7 +22,7 @@ const ACCOUNTS = [
  * A stand-in for the server's `receipt.derive_amounts`: the tests drive the block with the answers the real command gives
  * (the arithmetic itself is tested on the server); what is tested here is what the block does with them.
  */
-function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived {
+function fakeServer(lines: readonly LineForm[]): Derived {
   const results = lines.map((line) => {
     const amount = Number(line.amount.replace(',', '.')) * 100;
     const rate = line.rateTyped ? Number(line.rate.replace(',', '.')) * 100 : line.taxTyped ? 2000 : null;
@@ -36,12 +36,11 @@ function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived
   const complete = results.filter((result) => result.complete);
   const sum = (pick: (result: (typeof results)[number]) => number | null): number => complete.reduce((total, result) => total + (pick(result) ?? 0), 0);
   const sums = complete.length === 0 ? null : { net: sum((result) => result.net), tax: sum((result) => result.tax), gross: sum((result) => result.gross) };
-  const printed = override.gross.trim() === '' ? null : Number(override.gross.replace(',', '.')) * 100;
   return {
     lines: results,
     sums,
-    totals: sums === null ? null : { ...sums, ...(printed !== null && { gross: printed }) },
-    overrideDiff: { net: 0, tax: 0, gross: sums !== null && printed !== null ? printed - sums.gross : 0 },
+    totals: sums,
+    overrideDiff: { net: 0, tax: 0, gross: 0 },
     overrideErrors: {},
     warnings: [
       ...results.flatMap((result, index): Derived['warnings'] => {
@@ -50,7 +49,6 @@ function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived
         if (owes) return result.rateBp !== 0 ? [{ code: 'tax_shown_reverse_charge' as const, line: index }] : [];
         return result.codeRateBp !== result.rateBp ? [{ code: 'rate_differs_from_code' as const, line: index }] : [];
       }),
-      ...(sums !== null && printed !== null && Math.abs(printed - sums.gross) > 1 ? [{ code: 'total_differs' as const, field: 'gross' as const }] : []),
     ],
     ok: complete.length === lines.length,
   };
@@ -58,7 +56,6 @@ function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived
 
 function Harness({ initial = [emptyLine()], disabled = false, codes = CODES, descriptions = false, errors = {}, onChanged }: { initial?: LineForm[]; disabled?: boolean; codes?: TaxCodeInfo[]; descriptions?: boolean; errors?: Record<string, string>; onChanged?: (lines: readonly LineForm[]) => void }) {
   const [lines, setLines] = useState<readonly LineForm[]>(initial);
-  const [override, setOverride] = useState<OverrideForm>({ open: false, net: '', tax: '', gross: '' });
   return (
     <AmountBlock
       lines={lines}
@@ -66,9 +63,7 @@ function Harness({ initial = [emptyLine()], disabled = false, codes = CODES, des
         setLines(next);
         onChanged?.(next);
       }}
-      override={override}
-      onOverride={setOverride}
-      derived={fakeServer(lines, override)}
+      derived={fakeServer(lines)}
       pending={false}
       accounts={ACCOUNTS}
       taxCodes={codes}
@@ -218,19 +213,6 @@ describe('the amount block', () => {
     expect(within(group).getByRole('radio', { name: 'Brutto' })).toBeChecked();
     await user.click(within(group).getByRole('radio', { name: 'Netto' }));
     expect(within(group).getByRole('radio', { name: 'Netto' })).toBeChecked();
-  });
-
-  it('a printed total that differs is a hint with the difference, never a block', async () => {
-    const user = userEvent.setup();
-    renderIn(<Harness />);
-    await user.type(firstLine().getByLabelText('Betrag laut Beleg'), '12,00');
-    await user.click(firstLine().getByRole('button', { name: /^20\s%$/u }));
-    await user.click(screen.getByRole('button', { name: 'Gedruckte Summe weicht ab' }));
-    const brutto = within(screen.getByRole('button', { name: 'Gedruckte Summe weicht ab' }).parentElement as HTMLElement).getAllByLabelText('Brutto').find((element) => element.tagName === 'INPUT') as HTMLElement;
-    await user.type(brutto, '12,10');
-    expect(await screen.findByText(/Weicht um 0,10\s€ von der Summe der Zeilen ab/u)).toBeInTheDocument();
-    // The totals show the printed value; the lines are what they were.
-    expect(screen.getByTestId('total-gross')).toHaveTextContent(/12,10\s€/u);
   });
 
   it('a rate that differs from the tax code’s is a hint', async () => {
@@ -383,9 +365,7 @@ describe('a proposed owed code follows the category to the side of the deduction
       <AmountBlock
         lines={lines}
         onLines={setLines}
-        override={{ open: false, net: '', tax: '', gross: '' }}
-        onOverride={() => undefined}
-        derived={fakeServer(lines, { open: false, net: '', tax: '', gross: '' })}
+        derived={fakeServer(lines)}
         pending={false}
         accounts={accounts}
         taxCodes={codes}

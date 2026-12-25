@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { renderIn } from '../../test/render';
 import { AmountBlock } from './AmountBlock';
 import type { AssetRules } from './assetChoice';
-import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
+import { emptyLine, type Derived, type LineForm } from './reviewForm';
 import type { TaxCodeInfo } from './taxCodes';
 
 const CODES: TaxCodeInfo[] = [
@@ -60,7 +60,6 @@ function Harness({
   onLines?: (lines: readonly LineForm[]) => void;
 }) {
   const [lines, setLines] = useState<readonly LineForm[]>(initial);
-  const [override, setOverride] = useState<OverrideForm>({ open: false, net: '', tax: '', gross: '' });
   return (
     <AmountBlock
       lines={lines}
@@ -68,8 +67,6 @@ function Harness({
         setLines(next);
         onLines?.(next);
       }}
-      override={override}
-      onOverride={setOverride}
       derived={derive(lines)}
       pending={false}
       accounts={ACCOUNTS}
