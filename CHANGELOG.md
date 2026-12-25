@@ -15,7 +15,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   the old app by hand.
 - An approval of a booking shows what the booking rests on: the bank movement
   with its whole text, the receipt or invoice with its lines, and the file on
-  request. It says when there is no receipt, no file or no movement, when a
+  request. The movement folds out behind the button "Kontobewegung", with a
+  link to the bank list. It says when there is no receipt, no file or no movement, when a
   part of the movement stays open and when the amounts do not match.
 - An agent can say why with everything that waits for approval
   (`approvalReason`), and declining takes a word to the agent, which it reads
@@ -50,6 +51,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- **A bank movement opened through a link was not marked in the list.** The
+  open row on the page "Bank" had lost its mark altogether, and the list
+  showed the open movements only. It now changes to the state of the
+  movement, loads until its row is there and brings it into view. The text of
+  the bank stands first in the movement's panel.
 - **A "Gutschrift" uploaded as income was read as "Sonstiges Einnahmedokument".**
   Its kind is now "Gutschrift statt Rechnung", also for words such as
   "Honorargutschrift", for a letter-spaced title and for a reference to

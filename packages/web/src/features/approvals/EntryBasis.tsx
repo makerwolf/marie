@@ -1,13 +1,16 @@
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ApiError } from '../../api/errors';
 import { commandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { useNearViewport } from '../../lib/useNearViewport';
 import { Alert, ErrorNotice } from '../../ui/Alert';
+import { Icon } from '../../ui/Icon';
 import bank from '../bank/Bank.module.css';
+import { counterpartyOf } from '../bank/bankModel';
 import { DocumentActions, DocumentFacts, DocumentPreview, Facts, keyOf, type KnownDocument } from '../bank/DocumentParts';
+import { BankText, BatchDetails } from '../bank/parts';
 import { receiptsOf } from '../journal/EntryLines';
 import { documentPartOf, expectsLink, leavesRest, unlinkedAccounts } from '../journal/EntryPayment';
 import { useEntryDocuments, type EntryDocuments } from '../journal/SettlementParts';
@@ -107,32 +110,50 @@ function Notices({ entry, documents }: { entry: Entry; documents: EntryDocuments
   );
 }
 
-function Movement({ transaction, several }: { transaction: Transaction; several: boolean }) {
+/**
+ * The bank movement, behind a button that names it: opened, it shows everything the bank sent, its text first, and the way into the bank list,
+ * which opens with this movement chosen. What `journal.documents` does not know (value date, references, the parts of a batch) is read then.
+ */
+function Movement({ transaction }: { transaction: Transaction }) {
   const { t, money, date } = useI18n();
-  const open = t('approvals.basis.openMovement');
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const query = useQuery({ ...commandQuery('bank_transaction.get', { id: transaction.id }, 10_000), enabled: open });
+  const full = query.data?.transaction;
+  const party = counterpartyOf(transaction);
   return (
     <div className="stack-sm" data-testid="basis-movement">
-      <h4 className={styles['subhead']}>{t('approvals.basis.title.movement')}</h4>
-      <Facts
-        rows={[
-          [t('approvals.basis.account'), transaction.bankAccountName],
-          [t('bankTx.bookingDate'), date(transaction.bookingDate)],
-          [t('approvals.basis.amount'), <span key="a" className="num">{money(transaction.amount, transaction.currency)}</span>],
-          [t('bankTx.counterparty'), transaction.counterpartyName === null ? null : <span className={bank['plain']}>{transaction.counterpartyName}</span>],
-          [t('bankTx.iban'), transaction.counterpartyIban === null ? null : <span className={`mono ${bank['plain']}`}>{transaction.counterpartyIban}</span>],
-          [t('approvals.basis.text'), transaction.remittance === null ? null : <span className={bank['plain']}>{transaction.remittance}</span>],
-        ]}
-      />
-      <div>
-        <Link
-          to="/bank"
-          search={{ account: transaction.bankAccountId, tx: transaction.id }}
-          target="_blank"
-          rel="noopener"
-          aria-label={several ? `${open}: ${date(transaction.bookingDate)} · ${money(transaction.amount, transaction.currency)}` : open}
-        >
-          {open}
-        </Link>
+      <div className="cluster">
+        <button type="button" className="btn btn-sm" aria-expanded={open} aria-controls={id} aria-describedby={`${id}-line`} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'chevronUp' : 'chevronDown'} />
+          <span>{t('approvals.basis.title.movement')}</span>
+        </button>
+        <span id={`${id}-line`} className={bank['plain']}>
+          {date(transaction.bookingDate)} · <span className="num">{money(transaction.amount, transaction.currency)}</span>
+          {party !== null && ` · ${party}`}
+        </span>
+      </div>
+      <div id={id} hidden={!open} className="stack-sm">
+        <Facts
+          rows={[
+            [t('bankTx.remittance'), <BankText key="t" text={transaction.remittance} />],
+            [t('approvals.basis.account'), transaction.bankAccountName],
+            [t('approvals.basis.amount'), <span key="a" className="num">{money(transaction.amount, transaction.currency)}</span>],
+            [t('bankTx.bookingDate'), date(transaction.bookingDate)],
+            [t('bankTx.valueDate'), full === undefined || full.valueDate === null ? null : date(full.valueDate)],
+            [t('bankTx.counterparty'), transaction.counterpartyName === null ? null : <span className={bank['plain']}>{transaction.counterpartyName}</span>],
+            [t('bankTx.iban'), transaction.counterpartyIban === null ? null : <span className={`mono ${bank['plain']}`}>{transaction.counterpartyIban}</span>],
+            [t('bankTx.endToEnd'), full === undefined || full.endToEndId === null ? null : <span className={`mono ${bank['plain']}`}>{full.endToEndId}</span>],
+            [t('bankTx.reference'), full === undefined || full.bankReference === null ? null : <span className={`mono ${bank['plain']}`}>{full.bankReference}</span>],
+          ]}
+        />
+        {full !== undefined && <BatchDetails transaction={full} />}
+        {query.isError && <ErrorNotice error={query.error} />}
+        <div>
+          <Link to="/bank" search={{ account: transaction.bankAccountId, tx: transaction.id }} target="_blank" rel="noopener">
+            {t('approvals.basis.openMovement')}
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -203,11 +224,11 @@ export function EntryBasis({ entry, notices }: { entry: Entry; notices: boolean 
       <>
         {notices && <Notices entry={entry} documents={data} />}
         {(left || right) && (
-          <div className={styles['basisColumns']} {...(left && right && { 'data-two': true })}>
+          <div className={styles['basisColumns']}>
             {left && (
               <div className={`${styles['basisColumn']} ${bank['factsBlock']}`}>
                 {transactions.map((transaction) => (
-                  <Movement key={transaction.id} transaction={transaction} several={transactions.length > 1} />
+                  <Movement key={transaction.id} transaction={transaction} />
                 ))}
               </div>
             )}

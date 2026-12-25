@@ -151,11 +151,14 @@ Zeilen. Wo die Liste schmal ist (auf dem Handy oder in einem kleineren Fenster n
 gekürzt; ganz steht er dann in der geöffneten Bewegung.
 
 Eine Bewegung öffnet sich auf breiten Bildschirmen als Seitenfenster neben der Liste, auf schmalen als eigene
-Seite (**Zurück zur Liste**). Sie zeigt **Angaben der Bank**: Betrag (dazu **Zugeordnet** und **Noch offen**, sobald etwas
-zugeordnet ist), Buchungsdatum, Gegenpartei und Verwendungszweck. Valuta, IBAN, Ende-zu-Ende-Referenz, Bankreferenz und
+Seite (**Zurück zur Liste**). Sie zeigt **Angaben der Bank**: zuerst den **Buchungstext der Bank** (den Verwendungszweck, wie ihn auch die Liste zeigt), dann Betrag (dazu **Zugeordnet** und **Noch offen**, sobald etwas
+zugeordnet ist), Buchungsdatum und Gegenpartei. Valuta, IBAN, Ende-zu-Ende-Referenz, Bankreferenz und
 Bankkonto stehen zugeklappt unter **Alle Angaben**. Der Text kommt von Dritten und wird nur als Text dargestellt. Bei einer
 Sammelbuchung der Bank stehen die Einzelposten darunter. Unter **Verknüpfte Buchungen** stehen die Buchungen dieser Bewegung
 mit Stand (**Entwurf**, **Gebucht**, **Storniert**) und Betrag, mit Links zur Buchung, Rechnung oder zum Beleg.
+
+Die geöffnete Bewegung ist in der Liste markiert. Kommen Sie über einen Link hierher (von einer Freigabe, einer Buchung oder einer
+Rückfrage), stellt die Seite die Auswahl **Stand** auf den Stand dieser Bewegung, lädt die Liste bis zu ihr und rückt sie ins Bild.
 
 ### Die Liste sortieren
 
