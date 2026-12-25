@@ -128,6 +128,13 @@ describe.skipIf(!databaseTestsEnabled)('overview.get on PostgreSQL', () => {
     expect(march).toMatchObject({ state: 'figures', dueDate: '2026-05-15', overdue: true });
   });
 
+  it('counts a ready receipt with a booking draft among the journal drafts, not as to book', async () => {
+    const listed = (await run(orgs.main, 'receipt.list', { status: 'ready' }))['receipts'] as Array<{ id: string }>;
+    const booked = await run(orgs.main, 'receipt.book', { id: listed[0]?.id, paymentDate: '2026-05-05', paymentAccount: 'bank' });
+    expect((await run(orgs.main, 'overview.get', { on: '2026-05-20' }))['todo']).toMatchObject({ receiptsToBook: 0, journalDrafts: 3 });
+    await run(orgs.main, 'journal.draft.discard', { id: booked['entry'].id });
+  });
+
   it('leaves out what the scopes of the caller do not cover', async () => {
     const out = await run(orgs.main, 'overview.get', { on: '2026-05-20' }, { type: 'user', id: orgs.main.user, scopes: new Set(['ledger:read']) });
     expect(out['invoices']).toBeNull();

@@ -21,7 +21,7 @@ import { DuplicateNotice } from './DuplicateNotice';
 import { JustBookedNotice, useRememberJustBooked } from './JustBookedNotice';
 import { SeveralDocumentsNotice } from './SeveralDocumentsNotice';
 import { ImportedNote } from './ImportedNote';
-import { frozenReason, tabOfStatus, type ReceiptDetail } from './receiptModel';
+import { frozenReason, tabOfReceipt, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
 import { SeriesNote } from './SeriesParts';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
@@ -225,7 +225,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
   // The booking of a receipt that is not booked now but was: the posted reversal still carries the receipt, and the page says when.
   const reversal = frozen === undefined ? data.entries.find((entry) => entry.owedTax !== true && entry.reversesEntryId !== null && entry.status === 'posted') : undefined;
   const title = data.supplierName !== null && data.supplierName !== '' ? data.supplierName : (file?.originalName ?? t('receipts.unnamed'));
-  const tab = tabOfStatus(data.status);
+  const tab = tabOfReceipt(data);
 
   return (
     <div className={styles['review']} data-review>

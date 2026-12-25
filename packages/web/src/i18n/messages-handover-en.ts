@@ -31,6 +31,7 @@ export const handoverEn: Record<keyof typeof handoverDe, string> = {
   'handover.note.receipts_needs_review.link': 'Look at receipts',
   'handover.note.receipts_ready_not_booked': '{count, plural, one {1 receipt of the period is ready but not booked yet.} other {# receipts of the period are ready but not booked yet.}}',
   'handover.note.receipts_ready_not_booked.link': 'Look at receipts',
+  'handover.note.receipts_ready_not_booked.drafted': 'Look at receipts with a draft',
   'handover.note.draft_entries': '{count, plural, one {1 entry in the period is still a draft and is not in the package.} other {# entries in the period are still drafts and are not in the package.}}',
   'handover.note.draft_entries.link': 'Look at drafts',
   'handover.note.vat_periods_not_submitted': '{count, plural, one {1 VAT period has no submitted return yet.} other {# VAT periods have no submitted return yet.}}',

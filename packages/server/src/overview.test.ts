@@ -173,6 +173,11 @@ describe('overview.get (in memory, Austrian module)', () => {
     await run(env, 'bank_transaction.book', { id: third.id, booking: { kind: 'category', lines: [{ accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }] } });
 
     expect((await overview())['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 2, bankDrafted: 1, journalDrafts: 1, depreciationToPost: 0, yearToClose: null });
+    // A booked receipt whose entry is still a draft is no longer "to book".
+    await run(env, 'receipt.book', { id: ready, paymentDate: '2026-05-05', paymentAccount: 'bank' });
+    expect((await overview())['todo']).toMatchObject({ receiptsToReview: 2, receiptsToBook: 0, journalDrafts: 2 });
+    await run(env, 'journal.draft.discard', { id: ((await run(env, 'receipt.get', { id: ready }))['journalEntryId']) });
+    expect((await overview())['todo']).toMatchObject({ receiptsToBook: 1, journalDrafts: 1 });
     // Posting the draft empties both counts.
     const drafts = await env.ledger.listEntries({ status: 'draft', limit: 10 });
     await post(drafts[0]?.id as string);
