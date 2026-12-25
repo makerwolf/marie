@@ -143,10 +143,11 @@ Die Seite **Freigaben** hat zwei Ansichten, **Offen** (mit Zahl) und **Entschied
 
 1. Öffnen Sie **Freigaben**, Ansicht **Offen**. Jede Karte nennt das Vorhaben in Worten (zum Beispiel "Buchung
    festschreiben"), den **Agenten** ("im Auftrag von ..."), und wann es angefragt wurde.
-2. Lesen Sie **Begründung des Agenten**: seine eigenen Worte, warum er das möchte, von MARIE nicht geprüft. Es gibt sie
-   bei Buchung stornieren, Rechnung stornieren, Rechnung wieder öffnen und beim Zurücknehmen einer anderswo
-   eingereichten Voranmeldung; darunter steht, wo der Text danach bleibt (beim Storno einer Rechnung auf dem
-   Dokument, das auch der Kunde liest). Andere Vorhaben haben kein Feld dafür.
+2. Lesen Sie **Begründung des Agenten**: seine eigenen Worte, warum er das möchte, von MARIE nicht geprüft. Der Agent
+   kann sie bei jedem Vorhaben mitschicken; fehlt sie, sagt das die Karte. Sie wird nirgends gebucht, außer bei Buchung
+   stornieren, Rechnung stornieren, Rechnung wieder öffnen und beim Zurücknehmen einer anderswo eingereichten
+   Voranmeldung: Dort steht darunter, wo der Text danach bleibt (beim Storno einer Rechnung auf dem Dokument, das auch
+   der Kunde liest).
 3. Lesen Sie **Was geschehen würde**: die Vorschau, die MARIE selbst aus der gespeicherten Eingabe berechnet, nie
    die Beschreibung des Agenten. Sie gibt es für Buchung festschreiben (die Buchung mit Konten und Beträgen),
    Buchung stornieren (Original und Gegenbuchung), Kontenplan einrichten (Anzahl der Konten), Voranmeldung als
@@ -155,13 +156,24 @@ Die Seite **Freigaben** hat zwei Ansichten, **Offen** (mit Zahl) und **Entschied
    wiederherstellen, Einstellung zum Ändern von Rechnungen und Firmendaten ändern (nur die geänderten Angaben mit
    altem und neuem Wert; private IBANs nur als Anzahl, nie im Wortlaut). Ohne eigene Vorschau zeigt die Karte die gespeicherte
    Eingabe als Liste, mit dem Satz, dass es keine Vorschau gibt: Nichts wird blind freigegeben.
-4. Unter **Was der Agent genau gesendet hat (technisch)** steht die Eingabe im Wortlaut.
-5. Wählen Sie **Freigeben** oder **Ablehnen**. Freigeben führt den Befehl in Ihrem Namen aus ("Freigegeben und
-   ausgeführt: ..."), mit Links **Zur Buchung**, **Zum Beleg** oder **Zur Umsatzsteuer**. Ablehnen führt nichts aus
-   ("Abgelehnt: ... Es wurde nichts verändert."). **Meldung schließen** blendet die Rückmeldung aus.
+4. Bei Buchung festschreiben und Buchung stornieren sehen Sie darin auch, worauf die Buchung beruht: die
+   **Kontobewegung** (Bankkonto, Datum, Betrag, Gegenpartei und der ganze Buchungstext der Bank) und den **Beleg** oder die
+   **Rechnung** mit Beträgen, Positionen, Kategorie und Steuercode. **Beleg hier anzeigen** öffnet die Datei in der Karte
+   (das steht wie jedes Öffnen im Zugriffsprotokoll), die Links daneben öffnen Beleg und Kontobewegung in einem neuen
+   Tab. Bei einer offenen Buchung steht darüber, was fehlt oder nicht passt: kein Beleg, ein Beleg ohne Datei, keine
+   Kontobewegung, ein Rest der Kontobewegung, der offen bliebe, ein Betrag des Belegs, der nicht zur Zahlung passt.
+   Ein solcher Hinweis verhindert die Freigabe nicht: Bankspesen zum Beispiel haben oft keinen eigenen Beleg.
+5. Unter **Was der Agent genau gesendet hat (technisch)** steht die Eingabe im Wortlaut.
+6. Wählen Sie **Freigeben** oder **Ablehnen**. Freigeben führt den Befehl in Ihrem Namen aus ("Freigegeben und
+   ausgeführt: ..."), mit Links **Zur Buchung** oder **Zur Umsatzsteuer**. Ablehnen öffnet zuerst das Feld **Was soll der
+   Agent anders machen?** (freiwillig, höchstens 500 Zeichen): Der Agent kann den Text lesen und es richtig noch einmal
+   vorschlagen. Mit **Ablehnen** darunter ist es entschieden, auch ohne Text; ausgeführt wird nichts ("Abgelehnt: ... Es
+   wurde nichts verändert."). Der Entwurf der Buchung bleibt bestehen, bis der Agent oder Sie ihn verwerfen.
+   **Meldung schließen** blendet die Rückmeldung aus.
 
-Tastatur: mit Tab oder den Pfeiltasten zu einer Karte, `a` gibt sie frei, `d` lehnt sie ab (nicht beim Tippen in
-einem Feld). Nach einer Entscheidung springt der Fokus zur nächsten Karte.
+Tastatur: mit Tab oder den Pfeiltasten zu einer Karte, `a` gibt sie frei, `d` öffnet das Ablehnen (beides nicht beim
+Tippen in einem Feld und nicht in einer geöffneten Datei). Im Feld lehnt `Strg` oder `Cmd` mit `Enter` ab, `Esc` bricht
+ab. Nach einer Entscheidung springt der Fokus zur nächsten Karte.
 
 Wenn die Freigabe an einer Geschäftsregel scheitert (zum Beispiel ist der Zeitraum schon eingereicht, oder die
 Buchung wurde inzwischen von Ihnen gebucht), bleibt das Vorhaben offen und die Regel steht in Worten bei der Karte:
@@ -172,8 +184,8 @@ ablehnen." Wurde es inzwischen anderswo entschieden, sagt das die Seite und aktu
 
 Die Ansicht **Entschieden** listet alles, was freigegeben oder abgelehnt wurde, das Neueste zuerst
 (**Ältere laden**): **Entschieden** (Zeitpunkt), **Vorhaben**, **Agent**, **Entscheidung** (**Freigegeben** oder
-**Abgelehnt**), **Von** ("Ihnen" oder "Einer anderen Person"). **Einzelheiten** öffnet Vorschau und Eingabe noch
-einmal.
+**Abgelehnt**), **Von** ("Ihnen" oder "Einer anderen Person"). Ein Klick auf das Vorhaben öffnet Begründung, Vorschau und
+Eingabe noch einmal, bei einem abgelehnten auch **Ihre Begründung**.
 
 ## Verbundene Agenten
 
@@ -246,6 +258,8 @@ Auf der Seite `/settings/import/agent` (Titel **Agent für die Zuordnungen**) st
 
 - `agent.list_grants`, `agent.list_activity` und `agent.revoke_grant` verwalten Zugänge (nur für Menschen
   mit Berechtigung `agents:*`).
+- `approval.status` ist wie `guide.read` ein Werkzeug ohne eigene Berechtigung: Ein Agent liest damit, was aus seinen eigenen
+  Vorhaben wurde, und Ihre Begründung beim Ablehnen. Vorhaben anderer Zugänge sieht er nicht.
 - `audit.verify` prüft die Unversehrtheit des Änderungsprotokolls (`audit:read`).
 - `file_access.list` liest das Zugriffsprotokoll der Dateien (`file_access:read`, nur Menschen).
 - Alle anderen Befehle sind die der Bereiche; Stufe und Berechtigung stehen je Befehl in
@@ -265,7 +279,9 @@ Regeln, die für jeden Agenten gelten: Er bekommt eine Fehlermeldung mit Code (`
   Server bis zur Anmeldeseite. Die Anmeldung aus der App lief am 2026-12-09 einmal bis zum Token. Nicht
   geprüft: `--protocol auto` (aus dem README von `mcp-remote`), also ob Befehle ankommen, das Erneuern des
   Tokens und andere Versionen von `mcp-remote`.
-- Eine Freigabe, deren Zugang inzwischen widerrufen wurde, bleibt offen.
+- Wird ein Zugang beendet, sind seine offenen Vorhaben abgelehnt, ohne Begründung.
+- Ob der Agent eine Begründung schickt und Ihre liest, liegt an ihm; MARIE trägt es ihm in der Anleitung auf. Ein Agent,
+  der vor dieser Neuerung verbunden wurde, kennt die neuen Felder unter Umständen erst nach einer neuen Verbindung.
 - Die Einstellung "ohne Freigabe erlaubt" gibt es im Datenmodell, aber keine Oberfläche, sie zu ändern.
 - Die Namen der Agenten in der Rechnungshistorie kommen vom neuesten Zugang des Programms: Wird es umbenannt,
   zeigen alte Einträge den neuen Namen.

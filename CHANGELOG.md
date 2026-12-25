@@ -6,6 +6,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- An approval of a booking shows what the booking rests on: the bank movement
+  with its whole text, the receipt or invoice with its lines, and the file on
+  request. It says when there is no receipt, no file or no movement, when a
+  part of the movement stays open and when the amounts do not match.
+- An agent can say why with everything that waits for approval
+  (`approvalReason`), and declining takes a word to the agent, which it reads
+  with the new tool `approval.status`. "Ablehnen" and the key D open that
+  field first. Migration 0120.
 - The very likely matches on the page "Bank" are shown above the list, the
   first three with a link to the receipt or invoice and a button that books.
   The dialog for all of them shows the whole movement, the document with its
