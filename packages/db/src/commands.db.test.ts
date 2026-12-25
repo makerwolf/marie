@@ -236,6 +236,21 @@ describe.skipIf(!databaseTestsEnabled)('command layer on PostgreSQL', () => {
     expect(refused).toMatchObject({ status: 'rejected', reason: 'preview_failed' });
   });
 
+  it('stores the reason and the note, and freezes the reason like the input', async () => {
+    const draftId = await prepareDraft(orgA, ownerA, 'agent-reason');
+    const held = await executor.execute('journal.post', { id: draftId }, ctx(orgA, agent(ownerA)), { approvalReason: 'no receipt exists' });
+    if (held.status !== 'confirmation_required') throw new Error('expected a held action');
+    const row = async () => (await t.admin.query(`SELECT reason, decline_note, input, status FROM pending_action WHERE id = $1`, [held.pendingActionId])).rows[0];
+    expect(await row()).toEqual({ reason: 'no receipt exists', decline_note: null, input: { id: draftId }, status: 'pending' });
+    await expect(t.admin.query(`UPDATE pending_action SET reason = 'other' WHERE id = $1`, [held.pendingActionId])).rejects.toThrow(/pending_action_frozen/);
+    await expect(t.admin.query(`UPDATE pending_action SET decline_note = 'x' WHERE id = $1`, [held.pendingActionId])).rejects.toThrow(/pending_action_decline_note_rejected/);
+    await executor.decline(held.pendingActionId, ctx(orgA, user(ownerA)), { note: 'there is one' });
+    expect(await row()).toMatchObject({ reason: 'no receipt exists', decline_note: 'there is one', status: 'rejected' });
+    const [own] = await executor.ownRequests(ctx(orgA, agent(ownerA)), { limit: 1, ids: [held.pendingActionId] });
+    expect(own).toMatchObject({ reason: 'no receipt exists', declineNote: 'there is one' });
+    expect(await executor.ownRequests(ctx(orgB, agent(ownerA)), { limit: 100 })).toEqual([]);
+  });
+
   it('keeps organizations apart at the command level', async () => {
     const draftId = await prepareDraft(orgA, ownerA, 'cross');
     // Organization B cannot read A's entry or its pending action, and cannot decide it.

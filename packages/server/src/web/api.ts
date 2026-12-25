@@ -643,6 +643,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
         command: action.command,
         input: action.input,
         preview: action.preview ?? null,
+        reason: action.reason ?? null,
+        declineNote: action.declineNote ?? null,
         status: action.status,
         requestedAt: action.requestedAt,
         decidedAt: action.decidedAt ?? null,
@@ -663,13 +665,16 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   route('POST', '/api/pending-actions/([0-9a-f-]{36})/(approve|decline)', async (req, res, info) => {
     const signed = await authenticate(req);
     humanOnly(signed);
-    await readJson(req, SMALL_BODY_LIMIT);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
     const id = info.segments[3] as string;
     const verb = info.segments[4];
+    // The note belongs to a decline; an approval ignores it. The executor trims and bounds it.
+    const note = verb === 'decline' ? body['note'] : undefined;
+    if (note !== undefined && typeof note !== 'string') throw new HttpError(400, 'invalid_input', '"note" must be a string.');
     const context = commandContext(signed);
     let result;
     try {
-      result = verb === 'approve' ? await executor.approve(id, context) : await executor.decline(id, context);
+      result = verb === 'approve' ? await executor.approve(id, context) : await executor.decline(id, context, note === undefined ? {} : { note });
     } catch (error) {
       return internalError(res, `pending-actions.${verb}`, error);
     }

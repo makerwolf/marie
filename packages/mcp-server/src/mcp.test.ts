@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Actor } from '@marie/core';
+import type { Actor, CommandDefinition } from '@marie/core';
+import { McpServer } from '@modelcontextprotocol/server';
+import { z } from 'zod';
 import { DEMO_ORG, DEMO_USER, createDemoNotes } from './test-notes.js';
 import { createMarieMcpEndpoint, toToolResult, type CommandErrorReport, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
-import { createToolServer, toolSchemasOf } from './tools.js';
+import { createToolServer, inputSchemaFor, toolSchemasOf } from './tools.js';
 import { guideSet } from './guides.js';
 
 // Tokens are random per run and obviously fake; nothing here is a secret.
@@ -121,8 +123,9 @@ function rpc(method: string, params: Record<string, unknown> = {}, headers: Reco
 }
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
-// `guide.read` belongs to every caller and is not a command; the command lists below leave it out.
-const toolNames = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name).filter((name) => name !== 'guide.read');
+// `guide.read` and `approval.status` belong to every caller and are no commands; the command lists below leave them out.
+const OWN_TOOLS = new Set(['guide.read', 'approval.status']);
+const toolNames = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name).filter((name) => !OWN_TOOLS.has(name));
 
 describe('tool list', () => {
   it('shows a read-only token only the read tool', async () => {
@@ -134,7 +137,7 @@ describe('tool list', () => {
   it('shows a write token every tool, with schemas and annotations from the registry', async () => {
     const h = await start();
     const client = await connect(h, h.tokens.write);
-    const tools = (await client.listTools()).tools.filter((tool) => tool.name !== 'guide.read');
+    const tools = (await client.listTools()).tools.filter((tool) => !OWN_TOOLS.has(tool.name));
     expect(tools.map((tool) => tool.name)).toEqual([
       'demo.notes.add',
       'demo.notes.list',
@@ -603,5 +606,94 @@ describe('agent guides (ADR-0058)', () => {
     const auth: McpAuthInfo = { clientId: 'test', audience: 'http://127.0.0.1/mcp', expiresAt: Math.floor(Date.now() / 1000) + 600, organizationId: DEMO_ORG, actor: { type: 'agent', id: 'a', scopes: new Set(['notes:read']) } };
     const clashing = { list: () => [{ name: 'guide.read' }], listFor: () => [] } as unknown as typeof demo.registry;
     expect(() => createToolServer(auth, { registry: clashing, executor: demo.executor, serverName: 'marie', serverVersion: '0', clock: () => new Date() })).toThrow(/guide\.read/);
+  });
+});
+
+describe('approval dialogue', () => {
+  const owner = (h: Harness) => ({
+    actor: { type: 'user' as const, id: DEMO_USER, scopes: new Set(h.demo.registry.list().map((command) => command.scope)) },
+    channel: 'ui' as const,
+    organizationId: DEMO_ORG,
+    now: new Date(),
+  });
+  const inputOf = async (client: Client, name: string) =>
+    (await client.listTools()).tools.find((tool) => tool.name === name)?.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
+
+  it('asks a reason on commands that can wait, and on no other', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    for (const name of ['demo.notes.post', 'demo.notes.seal']) {
+      const schema = await inputOf(client, name);
+      expect(schema.properties?.['approvalReason']).toMatchObject({ type: 'string', minLength: 1, maxLength: 500 });
+      expect(schema.required ?? []).not.toContain('approvalReason');
+    }
+    for (const name of ['demo.notes.list', 'demo.notes.add']) expect((await inputOf(client, name)).properties?.['approvalReason']).toBeUndefined();
+  });
+
+  it('leaves a command with a reason field of its own alone, and refuses one that uses the name otherwise', () => {
+    const command = (name: string, more: Record<string, unknown>) =>
+      ({ name, risk: 'book', input: z.object({ id: z.string(), description: z.string().optional() }), output: z.object({}), ...more }) as unknown as CommandDefinition;
+    const properties = (definition: CommandDefinition) => Object.keys((inputSchemaFor(definition) as { properties: object }).properties);
+    expect(properties(command('journal.reverse', { approvalReasonField: 'description' }))).toEqual(['id', 'description']);
+    expect(properties(command('journal.post', {}))).toContain('approvalReason');
+    expect(() => inputSchemaFor(command('demo.clash', { input: z.object({ approvalReason: z.string() }) }))).toThrow(/approvalReason/);
+  });
+
+  it('stores the reason beside the input, not in it, and tells the agent what became of the action', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.write);
+    await client.callTool({ name: 'demo.notes.add', arguments: { text: 'to post' } });
+    const held = await client.callTool({ name: 'demo.notes.post', arguments: { id: 1, approvalReason: ' The receipt says so. ' } });
+    const { pendingActionId, message } = held.structuredContent as { pendingActionId: string; message: string };
+    expect(message).toContain('approval.status');
+    const stored = h.demo.pending.get(pendingActionId);
+    expect(stored?.reason).toBe('The receipt says so.');
+    expect(stored?.input).toEqual({ id: 1 });
+
+    await h.demo.executor.decline(pendingActionId, owner(h), { note: 'Wrong note.' });
+    const status = await client.callTool({ name: 'approval.status', arguments: { pendingActionIds: [pendingActionId] } });
+    expect(status.isError).toBeFalsy();
+    expect(status.structuredContent).toEqual({
+      actions: [
+        {
+          pendingActionId,
+          command: 'demo.notes.post',
+          targetId: null,
+          status: 'rejected',
+          requestedAt: expect.any(String),
+          decidedAt: expect.any(String),
+          reason: 'The receipt says so.',
+          declineNote: 'Wrong note.',
+        },
+      ],
+    });
+    expect((await client.callTool({ name: 'approval.status', arguments: { status: 'pending' } })).structuredContent).toEqual({ actions: [] });
+    // Another grant sees nothing of it.
+    const other = await connect(h, h.tokens.auto);
+    expect((await other.callTool({ name: 'approval.status', arguments: {} })).structuredContent).toEqual({ actions: [] });
+  });
+
+  it('runs an auto-approved command that names a reason', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.auto);
+    await client.callTool({ name: 'demo.notes.add', arguments: { text: 'quick' } });
+    const result = await client.callTool({ name: 'demo.notes.post', arguments: { id: 1, approvalReason: 'Plain.' } });
+    expect(result.structuredContent).toEqual({ id: 1, state: 'posted' });
+    expect(h.demo.audit.events(DEMO_ORG).at(-1)?.input).toEqual({ id: 1 });
+  });
+
+  it('offers approval.status with the same schema object in every tool server', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.read);
+    const tool = (await client.listTools()).tools.find((candidate) => candidate.name === 'approval.status');
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: true });
+    const demo = createDemoNotes();
+    const auth: McpAuthInfo = { clientId: 'test', audience: 'http://127.0.0.1/mcp', expiresAt: Math.floor(Date.now() / 1000) + 600, organizationId: DEMO_ORG, actor: agent('a', ['notes:read']) };
+    const spy = vi.spyOn(McpServer.prototype, 'registerTool');
+    for (let i = 0; i < 2; i += 1) createToolServer(auth, { registry: demo.registry, executor: demo.executor, serverName: 'marie', serverVersion: '0', clock: () => new Date() });
+    const configs = spy.mock.calls.filter((call) => call[0] === 'approval.status').map((call) => (call[1] as { inputSchema: unknown }).inputSchema);
+    spy.mockRestore();
+    expect(configs).toHaveLength(2);
+    expect(configs[0]).toBe(configs[1]);
   });
 });

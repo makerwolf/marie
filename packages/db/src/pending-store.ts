@@ -51,6 +51,8 @@ export class PgPendingActionStore implements PendingActionStore {
           command: action.command,
           input: JSON.stringify(action.input),
           preview: action.preview === undefined ? null : JSON.stringify(action.preview),
+          reason: action.reason ?? null,
+          decline_note: null,
           requested_by: JSON.stringify(toStored(action.requestedBy)),
           channel: action.channel,
           requested_at: new Date(action.requestedAt),
@@ -63,7 +65,7 @@ export class PgPendingActionStore implements PendingActionStore {
     }
     const result = await this.#db
       .updateTable('pending_action')
-      .set({ status: action.status, decided_by_user_id: action.decidedByUserId ?? null, decided_at: action.decidedAt === undefined ? sql`now()` : new Date(action.decidedAt) })
+      .set({ status: action.status, decline_note: action.declineNote ?? null, decided_by_user_id: action.decidedByUserId ?? null, decided_at: action.decidedAt === undefined ? sql`now()` : new Date(action.decidedAt) })
       .where('id', '=', action.id)
       .where('status', '=', 'pending')
       .executeTakeFirst();
@@ -98,6 +100,8 @@ function toAction(row: {
   status: PendingStatus;
   decided_by_user_id: string | null;
   decided_at: Date | null;
+  reason: string | null;
+  decline_note: string | null;
 }): PendingAction {
   return {
     id: row.id,
@@ -111,5 +115,7 @@ function toAction(row: {
     ...(row.decided_by_user_id !== null && { decidedByUserId: row.decided_by_user_id }),
     ...(row.decided_at !== null && { decidedAt: row.decided_at.toISOString() }),
     ...(row.preview !== null && { preview: row.preview }),
+    ...(row.reason !== null && { reason: row.reason }),
+    ...(row.decline_note !== null && { declineNote: row.decline_note }),
   };
 }

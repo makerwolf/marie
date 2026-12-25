@@ -510,6 +510,7 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
       output: filingOutput,
       scope: 'filings:write',
       risk: 'irreversible',
+      approvalReasonField: 'reason',
       handler: async ({ filingId, reason }, context) => {
         const repository = filings(context);
         await repository.lockLedger();

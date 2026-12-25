@@ -282,6 +282,7 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
       output: entryOutput,
       scope: 'ledger:post',
       risk: 'book',
+      approvalReasonField: 'description',
       inverse: 'journal.reverse',
       handler: async ({ id: entryId, entryDate, description }, context) =>
         toEntryOutput(

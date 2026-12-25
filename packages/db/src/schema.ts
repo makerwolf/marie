@@ -269,6 +269,8 @@ export interface PendingActionTable {
   decided_by_user_id: string | null;
   decided_at: Date | null;
   created_at: Created;
+  reason: ColumnType<string | null, string | null, never>;
+  decline_note: string | null;
 }
 
 export interface FilingTable {

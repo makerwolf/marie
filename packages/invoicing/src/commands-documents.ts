@@ -915,6 +915,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       output: z.object({ cancellation: documentOutput, original: documentOutput }),
       scope: 'invoices:issue',
       risk: 'irreversible',
+      approvalReasonField: 'reason',
       handler: async (input, context) => {
         const plan = await planCancellation(context, input);
         requireAcknowledged(plan.checked.issues, [...input.acknowledgedWarnings, ...(plan.original.acknowledgedWarnings ?? [])]);
