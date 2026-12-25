@@ -2,8 +2,9 @@ import AppKit
 import MarieCore
 import SwiftUI
 
-/// The output windows, one per environment, and the settings window. While one of them is open (also minimized), the app stands in
-/// the Dock and in the app switcher; with the last one closed it is in the menu bar only.
+/// The output windows, one per environment, the settings window and the first start, and the Dock presence for every window of
+/// the app. While one is open (also minimized), the app stands in the Dock and in the app switcher; with the last one closed it
+/// is in the menu bar only.
 @MainActor
 final class WindowKeeper: NSObject, NSWindowDelegate {
     private var windows: [String: NSWindow] = [:]
@@ -26,11 +27,29 @@ final class WindowKeeper: NSObject, NSWindowDelegate {
         let window = windows[key] ?? make(key, title: title, resizable: resizable, content: content())
         window.title = title
         windows[key] = window
+        opened(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func showFirstStart(_ first: FirstStart) {
+        show("first-start", title: "MARIE", resizable: false) { FirstStartView(first: first) }
+    }
+
+    func closeFirstStart() {
+        windows["first-start"]?.close()
+        windows["first-start"] = nil
+    }
+
+    /// Before a window is shown: macOS shows the app's menu only for an app that is a regular one by then.
+    func opened(_ window: NSWindow) {
         open.insert(window)
-        // Before the activation: macOS shows the app's menu only for an app that is a regular one by then.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+    }
+
+    func closed(_ window: NSWindow) {
+        open.remove(window)
+        if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -38,8 +57,7 @@ final class WindowKeeper: NSObject, NSWindowDelegate {
         // Ends an edit, so what is in the field counts.
         window.makeFirstResponder(nil)
         willClose()
-        open.remove(window)
-        if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
+        closed(window)
     }
 
     private func make(_ key: String, title: String, resizable: Bool, content: some View) -> NSWindow {
@@ -57,35 +75,5 @@ final class WindowKeeper: NSObject, NSWindowDelegate {
         // Restores the place of the last time, if there is one.
         window.setFrameAutosaveName("window-\(key)")
         return window
-    }
-}
-
-/// The app's menu: seen while a window is open, and the source of the shortcuts for copy and paste, close and quit.
-@MainActor
-enum MainMenu {
-    static func make(_ texts: L10n) -> NSMenu {
-        let app = NSMenu()
-        app.addItem(withTitle: texts.quit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let edit = NSMenu(title: texts.editMenu)
-        edit.addItem(withTitle: texts.undo, action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: texts.redo, action: Selector(("redo:")), keyEquivalent: "Z")
-        edit.addItem(.separator())
-        edit.addItem(withTitle: texts.cut, action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: texts.copy, action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: texts.paste, action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: texts.selectAll, action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        let find = edit.addItem(withTitle: texts.find, action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: "f")
-        find.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
-        let window = NSMenu(title: texts.windowMenu)
-        window.addItem(withTitle: texts.closeWindow, action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        window.addItem(withTitle: texts.minimize, action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-
-        let main = NSMenu()
-        for menu in [app, edit, window] {
-            let item = NSMenuItem()
-            item.submenu = menu
-            main.addItem(item)
-        }
-        return main
     }
 }

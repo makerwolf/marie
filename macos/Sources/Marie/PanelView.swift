@@ -97,17 +97,17 @@ private struct InstallationHeading: View {
     }
 
     private func addressLink(_ address: String) -> some View {
-        Button { model.openInBrowser(installation) } label: {
+        Button { model.openWindow(installation) } label: {
             HStack(spacing: 3) {
                 Text(address).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .semibold))
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
             }
             .foregroundStyle(Theme.muted)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(model.texts.openInBrowser)
-        .accessibilityLabel("\(model.texts.openInBrowser), \(model.title(installation))")
+        .help(model.texts.open)
+        .accessibilityLabel("\(model.texts.open), \(model.title(installation))")
     }
 }
 
@@ -132,9 +132,32 @@ private struct InstallationRow: View {
                 StatusPill(kind: .idle, word: model.texts.noAddress)
             } else {
                 healthPill(model.health(of: installation), model.texts)
+                more
             }
         }
         .panelCard()
+    }
+
+    private var more: some View {
+        Menu {
+            Button(model.texts.openInBrowser) { model.openInBrowser(installation) }
+        } label: {
+            MoreLabel()
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(model.texts.more)
+        .accessibilityLabel("\(model.texts.more), \(model.title(installation))")
+    }
+}
+
+private struct MoreLabel: View {
+    var body: some View {
+        Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+            .frame(width: 28, height: 26)
+            .contentShape(Rectangle())
     }
 }
 
@@ -237,9 +260,7 @@ private struct EnvironmentCard: View {
                 .disabled(Validation.webURL(url) == nil)
             Button(texts.showOutput) { model.showOutput(environment) }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
-                .frame(width: 28, height: 26)
-                .contentShape(Rectangle())
+            MoreLabel()
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

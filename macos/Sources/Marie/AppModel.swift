@@ -23,7 +23,11 @@ final class AppModel {
     let texts = L10n()
     let paths = AppPaths.standard
     var settings: AppSettings {
-        didSet { if !isSample { settings.save(to: .standard) } }
+        didSet {
+            guard !isSample else { return }
+            settings.save(to: .standard)
+            browser.settingsChanged()
+        }
     }
     /// Addresses being typed; they count once the field is left.
     var addressDrafts: [UUID: String] = [:]
@@ -34,6 +38,10 @@ final class AppModel {
     /// The panel lies above every window and alert, so it gives way to them.
     @ObservationIgnored var closePanel: () -> Void = {}
     @ObservationIgnored private let windows = WindowKeeper()
+    @ObservationIgnored private(set) lazy var browser = makeBrowser()
+    @ObservationIgnored private lazy var firstStart = makeFirstStart()
+    /// Installations whose tabs are being closed for a change of the address.
+    @ObservationIgnored private var changing: Set<UUID> = []
 
     @ObservationIgnored private var processes: [MarieEnvironment: RunningProcess] = [:]
 
@@ -48,7 +56,7 @@ final class AppModel {
     @ObservationIgnored private var isSample = false
 
     private init() {
-        Takeover.run(into: .standard)
+        if Self.isTheApp { Takeover.run(into: .standard) }
         settings = AppSettings.load(from: .standard)
         Task { [weak self] in
             while let self {
@@ -64,6 +72,9 @@ final class AppModel {
         guard let run = runs[environment] else { return false }
         return run.isRunning && !run.follows
     }
+
+    /// Not a build under another name, which has settings of its own and leaves the old app's alone.
+    static var isTheApp: Bool { Bundle.main.bundleIdentifier == "io.github.makerwolf.marie" }
 
     var anyBusy: Bool { MarieEnvironment.allCases.contains(where: isBusy) }
     var anyRunning: Bool { runs.values.contains(where: \.isRunning) }
@@ -110,11 +121,12 @@ final class AppModel {
         settings.append(Installation())
     }
 
-    func commitAddresses() {
-        for (id, typed) in addressDrafts { commitAddress(typed, of: id) }
+    /// `asking` false: the pages have been asked already, as at quit.
+    func commitAddresses(asking: Bool = true) {
+        for (id, typed) in addressDrafts { commitAddress(typed, of: id, asking: asking) }
     }
 
-    func commitAddress(_ typed: String, of id: UUID) {
+    func commitAddress(_ typed: String, of id: UUID, asking: Bool = true) {
         guard var installation = settings[id] else { return }
         let address: String
         do {
@@ -126,13 +138,34 @@ final class AppModel {
             addressProblems[id] = error
             return
         }
-        addressDrafts[id] = nil
         addressProblems[id] = nil
-        guard address != installation.address else { return }
+        guard address != installation.address else { return addressDrafts[id] = nil }
+        let store = installation.storeID
         installation.setAddress(address)
-        settings[id] = installation
-        health[id] = .unknown
+        // Another server: its pages go, after the question about unsaved input.
+        guard installation.storeID != store, !isSample, browser.hasTabs(id) else { return apply(installation) }
+        guard !changing.contains(id) else { return }
+        changing.insert(id)
+        Task {
+            defer { changing.remove(id) }
+            var closed = true
+            if asking { closed = await browser.closeTabs(of: id) }
+            if closed {
+                var current = settings[id]
+                current?.setAddress(address)
+                if let current { apply(current) }
+            } else {
+                addressDrafts[id] = nil
+            }
+        }
+    }
+
+    private func apply(_ installation: Installation) {
+        addressDrafts[installation.id] = nil
+        settings[installation.id] = installation
+        health[installation.id] = .unknown
         refreshHealth()
+        if !isSample { Task { await browser.removeStaleStores() } }
     }
 
     func confirmRemoval(of id: UUID) {
@@ -145,10 +178,14 @@ final class AppModel {
         alert.addButton(withTitle: texts.cancel)
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        if let operation = installation.operation { stopRun(operation) }
-        addressDrafts[id] = nil
-        addressProblems[id] = nil
-        settings[id] = nil
+        Task {
+            guard await browser.closeTabs(of: id) else { return }
+            if let operation = installation.operation { stopRun(operation) }
+            addressDrafts[id] = nil
+            addressProblems[id] = nil
+            settings[id] = nil
+            await browser.removeStaleStores()
+        }
     }
 
     // MARK: Windows
@@ -161,6 +198,75 @@ final class AppModel {
     func showSettings() {
         closePanel()
         windows.showSettings(model: self)
+    }
+
+    /// The window of an installation; the settings where its address does not allow one.
+    func openWindow(_ installation: Installation) {
+        closePanel()
+        if installation.home == nil { showSettings() } else { browser.show(installation.id) }
+    }
+
+    /// At the start and at a click on the Dock symbol without a window.
+    func showStart() {
+        if settings.installations.isEmpty { showFirstStart() } else { browser.showStandard() }
+    }
+
+    func start() {
+        Task { await browser.removeStaleStores() }
+        if settings.installations.isEmpty { showFirstStart() } else { browser.restore() }
+    }
+
+    private func showFirstStart() {
+        closePanel()
+        windows.showFirstStart(firstStart)
+    }
+
+    private func makeFirstStart() -> FirstStart {
+        let first = FirstStart(texts: texts)
+        first.store = { [weak self] name, origin in
+            guard let self else { return }
+            let installation = Installation(name: name, address: origin.description)
+            settings.append(installation)
+            refreshHealth()
+            windows.closeFirstStart()
+            browser.show(installation.id)
+        }
+        return first
+    }
+
+    private func makeBrowser() -> Browser {
+        Browser(Browser.Environment(
+            texts: texts,
+            settings: { [unowned self] in settings },
+            defaults: .standard,
+            downloadFolder: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0],
+            openExternally: { NSWorkspace.shared.open($0) },
+            confirmDiscard: { [unowned self] tab in await confirmDiscard(tab) },
+            storeRemoved: { [unowned self] in settings.forgetStaleStore($0) },
+            startServer: { [unowned self] installation in
+                guard settings.serverControl, let environment = installation.operation else { return nil }
+                return { [unowned self] in perform(.start, in: environment) }
+            },
+            windowOpened: { [unowned self] in windows.opened($0) },
+            windowClosed: { [unowned self] in windows.closed($0) },
+            nothingToOpen: { [unowned self] in
+                if settings.installations.isEmpty { showFirstStart() } else { showSettings() }
+            }))
+    }
+
+    private func confirmDiscard(_ tab: BrowserTab) async -> Bool {
+        closePanel()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = texts.unsavedTitle
+        alert.informativeText = texts.unsavedText(tab.page.shownTitle)
+        // The first button answers to Return: keeping the input.
+        alert.addButton(withTitle: texts.cancel)
+        alert.addButton(withTitle: texts.discard)
+        NSApp.activate(ignoringOtherApps: true)
+        if tab.window.isMiniaturized { tab.window.deminiaturize(nil) }
+        tab.window.makeKeyAndOrderFront(nil)
+        return await alert.beginSheetModal(for: tab.window) == .alertSecondButtonReturn
     }
 
     func openInBrowser(_ installation: Installation) {

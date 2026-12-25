@@ -5,19 +5,32 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
+    private var menu: MainMenu?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = AppModel.shared
-        NSApp.mainMenu = MainMenu.make(model.texts)
+        let menu = MainMenu(model: model)
+        NSApp.mainMenu = menu.make()
+        self.menu = menu
         let statusItem = StatusItemController(model: model)
         model.closePanel = { [weak statusItem] in statusItem?.closePanel() }
         self.statusItem = statusItem
         noticeOldApp(model)
+        model.start()
     }
+
+    /// A click on the Dock symbol without a window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows visible: Bool) -> Bool {
+        // Not by the flag: the symbol in the menu bar is a window too.
+        if !sender.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) { AppModel.shared.showStart() }
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     /// Its symbol would stand beside this one. It is not touched: it may be running a command.
     private func noticeOldApp(_ model: AppModel) {
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: Takeover.oldDomain).isEmpty else { return }
+        guard AppModel.isTheApp, !NSRunningApplication.runningApplications(withBundleIdentifier: Takeover.oldDomain).isEmpty else { return }
         let alert = NSAlert()
         alert.messageText = model.texts.oldAppTitle
         alert.informativeText = model.texts.oldAppText
@@ -28,8 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let model = AppModel.shared
-        NSApp.windows.forEach { $0.makeFirstResponder(nil) }
-        model.commitAddresses()
+        // Ends an edit, so what is in the field counts. Not in a tab: the page must keep its focus if the person cancels.
+        NSApp.windows.filter { !($0 is BrowserNSWindow) }.forEach { $0.makeFirstResponder(nil) }
         if model.anyBusy {
             model.closePanel()
             let alert = NSAlert()
@@ -40,8 +53,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate(ignoringOtherApps: true)
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
         }
+        guard !model.browser.tabs.isEmpty else {
+            end(model)
+            return .terminateNow
+        }
+        // Also when the Mac shuts down: the question is brought to the front, and if nobody answers it, macOS says which app
+        // holds it up.
+        Task {
+            let quit = await model.browser.mayQuit()
+            if quit { end(model) }
+            sender.reply(toApplicationShouldTerminate: quit)
+        }
+        return .terminateLater
+    }
+
+    private func end(_ model: AppModel) {
+        model.commitAddresses(asking: false)
         model.stopAll()
-        return .terminateNow
     }
 }
 

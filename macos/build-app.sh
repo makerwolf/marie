@@ -42,7 +42,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>MARIE fragt den Status Ihres MARIE-Servers ab.</string>
+  <string>MARIE verbindet sich mit Ihrem MARIE-Server.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>MARIE legt heruntergeladene Dateien in „Downloads“ ab.</string>
 </dict>
 </plist>
 PLIST
