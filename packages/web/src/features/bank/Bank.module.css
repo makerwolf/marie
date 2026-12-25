@@ -907,17 +907,27 @@
 }
 
 /* Label and value beside each other; in a narrow card (a phone) the value stands below its label, so that it keeps the width. */
-.matchCard .facts {
+/* The same facts in a block of their own that is not a match card (the approvals page). */
+.factsBlock {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.matchCard .facts,
+.factsBlock .facts {
   grid-template-columns: fit-content(50%) minmax(0, 1fr);
 }
 
 @container (max-width: 28rem) {
-  .matchCard .facts {
+  .matchCard .facts,
+  .factsBlock .facts {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
   }
 
-  .matchCard .facts dd {
+  .matchCard .facts dd,
+  .factsBlock .facts dd {
     margin-bottom: var(--space-2);
   }
 }

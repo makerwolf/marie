@@ -59,7 +59,7 @@ export function asFilingPreview(command: string, preview: unknown): FilingPrevie
 }
 
 /**
- * The commands that wait for approval and take words from the agent on why it asks, with the field that holds them. The field is
+ * The commands that wait for approval and have a field of their own for the agent's words on why it asks, with that field. The field is
  * more than a remark for some of them: it becomes the text of the reversal entry, or stands on the cancellation document.
  */
 const REASON_FIELDS = {
@@ -70,17 +70,17 @@ const REASON_FIELDS = {
 } as const;
 
 export interface AgentReason {
-  readonly command: keyof typeof REASON_FIELDS;
+  /** The command whose own field holds the words, and with it where they go; `other` for words that are booked nowhere. */
+  readonly use: keyof typeof REASON_FIELDS | 'other';
   /** The agent's own words; undefined when it sent none. */
   readonly text: string | undefined;
 }
 
-/** What the agent wrote about why it asks; undefined for a command that has no field for it. */
-export function agentReason(command: string, input: unknown): AgentReason | undefined {
-  if (!Object.hasOwn(REASON_FIELDS, command)) return undefined;
-  const known = command as AgentReason['command'];
-  const value = isRecord(input) ? input[REASON_FIELDS[known]] : undefined;
-  return { command: known, text: typeof value === 'string' && value.trim() !== '' ? value : undefined };
+/** What the agent wrote about why it asks: the command's own field where it has one, else the reason sent beside the request. */
+export function agentReason(command: string, input: unknown, reason: string | null): AgentReason {
+  const use = Object.hasOwn(REASON_FIELDS, command) ? (command as keyof typeof REASON_FIELDS) : 'other';
+  const value = use === 'other' ? reason : isRecord(input) ? input[REASON_FIELDS[use]] : undefined;
+  return { use, text: typeof value === 'string' && value.trim() !== '' ? value : undefined };
 }
 
 /** Where to look at what an approved command did: the entry it posted or reversed, or the VAT screen. */

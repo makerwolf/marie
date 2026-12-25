@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useI18n } from '../../i18n';
 import { EntryLines } from '../journal/EntryLines';
+import { EntryBasis } from './EntryBasis';
 import type { Entry } from '../journal/shared';
 import styles from './Approvals.module.css';
 import { AssumedFormNotice } from '../vat/AssumedFormNotice';
@@ -58,12 +59,13 @@ function KeyValues({ data, depth = 0 }: { data: Json; depth?: number }) {
   );
 }
 
-function PostPreview({ entry }: { entry: Entry }) {
+function PostPreview({ entry, open }: { entry: Entry; open: boolean }) {
   const { t, date } = useI18n();
   return (
     <div className="stack-sm">
       <p>{t('approvals.post.lead')}</p>
       <Facts rows={[[t('approvals.post.date'), date(entry.entryDate, 'long')], [t('approvals.post.description'), entry.description === '' ? t('journal.noDescription') : entry.description]]} />
+      <EntryBasis entry={entry} notices={open} />
       <EntryLines entry={entry} />
     </div>
   );
@@ -85,6 +87,7 @@ function ReversePreview({ entry, preview }: { entry: Entry; preview: Json }) {
           {t('approvals.reverse.openOriginal')}
         </Link>
       </p>
+      <EntryBasis entry={entry} notices={false} />
       {mirrored !== undefined && (
         <>
           <h4 className={styles['subhead']}>{t('approvals.reverse.mirror')}</h4>
@@ -515,13 +518,13 @@ function FilingPreviewView({ command, filing }: { command: string; filing: NonNu
  * (never the agent's own description of it). Commands with a known preview shape get a readable view; any other command
  * shows its preview or, without one, the stored input as a plain list, so nothing is ever approved blind.
  */
-export function PreviewView({ command, input, preview }: { command: string; input: unknown; preview: unknown }) {
+export function PreviewView({ command, input, preview, open = false }: { command: string; input: unknown; preview: unknown; /** The request still waits for a decision. */ open?: boolean }) {
   const { t } = useI18n();
   const body = ((): ReactNode => {
     if (isRecord(preview)) {
       if (command === 'journal.post') {
         const entry = asEntry(preview['wouldPost']);
-        if (entry !== undefined) return <PostPreview entry={entry} />;
+        if (entry !== undefined) return <PostPreview entry={entry} open={open} />;
       }
       if (command === 'receipt.book_owed_tax') {
         const entry = asEntry(preview['wouldBook']);
