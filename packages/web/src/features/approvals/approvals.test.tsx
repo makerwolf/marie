@@ -26,7 +26,7 @@ const DRAFT_ENTRY = { ...ENTRY, id: 'e-9', status: 'draft', sequenceNo: null, po
 
 function pending(id: string, command: string, input: unknown, preview: unknown, extra: Record<string, unknown> = {}) {
   return {
-    id, command, input, preview, status: 'pending', requestedAt: '2026-11-26T08:00:00.000Z', decidedAt: null, decidedByUserId: null, channel: 'mcp',
+    id, command, input, preview, status: 'pending', requestedAt: '2026-11-26T08:00:00.000Z', decidedAt: null, decidedByUserId: null, channel: 'mcp', reason: null, declineNote: null,
     requestedBy: { type: 'agent', id: 'agent-1', grantId: GRANT_ID }, ...extra,
   };
 }
@@ -47,7 +47,7 @@ describe('the approvals screen', () => {
     const user = userEvent.setup();
     renderApp('/approvals');
     const card = (await screen.findByRole('heading', { level: 2, name: 'Buchung festschreiben' })).closest('li') as HTMLElement;
-    expect(within(card).getByText('Claude Code')).toBeInTheDocument();
+    expect(await within(card).findByText('Claude Code')).toBeInTheDocument();
     expect(within(card).getByText('im Auftrag von Maria Muster')).toBeInTheDocument();
     expect(within(card).getByText(/Angefragt .*2026/)).toBeInTheDocument();
     // The preview is rendered, not dumped: the lines of the entry as a table with account names.
@@ -123,9 +123,8 @@ describe('the approvals screen', () => {
     renderApp('/approvals');
     await screen.findAllByRole('heading', { level: 2, name: 'Buchung stornieren' });
     const regions = screen.getAllByRole('region', { name: 'Begründung des Agenten' });
-    // Posting has no field for a reason: no empty block there.
-    expect(regions).toHaveLength(3);
-    const [first, second, third] = regions as [HTMLElement, HTMLElement, HTMLElement];
+    expect(regions).toHaveLength(4);
+    const [first, second, third, fourth] = regions as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
     expect(within(first).getByText('Storno: Beleg doppelt gebucht')).toBeVisible();
     expect(within(first).getByText('Dieser Text wird zum Buchungstext der Gegenbuchung.')).toBeInTheDocument();
     const preview = within(first.closest('li') as HTMLElement).getByRole('region', { name: 'Was geschehen würde' });
@@ -133,6 +132,23 @@ describe('the approvals screen', () => {
     expect(within(second).getByText('Der Agent hat keine Begründung mitgeschickt.')).toBeInTheDocument();
     expect(within(third).getByText('Falscher Kunde')).toBeInTheDocument();
     expect(within(third).getByText(/auch der Kunde kann ihn lesen/)).toBeInTheDocument();
+    expect(within(fourth).getByText('Der Agent hat keine Begründung mitgeschickt.')).toBeInTheDocument();
+  });
+
+  it('shows the reason sent beside a request without a field for one, and keeps to the field where the command has one', async () => {
+    mockApi(
+      routes(() => [
+        pending('p-1', 'journal.post', { id: 'e-9' }, { wouldPost: DRAFT_ENTRY }, { reason: 'Spesen laut Kontoauszug' }),
+        pending('p-3', 'invoice.cancel', { id: 'inv-1', reason: 'Falscher Kunde' }, null, { reason: 'Nebenbei bemerkt' }),
+      ]),
+    );
+    renderApp('/approvals');
+    await screen.findByRole('heading', { level: 2, name: 'Buchung festschreiben' });
+    const [first, second] = screen.getAllByRole('region', { name: 'Begründung des Agenten' }) as [HTMLElement, HTMLElement];
+    expect(within(first).getByText('Spesen laut Kontoauszug')).toBeVisible();
+    expect(within(first).getByText('Dieser Text wird nirgends gebucht, und MARIE prüft ihn nicht.')).toBeInTheDocument();
+    expect(within(second).getByText('Falscher Kunde')).toBeInTheDocument();
+    expect(screen.queryByText('Nebenbei bemerkt')).not.toBeInTheDocument();
   });
 
   it('shows the warnings the agent acknowledged when issuing an invoice, in words where the check gave them, else by code', async () => {
@@ -213,21 +229,138 @@ describe('the approvals screen', () => {
     expect(api.callsTo('POST /api/pending-actions/p-1/approve')[0]?.headers.get('X-Marie-Request')).toBe('1');
   });
 
-  it('declines without running anything', async () => {
+  /** One posting that waits; declining it empties the list unless `answer` says otherwise. */
+  function declinable(answer?: Handler) {
     let items = [POST_ACTION];
     const api = mockApi(
       routes(() => items, {
-        'POST /api/pending-actions/p-1/decline': () => {
-          items = [];
-          return ok({ status: 'declined', pendingActionId: 'p-1' });
-        },
+        'POST /api/pending-actions/p-1/decline':
+          answer ??
+          (() => {
+            items = [];
+            return ok({ status: 'declined', pendingActionId: 'p-1' });
+          }),
       }),
     );
+    return { api, declines: () => api.callsTo('POST /api/pending-actions/p-1/decline'), approvals: () => api.callsTo('POST /api/pending-actions/p-1/approve') };
+  }
+  const NOTE = 'Was soll der Agent anders machen? (freiwillig)';
+  const DECLINE = 'Ablehnen: Buchung festschreiben';
+  const card = async (): Promise<HTMLElement> => (await screen.findByRole('heading', { level: 2, name: 'Buchung festschreiben' })).closest('li') as HTMLElement;
+
+  it('asks what to do differently before declining, and sends the note', async () => {
+    const { declines, approvals } = declinable();
     const user = userEvent.setup();
     renderApp('/approvals');
-    await user.click(await screen.findByRole('button', { name: 'Ablehnen: Buchung festschreiben' }));
+    await user.click(await screen.findByRole('button', { name: DECLINE }));
+    const note = screen.getByRole('textbox', { name: NOTE });
+    expect(note).toHaveFocus();
+    expect(note).toHaveAttribute('maxlength', '500');
+    expect(note).toHaveAccessibleDescription('Der Agent kann diesen Text lesen.');
+    expect(screen.queryByRole('button', { name: 'Freigeben: Buchung festschreiben' })).not.toBeInTheDocument();
+    expect(declines()).toHaveLength(0);
+    await user.type(note, '  Bitte mit Beleg buchen  ');
+    await user.click(screen.getByRole('button', { name: DECLINE }));
     expect(await screen.findByText('Abgelehnt: Buchung festschreiben. Es wurde nichts verändert.')).toBeInTheDocument();
-    expect(api.callsTo('POST /api/pending-actions/p-1/approve')).toHaveLength(0);
+    expect(declines().map((call) => call.body)).toEqual([{ note: 'Bitte mit Beleg buchen' }]);
+    expect(approvals()).toHaveLength(0);
+  });
+
+  it('declines without a note when the field is left empty', async () => {
+    const { declines } = declinable();
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: DECLINE }));
+    await user.type(screen.getByRole('textbox', { name: NOTE }), '   ');
+    await user.click(screen.getByRole('button', { name: DECLINE }));
+    expect(await screen.findByText('Keine offenen Freigaben')).toBeInTheDocument();
+    expect(declines().map((call) => call.body)).toEqual([{}]);
+  });
+
+  it('opens the form with D, decides nothing by letters typed there, and Escape or Abbrechen leads back to the card', async () => {
+    const { declines, approvals } = declinable();
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    const item = await card();
+    item.focus();
+    await user.keyboard('d');
+    const note = screen.getByRole('textbox', { name: NOTE });
+    expect(note).toHaveFocus();
+    expect(note).toHaveValue('');
+    await user.keyboard('ad');
+    expect(note).toHaveValue('ad');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: NOTE })).not.toBeInTheDocument();
+    expect(item).toHaveFocus();
+
+    await user.keyboard('d');
+    // With the form open, a letter on the card approves nothing.
+    item.focus();
+    await user.keyboard('a');
+    await user.keyboard('d');
+    expect(screen.getByRole('textbox', { name: NOTE })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.getByRole('button', { name: DECLINE })).toBeInTheDocument();
+    expect(item).toHaveFocus();
+    expect(declines()).toHaveLength(0);
+    expect(approvals()).toHaveLength(0);
+  });
+
+  it('declines with Ctrl or Cmd and Enter', async () => {
+    const { declines } = declinable();
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: DECLINE }));
+    await user.keyboard('Falsches Konto{Control>}{Enter}{/Control}');
+    expect(await screen.findByText('Keine offenen Freigaben')).toBeInTheDocument();
+    expect(declines().map((call) => call.body)).toEqual([{ note: 'Falsches Konto' }]);
+  });
+
+  it('keeps the form and the text when declining fails', async () => {
+    const { declines } = declinable(() => fail(500, 'internal', 'Boom.'));
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: DECLINE }));
+    await user.type(screen.getByRole('textbox', { name: NOTE }), 'Bitte anders');
+    await user.click(screen.getByRole('button', { name: DECLINE }));
+    expect(await screen.findByTestId('approval-error')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: NOTE })).toHaveValue('Bitte anders');
+    expect(screen.getByRole('button', { name: DECLINE })).toBeEnabled();
+    expect(declines()).toHaveLength(1);
+  });
+
+  it('keeps the typed text and the focus when the list is read again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let items = [POST_ACTION];
+    const api = mockApi(routes(() => items));
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTimeAsync(ms) });
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: DECLINE }));
+    const note = screen.getByRole('textbox', { name: NOTE });
+    await user.type(note, 'Halb geschrieben');
+    const before = api.callsTo('GET /api/pending-actions').length;
+    items = [pending('p-9', 'tax_profile.set', {}, null), POST_ACTION];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31_000);
+    });
+    await screen.findByRole('heading', { level: 2, name: 'Steuereinstellungen ändern' });
+    expect(api.callsTo('GET /api/pending-actions').length).toBeGreaterThan(before);
+    expect(screen.getByRole('textbox', { name: NOTE })).toBe(note);
+    expect(note).toHaveValue('Halb geschrieben');
+    expect(note).toHaveFocus();
+  });
+
+  it('shows the note of a declined action in the history, beside the reason of the agent', async () => {
+    const decided = (id: string, by: string, note: string) =>
+      pending(id, 'journal.post', { id: 'e-1' }, null, { status: 'rejected', decidedAt: '2026-11-26T09:00:00.000Z', decidedByUserId: by, reason: 'Spesen', declineNote: note });
+    mockApi(routes(() => [], { 'GET /api/pending-actions': () => ok({ pendingActions: [decided('h-1', 'u-1', 'Bitte mit Beleg'), decided('h-2', 'u-2', 'Falsches Konto')], nextBefore: null }) }));
+    const user = userEvent.setup();
+    renderApp('/approvals?tab=history');
+    const table = await screen.findByRole('table', { name: 'Entschiedene Freigaben' });
+    for (const summary of within(table).getAllByLabelText('Einzelheiten zu: Buchung festschreiben')) await user.click(summary);
+    expect(within(within(table).getByRole('region', { name: 'Ihre Begründung' })).getByText('Bitte mit Beleg')).toBeVisible();
+    expect(within(within(table).getByRole('region', { name: 'Begründung beim Ablehnen' })).getByText('Falsches Konto')).toBeVisible();
+    expect(within(table).getAllByText('Spesen')).toHaveLength(2);
   });
 
   it('keeps an approval pending when a business rule refuses it, and says why', async () => {
@@ -266,7 +399,7 @@ describe('the approvals screen', () => {
     expect(await screen.findByText('Keine offenen Freigaben')).toBeInTheDocument();
   });
 
-  it('works from the keyboard: a approves and d declines the card that has the focus, and the focus moves on', async () => {
+  it('works from the keyboard: a approves and d opens declining for the card that has the focus, and the focus moves on', async () => {
     let items = [POST_ACTION, pending('p-7', 'tax_profile.set', { vatScheme: 'AT:standard' }, null)];
     const api = mockApi(
       routes(() => items, {
@@ -290,9 +423,11 @@ describe('the approvals screen', () => {
     const second = (await screen.findByRole('heading', { level: 2, name: 'Steuereinstellungen ändern' })).closest('li') as HTMLElement;
     await waitFor(() => expect(second).toHaveFocus());
     await user.keyboard('d');
+    expect(api.callsTo('POST /api/pending-actions/p-7/decline')).toHaveLength(0);
+    await user.keyboard('{Control>}{Enter}{/Control}');
     await waitFor(() => expect(api.callsTo('POST /api/pending-actions/p-7/decline')).toHaveLength(1));
     expect(await screen.findByText('Keine offenen Freigaben')).toBeInTheDocument();
-    // The keys do nothing while typing elsewhere: no approval was run by them.
+    // Each key decided its own card only.
     expect(api.callsTo('POST /api/pending-actions/p-1/decline')).toHaveLength(0);
   });
 

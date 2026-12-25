@@ -11,6 +11,10 @@ export interface PendingActionView {
   readonly input: unknown;
   /** What the command would do, computed by MARIE from the stored input; null when the command has no preview. */
   readonly preview: unknown;
+  /** The agent's words on why it asks, for a command without a field of its own for them; null without any, and for actions queued before. */
+  readonly reason: string | null;
+  /** The person's words on why they declined; only on a rejected action. */
+  readonly declineNote: string | null;
   readonly status: PendingStatus;
   readonly requestedAt: string;
   readonly decidedAt: string | null;
@@ -40,7 +44,8 @@ export const pendingApi = {
   },
   /** Runs the agent's command as the signed-in person. Resolves with the command's own output. */
   approve: (id: string) => apiRequest<unknown>('POST', `/api/pending-actions/${encodeURIComponent(id)}/approve`, {}),
-  decline: (id: string) => apiRequest<{ status: 'declined'; pendingActionId: string }>('POST', `/api/pending-actions/${encodeURIComponent(id)}/decline`, {}),
+  /** The note is for the agent, which can read it; at most 500 characters. */
+  decline: (id: string, note?: string) => apiRequest<{ status: 'declined'; pendingActionId: string }>('POST', `/api/pending-actions/${encodeURIComponent(id)}/decline`, note === undefined ? {} : { note }),
 };
 
 export const agentConnectionApi = {

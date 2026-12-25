@@ -243,6 +243,7 @@ export function registerReopenCommands(registry: CommandRegistry): void {
       output: reopenOutput,
       scope: 'invoices:issue',
       risk: 'irreversible',
+      approvalReasonField: 'reason',
       handler: async (input, context) => {
         const document = await requireDocument(context, input.id, { forUpdate: true });
         const state = await reopenState(context, document);

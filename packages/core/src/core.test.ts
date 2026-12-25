@@ -550,3 +550,55 @@ describe('country registry', () => {
     expect(registry.codes()).toEqual([]);
   });
 });
+
+describe('approval dialogue', () => {
+  const held = async (executor: CommandExecutor, actor: Actor, text: string, approvalReason?: string): Promise<string> => {
+    const result = await executor.execute('notes.post', { text }, as(actor), approvalReason === undefined ? {} : { approvalReason });
+    if (result.status !== 'confirmation_required') throw new Error('unreachable');
+    return result.pendingActionId;
+  };
+
+  it('keeps the reason beside the input, trimmed, and the note on the declined action', async () => {
+    const { executor, pending } = setup();
+    const id = await held(executor, agent, 'x', '  the receipt says so  ');
+    expect(pending.get(id)).toMatchObject({ reason: 'the receipt says so', input: { text: 'x' } });
+    await executor.decline(id, as(user), { note: ' wrong account ' });
+    expect(pending.get(id)).toMatchObject({ status: 'rejected', reason: 'the receipt says so', declineNote: 'wrong account' });
+  });
+
+  it('counts an empty text as none and refuses one over 500 characters', async () => {
+    const { executor, pending } = setup();
+    const id = await held(executor, agent, 'x', '   ');
+    expect(pending.get(id)).not.toHaveProperty('reason');
+    expect(await executor.execute('notes.post', { text: 'y' }, as(agent), { approvalReason: 'a'.repeat(501) })).toMatchObject({ reason: 'invalid_input' });
+    expect(await executor.decline(id, as(user), { note: 'a'.repeat(501) })).toMatchObject({ status: 'rejected', reason: 'invalid_input' });
+    expect(pending.get(id)?.status).toBe('pending');
+    await executor.decline(id, as(user), { note: '' });
+    expect(pending.get(id)).not.toHaveProperty('declineNote');
+  });
+
+  it('ignores a reason when nothing waits', async () => {
+    const { executor, audit, pending } = setup();
+    expect(await executor.execute('notes.post', { text: 'x' }, as(user), { approvalReason: 'because' })).toMatchObject({ status: 'executed' });
+    expect(JSON.stringify(audit.events(ORG))).not.toContain('because');
+    expect(pending.list(ORG)).toEqual([]);
+  });
+
+  it('gives an agent its own grant requests only, newest first', async () => {
+    const { executor } = setup();
+    const first = await held(executor, agent, 'one');
+    const second = await held(executor, agent, 'two');
+    const foreign = await held(executor, { ...agent, grantId: 'grant-2' }, 'three');
+    const ids = async (context: CommandContext, filter: { ids?: string[]; status?: 'pending' | 'rejected'; limit?: number } = {}) =>
+      (await executor.ownRequests(context, { limit: 50, ...filter })).map((action) => action.id);
+    expect(await ids(as(agent))).toEqual([second, first]);
+    expect(await ids(as(agent), { limit: 1 })).toEqual([second]);
+    expect(await ids(as(agent), { ids: [first, foreign] })).toEqual([first]);
+    await executor.decline(first, as(user));
+    expect(await ids(as(agent), { status: 'rejected' })).toEqual([first]);
+    expect(await ids({ ...as(agent), organizationId: 'org-2' })).toEqual([]);
+    expect(await ids(as(user))).toEqual([]);
+    const { grantId: _grantId, ...withoutGrant } = agent;
+    expect(await ids(as(withoutGrant))).toEqual([]);
+  });
+});

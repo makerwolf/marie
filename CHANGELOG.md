@@ -6,6 +6,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- An approval of a booking shows what the booking rests on: the bank movement
+  with its whole text, the receipt or invoice with its lines, and the file on
+  request. It says when there is no receipt, no file or no movement, when a
+  part of the movement stays open and when the amounts do not match.
+- An agent can say why with everything that waits for approval
+  (`approvalReason`), and declining takes a word to the agent, which it reads
+  with the new tool `approval.status`. "Ablehnen" and the key D open that
+  field first. Migration 0120.
 - An agent that can run commands uploads receipts as files: with
   `receipt.request_upload` it gets an address that is valid for 15 minutes and
   sends the files there with `curl`, instead of writing them into the tool

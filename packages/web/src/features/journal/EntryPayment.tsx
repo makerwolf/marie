@@ -11,7 +11,7 @@ type Transaction = NonNullable<EntryDocuments['bankTransactions']>[number];
 type BankAccountPart = NonNullable<EntryDocuments['bankAccounts']>[number];
 
 /** The bank accounts the entry moves without any movement of theirs being linked to it. */
-function unlinkedAccounts(documents: EntryDocuments): BankAccountPart[] {
+export function unlinkedAccounts(documents: EntryDocuments): BankAccountPart[] {
   const linked = new Set((documents.bankTransactions ?? []).map((transaction) => transaction.bankAccountId));
   return (documents.bankAccounts ?? []).filter((account) => account.amount !== account.linkedAmount && !linked.has(account.id));
 }
@@ -72,8 +72,7 @@ export function EntryPaymentFacts({ entry, onLeave }: Props) {
   const { t } = useI18n();
   const documents = useEntryDocuments(entry.id).data;
   if (documents === undefined || documents.bankTransactions === null) return null;
-  // An entry that was never meant to have a movement: the sentence would only worry.
-  const expectsLink = entry.reversesEntryId === null && entry.reversedByEntryId === null && entry.sourceType !== 'opening' && entry.sourceType !== 'import';
+  const expected = expectsLink(entry);
   return (
     <>
       {documents.bankTransactions.map((transaction) => (
@@ -85,7 +84,7 @@ export function EntryPaymentFacts({ entry, onLeave }: Props) {
           <dd>
             <AccountLink id={account.id} name={account.name} onLeave={onLeave} />
           </dd>
-          {expectsLink && (
+          {expected && (
             <>
               <dt>{t('entryPayment.movement')}</dt>
               <dd data-testid="payment-unlinked">{t('entryPayment.unlinked')}</dd>
@@ -97,6 +96,18 @@ export function EntryPaymentFacts({ entry, onLeave }: Props) {
   );
 }
 
+/** An entry that was never meant to have a movement: saying that none is linked would only worry. */
+export const expectsLink = (entry: Pick<Entry, 'reversesEntryId' | 'reversedByEntryId' | 'sourceType'>): boolean =>
+  entry.reversesEntryId === null && entry.reversedByEntryId === null && entry.sourceType !== 'opening' && entry.sourceType !== 'import';
+
+/** What of a linked movement is left for the documents, apart from the movements without a document (debit positive, see `Split`). */
+export function documentPartOf(documents: EntryDocuments, transaction: Transaction): number {
+  const moved = documents.movements.reduce((sum, movement) => sum + movement.amount, 0);
+  // Movements are signed debit positive: on money out they are part of what left the account, on money in they were taken off.
+  const linked = Math.abs(transaction.linkedAmount);
+  return transaction.amount < 0 ? linked - moved : linked + moved;
+}
+
 /** What of the one linked movement is the document, what the bank's charges or another booking without a document. */
 function Split({ documents, transaction }: { documents: EntryDocuments; transaction: Transaction }) {
   const { t, money } = useI18n();
@@ -105,10 +116,7 @@ function Split({ documents, transaction }: { documents: EntryDocuments; transact
   const byId = new Map((accounts.data?.accounts ?? []).map((account) => [account.id, account]));
   const invoices = documents.invoices?.length ?? 0;
   const count = invoices + (documents.receipts?.length ?? 0);
-  const moved = documents.movements.reduce((sum, movement) => sum + movement.amount, 0);
-  // Movements are signed debit positive: on money out they are part of what left the account, on money in they were taken off.
-  const linked = Math.abs(transaction.linkedAmount);
-  const document = transaction.amount < 0 ? linked - moved : linked + moved;
+  const document = documentPartOf(documents, transaction);
   return (
     <>
       {count === 1 && (

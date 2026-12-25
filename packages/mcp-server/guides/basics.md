@@ -73,7 +73,7 @@ Imported closed years (from sevdesk) are shown but not recomputed; open imported
 
 - Roles: `owner`, `member`, `advisor_reads` (tax advisor, reads), `advisor_books` (tax advisor, books). Inquiries (`inquiry.*`) carry questions between the business and its advisor.
 - An agent acts for the person who granted it, with the scopes ticked on the consent page (never more than that person's role; about 90 days). Agents, mail settings, the bank fetch key and the access log are for people only.
-- Risk per command: `read` and `draft` run; `book` waits for a person under **Freigaben** unless the grant allows it; `irreversible` always waits. A waiting call returns `confirmation_required` and changes nothing.
+- Risk per command: `read` and `draft` run; `book` waits for a person under **Freigaben** unless the grant allows it; `irreversible` always waits. A waiting call returns `confirmation_required` and changes nothing. Say why with `approvalReason` (or the command's own reason field) and read the decision and the person's note with `approval.status`.
 - Reading an original file (`receipt.get_file`) is written to the access log.
 
 ## Where things are in the web app

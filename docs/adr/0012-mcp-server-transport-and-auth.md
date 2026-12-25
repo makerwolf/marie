@@ -58,3 +58,36 @@ leaves human confirmation and audit logging to implementers. Sources:
 - **Static API keys for agents:** easy, but no standard client support, no
   scoped consent, weaker audit attribution. Kept only for the stdio bridge
   as scoped personal access tokens.
+
+## As built (2026-12-25, a reason and an answer for approvals)
+
+The owner could not check an agent's booking on the approval card: it showed
+the entry lines only, not the bank movement or the receipt behind them, and
+declining told the agent nothing.
+
+- **What the entry rests on.** For `journal.post` and `journal.reverse` the
+  card reads `journal.documents`, `receipt.get` and `invoice.get` and shows
+  the movement with the bank's whole text, the document with its lines and,
+  on a click, its file. An open posting also names what is missing. This is
+  the state of now, read with the person's rights, not part of the stored
+  preview; it warns and never blocks.
+- **Why the agent asks.** Every tool of risk `book` or `irreversible` takes
+  `approvalReason` (at most 500 characters) unless the command has a field of
+  its own for it (`approvalReasonField` of the command definition). The MCP
+  adapter takes it out of the arguments: it is no part of the command's
+  input, is not booked and does not reach the audit log. It is optional, so
+  an agent with an older tool list goes on working; the card says when it is
+  missing.
+- **What the person answers.** Declining takes an optional note. The agent
+  reads it with `approval.status`, a tool without a scope that returns only
+  what the calling grant itself sent (no input, no preview, not who decided).
+- Migration 0120 adds `reason` (frozen like the input) and `decline_note`
+  (only on a rejected action).
+
+Limits: there is no way to approve several at once (the owner's decision);
+the draft of a declined posting stays until someone discards it; the agent
+is not told of a decision, it has to ask; a grant sees nothing of what an
+earlier grant of the same program sent; `approval.status` gives no reason
+for the four commands with a field of their own; the note is lost when the
+page is left before declining; `receipt.book_owed_tax` shows its entry
+without the receipt; no real agent has used either field yet.

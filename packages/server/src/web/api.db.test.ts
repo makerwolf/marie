@@ -974,7 +974,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
 
       const listed = (await client.get('/api/pending-actions')).json().pendingActions as Array<{ id: string; command: string; requestedBy: { id: string } }>;
       expect(listed.map((action) => action.id)).toEqual([pendingId]);
-      expect(listed[0]).toMatchObject({ command: 'journal.post', requestedBy: { type: 'agent', id: 'agent-1' }, status: 'pending' });
+      expect(listed[0]).toMatchObject({ command: 'journal.post', requestedBy: { type: 'agent', id: 'agent-1' }, status: 'pending', reason: null, declineNote: null });
       expect((await client.post(`/api/pending-actions/${strangerId}/approve`)).json().error.reason).toBe('not_allowed_to_decide');
       expect((await client.post('/api/pending-actions/00000000-0000-7000-8000-00000000dead/approve')).status).toBe(404);
 
@@ -1001,6 +1001,26 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
         expect(((await client.get('/api/pending-actions?status=approved')).json().pendingActions as unknown[]).length).toBe(1);
         expect(((await client.get('/api/pending-actions?status=rejected')).json().pendingActions as unknown[]).length).toBe(1);
       }
+    });
+
+    it('gives the reason of the agent and takes a note with a decline', async () => {
+      const agent = { type: 'agent' as const, id: 'agent-1', onBehalfOfUserId: owner.userId, grantId: '00000000-0000-7000-8000-0000000000a1', scopes: new Set(['ledger:post', 'ledger:read']) };
+      const accounts = (await call('account.list')).json().accounts as Array<{ id: string; templateKey: string | null }>;
+      const entryId = (
+        await call('booking.record_expense', {
+          paymentDate: '2026-04-17',
+          paymentAccount: 'cash',
+          description: 'Noted',
+          lines: [{ accountId: accounts.find((a) => a.templateKey === 'AT:ea.office_supplies')?.id, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }],
+        })
+      ).json().entry.id as string;
+      const held = await app.executor.execute('journal.post', { id: entryId }, { actor: agent, channel: 'mcp', organizationId: orgA, now }, { approvalReason: 'the till receipt' });
+      const id = (held as { pendingActionId: string }).pendingActionId;
+      expect((await client.post(`/api/pending-actions/${id}/decline`, { note: 5 })).json().error.reason).toBe('invalid_input');
+      expect((await client.post(`/api/pending-actions/${id}/decline`, { note: 'a'.repeat(501) })).status).toBe(400);
+      expect((await client.post(`/api/pending-actions/${id}/decline`, { note: 'not this one' })).status).toBe(200);
+      const rejected = (await client.get('/api/pending-actions?status=rejected')).json().pendingActions as Array<{ id: string }>;
+      expect(rejected.find((action) => action.id === id)).toMatchObject({ reason: 'the till receipt', declineNote: 'not this one' });
     });
   });
 

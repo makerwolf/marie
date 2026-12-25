@@ -1765,9 +1765,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Reason of the agent on an approval (built 2026-12-22, web only, no migration): the card shows `description` of `journal.reverse` and `reason` of
   `invoice.cancel`, `invoice.reopen` and `vat_return.withdraw_external` first, as "Begründung des Agenten" (`agentReason` in
-  `features/approvals/model.ts`: a new command with such a field must be added there). All other commands that wait (`journal.post`,
-  `invoice.issue`, `document.send`, ...) have no field for a reason; one for every waiting command would need a column of `pending_action` and a
-  field in every tool schema. The sentences were not read by the owner.
+  `features/approvals/model.ts`: a new command with such a field must be added there). All other commands that wait take the reason beside
+  their input since 2026-12-25 (next item). The sentences were not read by the owner.
+
+- Checking an agent's booking on the approval card (built 2026-12-25, migration 0120, ADR-0012 "As built (2026-12-25, a reason and an answer for
+  approvals)", limits there): the card of `journal.post` and `journal.reverse` shows the bank movement with its whole text, the receipt or invoice with
+  its lines, the file on request, and what is missing (`EntryBasis.tsx`); every tool of risk `book` or `irreversible` takes `approvalReason`; declining
+  opens a field for a word to the agent, which reads it with `approval.status` (a tool of the MCP server, not a command). A new command with a reason
+  field of its own names it in `approvalReasonField` and in `REASON_FIELDS` of `features/approvals/model.ts`. No approval of several at once (the
+  owner, 2026-12-25). Never used by a real agent; the cards of an invoice, an archived invoice, a foreign currency and a reversal have no
+  test; `receipt.book_owed_tax` shows no receipt; the sentences were not read by the owner.
 
 - Explanations behind an "i" (built 2026-12-23, web only, no migration, `ui/FieldHead.tsx`, prop `info` of `Field`, `TextField` and `DateField`):
   on the receipt review the help of a field and the reason of its mark stand behind an "i", the mark at the right edge of the label's row; since the
@@ -1983,6 +1990,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the model); the chat of the desktop app has no way in; the handbook sentences were not read by the owner.
 
 ## Waiting for the owner
+
+- Approvals (2026-12-25): `pnpm db:migrate` (migration 0120), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Open "Freigaben": the bookings that wait already show movement, receipt and what is missing, but no reason.
+  Connect the agent again so that it knows the new fields, decline one booking with a word and ask the agent what became of it. Say whether
+  other approvals (issuing an invoice, sending a mail) need more on their card.
 
 - Upload by an agent (ADR-0073, 2026-12-25): `pnpm db:migrate` (migration 0119), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. In Claude Code connect MARIE (`/mcp`) and say "Lade <Datei> als Ausgabe in MARIE hoch", then a folder with several

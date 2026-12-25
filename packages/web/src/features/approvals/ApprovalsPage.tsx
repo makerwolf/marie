@@ -5,10 +5,12 @@ import { ApiError } from '../../api/errors';
 import { commandQuery, useSession } from '../../api/hooks';
 import { pendingApi, pendingListQuery, type PendingActionView } from '../../api/pending';
 import { useI18n } from '../../i18n';
+import { useFocusAfterRender } from '../../lib/useFocusAfterRender';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import styles from './Approvals.module.css';
+import { DeclineForm } from './DeclineForm';
 import { agentReason, commandTitle, resultLink } from './model';
 import { PreviewView } from './PreviewView';
 
@@ -25,21 +27,32 @@ function useAgentNames(): (grantId: string | null) => string {
 }
 
 /** Why the agent asks, in its own words and marked as such: MARIE does not check them, unlike the preview below. */
-function ReasonView({ command, input }: { command: string; input: unknown }) {
+function ReasonView({ action }: { action: PendingActionView }) {
   const { t } = useI18n();
-  const reason = agentReason(command, input);
-  if (reason === undefined) return null;
+  const reason = agentReason(action.command, action.input, action.reason);
   return (
     <section className={styles['reason']} aria-label={t('approvals.reason.title')}>
-      <h3 className={styles['subhead']}>{t('approvals.reason.title')}</h3>
       {reason.text === undefined ? (
-        <p className="muted">{t('approvals.reason.none')}</p>
+        <p className={styles['reasonNone']}>{t('approvals.reason.none')}</p>
       ) : (
         <>
+          <h3 className={styles['subhead']}>{t('approvals.reason.title')}</h3>
           <p className={styles['reasonText']}>{reason.text}</p>
-          <p className="muted">{t(`approvals.reason.use.${reason.command}`)}</p>
+          <p className="muted">{t(`approvals.reason.use.${reason.use}`)}</p>
         </>
       )}
+    </section>
+  );
+}
+
+/** What the person wrote when declining. */
+function DeclineNoteView({ note, own }: { note: string; own: boolean }) {
+  const { t } = useI18n();
+  const title = t(own ? 'approvals.decline.note.own' : 'approvals.decline.note.other');
+  return (
+    <section className={styles['reason']} aria-label={title}>
+      <h3 className={styles['subhead']}>{title}</h3>
+      <p className={styles['reasonText']}>{note}</p>
     </section>
   );
 }
@@ -89,14 +102,23 @@ function PendingCard({
   userName,
   busy,
   error,
-  onDecide,
+  declining,
+  onApprove,
+  onOpenDecline,
+  onCloseDecline,
+  onDecline,
 }: {
   action: PendingActionView;
   agentName: string;
   userName: string;
   busy: boolean;
   error: unknown;
-  onDecide: (action: PendingActionView, verb: 'approve' | 'decline') => void;
+  /** The form for declining is open in place of the buttons. */
+  declining: boolean;
+  onApprove: () => void;
+  onOpenDecline: () => void;
+  onCloseDecline: () => void;
+  onDecline: (note: string | undefined) => void;
 }) {
   const i18n = useI18n();
   const { t, dateTime } = i18n;
@@ -117,8 +139,8 @@ function PendingCard({
           <span>{t('approvals.requestedAt', { time: dateTime(action.requestedAt) })}</span>
         </p>
       </header>
-      <ReasonView command={action.command} input={action.input} />
-      <PreviewView command={action.command} input={action.input} preview={action.preview} />
+      <ReasonView action={action} />
+      <PreviewView command={action.command} input={action.input} preview={action.preview} open />
       <InputDisclosure input={action.input} />
       {error !== undefined && (
         <div className="stack-sm" data-testid="approval-error">
@@ -126,15 +148,19 @@ function PendingCard({
           {stillPending && <p className="muted">{t('approvals.stillPending')}</p>}
         </div>
       )}
-      <div className={styles['actions']}>
-        <button type="button" className="btn btn-primary" disabled={busy} aria-keyshortcuts="a" aria-label={t('approvals.approve.label', { title })} onClick={() => onDecide(action, 'approve')}>
-          <Icon name="check" />
-          <span aria-hidden="true">{busy ? t('approvals.working') : t('approvals.approve')}</span>
-        </button>
-        <button type="button" className="btn" disabled={busy} aria-keyshortcuts="d" aria-label={t('approvals.decline.label', { title })} onClick={() => onDecide(action, 'decline')}>
-          <span aria-hidden="true">{t('approvals.decline')}</span>
-        </button>
-      </div>
+      {declining ? (
+        <DeclineForm id={action.id} title={title} busy={busy} onDecline={onDecline} onCancel={onCloseDecline} />
+      ) : (
+        <div className={styles['actions']}>
+          <button type="button" className="btn btn-primary" disabled={busy} aria-keyshortcuts="a" aria-label={t('approvals.approve.label', { title })} onClick={onApprove}>
+            <Icon name="check" />
+            <span aria-hidden="true">{busy ? t('approvals.working') : t('approvals.approve')}</span>
+          </button>
+          <button type="button" className="btn" disabled={busy} aria-keyshortcuts="d" aria-label={t('approvals.decline.label', { title })} onClick={onOpenDecline}>
+            <span aria-hidden="true">{t('approvals.decline')}</span>
+          </button>
+        </div>
+      )}
     </li>
   );
 }
@@ -149,6 +175,9 @@ function PendingList() {
   const [errors, setErrors] = useState<ReadonlyMap<string, unknown>>(new Map());
   const [outcome, setOutcome] = useState<Outcome | undefined>(undefined);
   const [alreadyDecided, setAlreadyDecided] = useState(false);
+  /** The cards whose form for declining is open. */
+  const [declining, setDeclining] = useState<ReadonlySet<string>>(new Set());
+  const focusAfterRender = useFocusAfterRender();
   const list = useRef<HTMLUListElement>(null);
   const focusIndex = useRef<number | undefined>(undefined);
   const items = query.data?.pendingActions ?? [];
@@ -163,8 +192,33 @@ function PendingList() {
     target?.focus({ preventScroll: false });
   }, [items.map((item) => item.id).join(',')]);
 
+  const cardOf = useCallback((id: string) => [...(list.current?.querySelectorAll<HTMLElement>('[data-pending-id]') ?? [])].find((card) => card.dataset['pendingId'] === id), []);
+  const noteOf = useCallback((id: string) => cardOf(id)?.querySelector<HTMLElement>('[data-decline-note]'), [cardOf]);
+  const setFormOpen = useCallback((id: string, open: boolean) => {
+    setDeclining((previous) => {
+      const next = new Set(previous);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const openDecline = useCallback(
+    (id: string) => {
+      setFormOpen(id, true);
+      focusAfterRender(() => noteOf(id)?.focus());
+    },
+    [focusAfterRender, noteOf, setFormOpen],
+  );
+  const closeDecline = useCallback(
+    (id: string) => {
+      setFormOpen(id, false);
+      focusAfterRender(() => cardOf(id)?.focus());
+    },
+    [cardOf, focusAfterRender, setFormOpen],
+  );
+
   const decide = useCallback(
-    async (action: PendingActionView, verb: 'approve' | 'decline') => {
+    async (action: PendingActionView, verb: 'approve' | 'decline', note?: string) => {
       setBusy((previous) => new Set(previous).add(action.id));
       setErrors((previous) => {
         const next = new Map(previous);
@@ -173,9 +227,10 @@ function PendingList() {
       });
       setAlreadyDecided(false);
       try {
-        const output = verb === 'approve' ? await pendingApi.approve(action.id) : await pendingApi.decline(action.id);
+        const output = verb === 'approve' ? await pendingApi.approve(action.id) : await pendingApi.decline(action.id, note);
         focusIndex.current = items.findIndex((item) => item.id === action.id);
         setOutcome({ verb, action, output });
+        setFormOpen(action.id, false);
         // What an approval changed shows up everywhere: journal, VAT, receipts.
         await client.invalidateQueries({ queryKey: ['pending-actions'] });
         if (verb === 'approve') await client.invalidateQueries({ queryKey: ['command'] });
@@ -186,6 +241,12 @@ function PendingList() {
         } else {
           // A refusal by a business rule (or any failure) leaves the action pending: it stays in the list with the reason.
           setErrors((previous) => new Map(previous).set(action.id, error));
+          // The button that was pressed was disabled meanwhile and lost the focus: back to the text, unless the person went elsewhere.
+          if (verb === 'decline') {
+            focusAfterRender(() => {
+              if (document.activeElement === document.body) noteOf(action.id)?.focus();
+            });
+          }
         }
       } finally {
         setBusy((previous) => {
@@ -195,13 +256,15 @@ function PendingList() {
         });
       }
     },
-    [client, items],
+    [client, items, focusAfterRender, noteOf, setFormOpen],
   );
 
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>): void => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return;
+    // Who works in an opened file does not decide the request with a letter.
+    if (target.closest('[data-file-viewer]') !== null) return;
     const card = target.closest<HTMLElement>('[data-pending-id]');
     if (card === null) return;
     const key = event.key.toLowerCase();
@@ -209,7 +272,9 @@ function PendingList() {
       const action = items.find((item) => item.id === card.dataset['pendingId']);
       if (action !== undefined && !busy.has(action.id)) {
         event.preventDefault();
-        void decide(action, key === 'a' ? 'approve' : 'decline');
+        // Who has begun to decline does not approve with a letter; D leads back to the text.
+        if (key === 'd') openDecline(action.id);
+        else if (!declining.has(action.id)) void decide(action, 'approve');
       }
       return;
     }
@@ -259,7 +324,11 @@ function PendingList() {
                 userName={session.user.displayName}
                 busy={busy.has(action.id)}
                 error={errors.get(action.id)}
-                onDecide={(item, verb) => void decide(item, verb)}
+                declining={declining.has(action.id)}
+                onApprove={() => void decide(action, 'approve')}
+                onOpenDecline={() => openDecline(action.id)}
+                onCloseDecline={() => closeDecline(action.id)}
+                onDecline={(note) => void decide(action, 'decline', note)}
               />
             ))}
           </ul>
@@ -320,7 +389,10 @@ function History() {
                         <summary aria-label={t('approvals.history.detailsLabel', { title })}>{title}</summary>
                         <div className="stack-sm">
                           <p className="muted">{t('approvals.requestedOn', { time: dateTime(action.requestedAt) })}</p>
-                          <ReasonView command={action.command} input={action.input} />
+                          <ReasonView action={action} />
+                          {action.status === 'rejected' && typeof action.declineNote === 'string' && action.declineNote !== '' && (
+                            <DeclineNoteView note={action.declineNote} own={action.decidedByUserId === session.user.id} />
+                          )}
                           <PreviewView command={action.command} input={action.input} preview={action.preview} />
                           <InputDisclosure input={action.input} />
                         </div>

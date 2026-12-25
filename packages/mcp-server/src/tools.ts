@@ -8,10 +8,13 @@
  * help the host; they are not a control (docs/adr/0012).
  */
 import {
+  APPROVAL_TEXT_MAX,
   type CommandDefinition,
   type CommandExecutor,
   type CommandRegistry,
   type ExecutionResult,
+  type PendingAction,
+  type PendingStatus,
   type RiskClass,
 } from '@marie/core';
 import { randomBytes } from 'node:crypto';
@@ -114,7 +117,8 @@ export function toToolResult(result: ExecutionResult, commandName: string): Call
     case 'confirmation_required': {
       const message =
         `"${commandName}" needs approval by a human in MARIE before it runs. ` +
-        `Pending action ${result.pendingActionId}. Nothing has been changed yet.`;
+        `Pending action ${result.pendingActionId}. Nothing has been changed yet. ` +
+        `After the person has decided, read the outcome and their note with ${APPROVAL_STATUS_TOOL_NAME}.`;
       return {
         content: [{ type: 'text', text: message }],
         structuredContent: {
@@ -143,6 +147,47 @@ export function toToolResult(result: ExecutionResult, commandName: string): Call
   }
 }
 
+export const APPROVAL_REASON_PROPERTY = 'approvalReason';
+
+const APPROVAL_REASON_SCHEMA: JsonSchema = {
+  type: 'string',
+  minLength: 1,
+  maxLength: APPROVAL_TEXT_MAX,
+  description:
+    'Always fill it: why this is right and what it rests on (the document, the text of the bank, what the person told you), ' +
+    "in the person's language. It is shown on the approval card and is not booked.",
+};
+
+/** Whether the tool of a command takes `approvalReason`: it can wait for a person and has no field of its own for why. */
+export function asksApprovalReason(command: CommandDefinition): boolean {
+  return (command.risk === 'book' || command.risk === 'irreversible') && command.approvalReasonField === undefined;
+}
+
+/**
+ * The input schema advertised for a command. A command that can wait for a person takes `approvalReason` beside its own
+ * fields; the tool handler takes it out again, so the command's schema, the stored input and the audit log never see it.
+ */
+export function inputSchemaFor(command: CommandDefinition): JsonSchema {
+  const own = jsonSchemaOf(command.input, 'input');
+  if (!asksApprovalReason(command)) return own;
+  const withReason = (object: JsonSchema): JsonSchema => {
+    if (object['type'] !== 'object' || object['allOf'] !== undefined) {
+      throw new Error(`The input of "${command.name}" is not an object, so ${APPROVAL_REASON_PROPERTY} cannot be added to it`);
+    }
+    const properties = object['properties'] as JsonSchema | undefined;
+    if (properties?.[APPROVAL_REASON_PROPERTY] !== undefined) {
+      throw new Error(`Command "${command.name}" already has an input field named ${APPROVAL_REASON_PROPERTY}`);
+    }
+    return { ...object, properties: { ...properties, [APPROVAL_REASON_PROPERTY]: APPROVAL_REASON_SCHEMA } };
+  };
+  // A discriminated union at the root (`opening.set_balance`): every branch takes the property.
+  for (const union of ['oneOf', 'anyOf']) {
+    const branches = own[union] as JsonSchema[] | undefined;
+    if (branches !== undefined) return { ...own, [union]: branches.map(withReason) };
+  }
+  return withReason(own);
+}
+
 type ToolSchema = ReturnType<typeof fromJsonSchema>;
 
 const toolSchemas = new WeakMap<CommandDefinition, { readonly inputSchema: ToolSchema; readonly outputSchema: ToolSchema }>();
@@ -159,7 +204,7 @@ export function toolSchemasOf(command: CommandDefinition): { readonly inputSchem
       // The SDK checks arguments against the JSON Schema only; the executor
       // parses them with the command's zod schema, once, as the authority.
       // Passing the zod schema here would parse twice and break transforms.
-      inputSchema: fromJsonSchema(jsonSchemaOf(command.input, 'input') as Parameters<typeof fromJsonSchema>[0]),
+      inputSchema: fromJsonSchema(inputSchemaFor(command) as Parameters<typeof fromJsonSchema>[0]),
       outputSchema: fromJsonSchema(outputSchemaFor(command) as Parameters<typeof fromJsonSchema>[0]),
     };
     toolSchemas.set(command, schemas);
@@ -226,6 +271,93 @@ function registerGuides(server: McpServer, guides: GuideSet, registry: CommandRe
   );
 }
 
+export const APPROVAL_STATUS_TOOL_NAME = 'approval.status';
+
+let approvalStatusInput: ToolSchema | undefined;
+/** The input schema of `approval.status`, made once (see `toolSchemasOf`). */
+function approvalStatusInputSchema(): ToolSchema {
+  approvalStatusInput ??= fromJsonSchema({
+    type: 'object',
+    properties: {
+      pendingActionIds: {
+        type: 'array',
+        items: { type: 'string', format: 'uuid' },
+        maxItems: 100,
+        description: 'Only these actions (the pendingActionId of a confirmation_required answer).',
+      },
+      status: { type: 'string', enum: ['pending', 'approved', 'rejected'] },
+      limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Newest first; default 50.' },
+    },
+    additionalProperties: false,
+  } as Parameters<typeof fromJsonSchema>[0]);
+  return approvalStatusInput;
+}
+
+function failedUnexpectedly(options: ToolServerOptions, command: string, error: unknown): CallToolResult {
+  // Not a business rule: a bug or an outage. The message may name SQL or
+  // internals, so it goes to the operator's log and never to the agent.
+  const ref = newErrorRef();
+  const failure = error instanceof Error ? error : new Error(String(error));
+  if (options.onCommandError !== undefined) options.onCommandError({ command, ref, error: failure });
+  else options.onError?.(failure);
+  return {
+    isError: true,
+    content: [{ type: 'text', text: `internal_error (ref ${ref}): The command failed unexpectedly. Nothing was changed. Try again later or tell the user.` }],
+  };
+}
+
+/**
+ * What became of the actions this agent sent for approval. Not a command, like `guide.read`: every caller may ask, and
+ * the executor gives an agent only what its own grant sent. Neither the input nor the preview nor who decided is given out.
+ */
+function registerApprovalStatus(server: McpServer, auth: McpAuthInfo, options: ToolServerOptions): void {
+  if (options.registry.list().some((command) => command.name === APPROVAL_STATUS_TOOL_NAME)) {
+    throw new Error(`A command is named ${APPROVAL_STATUS_TOOL_NAME}, which the approval status tool uses`);
+  }
+  server.registerTool(
+    APPROVAL_STATUS_TOOL_NAME,
+    {
+      description:
+        'What became of the actions you sent for approval: status, your reason and, when the person declined, their note. ' +
+        'Read it after asking the person to decide. A declined action with a note is to be corrected and proposed anew, not sent again unchanged.',
+      inputSchema: approvalStatusInputSchema(),
+      annotations: { readOnlyHint: true },
+    },
+    async (args): Promise<CallToolResult> => {
+      const filter = args as { pendingActionIds?: string[]; status?: PendingStatus; limit?: number };
+      let actions: readonly PendingAction[];
+      try {
+        actions = await options.executor.ownRequests(
+          { actor: auth.actor, channel: 'mcp', organizationId: auth.organizationId, now: options.clock() },
+          {
+            limit: filter.limit ?? 50,
+            ...(filter.status !== undefined && { status: filter.status }),
+            ...(filter.pendingActionIds !== undefined && { ids: filter.pendingActionIds }),
+          },
+        );
+      } catch (error) {
+        return failedUnexpectedly(options, APPROVAL_STATUS_TOOL_NAME, error);
+      }
+      const output = {
+        actions: actions.map((action) => {
+          const target = (action.input as { id?: unknown } | null)?.id;
+          return {
+            pendingActionId: action.id,
+            command: action.command,
+            targetId: typeof target === 'string' ? target : null,
+            status: action.status,
+            requestedAt: action.requestedAt,
+            decidedAt: action.decidedAt ?? null,
+            reason: action.reason ?? null,
+            declineNote: action.declineNote ?? null,
+          };
+        }),
+      };
+      return { content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output };
+    },
+  );
+}
+
 export function createToolServer(auth: McpAuthInfo | undefined, options: ToolServerOptions): McpServer {
   // Without a verified caller there are no tools. The HTTP gate does not let
   // such a request through; this keeps the factory safe if it is reused.
@@ -233,6 +365,7 @@ export function createToolServer(auth: McpAuthInfo | undefined, options: ToolSer
   const guides = guideSet();
   const server = new McpServer({ name: options.serverName, version: options.serverVersion }, { instructions: guides.instructions });
   registerGuides(server, guides, options.registry);
+  registerApprovalStatus(server, auth, options);
 
   for (const command of options.registry.listFor(auth.actor.scopes, { channel: 'mcp', actorType: auth.actor.type })) {
     server.registerTool(
@@ -243,25 +376,21 @@ export function createToolServer(auth: McpAuthInfo | undefined, options: ToolSer
         annotations: annotationsFor(command.risk),
       },
       async (args): Promise<CallToolResult> => {
+        let input = args as Record<string, unknown>;
+        let approvalReason: unknown;
+        if (asksApprovalReason(command)) {
+          ({ [APPROVAL_REASON_PROPERTY]: approvalReason, ...input } = input);
+        }
         let result: ExecutionResult;
         try {
-          result = await options.executor.execute(command.name, args, {
-            actor: auth.actor,
-            channel: 'mcp',
-            organizationId: auth.organizationId,
-            now: options.clock(),
-          });
+          result = await options.executor.execute(
+            command.name,
+            input,
+            { actor: auth.actor, channel: 'mcp', organizationId: auth.organizationId, now: options.clock() },
+            typeof approvalReason === 'string' ? { approvalReason } : {},
+          );
         } catch (error) {
-          // Not a business rule: a bug or an outage. The message may name SQL or
-          // internals, so it goes to the operator's log and never to the agent.
-          const ref = newErrorRef();
-          const failure = error instanceof Error ? error : new Error(String(error));
-          if (options.onCommandError !== undefined) options.onCommandError({ command: command.name, ref, error: failure });
-          else options.onError?.(failure);
-          return {
-            isError: true,
-            content: [{ type: 'text', text: `internal_error (ref ${ref}): The command failed unexpectedly. Nothing was changed. Try again later or tell the user.` }],
-          };
+          return failedUnexpectedly(options, command.name, error);
         }
         return toToolResult(result, command.name);
       },

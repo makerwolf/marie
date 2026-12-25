@@ -94,6 +94,37 @@ export interface CommandDefinition<I = unknown, O = unknown> {
    * only the validated input and the context, nothing an agent could add.
    */
   preview?(input: I, context: HandlerContext): unknown | Promise<unknown>;
+  /**
+   * The input field in which this command already says why it is run (the reason of a cancellation, the text of a
+   * reversal). An adapter that asks an agent for an approval reason does not ask such a command a second time.
+   */
+  readonly approvalReasonField?: string;
+}
+
+/** Longest reason of an agent and longest note of the person who declines, in characters. */
+export const APPROVAL_TEXT_MAX = 500;
+
+/** Trimmed; empty counts as none. `tooLong` above `APPROVAL_TEXT_MAX`. */
+function approvalText(value: string | undefined): { readonly text?: string; readonly tooLong?: true } {
+  const text = value?.trim();
+  if (text === undefined || text === '') return {};
+  return text.length > APPROVAL_TEXT_MAX ? { tooLong: true } : { text };
+}
+
+export interface ExecuteOptions {
+  /** The agent's own words on why this is right. Stored only when the command waits for a person, otherwise dropped. */
+  readonly approvalReason?: string;
+}
+
+export interface DeclineOptions {
+  /** Why the person declines, for the agent to read. */
+  readonly note?: string;
+}
+
+export interface OwnRequestsFilter {
+  readonly status?: PendingStatus;
+  readonly ids?: readonly string[];
+  readonly limit: number;
 }
 
 export function defineCommand<I, O>(definition: CommandDefinition<I, O>): CommandDefinition<I, O> {
@@ -184,6 +215,10 @@ export interface PendingAction {
    * the action was queued. Never taken from the agent.
    */
   readonly preview?: unknown;
+  /** The agent's words on why, set when the action was queued and never changed. Not part of the command's input. */
+  readonly reason?: string;
+  /** The words of the person who declined; only on a rejected action. */
+  readonly declineNote?: string;
 }
 
 export interface PendingActionFilter {
@@ -292,7 +327,7 @@ export class CommandExecutor {
   }
 
   /** Authorize, validate, gate, execute, audit. Effect and audit event commit together. */
-  async execute(name: string, rawInput: unknown, context: CommandContext): Promise<ExecutionResult> {
+  async execute(name: string, rawInput: unknown, context: CommandContext, options: ExecuteOptions = {}): Promise<ExecutionResult> {
     const command = this.#registry.get(name);
     if (command === undefined) {
       return { status: 'rejected', reason: 'unknown_command', details: name };
@@ -314,6 +349,10 @@ export class CommandExecutor {
       return { status: 'rejected', reason: 'invalid_input', details: parsed.error.message };
     }
     const input = parsed.data;
+    const reason = approvalText(options.approvalReason);
+    if (reason.tooLong) {
+      return { status: 'rejected', reason: 'invalid_input', details: `approvalReason has more than ${APPROVAL_TEXT_MAX} characters` };
+    }
 
     if (needsConfirmation(command, context.actor)) {
       if (context.actor.onBehalfOfUserId === undefined) {
@@ -341,6 +380,7 @@ export class CommandExecutor {
           channel: context.channel,
           status: 'pending',
           ...(preview !== undefined && { preview }),
+          ...(reason.text !== undefined && { reason: reason.text }),
         };
         await scope.pending.save(action);
         return {
@@ -428,13 +468,40 @@ export class CommandExecutor {
     });
   }
 
-  async decline(pendingActionId: string, context: CommandContext): Promise<DecisionResult> {
+  async decline(pendingActionId: string, context: CommandContext, options: DeclineOptions = {}): Promise<DecisionResult> {
+    const note = approvalText(options.note);
+    if (note.tooLong) {
+      return { status: 'rejected', reason: 'invalid_input', details: `note has more than ${APPROVAL_TEXT_MAX} characters` };
+    }
     return this.#unit.run(context, async (scope): Promise<DecisionResult> => {
       const checked = await this.#checkDecision(scope, pendingActionId, context);
       if ('status' in checked) return checked;
-      await scope.pending.save({ ...checked.action, status: 'rejected', decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
+      await scope.pending.save({
+        ...checked.action,
+        status: 'rejected',
+        decidedByUserId: context.actor.id,
+        decidedAt: context.now.toISOString(),
+        ...(note.text !== undefined && { declineNote: note.text }),
+      });
       return { status: 'declined', pendingActionId };
     });
+  }
+
+  /**
+   * What the calling agent's own grant has sent for approval, newest first. No command and no scope: it returns only
+   * what that grant sent itself. Anyone else (a person, an agent without a grant) gets nothing.
+   */
+  async ownRequests(context: CommandContext, filter: OwnRequestsFilter): Promise<readonly PendingAction[]> {
+    const { grantId, type } = context.actor;
+    if (type !== 'agent' || grantId === undefined || grantId === '') return [];
+    const all = await this.#unit.run(context, async (scope) =>
+      scope.pending.list(context.organizationId, { grantId, ...(filter.status !== undefined && { status: filter.status }) }),
+    );
+    const ids = filter.ids === undefined ? undefined : new Set(filter.ids);
+    return [...all]
+      .reverse()
+      .filter((action) => ids === undefined || ids.has(action.id))
+      .slice(0, filter.limit);
   }
 
   async #checkDecision(

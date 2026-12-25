@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseGuide } from '@marie/mcp-server';
+import { asksApprovalReason, inputSchemaFor, parseGuide } from '@marie/mcp-server';
 import { describe, expect, it } from 'vitest';
 import { createCommandRegistry } from './commands.js';
 
@@ -59,5 +59,28 @@ describe('agent guides', () => {
   it('keeps the guide tool name free of commands', () => {
     expect(commandNames.has('guide.read')).toBe(false);
     expect(areas.has('guide')).toBe(false);
+    expect(commandNames.has('approval.status')).toBe(false);
+    expect(areas.has('approval')).toBe(false);
+  });
+});
+
+describe('approval reason on the tools of every command', () => {
+  it('can be added to every command that waits for a person, or the command names its own field', () => {
+    for (const command of registry.list()) {
+      const schema = inputSchemaFor(command);
+      // `opening.set_balance` is a union at the root: each branch is looked at.
+      for (const object of (schema['oneOf'] ?? schema['anyOf'] ?? [schema]) as Array<{ properties?: object }>) {
+        const properties = Object.keys(object.properties ?? {});
+        if (asksApprovalReason(command)) expect(properties, command.name).toContain('approvalReason');
+        else expect(properties, command.name).not.toContain('approvalReason');
+        if (command.approvalReasonField !== undefined) expect(properties, command.name).toContain(command.approvalReasonField);
+      }
+    }
+    expect(registry.list().filter((command) => command.approvalReasonField !== undefined).map((command) => command.name)).toEqual([
+      'invoice.cancel',
+      'invoice.reopen',
+      'journal.reverse',
+      'vat_return.withdraw_external',
+    ]);
   });
 });
