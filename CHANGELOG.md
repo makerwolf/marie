@@ -14,6 +14,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   (`approvalReason`), and declining takes a word to the agent, which it reads
   with the new tool `approval.status`. "Ablehnen" and the key D open that
   field first. Migration 0120.
+- An agent that can run commands uploads receipts as files: with
+  `receipt.request_upload` it gets an address that is valid for 15 minutes and
+  sends the files there with `curl`, instead of writing them into the tool
+  call as Base64 (migration 0119). `receipt.cancel_upload` ends an address
+  early.
 - The very likely matches on the page "Bank" are shown above the list, the
   first three with a link to the receipt or invoice and a button that books.
   The dialog for all of them shows the whole movement, the document with its

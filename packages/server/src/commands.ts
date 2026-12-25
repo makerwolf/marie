@@ -6,6 +6,7 @@ import { ORGANIZATION_PROFILE_STORE, registerInvoicingCommands, type InvoiceRend
 import { registerAnnualReportCommands, registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands, registerVehicleCommands } from '@marie/ledger';
 import { isolatedPdf, readPdfAttachmentsIsolated } from './pdf-isolation.js';
 import { knownContactsOf, ownIdentityOf } from './receipt-identity.js';
+import { registerAgentUploadCommands } from './agent-uploads.js';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
@@ -114,6 +115,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerJournalDocumentsCommands(registry);
   registerSetupCommands(registry);
   registerAgentCommands(registry);
+  registerAgentUploadCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }) });
   registerInquiryCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerHandoverCommands(registry, countries, { version: process.env['MARIE_VERSION'] });
   registerMemberCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }), ...(options.mail !== undefined && { mail: options.mail }) });

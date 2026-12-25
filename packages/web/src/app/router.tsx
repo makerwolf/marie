@@ -26,7 +26,7 @@ import { useSortNavigation } from '../lib/useSortNavigation';
 import { ItemsPage, NewItemPage } from '../features/items/ItemsPage';
 import { ESTIMATE_FILTER_OPTIONS, EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
 import { INVOICE_FILTER_OPTIONS, InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
-import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
+import type { ApprovalsTab } from '../features/approvals/ApprovalsPage';
 import type { InquiryFilter } from '../features/inquiries/InquiriesPage';
 import { INQUIRY_FILTER_OPTIONS } from '../features/inquiries/inquiryModel';
 import { InvitationPage } from '../features/auth/InvitationPage';
@@ -273,6 +273,7 @@ const receiptsRoute = createRoute({
     return <ReceiptList status={search.status ?? 'inbox'} search={search.q ?? ''} filters={parseListFilters(search, RECEIPT_FILTER_OPTIONS)} sort={parseReceiptSort(search)} />;
   },
 });
+const ApprovalsPage = lazyRouteComponent(() => import('../features/approvals/ApprovalsPage'), 'ApprovalsPage');
 const SeriesPage = lazyRouteComponent(() => import('../features/receipts/SeriesPage'), 'SeriesPage');
 const SeriesList = lazyRouteComponent(() => import('../features/receipts/SeriesPage'), 'SeriesList');
 const NewSeriesPage = lazyRouteComponent(() => import('../features/receipts/NewSeriesPage'), 'NewSeriesPage');

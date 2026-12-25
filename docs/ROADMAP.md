@@ -316,13 +316,15 @@ Built:
   consent ([ADR-0063](adr/0063-a-second-provider-for-reading-receipts.md))
 - Proposals for category and tax code, from the history of the supplier, the
   document and the model ([ADR-0057](adr/0057-proposals-for-category-and-tax-code.md))
+- Upload by an agent: a short-lived address instead of Base64 through the model
+  ([ADR-0073](adr/0073-files-from-an-agent-by-upload-address.md), slice 1)
 - Duplicates recognised by number, date and amount
   ([ADR-0062](adr/0062-duplicate-receipts.md), slice 1)
 
 Open:
 - Calibrated confidence, the place of a value on the document
 - Supplier rules a person sets
-- Intake by phone camera, IMAP mailbox and MCP upload
+- Intake by phone camera and IMAP mailbox
 - A readable view of a plain XML invoice; a real e-invoice of a supplier
 
 Not in this phase: watched folder, inbound mail address.

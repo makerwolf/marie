@@ -783,6 +783,7 @@ Mehr zum Import in [import-sevdesk.md](import-sevdesk.md).
 
 Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 
+- `receipt.request_upload` gibt einem Agenten eine 15 Minuten gültige Adresse, an die er Dateien schickt ([agenten.md](agenten.md#belege-hochladen-lassen)); `receipt.cancel_upload` beendet sie.
 - `receipt.capture` legt eine Datei als Beleg im Eingang ab (erkennt gleiche Dateien, liest E-Rechnungen); `direction`
   sagt, ob es eine Ausgabe oder eine Einnahme ist. `morePages: true` sagt, dass weitere Seiten folgen: Dann liest nach dem Ablegen nichts (weder Modell noch Regeln); danach `receipt.attach_file` je Seite und `receipt.extract` einmal.
 - `receipt.list` (nach Stand, Richtung, Zeitraum `from` und `to` mit `dateField` `issue`, `payment` oder `supply`, Betrag `amountFrom` und `amountTo`, und `missing` für die ausgeschlossenen Belege; `order: newest` ordnet nach dem gewählten Datum; die Antwort zählt `withoutDate` und `withoutAmount`) und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).

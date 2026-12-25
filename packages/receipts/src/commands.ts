@@ -137,7 +137,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.capture',
       description:
-        'Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document ' +
+        'Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. A model should use receipt.request_upload and send the file to the address it answers with instead: one request through MCP is at most 1 MiB. direction says what the document is about: expense (default) is a document ' +
         'about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note ' +
         'in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). ' +
         'Reading the document never changes the direction. The type of the file is decided from the content, ' +
@@ -294,6 +294,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       name: 'receipt.attach_file',
       description:
         'Add a document (PDF, JPEG, PNG or XML, base64) to a receipt as a further file, at the end of its files (ADR-0065): the second photo of a receipt, the delivery note, ' +
+        'A model should use receipt.request_upload and send the file to the address it answers with instead: one request through MCP is at most 1 MiB. ' +
         'or the document a receipt series made on its due day waits for. A receipt holds up to 20 files (too_many_files). role says what the file is: page (default; a part of the document, ' +
         'read together with the other pages) or attachment (kept with the receipt, never read). The first file of a receipt is always a page. An XML file on a receipt that has a file, and any file on a receipt whose values ' +
         'came from a structured e-invoice, is stored as an attachment whatever role says. The file is checked by its content, stored and kept like a captured one (the retention follows the issue date of the receipt, else today). ' +

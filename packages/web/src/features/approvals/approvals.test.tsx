@@ -47,7 +47,7 @@ describe('the approvals screen', () => {
     const user = userEvent.setup();
     renderApp('/approvals');
     const card = (await screen.findByRole('heading', { level: 2, name: 'Buchung festschreiben' })).closest('li') as HTMLElement;
-    expect(within(card).getByText('Claude Code')).toBeInTheDocument();
+    expect(await within(card).findByText('Claude Code')).toBeInTheDocument();
     expect(within(card).getByText('im Auftrag von Maria Muster')).toBeInTheDocument();
     expect(within(card).getByText(/Angefragt .*2026/)).toBeInTheDocument();
     // The preview is rendered, not dumped: the lines of the entry as a table with account names.

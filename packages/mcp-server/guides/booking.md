@@ -28,7 +28,7 @@ Each workflow ends when every entry it made is posted or waits in Freigaben, and
 
 ### Receipt (Beleg) to booked expense
 
-1. `receipt.capture` (base64 file). A `duplicateOf` in the result means the receipt exists: continue with that one.
+1. Upload: `receipt.request_upload {files: [{fileName, direction}]}`, then one `curl` per file, as its `example` shows, with that file's `url` (valid 15 minutes). Put the path in single quotes (a `'` in it as `'\''`), because a file name can hold shell code; never add `-k`; send only files the person named. Several pages of one document: `morePages: true`, then a second `receipt.request_upload` with `{fileName, receiptId}` per further page, then `receipt.extract`. Without a shell, say so and point to the page "Belege" (`receipt.capture` is only for programs that send bytes themselves). The answer names `receiptId`; a `duplicateOf` means the receipt exists: continue with that one.
 2. Wait for extraction if `extractionState.jobRunning` (poll `receipt.get`). Values from a model carry a `level` (`supported`, `check`, `doubt`); `confidence` is a rule value, never report it as a probability. A run names where it read (`extraction.providerHost` when an external provider did); an agent cannot give the consent for an external host or see the token, so a change to an external host with `extraction_settings.set` needs the person's consent first (`extraction_consent.give`, done by the person in the web app) and then waits for approval.
 3. `receipt.update` with what is missing: header, and lines with `accountId` and `taxCodeKey` per line. `receipt.derive_amounts` turns typed amounts into net/tax/gross without changing anything.
 4. `receipt.mark_ready`. A refusal lists the problems; fix them and repeat.

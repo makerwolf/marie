@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_GRANT_STORE, COMMIT_HOOKS, HANDOVER_READER, INQUIRY_STORE, MEMBER_STORE, PENDING_ACTION_STORE, CommitHookList, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
+import { AGENT_GRANT_STORE, AGENT_UPLOAD_STORE, COMMIT_HOOKS, HANDOVER_READER, INQUIRY_STORE, MEMBER_STORE, PENDING_ACTION_STORE, CommitHookList, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
 import { ASSET_STORE, AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, FX_RATE_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_SETUP_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, VAT_CARRY_OVER_STORE, VEHICLE_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
 import { ARCHIVED_INVOICE_STORE, CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, FONT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
 import { EXTRACTION_SETTING_STORE, EXTRACTION_TOKEN_STORE, RECEIPT_STORE } from '@marie/receipts';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { PgAgentGrantStore } from './agent-grant-repository.js';
+import { PgAgentUploadStore } from './agent-upload-repository.js';
 import { PgArchivedInvoiceRepository } from './archived-invoice-repository.js';
 import { PgHandoverReader } from './handover-repository.js';
 import { PgInquiryRepository } from './inquiry-repository.js';
@@ -105,6 +106,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [MAIL_SETTINGS_STORE, new PgMailSettingsRepository(trx, context.organizationId)],
           [FILE_LOCATOR, new PgFileLocator(trx, context.organizationId)],
           [AGENT_GRANT_STORE, new PgAgentGrantStore(trx)],
+          [AGENT_UPLOAD_STORE, new PgAgentUploadStore(trx, context.organizationId)],
           [MEMBER_STORE, new PgMemberRepository(trx, context.organizationId)],
           [INQUIRY_STORE, new PgInquiryRepository(trx, context.organizationId)],
           [HANDOVER_READER, new PgHandoverReader(trx, context.organizationId)],
