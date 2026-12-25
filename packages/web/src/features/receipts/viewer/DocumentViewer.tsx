@@ -62,6 +62,7 @@ export function DocumentViewer({
   neighbours,
   pageRange,
   onPageCount,
+  keysWithin = false,
 }: {
   fileId: string;
   mimeType: string;
@@ -92,6 +93,8 @@ export function DocumentViewer({
    */
   /** Only these pages of the PDF (ADR-0066, 1-based, inclusive): the page turning, the counter and the download label follow them; the file itself stays whole. */
   pageRange?: { from: number; to: number } | undefined;
+  /** The keys work only while the focus is inside the viewer: for a viewer inside a page that scrolls and has keys of its own (an approval card). */
+  keysWithin?: boolean;
   /** Told once a PDF is open: how many pages the whole file has. */
   onPageCount?: (count: number) => void;
   neighbours?: { next?: () => void; previous?: () => void; /** The page the new file opens at: the first, or the last (after going back). */ landOn?: 'first' | 'last' };
@@ -108,6 +111,7 @@ export function DocumentViewer({
   const [stage, setStage] = useState<Size>({ width: 0, height: 0 });
   const [renderError, setRenderError] = useState<unknown>(undefined);
   const stageRef = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const doc = useRef<OpenPdf | undefined>(undefined);
   const [docVersion, setDocVersion] = useState(0);
@@ -328,6 +332,7 @@ export function DocumentViewer({
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target) || document.querySelector('dialog[open]') !== null) return;
+      if (keysWithin && !root.current?.contains(event.target as Node)) return;
       const handled = ((): boolean => {
         switch (event.key) {
           case 'h':
@@ -427,7 +432,7 @@ export function DocumentViewer({
   const percent = Math.round(scale * 100);
   const downloadLabel = t(pageRange !== undefined ? 'viewer.downloadWhole' : 'viewer.download');
   return (
-    <div className={styles['viewer']}>
+    <div ref={root} className={styles['viewer']}>
       <div className={styles['toolbar']} role="toolbar" aria-label={t('viewer.toolbar')}>
         <button type="button" className="btn btn-sm" aria-pressed={mode === 'height'} onClick={() => setMode('height')} title={t('viewer.fitHeight.key')}>
           {t('viewer.fitHeight')}

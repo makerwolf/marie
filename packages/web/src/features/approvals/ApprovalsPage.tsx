@@ -118,7 +118,7 @@ function PendingCard({
         </p>
       </header>
       <ReasonView command={action.command} input={action.input} />
-      <PreviewView command={action.command} input={action.input} preview={action.preview} />
+      <PreviewView command={action.command} input={action.input} preview={action.preview} open />
       <InputDisclosure input={action.input} />
       {error !== undefined && (
         <div className="stack-sm" data-testid="approval-error">
@@ -202,6 +202,8 @@ function PendingList() {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return;
+    // Who works in an opened file does not decide the request with a letter.
+    if (target.closest('[data-file-viewer]') !== null) return;
     const card = target.closest<HTMLElement>('[data-pending-id]');
     if (card === null) return;
     const key = event.key.toLowerCase();
