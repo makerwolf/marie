@@ -2190,3 +2190,15 @@ Sources and quotes: [spike notes 0043](spikes/0043-year-end-notes.md).
 - **Read 2026-12-21.** § 19 Abs 2 EStG 1988 (expenses in the year paid) and § 12 Abs 1 Z 1 lit a UStG 1994 (input tax as
   shown in the invoice), both at RIS. No statement on small differences was found; § 16 UStG and the guidelines were not
   read for it.
+
+### Q-84 A supplier of another member state that charges VAT on goods
+
+- **Case.** A business in Austria with full input tax deduction buys goods from a business in another member state, which sends them to Austria. The
+  invoice shows VAT (the supplier's or the Austrian rate) and no VAT id of the buyer. MARIE books it with the code without input tax
+  (`AT:vat.input.none`): the gross amount is the expense, nothing stands in the U 30.
+- **Question.** Is the purchase an intra-Community acquisition all the same, to be declared with its input tax, although the
+  invoice shows VAT? What is its tax base then: the net or the gross amount of the invoice? Does it matter whether the seller treated the sale as a
+  distance sale to a consumer and charged Austrian VAT? Is a corrected invoice needed before the expense is booked?
+- **Read 2026-12-26.** § 12 Abs 1 Z 1 lit a UStG 1994 at RIS: input tax from supplies "im Inland" only. UStR 2000 (version December 2025):
+  Rz 1824 (VAT shown wrongly is not deductible), Rz 3583 and 3591 (the acquisition from a business of another member state). Not reviewed by a
+  tax advisor.

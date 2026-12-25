@@ -2003,7 +2003,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `journal.post`), a person's `journal.post` or `journal.draft.discard` closes the request that waits (`closesRequest`). Drafts of invoices and
   estimates are not shown there. The backfill saw invented rows only; never used by a real agent; the sentences were not read by the owner.
 
+- One totals area on the receipt review (built 2026-12-26, no migration, ADR-0057 "As built (2026-12-26, one totals area)", limits there):
+  `ReceiptTotals.tsx` instead of "Summen", "Laut Dokument" and "Gedruckte Summe weicht ab"; the totals a run read survive a change of the lines
+  (`document` of the review form), so who corrects a misread amount in the line presses "Falsch gelesen" too. A proposal of the tax code or a
+  notice for an EU supplier that charges VAT was offered and not ordered. Q-84 is new. The sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Totals of a receipt (2026-12-26): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open the
+  receipt whose VAT you do not deduct: three rows should stand under the lines ("Vorsteuer, die Sie abziehen 0,00"), without a warning.
+  Change the amount of a line on another receipt and try both buttons, then leave without saving. Q-84 goes to the tax advisor.
 
 - Drafts of an agent (ADR-0074, 2026-12-26): `pnpm db:migrate` (migration 0121), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. The drafts the agent left should stand under "Freigaben" and, with a receipt, in the tab "Entwurf" of

@@ -61,6 +61,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- The totals under the lines of a receipt are one area that says whether what is
+  recorded fits the document: it fits, an amount is missing or too much (with
+  a button for the missing line and one for a misread document), or the VAT of
+  the document is not deducted. Before, up to three groups of totals stood
+  there, and the one for the lines showed the printed amounts. The totals read
+  from a document stay stored when the lines are changed. The tax code without
+  input tax is called "Ohne Vorsteuer (keine oder ausländische
+  Umsatzsteuer)".
 - **A bank movement opened through a link was not marked in the list.** The
   open row on the page "Bank" had lost its mark altogether, and the list
   showed the open movements only. It now changes to the state of the

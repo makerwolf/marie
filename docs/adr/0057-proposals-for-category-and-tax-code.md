@@ -545,3 +545,26 @@ of the amount and the booked payment was too low.
 Limits: the sevdesk import's account mapping still accepts such a code for a source rate of 20 %; a receipt from such a row stays in review.
 Entries booked before are not searched or changed. The deduction named on the page follows the tax profile of today, not of the payment date.
 Seen in e2e screenshots only (`e2e/owed-tax.spec.ts`: German, light, desktop and phone); the sentences were not read by the owner.
+
+## As built (2026-12-26, one totals area)
+
+Under the lines of a receipt stood up to three groups of totals: "Summen", the block "Laut Dokument" (section 1) and the form "Gedruckte Summe
+weicht ab". Once a printed total was held, "Summen" showed it instead of the sum of the lines, so the same figure stood there three times and the
+sum of the lines nowhere (found by the owner on a receipt whose VAT is not deducted). One area takes their place
+(`ReceiptTotals.tsx`, the rules in `receiptTotalsModel.ts`). It answers whether what is recorded fits the document:
+
+- It fits, or no amount of the document is known: net, VAT and gross of the lines; "Stimmt mit dem Beleg überein" where the document's are known.
+  An uncertain reading of a total never counts as a match (the line was made from the same reading): one mark for the three totals stands there.
+- It differs by more than one cent per line: what is missing or too much, both figures side by side, a button that adds the missing line and one
+  that says the document was misread (the totals then follow the lines). It stops nothing; what is booked is what is recorded.
+- No line yet: the amount of the document and a button that makes the line.
+- An expense whose gross fits and that has a line with a code without tax: the VAT of the document is not deducted, which is no difference. The
+  server's checks `net_total_differs` and `tax_total_differs` are silent then too.
+
+The totals a run read stay stored when a person changes the lines; before, saving replaced them with the new sums and the difference was gone.
+The code `AT:vat.input.none` is called "Ohne Vorsteuer (keine oder ausländische Umsatzsteuer)" since then; key and booking are unchanged.
+
+Limits: a receipt nobody read has no field for a printed total any more (`receipt.update` still takes one); who corrects a misread amount only in the
+line has to press "Falsch gelesen" too, else the list, the duplicates and the bank matching keep the read gross; a misread structured e-invoice
+says "Stimmt" after "Falsch gelesen" and a reload; the case without a line has component tests only; nothing says that a supplier of
+another member state charged VAT on goods (Q-84); seen in e2e screenshots, not on a real phone; the sentences were not read by the owner.
