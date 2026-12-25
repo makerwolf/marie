@@ -4,7 +4,7 @@
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -168,6 +168,19 @@ describe.skipIf(!databaseTestsEnabled)('upload addresses for agents', () => {
     // only the hash of the key is stored
     const stored = (await t.admin.query<{ n: number }>(`SELECT count(*)::int AS n FROM agent_upload WHERE key_hash = sha256(convert_to($1, 'UTF8'))`, [upload.key])).rows[0]?.n;
     expect(stored).toBe(1);
+  });
+
+  it('gives an example that works as it stands in a shell, also with a file name that holds shell code', async () => {
+    const result = await call(agent, 'receipt.request_upload', { files: [{ fileName: NAME, direction: 'income' }] });
+    const { key, example } = result['structuredContent'] as { key: string; example: string };
+    keys.push(key);
+    const path = await fileWith(samplePdf('shell'), 'Jänner $(touch pwned) `touch pwned` [1-2].pdf');
+    const { stdout } = await execFileAsync('sh', ['-c', example.replace('/path/to/file', () => path)], { cwd: directory });
+    const answer = JSON.parse(stdout);
+    expect(answer).toMatchObject({ created: true, duplicateOf: null });
+    expect(await readdir(directory)).not.toContain('pwned');
+    const row = (await t.admin.query<{ direction: string }>(`SELECT direction FROM receipt WHERE id = $1`, [answer.receiptId])).rows[0];
+    expect(row?.direction).toBe('income');
   });
 
   it('refuses a second file for a used number and names the receipt', async () => {

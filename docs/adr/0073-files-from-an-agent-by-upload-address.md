@@ -1,6 +1,6 @@
 # ADR-0073: An agent uploads files to a short-lived address, not through the model
 
-- Status: accepted (the owner, 2026-12-25), slice 1 ordered
+- Status: accepted (the owner, 2026-12-25), slice 1 built the same day
 - Decided by: the owner, who took the proposed answers of "For the owner"
 - Builds on: [ADR-0011](0011-one-command-layer-for-ui-and-mcp.md) (one
   command layer), [ADR-0012](0012-mcp-server-transport-and-auth.md) (MCP
@@ -61,9 +61,9 @@ It answers with a key, the time it ends, one address per file and one command
 as an example:
 
 ```bash
-curl -sS -g -T "/path/to/file.pdf" \
-  -H "Authorization: Bearer <key>" -H "X-Marie-Request: 1" \
-  "https://marie.example/api/agent-uploads/1"
+curl -sS -g -T '/path/to/file' \
+  -H 'Authorization: Bearer <key>' -H 'X-Marie-Request: 1' \
+  'https://marie.example/api/agent-uploads/1'
 ```
 
 - The entries are listed one by one, so that each file has its own hint and
@@ -72,6 +72,10 @@ curl -sS -g -T "/path/to/file.pdf" \
 - `-g` is needed: without it curl reads `[1-2]` and `{a}` in a file name as a
   pattern and does not find the file (tried with curl 8.14.1; with `-g` a name
   with an umlaut, brackets, braces, a comma and a percent sign arrived whole).
+- Single quotes, and a placeholder instead of the file name: a name chosen by a
+  stranger can hold shell code (`$(…)`), which double quotes would run.
+- `direction` has to be given for every new receipt, and a further file is
+  refused at once when its receipt cannot take one.
 - The address is built from the public origin of the installation, as links in
   mails are.
 
@@ -96,7 +100,10 @@ and the sentence of the command. The agent reads the rest with `receipt.get`.
 - It can upload the files it was made for and nothing else. It reads nothing.
 - It belongs to the grant of the agent. Every upload checks the grant, the
   membership of the person and the scope again, as every MCP call does.
-  Revoking the grant ends the key at once.
+  Revoking the grant ends the key at once. The check is made before the body is
+  read and again after it.
+- Two uploads of one number at the same time: the second is refused. The claim
+  of the first ends with its answer, or after five minutes if the server stopped.
 - It travels in the `Authorization` header, never in the address.
 - `auditOutput` keeps it out of the audit log; the log holds the names, the
   count and the end time.
@@ -167,3 +174,22 @@ expense", and the sentence that the agent sends only files the person named.
    `receipt.capture`.
 3. Uploading from the chat of the desktop app waits until it is missed.
 4. Slice 1 first, without bank statements and downloads.
+
+## As built (2026-12-25, slice 1)
+
+Migration 0119 (`agent_upload`, `agent_upload_file`), the commands in
+`packages/server/src/agent-uploads.ts`, the route in
+`packages/server/src/web/agent-uploads.ts`. The example command was run through
+a real shell with a file name that holds shell code.
+
+Limits:
+
+- Never tried with Claude Code or another real agent, nor through Caddy or
+  Tailscale.
+- `curl` as in the example is for macOS, Linux and Git Bash; PowerShell quotes
+  differently and was not tried.
+- An upload that takes longer than five minutes can be sent a second time
+  beside the first. The same bytes give no second receipt.
+- The names and the hints of the files lie in the table until a day after the
+  key ended.
+- The activity list of members shows the two commands by their technical name.

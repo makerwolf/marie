@@ -9,7 +9,7 @@ import type { Actor, CommandExecutor } from '@marie/core';
 import { claimAgentUpload, findAgentUpload, finishAgentUpload, releaseAgentUpload, type FoundAgentUpload, type createDatabase } from '@marie/db';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { agentUploadKeyHash, agentUploadSpec, type AgentUploadSpec } from '../agent-uploads.js';
-import { HttpError, readBody, sendJson, toHttpResult } from './http.js';
+import { HttpError, readBody, sendJson, toHttpResult, type HttpResult } from './http.js';
 
 export interface AgentUploadRouteOptions {
   readonly db: ReturnType<typeof createDatabase>;
@@ -56,6 +56,7 @@ export async function handleAgentUpload(options: AgentUploadRouteOptions, req: I
   }
 
   let stored = false;
+  let refusal: HttpResult | undefined;
   try {
     let bytes: Buffer;
     try {
@@ -82,8 +83,8 @@ export async function handleAgentUpload(options: AgentUploadRouteOptions, req: I
     }
     const result = await options.executor.execute(command, input, { actor, channel: 'mcp', organizationId: found.organizationId, now: options.now() });
     if (result.status !== 'executed') {
-      const mapped = toHttpResult(result);
-      sendJson(res, mapped.status, mapped.body, mapped.headers);
+      // Answered below, once the number is free: the agent may send the next file the moment it reads the refusal.
+      refusal = toHttpResult(result);
       return;
     }
     stored = true;
@@ -109,5 +110,6 @@ export async function handleAgentUpload(options: AgentUploadRouteOptions, req: I
       // A number that was not used can be sent again: refused, broken off or failed.
       await releaseAgentUpload(options.db, found.uploadId, number, claimedAt).catch((error: unknown) => options.log(`[agent-uploads] release failed: ${String(error)}`));
     }
+    if (refusal !== undefined) sendJson(res, refusal.status, refusal.body, refusal.headers);
   }
 }
