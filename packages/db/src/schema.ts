@@ -250,6 +250,8 @@ export interface JournalEntryTable {
   posted_by_actor_type: string | null;
   posted_by_actor_id: string | null;
   created_by_actor_id: Generated<string | null>;
+  created_by_actor_type: Generated<string | null>;
+  created_by_grant_id: Generated<string | null>;
   created_at: Created;
 }
 
@@ -291,6 +293,7 @@ export interface PendingActionTable {
   created_at: Created;
   reason: ColumnType<string | null, string | null, never>;
   decline_note: string | null;
+  origin: ColumnType<'request' | 'draft', 'request' | 'draft' | undefined, never>;
 }
 
 export interface FilingTable {

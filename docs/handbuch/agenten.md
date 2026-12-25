@@ -118,7 +118,7 @@ Jeder Befehl hat eine Stufe (siehe [ADR-0011](../adr/0011-one-command-layer-for-
 | Stufe | Bedeutung für Sie | Was ein Agent damit macht |
 |---|---|---|
 | **Lesen** (`read`) | verändert nichts | wird ausgeführt |
-| **Entwurf** (`draft`) | bereitet etwas vor und lässt sich zurücknehmen | wird ausgeführt: Beleg erfassen, Rechnungsentwurf, Buchungsentwurf, Zuordnung vorschlagen |
+| **Entwurf** (`draft`) | bereitet etwas vor und lässt sich zurücknehmen | wird ausgeführt: Beleg erfassen, Rechnungsentwurf, Buchungsentwurf, Zuordnung vorschlagen. Ein Buchungsentwurf steht danach unter **Freigaben** |
 | **Buchen** (`book`) | schreibt in die Bücher | wartet auf Ihre Freigabe, außer der Zugang erlaubt den Befehl ausdrücklich ohne Freigabe |
 | **Nicht rückgängig** (`irreversible`) | lässt sich nicht zurücknehmen | wartet immer auf Ihre Freigabe |
 
@@ -138,6 +138,18 @@ FinanzOnline) sowie die oben genannten nur-menschlichen Einstellungen.
 ## Freigaben
 
 Die Seite **Freigaben** hat zwei Ansichten, **Offen** (mit Zahl) und **Entschieden**.
+
+Dort stehen zwei Arten von Karten:
+
+- **Angefragte Vorhaben:** Der Agent hat einen Befehl aufgerufen, der auf Sie wartet.
+- **Vorbereitete Buchungen:** Jeder offene Buchungsentwurf, den ein Agent angelegt hat, ohne um das Festschreiben zu
+  bitten (zum Beispiel nach dem Verknüpfen eines Belegs mit der Bank). Die Karte heißt **Vorbereitete Buchung
+  festschreiben** und sagt, dass der Agent nicht gefragt hat; eine Begründung gibt es dann nicht. Fragt der Agent
+  später doch, tritt seine Anfrage mit Begründung an die Stelle der Karte.
+
+Zu sehen sind die Entwürfe der Zugänge, die Sie selbst erteilt haben, auch wenn ein Zugang inzwischen beendet ist.
+Buchungsentwürfe, die eine Person angelegt hat, stehen nicht hier. Ein älterer Entwurf, bei dem sich nicht mehr
+feststellen lässt, von welchem Zugang er stammt, steht nur im Journal.
 
 ### Ein Vorhaben freigeben oder ablehnen
 
@@ -169,8 +181,14 @@ Die Seite **Freigaben** hat zwei Ansichten, **Offen** (mit Zahl) und **Entschied
    ausgeführt: ..."), mit Links **Zur Buchung** oder **Zur Umsatzsteuer**. Ablehnen öffnet zuerst das Feld **Was soll der
    Agent anders machen?** (freiwillig, höchstens 500 Zeichen): Der Agent kann den Text lesen und es richtig noch einmal
    vorschlagen. Mit **Ablehnen** darunter ist es entschieden, auch ohne Text; ausgeführt wird nichts ("Abgelehnt: ... Es
-   wurde nichts verändert."). Der Entwurf der Buchung bleibt bestehen, bis der Agent oder Sie ihn verwerfen.
-   **Meldung schließen** blendet die Rückmeldung aus.
+   wurde nichts verändert."). Eine Ausnahme ist eine Buchung, deren Entwurf ein Agent angelegt hat, ob er um das
+   Festschreiben gebeten hat oder nicht: Ablehnen **verwirft den Entwurf**, die Verknüpfung zur Kontobewegung geht
+   mit, und der Beleg ist wieder offen. Die Karte sagt das, bevor Sie ablehnen. Ein Entwurf, den eine Person angelegt
+   hat, bleibt bestehen. **Meldung schließen** blendet die Rückmeldung aus.
+
+Bei einer vorbereiteten Buchung schreibt **Freigeben** sie in Ihrem Namen fest. Buchen oder verwerfen Sie einen
+Entwurf stattdessen an anderer Stelle (Beleg, Journal, Bank), gilt eine wartende Anfrage dazu damit als freigegeben
+oder abgelehnt und steht unter **Entschieden**.
 
 Tastatur: mit Tab oder den Pfeiltasten zu einer Karte, `a` gibt sie frei, `d` öffnet das Ablehnen (beides nicht beim
 Tippen in einem Feld und nicht in einer geöffneten Datei). Im Feld lehnt `Strg` oder `Cmd` mit `Enter` ab, `Esc` bricht

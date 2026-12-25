@@ -328,7 +328,7 @@ test('approve from the keyboard: the entry is posted, the focus moves on, the hi
   await captureScreen(page, '64-approvals-history');
 });
 
-test('decline: nothing is posted, the history says declined', async () => {
+test('decline: nothing is posted and the draft is gone, the history says declined', async () => {
   const entryId = await agentDraft('Toner');
   const pendingId = await agentAsksToPost(entryId);
   await page.goto('/approvals');
@@ -337,9 +337,9 @@ test('decline: nothing is posted, the history says declined', async () => {
   await card.getByRole('button', { name: 'Ablehnen: Buchung festschreiben' }).click();
   await expect(card.getByRole('textbox', { name: 'Was soll der Agent anders machen? (freiwillig)' })).toBeFocused();
   await card.getByRole('button', { name: 'Ablehnen: Buchung festschreiben' }).click();
-  await expect(page.getByText('Abgelehnt: Buchung festschreiben. Es wurde nichts verändert.')).toBeVisible();
+  await expect(page.getByText(/^Abgelehnt: Buchung festschreiben\. Der Entwurf der Buchung ist verworfen/u)).toBeVisible();
   await expect(card).toHaveCount(0);
-  expect((await owner.command<{ status: string }>('journal.get', { id: entryId })).status).toBe('draft');
+  expect((await owner.command<{ entries: unknown[] }>('journal.list', { ids: [entryId] })).entries).toEqual([]);
   await page.getByRole('tab', { name: 'Entschieden' }).click();
   const table = page.getByRole('table', { name: 'Entschiedene Freigaben' });
   await expect(table.getByRole('row').nth(1)).toContainText('Abgelehnt');
@@ -349,13 +349,12 @@ test('decline: nothing is posted, the history says declined', async () => {
 test('an approval that a business rule refuses stays pending and says why', async () => {
   const entryId = await agentDraft('Doppelt gebucht');
   const pendingId = await agentAsksToPost(entryId);
-  // A person posts the same draft in the meantime: the agent's request can no longer be carried out.
-  await owner.command('journal.post', { id: entryId });
+  // The agent takes its draft back in the meantime: its request can no longer be carried out. (A person doing so would close it.)
+  await mcp.callTool({ name: 'journal.draft.discard', arguments: { id: entryId } });
   await page.goto('/approvals');
   const card = page.locator(`[data-pending-id="${pendingId}"]`);
   await card.getByRole('button', { name: 'Freigeben: Buchung festschreiben' }).click();
   const error = card.getByTestId('approval-error');
-  await expect(error).toContainText('Nur ein Entwurf kann noch geändert werden.');
   await expect(error).toContainText('bleibt offen');
   await expect(card).toBeVisible();
   await expect(card.getByRole('button', { name: 'Freigeben: Buchung festschreiben' })).toBeEnabled();

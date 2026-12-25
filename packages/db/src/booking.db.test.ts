@@ -41,6 +41,8 @@ describe.skipIf(!databaseTestsEnabled)('tax profiles and cash-basis bookings on 
       const created = await createOrganization(t.db, { name: key, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${key}@example.test`, ownerName: key });
       orgs[key] = { id: created.organizationId, user: created.ownerUserId };
     }
+    // The grant an agent's draft names (migration 0121).
+    await t.admin.query(`INSERT INTO agent_grant (id, organization_id, client_id, client_name, granted_by_user_id) VALUES ($1, $2, 'agent-1', 'Agent', $3)`, [agentFor(orgs.c.user).grantId, orgs.c.id, orgs.c.user]);
     const countries = new CountryRegistry();
     countries.register(austria);
     const registry = new CommandRegistry();
