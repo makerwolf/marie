@@ -12,12 +12,15 @@ const NOTE_MAX = 500;
 export function DeclineForm({
   id,
   title,
+  discardsDraft,
   busy,
   onDecline,
   onCancel,
 }: {
   id: string;
   title: string;
+  /** Declining also discards the draft of the booking; the form says so first. */
+  discardsDraft: boolean;
   busy: boolean;
   /** The note without surrounding space; undefined when there is none. */
   onDecline: (note: string | undefined) => void;
@@ -47,6 +50,7 @@ export function DeclineForm({
   };
   return (
     <form className="stack-sm" aria-label={t('approvals.decline.label', { title })} onSubmit={submit} onKeyDown={onKeyDown}>
+      {discardsDraft && <p>{t('approvals.decline.discards')}</p>}
       <div className="field">
         <label htmlFor={fieldId}>{t('approvals.decline.note')}</label>
         <textarea

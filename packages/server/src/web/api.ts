@@ -19,6 +19,7 @@ import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
+import { decideAgentDraft, withAgentDrafts } from '../agent-drafts.js';
 import { checkRange } from '../handover/commands.js';
 import { handoverBusy, handoverSlots } from '../handover/limit.js';
 import { buildPlan } from '../handover/plan.js';
@@ -628,7 +629,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, 'invalid_input', 'limit must be a whole number from 1 to 200.');
     const before = params.get('before');
     const cursor = before === null ? undefined : parseHistoryCursor(before);
-    const actions = await unitOfWork.run(context, async (scope) => {
+    const actions: readonly (PendingAction & { readonly discardsDraft?: boolean })[] = await unitOfWork.run(context, async (scope) => {
+      if (status === 'pending') return withAgentDrafts(scope, context, await scope.pending.list(context.organizationId, { status }));
       if (status !== 'decided') return scope.pending.list(context.organizationId, { status });
       return [...(await scope.pending.list(context.organizationId, { status: 'approved' })), ...(await scope.pending.list(context.organizationId, { status: 'rejected' }))];
     });
@@ -655,6 +657,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
         decidedByUserId: action.decidedByUserId ?? null,
         channel: action.channel,
         requestedBy: { type: action.requestedBy.type, id: action.requestedBy.id, grantId: action.requestedBy.grantId ?? null },
+        origin: action.origin ?? 'request',
+        discardsDraft: action.discardsDraft ?? false,
       })),
       nextBefore: status !== 'pending' && last !== undefined && afterCursor.length > page.length ? `${decidedKey(last)}|${last.id}` : null,
     });
@@ -681,6 +685,24 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       result = verb === 'approve' ? await executor.approve(id, context) : await executor.decline(id, context, note === undefined ? {} : { note });
     } catch (error) {
       return internalError(res, `pending-actions.${verb}`, error);
+    }
+    const mapped = toHttpResult(result);
+    sendJson(res, mapped.status, mapped.body, mapped.headers);
+  });
+
+  // A draft of an agent for which no posting was asked (ADR-0074); the id is the entry's.
+  route('POST', '/api/agent-drafts/([0-9a-f-]{36})/(approve|decline)', async (req, res, info) => {
+    const signed = await authenticate(req);
+    humanOnly(signed);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const verb = info.segments[4] as 'approve' | 'decline';
+    const note = verb === 'decline' ? body['note'] : undefined;
+    if (note !== undefined && typeof note !== 'string') throw new HttpError(400, 'invalid_input', '"note" must be a string.');
+    let result;
+    try {
+      result = await decideAgentDraft(executor, info.segments[3] as string, verb, commandContext(signed), note);
+    } catch (error) {
+      return internalError(res, `agent-drafts.${verb}`, error);
     }
     const mapped = toHttpResult(result);
     sendJson(res, mapped.status, mapped.body, mapped.headers);

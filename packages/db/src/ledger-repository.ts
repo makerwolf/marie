@@ -11,6 +11,8 @@ import {
   type EntrySourceType,
   type EntryStatus,
   type FiscalYear,
+  type AgentDraft,
+  type EntryMaker,
   type JournalEntry,
   type JournalEntrySummary,
   type JournalLine,
@@ -155,6 +157,10 @@ function journalSortKey(sort: NonNullable<EntryFilter['sort']>): { key: RawBuild
  * the transaction's `app.organization_id`; `organizationId` is only what the
  * rows are stamped with (row-level security rejects any other value).
  */
+function toMaker(row: { created_by_actor_type: string | null; created_by_actor_id: string | null; created_by_grant_id: string | null; created_at: Date }): EntryMaker {
+  return { actorType: row.created_by_actor_type, actorId: row.created_by_actor_id, grantId: row.created_by_grant_id, createdAt: row.created_at.toISOString() };
+}
+
 export class PgLedgerRepository implements LedgerRepository {
   readonly #db: Kysely<Database>;
   readonly #organizationId: string;
@@ -340,6 +346,34 @@ export class PgLedgerRepository implements LedgerRepository {
     if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be discarded.');
     await this.#db.deleteFrom('journal_entry').where('id', '=', id).execute();
     return { id };
+  }
+
+  async getEntryMaker(id: string, options: { readonly forUpdate?: boolean } = {}): Promise<EntryMaker | undefined> {
+    let query = this.#db.selectFrom('journal_entry').select(['created_by_actor_type', 'created_by_actor_id', 'created_by_grant_id', 'created_at']).where('id', '=', id);
+    if (options.forUpdate === true) query = query.forUpdate();
+    const row = await query.executeTakeFirst();
+    return row === undefined ? undefined : toMaker(row);
+  }
+
+  async listAgentDrafts(grantIds: readonly string[]): Promise<readonly AgentDraft[]> {
+    if (grantIds.length === 0) return [];
+    const rows = await this.#db
+      .selectFrom('journal_entry')
+      .selectAll()
+      .where('status', '=', 'draft')
+      .where('created_by_actor_type', '=', 'agent')
+      .where('created_by_grant_id', 'in', [...grantIds])
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute();
+    if (rows.length === 0) return [];
+    const lines = await this.#db
+      .selectFrom('journal_line')
+      .selectAll()
+      .where('entry_id', 'in', rows.map((row) => row.id))
+      .orderBy('position')
+      .execute();
+    return rows.map((row) => ({ entry: { ...toSummary(row, null), lines: lines.filter((line) => line.entry_id === row.id).map(toLine) }, maker: toMaker(row) }));
   }
 
   async getEntry(id: string): Promise<JournalEntry | undefined> {

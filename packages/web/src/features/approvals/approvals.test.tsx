@@ -27,7 +27,7 @@ const DRAFT_ENTRY = { ...ENTRY, id: 'e-9', status: 'draft', sequenceNo: null, po
 function pending(id: string, command: string, input: unknown, preview: unknown, extra: Record<string, unknown> = {}) {
   return {
     id, command, input, preview, status: 'pending', requestedAt: '2026-11-26T08:00:00.000Z', decidedAt: null, decidedByUserId: null, channel: 'mcp', reason: null, declineNote: null,
-    requestedBy: { type: 'agent', id: 'agent-1', grantId: GRANT_ID }, ...extra,
+    requestedBy: { type: 'agent', id: 'agent-1', grantId: GRANT_ID }, origin: 'request', discardsDraft: false, ...extra,
   };
 }
 
@@ -531,5 +531,35 @@ describe('the approvals screen', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Post an entry' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve: Post an entry' })).toBeInTheDocument();
     expect(screen.getByText('on behalf of Maria Muster')).toBeInTheDocument();
+  });
+});
+
+describe('a draft the agent did not ask to post (ADR-0074)', () => {
+  const DRAFT_CARD = pending('e-9', 'journal.post', { id: 'e-9' }, { wouldPost: DRAFT_ENTRY }, { origin: 'draft', discardsDraft: true });
+
+  it('says so instead of a reason, warns before declining and decides by the draft route', async () => {
+    let items: unknown[] = [DRAFT_CARD];
+    const sent: unknown[] = [];
+    mockApi(
+      routes(() => items, {
+        'POST /api/agent-drafts/e-9/decline': ({ body }) => {
+          sent.push(body);
+          items = [];
+          return ok({ status: 'declined', pendingActionId: 'p-9' });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    const card = (await screen.findByRole('heading', { level: 2, name: 'Vorbereitete Buchung festschreiben' })).closest('li') as HTMLElement;
+    expect(within(card).getByText(/nicht darum gebeten, sie festzuschreiben/)).toBeInTheDocument();
+    expect(within(card).getByText(/Vorbereitet .*2026/)).toBeInTheDocument();
+    expect(within(card).queryByText('Was der Agent genau gesendet hat (technisch)')).not.toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Ablehnen: Vorbereitete Buchung festschreiben' }));
+    expect(within(card).getByText(/wird der Entwurf der Buchung verworfen/)).toBeInTheDocument();
+    await user.type(within(card).getByRole('textbox'), 'Falsche Kategorie');
+    await user.click(within(card).getByRole('button', { name: 'Ablehnen: Vorbereitete Buchung festschreiben' }));
+    expect(await screen.findByText(/Der Entwurf der Buchung ist verworfen/)).toBeInTheDocument();
+    expect(sent).toEqual([{ note: 'Falsche Kategorie' }]);
   });
 });

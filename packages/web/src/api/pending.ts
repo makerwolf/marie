@@ -21,6 +21,10 @@ export interface PendingActionView {
   readonly decidedByUserId: string | null;
   readonly channel: string;
   readonly requestedBy: { readonly type: string; readonly id: string; readonly grantId: string | null };
+  /** `draft`: the agent did not ask; the card stands for a draft entry and its id is the entry's. */
+  readonly origin: 'request' | 'draft';
+  /** Declining also discards the draft of the booking; only said for waiting ones. */
+  readonly discardsDraft: boolean;
 }
 
 export interface PendingPage {
@@ -35,6 +39,9 @@ export interface AgentConnection {
   readonly clientId: string;
 }
 
+type Decidable = Pick<PendingActionView, 'id' | 'origin'>;
+const decisionPath = ({ id, origin }: Decidable): string => `/api/${origin === 'draft' ? 'agent-drafts' : 'pending-actions'}/${encodeURIComponent(id)}`;
+
 export const pendingApi = {
   list: (status: PendingStatus | 'decided', options: { readonly limit?: number; readonly before?: string; readonly signal?: AbortSignal } = {}) => {
     const params = new URLSearchParams({ status });
@@ -42,10 +49,10 @@ export const pendingApi = {
     if (options.before !== undefined) params.set('before', options.before);
     return apiRequest<PendingPage>('GET', `/api/pending-actions?${params.toString()}`, undefined, options.signal === undefined ? {} : { signal: options.signal });
   },
-  /** Runs the agent's command as the signed-in person. Resolves with the command's own output. */
-  approve: (id: string) => apiRequest<unknown>('POST', `/api/pending-actions/${encodeURIComponent(id)}/approve`, {}),
+  /** Runs the agent's command, or posts its draft, as the signed-in person. Resolves with the command's own output. */
+  approve: (action: Decidable) => apiRequest<unknown>('POST', `${decisionPath(action)}/approve`, {}),
   /** The note is for the agent, which can read it; at most 500 characters. */
-  decline: (id: string, note?: string) => apiRequest<{ status: 'declined'; pendingActionId: string }>('POST', `/api/pending-actions/${encodeURIComponent(id)}/decline`, note === undefined ? {} : { note }),
+  decline: (action: Decidable, note?: string) => apiRequest<{ status: 'declined'; pendingActionId: string }>('POST', `${decisionPath(action)}/decline`, note === undefined ? {} : { note }),
 };
 
 export const agentConnectionApi = {
