@@ -1,4 +1,4 @@
--- 0119 pending_action: the agent says why, the person who declines can say why (ADR-0012).
+-- 0120 pending_action: the agent says why, the person who declines can say why (ADR-0012).
 --
 -- `reason` is written when the action is queued and is frozen like the input. `decline_note` is written with the
 -- decision and only on a rejected action.
