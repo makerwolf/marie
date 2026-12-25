@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor
 enum Snapshot {
     static func write(to folder: String) {
-        _ = NSApplication.shared
+        NSApplication.shared.setActivationPolicy(.prohibited)
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
 
         // Invented settings only: the person's are not read. The source folder is an empty stand-in that makes the cards
@@ -88,6 +88,14 @@ enum Snapshot {
             .foregroundStyle(Theme.text).padding(24).background(Theme.sunken)
             save(icons, appearance: appearance, to: "\(folder)/icon-\(scheme).png")
         }
+        for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            windows(settings, appearance: appearance) { "\(folder)/\($0)-\(scheme).png" }
+            let first = FirstStart(texts: texts)
+            save(FirstStartView(first: first), appearance: appearance, to: "\(folder)/first-start-\(scheme).png")
+            first.address = "https://marie.example"
+            first.state = .refused(texts.probeNoAnswer, maySave: true)
+            save(FirstStartView(first: first), appearance: appearance, to: "\(folder)/first-start-refused-\(scheme).png")
+        }
         for (name, model) in states {
             for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 save(PanelView(model: model), appearance: appearance, to: "\(folder)/panel-\(name)-\(scheme).png")
@@ -107,5 +115,116 @@ enum Snapshot {
         guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: bitmap)
         try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+
+    // MARK: Windows
+
+    /// Invented pages given as text, so nothing is loaded from anywhere. The windows are on screen for a moment, invisible.
+    private static func windows(_ settings: AppSettings, appearance: NSAppearance.Name, path: (String) -> String) {
+        let texts = L10n()
+        let browser = Browser(Browser.Environment(
+            texts: texts, settings: { settings }, defaults: UserDefaults(suiteName: "marie-snapshot")!,
+            downloadFolder: FileManager.default.temporaryDirectory, openExternally: { _ in },
+            confirmDiscard: { _ in false }, storeRemoved: { _ in }, startServer: { _ in nil },
+            windowOpened: { _ in }, windowClosed: { _ in }, nothingToOpen: {}))
+        let development = settings.installations[0], server = settings.installations[2]
+
+        func tab(_ installation: Installation, _ title: String, base: String? = nil) -> BrowserTab {
+            let home = installation.home!
+            let page = BrowserPage(
+                home: home, store: .nonPersistent(), downloadFolder: FileManager.default.temporaryDirectory, texts: texts)
+            page.installationName = browser.title(installation)
+            page.isDevelopment = installation.isDevelopment
+            let tab = BrowserTab(installationID: installation.id, page: page, browser: browser)
+            page.onChange = { [weak tab] in tab?.update() }
+            tab.window.appearance = NSAppearance(named: appearance)
+            tab.window.alphaValue = 0
+            tab.window.animationBehavior = .none
+            tab.window.setContentSize(NSSize(width: 980, height: 560))
+            page.webView.loadHTMLString(sample(title), baseURL: URL(string: base ?? home.description + "/"))
+            return tab
+        }
+        func shoot(_ name: String, _ shown: [BrowserTab], change: (BrowserPage) -> Void = { _ in }) {
+            let front = shown[0]
+            front.window.orderFrontRegardless()
+            var last = front.window as NSWindow
+            for other in shown.dropFirst() {
+                last.addTabbedWindow(other.window, ordered: .above)
+                last = other.window
+            }
+            front.window.tabGroup?.selectedWindow = front.window
+            run(until: { shown.allSatisfy { !$0.page.webView.isLoading } })
+            front.update()
+            change(front.page)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            save(front, to: path(name))
+            for tab in shown {
+                tab.window.delegate = nil
+                tab.window.close()
+            }
+        }
+
+        shoot("window", [tab(server, "Belege"), tab(server, "Rechnungen")])
+        shoot("window-development", [tab(development, "Übersicht")])
+        shoot("window-bank", [tab(server, "Anmeldung der Bank", base: "https://bank.example/login")])
+        shoot("window-find-download", [tab(server, "Belege")]) {
+            $0.findShown = true
+            $0.findText = "Miete"
+            $0.findFailed = true
+            $0.notice = .init(text: texts.downloaded("Rechnung RE-2026-0001.pdf"), file: URL(fileURLWithPath: "/tmp/x.pdf"))
+        }
+        let problems: [(String, LoadProblem)] = [
+            ("unreachable", .unreachable), ("certificate", .certificate), ("failed", .other("Die Antwort ist ungültig.")),
+        ]
+        for (name, problem) in problems {
+            shoot("window-\(name)", [tab(server, "Belege")]) { page in
+                if name == "unreachable" { page.startServer = {} }
+                page.fail(problem, at: URL(string: "https://marie.example/receipts")!)
+                page.discard()
+            }
+        }
+        UserDefaults.standard.removePersistentDomain(forName: "marie-snapshot")
+    }
+
+    private static func sample(_ title: String) -> String {
+        """
+        <!doctype html><meta charset="utf-8"><title>\(title)</title>
+        <style>:root { color-scheme: light dark } body { font: 14px -apple-system; margin: 32px }
+        td { padding: 6px 24px 6px 0; border-bottom: 1px solid #8884 }</style>
+        <h1>\(title)</h1><p>Erfundene Beispielseite.</p>
+        <table><tr><td>Muster Handel</td><td>12,00 €</td></tr><tr><td>Beispiel Büro</td><td>48,00 €</td></tr></table>
+        """
+    }
+
+    private static func run(until done: () -> Bool) {
+        let end = Date().addingTimeInterval(10)
+        while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+
+    /// The window with its toolbar and tab bar; the web view draws itself apart and is laid over its place.
+    private static func save(_ tab: BrowserTab, to path: String) {
+        guard let frame = tab.window.contentView?.superview,
+              let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds)
+        else { return }
+        frame.cacheDisplay(in: frame.bounds, to: bitmap)
+        let web = tab.page.webView
+        var page: NSImage?
+        var drawn = web.isHidden || web.window == nil
+        if !drawn {
+            web.takeSnapshot(with: nil) { image, _ in
+                page = image
+                drawn = true
+            }
+        }
+        run(until: { drawn })
+        let image = NSImage(size: frame.bounds.size)
+        image.addRepresentation(bitmap)
+        let whole = NSImage(size: frame.bounds.size, flipped: false) { bounds in
+            image.draw(in: bounds)
+            page?.draw(in: frame.convert(web.bounds, from: web))
+            return true
+        }
+        guard let data = whole.tiffRepresentation, let png = NSBitmapImageRep(data: data) else { return }
+        try? png.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }
