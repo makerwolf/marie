@@ -393,6 +393,24 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(await env.ledger.listEntries({ limit: 10 })).toHaveLength(1);
     });
 
+    it('tells the receipts with a booking draft from the others (bookingDraft)', async () => {
+      const drafted = await readyReceipt({ supplierName: 'Drafted Ltd' });
+      const open = await readyReceipt({ supplierName: 'Open Ltd' });
+      const posted = await readyReceipt({ supplierName: 'Posted Ltd' });
+      await book(drafted);
+      await run(env, 'journal.post', { id: (await book(posted))['entry'].id });
+      const ids = async (input: Record<string, unknown>) => (await run(env, 'receipt.list', input))['receipts'].map((receipt: { id: string }) => receipt.id);
+      expect(await ids({ bookingDraft: true })).toEqual([drafted]);
+      expect(await ids({ bookingDraft: false })).toEqual([open, posted]);
+      expect(await ids({ status: 'ready', bookingDraft: false })).toEqual([open]);
+      expect(await ids({ status: 'booked', bookingDraft: true })).toEqual([]);
+      // none of them has an amount filter to fall out of; the date filter counts only within the choice
+      const undated = await readyReceipt();
+      await book(undated);
+      expect(await run(env, 'receipt.list', { status: 'ready', bookingDraft: true, dateField: 'payment', from: '2026-01-01' })).toMatchObject({ receipts: [], withoutDate: 2 });
+      expect(await run(env, 'receipt.list', { status: 'ready', bookingDraft: false, dateField: 'payment', from: '2026-01-01' })).toMatchObject({ receipts: [], withoutDate: 1 });
+    });
+
     it('names the entry by the supplier and the number, or by the text that was given', async () => {
       const plain = await readyReceipt();
       expect((await book(plain)).entry.description).toBe('Paper Ltd R-1');

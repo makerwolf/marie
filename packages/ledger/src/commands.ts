@@ -107,6 +107,20 @@ function toSummary(entry: JournalEntrySummary): z.output<typeof summaryOutput> {
   return summaryOutput.parse(entry);
 }
 
+/** What `journal.post` shows as its preview; also the card of an agent's draft nobody asked to post. */
+export function postPreview(entry: JournalEntry): { wouldPost: z.output<typeof entryOutput> } {
+  return { wouldPost: toEntryOutput(entry) };
+}
+
+/** Whether a waiting request asks to post this entry. */
+export function asksToPost(request: { readonly command: string; readonly input: unknown }, entryId: string): boolean {
+  return request.command === 'journal.post' && (request.input as { id?: unknown } | null)?.id === entryId;
+}
+
+export async function isAgentDraft(ledger: LedgerRepository, entryId: string): Promise<boolean> {
+  return (await ledger.getEntry(entryId))?.status === 'draft' && (await ledger.getEntryMaker(entryId))?.actorType === 'agent';
+}
+
 export function registerLedgerCommands(registry: CommandRegistry, countries?: CountryRegistry): void {
   registerPrivateCommands(registry);
   registry.register(
@@ -244,6 +258,7 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
       risk: 'draft',
       inverse: 'journal.draft.create',
       handler: ({ id: entryId }, context) => repository(context).discardDraft(entryId),
+      closesRequest: ({ id: entryId }, waiting) => (asksToPost(waiting, entryId) ? 'rejected' : undefined),
     }),
   );
 
@@ -263,8 +278,11 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
         if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${entryId}.`);
         if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be posted.');
         if (!balancedPerCurrency(entry.lines)) throw new LedgerError('unbalanced', 'The draft does not balance.');
-        return { wouldPost: toEntryOutput(entry) };
+        return postPreview(entry);
       },
+      // A declined posting of an agent's draft takes the draft with it (ADR-0074); a person's draft stays.
+      onDecline: async ({ id: entryId }, context) => ((await isAgentDraft(repository(context), entryId)) ? { command: 'journal.draft.discard', input: { id: entryId } } : undefined),
+      closesRequest: ({ id: entryId }, waiting) => (asksToPost(waiting, entryId) ? 'approved' : undefined),
     }),
   );
 

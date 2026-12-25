@@ -21,7 +21,7 @@ import { DuplicateNotice } from './DuplicateNotice';
 import { JustBookedNotice, useRememberJustBooked } from './JustBookedNotice';
 import { SeveralDocumentsNotice } from './SeveralDocumentsNotice';
 import { ImportedNote } from './ImportedNote';
-import { frozenReason, tabOfStatus, type ReceiptDetail } from './receiptModel';
+import { frozenReason, hasBookingDraft, tabOfReceipt, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
 import { SeriesNote } from './SeriesParts';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
@@ -39,9 +39,10 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 }
 
-export function ReceiptStatus({ status }: { status: ReceiptDetail['status'] }) {
+export function ReceiptStatus({ status, drafted = false }: { status: ReceiptDetail['status']; drafted?: boolean }) {
   const { t } = useI18n();
-  return <span className={`status status-r-${status}`}>{t(`receipts.status.${status}`)}</span>;
+  const state = drafted ? 'drafted' : status;
+  return <span className={`status status-r-${state}`}>{t(`receipts.status.${state}`)}</span>;
 }
 
 type ReceiptEntry = ReceiptDetail['entries'][number];
@@ -225,7 +226,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
   // The booking of a receipt that is not booked now but was: the posted reversal still carries the receipt, and the page says when.
   const reversal = frozen === undefined ? data.entries.find((entry) => entry.owedTax !== true && entry.reversesEntryId !== null && entry.status === 'posted') : undefined;
   const title = data.supplierName !== null && data.supplierName !== '' ? data.supplierName : (file?.originalName ?? t('receipts.unnamed'));
-  const tab = tabOfStatus(data.status);
+  const tab = tabOfReceipt(data);
 
   return (
     <div className={styles['review']} data-review>
@@ -237,7 +238,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
           </Link>
           <PageHeader title={title} titleSuffix={t('review.title')} compact />
           <p className={styles['barMeta']}>
-            <ReceiptStatus status={data.status} /> <span className="muted">{file?.originalName}</span>
+            <ReceiptStatus status={data.status} drafted={hasBookingDraft(data)} /> <span className="muted">{file?.originalName}</span>
             {bookingEntry !== null && (
               <span className="muted" data-testid="payment-date">
                 {' · '}

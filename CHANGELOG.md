@@ -6,6 +6,23 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- A booking that an agent prepared and did not ask to post stands under
+  "Freigaben" too. Approving posts it in your name, also when the agent may
+  not post. Declining, here and for a posting the agent asked for, now
+  discards the draft: the receipt and the bank movement are open again.
+  `approval.status` gives `origin`. Who posts or discards a draft on another
+  page closes the request that waits for it. Migration 0121.
+- The receipt list has the tab "Entwurf" for receipts whose booking is
+  prepared and not posted; "Bereit" holds those still to be booked.
+  `receipt.list` takes `bookingDraft`, and `receiptsToBook` of `overview.get`
+  no longer counts receipts with a draft.
+- **An app for the Mac** (ADR-0072, first slice; built with
+  `macos/build-app.sh`, no download yet, macOS 14 or later): MARIE in a window
+  of its own with the tabs of macOS, several installations with a sign-in
+  each, downloads, a question before unsaved drafts are closed, and the
+  server control of the former "MARIE Helper", off until it is switched on.
+  It replaces "MARIE Helper" and takes over its settings once; quit and delete
+  the old app by hand.
 - An approval of a booking shows what the booking rests on: the bank movement
   with its whole text, the receipt or invoice with its lines, and the file on
   request. The movement folds out behind the button "Kontobewegung", with a

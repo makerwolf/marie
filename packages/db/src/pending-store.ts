@@ -57,6 +57,7 @@ export class PgPendingActionStore implements PendingActionStore {
           channel: action.channel,
           requested_at: new Date(action.requestedAt),
           status: 'pending',
+          origin: action.origin ?? 'request',
           decided_by_user_id: null,
           decided_at: null,
         })
@@ -102,6 +103,7 @@ function toAction(row: {
   decided_at: Date | null;
   reason: string | null;
   decline_note: string | null;
+  origin: 'request' | 'draft';
 }): PendingAction {
   return {
     id: row.id,
@@ -117,5 +119,6 @@ function toAction(row: {
     ...(row.preview !== null && { preview: row.preview }),
     ...(row.reason !== null && { reason: row.reason }),
     ...(row.decline_note !== null && { declineNote: row.decline_note }),
+    ...(row.origin === 'draft' && { origin: row.origin }),
   };
 }

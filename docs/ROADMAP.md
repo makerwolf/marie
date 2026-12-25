@@ -101,8 +101,11 @@ Built in December 2026, beside the areas below:
   further lists of the old system are kept in the export
   ([ADR-0028](adr/0028-asset-register.md),
   [notes](spikes/0035-import-fetch-notes.md)). Never run with a real export
-- A menu bar helper for macOS ([macos/README.md](../macos/README.md)); no
-  command was run out of the app yet
+- An app for macOS: MARIE in a window with tabs, the menu bar symbol and the
+  server control of the former helper ([macos/README.md](../macos/README.md),
+  [ADR-0072](adr/0072-desktop-app-for-macos.md), slice 1). Not yet used by a
+  person; open are the published version with updates, scanning with the
+  iPhone, notifications and sharing (slices 2 to 5)
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

@@ -113,6 +113,19 @@ export interface JournalEntry {
   readonly lines: readonly JournalLine[];
 }
 
+/** Who made an entry. `actorType` is null for entries made before it was stored (ADR-0074); `grantId` only for an agent. */
+export interface EntryMaker {
+  readonly actorType: string | null;
+  readonly actorId: string | null;
+  readonly grantId: string | null;
+  readonly createdAt: string;
+}
+
+export interface AgentDraft {
+  readonly entry: JournalEntry;
+  readonly maker: EntryMaker;
+}
+
 export interface FiscalYear {
   readonly year: number;
   readonly status: 'open' | 'closed';
@@ -394,6 +407,10 @@ export class LedgerError extends DomainError<LedgerErrorCode> {
 
 /** Transaction-scoped repository; every call is implicitly scoped to the organization of the unit of work. */
 export interface LedgerRepository {
+  /** `forUpdate` locks the entry until the unit of work ends. */
+  getEntryMaker(id: string, options?: { readonly forUpdate?: boolean }): Promise<EntryMaker | undefined>;
+  /** The open drafts made under one of these agent grants, oldest first. */
+  listAgentDrafts(grantIds: readonly string[]): Promise<readonly AgentDraft[]>;
   createAccount(input: NewAccount): Promise<Account>;
   /** Sorted by key. */
   listAccounts(filter: { activeOnly: boolean }): Promise<readonly Account[]>;

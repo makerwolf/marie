@@ -226,7 +226,8 @@ describe.skipIf(!databaseTestsEnabled)('command layer on PostgreSQL', () => {
     const held = await executor.execute('journal.post', { id: draftId }, ctx(orgA, agent(ownerA)));
     if (held.status !== 'confirmation_required') throw new Error('expected a held action');
     // The draft disappears before the human approves, so the handler fails.
-    await run(orgA, user(ownerA), 'journal.draft.discard', { id: draftId });
+    // An agent discards it: a person doing so would close the request (ADR-0074).
+    await run(orgA, agent(ownerA), 'journal.draft.discard', { id: draftId });
     expect(await executor.approve(held.pendingActionId, ctx(orgA, user(ownerA)))).toMatchObject({ reason: 'domain_error', code: 'not_found' });
     expect((await t.admin.query(`SELECT status FROM pending_action WHERE id = $1`, [held.pendingActionId])).rows[0]).toEqual({ status: 'pending' });
     expect(await executor.decline(held.pendingActionId, ctx(orgA, user(ownerA)))).toMatchObject({ status: 'declined' });

@@ -40,7 +40,7 @@ export function SettleSearch({ transaction, taken, onAdd, inputRef }: { transact
   const search = debounced === '' ? {} : { search: debounced };
   const issued = useQuery({ ...commandQuery('invoice.list', { status: 'issued', type: 'invoice', limit: 100, ...search }, 5_000), placeholderData: keepPreviousData });
   const partly = useQuery({ ...commandQuery('invoice.list', { status: 'partly_paid', type: 'invoice', limit: 100, ...search }, 5_000), placeholderData: keepPreviousData });
-  const receipts = useQuery({ ...commandQuery('receipt.list', { status: 'ready', limit: 100, order: 'newest' }, 5_000), placeholderData: keepPreviousData });
+  const receipts = useQuery({ ...commandQuery('receipt.list', { status: 'ready', bookingDraft: false, limit: 100, order: 'newest' }, 5_000), placeholderData: keepPreviousData });
 
   const hits = useMemo((): Hit[] => {
     const words = fold(text).split(/\s+/u).filter(Boolean);

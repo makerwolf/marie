@@ -319,6 +319,7 @@ function registerApprovalStatus(server: McpServer, auth: McpAuthInfo, options: T
     {
       description:
         'What became of the actions you sent for approval: status, your reason and, when the person declined, their note. ' +
+        'A decision on a draft entry you left without sending journal.post stands here too (origin draft, targetId is the entry). ' +
         'Read it after asking the person to decide. A declined action with a note is to be corrected and proposed anew, not sent again unchanged.',
       inputSchema: approvalStatusInputSchema(),
       annotations: { readOnlyHint: true },
@@ -345,6 +346,7 @@ function registerApprovalStatus(server: McpServer, auth: McpAuthInfo, options: T
             pendingActionId: action.id,
             command: action.command,
             targetId: typeof target === 'string' ? target : null,
+            origin: action.origin ?? 'request',
             status: action.status,
             requestedAt: action.requestedAt,
             decidedAt: action.decidedAt ?? null,

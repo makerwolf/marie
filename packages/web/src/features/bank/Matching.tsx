@@ -255,7 +255,7 @@ export function FindDocument({ transaction, onMatched, partText = '' }: { transa
   const credit = transaction.amount > 0;
   const issued = useQuery({ ...commandQuery('invoice.list', { status: 'issued', type: 'invoice', limit: 100 }, 10_000), enabled: credit });
   const partly = useQuery({ ...commandQuery('invoice.list', { status: 'partly_paid', type: 'invoice', limit: 100 }, 10_000), enabled: credit });
-  const receipts = useQuery(commandQuery('receipt.list', { status: 'ready', limit: 100, order: 'newest' }, 10_000));
+  const receipts = useQuery(commandQuery('receipt.list', { status: 'ready', bookingDraft: false, limit: 100, order: 'newest' }, 10_000));
   const match = useMatch(transaction, onMatched);
 
   const hits = useMemo(() => {

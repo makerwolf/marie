@@ -79,7 +79,7 @@ const overviewOutput = z.object({
   todo: z.object({
     /** Receipts in the inbox or in review. */
     receiptsToReview: z.int().nullable(),
-    /** Receipts that are ready to be booked. */
+    /** Receipts that are ready and have no booking draft yet; the drafts are counted in journalDrafts. */
     receiptsToBook: z.int().nullable(),
     /** Bank transactions not covered by links to entries yet. */
     bankOpen: z.int().nullable(),
@@ -210,6 +210,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
         }
 
         const receipts = scopes.has('receipts:read') ? await context.tx.get(RECEIPT_STORE).countByStatus() : undefined;
+        const receiptDrafts = receipts === undefined ? 0 : await context.tx.get(RECEIPT_STORE).countBookingDrafts();
         let bankOpen: number | null = null;
         let bankDrafted: number | null = null;
         if (scopes.has('bank:read')) {
@@ -240,7 +241,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
           invoices,
           todo: {
             receiptsToReview: receipts === undefined ? null : (receipts.inbox ?? 0) + (receipts.needs_review ?? 0),
-            receiptsToBook: receipts === undefined ? null : (receipts.ready ?? 0),
+            receiptsToBook: receipts === undefined ? null : (receipts.ready ?? 0) - receiptDrafts,
             bankOpen,
             bankDrafted,
             journalDrafts: await ledger.countEntries('draft'),

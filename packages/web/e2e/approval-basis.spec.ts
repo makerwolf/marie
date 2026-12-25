@@ -113,12 +113,11 @@ test('charges of the bank without a receipt: the card shows the movement, says t
   await captureScreen(page, '67-approval-decline-note');
   await expect(note).toHaveValue('Das ist keine Büroausgabe, bitte auf Bankspesen buchen.');
   await fees.getByRole('button', { name: 'Ablehnen: Buchung festschreiben' }).click();
-  await expect(page.getByText('Abgelehnt: Buchung festschreiben. Es wurde nichts verändert.')).toBeVisible();
+  await expect(page.getByText('Abgelehnt: Buchung festschreiben. Der Entwurf der Buchung ist verworfen; ein verknüpfter Beleg und die Kontobewegung sind wieder offen.')).toBeVisible();
 
-  // The agent reads the word, takes its draft back and proposes anew.
+  // The agent reads the word and books anew: its draft went with the decline.
   const status = await agent.call('approval.status', { pendingActionIds: [pendingId] });
   expect(status['actions']).toMatchObject([{ pendingActionId: pendingId, command: 'journal.post', targetId: entryId, status: 'rejected', declineNote: 'Das ist keine Büroausgabe, bitte auf Bankspesen buchen.' }]);
-  await agent.call('journal.draft.discard', { id: entryId });
   const again = await askForFees(feesId, 'Korrigiert: jetzt auf Bankspesen.');
   await page.reload();
   await expect(card(again.pendingId)).toContainText('Korrigiert: jetzt auf Bankspesen.');

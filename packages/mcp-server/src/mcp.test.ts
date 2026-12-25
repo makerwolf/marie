@@ -664,6 +664,7 @@ describe('approval dialogue', () => {
           decidedAt: expect.any(String),
           reason: 'The receipt says so.',
           declineNote: 'Wrong note.',
+          origin: 'request',
         },
       ],
     });

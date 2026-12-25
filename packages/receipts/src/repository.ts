@@ -622,6 +622,8 @@ export interface NewImportedReceiptLine {
 export interface ReceiptFilter {
   readonly status?: ReceiptStatus | undefined;
   readonly direction?: ReceiptDirection | undefined;
+  /** A booking draft waits: status ready and an entry that is not posted (true), or every other receipt (false). */
+  readonly bookingDraft?: boolean | undefined;
   /**
    * Free text (ADR-0067 section 5): every word must occur in the supplier name, the document number or the description of a line,
    * without regard to case and accents; a word that reads as an amount (`searchAmountOf`) also matches the gross total without its sign.
@@ -822,6 +824,8 @@ export interface ReceiptRepository {
   extractionHints(limit: number): Promise<readonly ExtractionHintUse[]>;
   /** How many receipts are in each status (a status without receipts is absent). One aggregate query. */
   countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>>;
+  /** The ready receipts with a booking draft (part of the `ready` of `countByStatus`). */
+  countBookingDrafts(): Promise<number>;
   /**
    * How many receipts were added to MARIE between two days (the day in the time zone of the organization, both inclusive; a bound that is left out is
    * open), whatever became of them, and how many of those came over from an old system.

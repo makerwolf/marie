@@ -29,6 +29,7 @@ export const handoverDe = {
   'handover.note.receipts_needs_review.link': 'Belege ansehen',
   'handover.note.receipts_ready_not_booked': '{count, plural, one {1 Beleg des Zeitraums ist bereit, aber noch nicht gebucht.} other {# Belege des Zeitraums sind bereit, aber noch nicht gebucht.}}',
   'handover.note.receipts_ready_not_booked.link': 'Belege ansehen',
+  'handover.note.receipts_ready_not_booked.drafted': 'Belege mit Entwurf ansehen',
   'handover.note.draft_entries': '{count, plural, one {1 Buchung im Zeitraum ist noch ein Entwurf und steht nicht im Paket.} other {# Buchungen im Zeitraum sind noch Entwürfe und stehen nicht im Paket.}}',
   'handover.note.draft_entries.link': 'Entwürfe ansehen',
   'handover.note.vat_periods_not_submitted': '{count, plural, one {Für 1 Umsatzsteuer-Zeitraum ist noch keine Meldung abgegeben.} other {Für # Umsatzsteuer-Zeiträume ist noch keine Meldung abgegeben.}}',

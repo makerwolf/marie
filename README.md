@@ -329,7 +329,7 @@ packages/
   shared-ui/       Design-Tokens und Texte für Anwendung und Anmeldeseiten
   bench/           Beleg-Benchmark: Schema, Metriken, synthetische Belege
 deploy/            Docker-Image, Compose-Datei, das Skript `marie`, Smoke-Test
-macos/             Helfer für die Menüleiste von macOS (nicht nötig für den Betrieb)
+macos/             App für den Mac: MARIE im eigenen Fenster, Server-Steuerung (nicht nötig für den Betrieb)
 site/              die Website (GitHub Pages)
 scripts/           Prüfungen des Repositorys, Generatoren
 docs/              Handbuch, Planung, Entscheidungen, Notizen
