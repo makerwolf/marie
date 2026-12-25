@@ -1,6 +1,6 @@
 import Foundation
 
-/// The three installations the helper operates.
+/// The three sets of commands of the server control.
 public enum MarieEnvironment: String, CaseIterable, Codable, Hashable, Sendable {
     case development
     case localProduction

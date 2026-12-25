@@ -31,7 +31,7 @@ public struct OutputBuffer: Sendable {
         current = pending.isEmpty ? "" : decode(pending[...])
     }
 
-    /// A line of the helper itself; an unfinished line of the command is closed first.
+    /// A line of the app itself; an unfinished line of the command is closed first.
     public mutating func appendLine(_ line: String) {
         if !pending.isEmpty {
             take(decode(pending[...]))

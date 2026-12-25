@@ -1,6 +1,6 @@
 import AppKit
 
-/// `MarieHelper --iconset <folder.iconset>` draws the app icon in the sizes `iconutil` wants and ends; `build-app.sh` calls it.
+/// `Marie --iconset <folder.iconset>` draws the app icon in the sizes `iconutil` wants and ends; `build-app.sh` calls it.
 /// The icon is MARIE's mark on the 1024 grid of macOS: a square of 824 with its margin. Its colours do not follow the theme.
 /// Finder shows it, and so do menu bar managers in place of a menu bar symbol they have no picture of.
 enum AppIcon {

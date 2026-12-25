@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds "MARIE Helper.app" into macos/build/. Signed ad hoc: for the computer it was built on.
+# Builds "MARIE.app" into macos/build/. Signed ad hoc: for the computer it was built on.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here"
@@ -8,12 +8,12 @@ version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$here/../package.json" | he
 [ -n "$version" ] || { echo "No version in package.json." >&2; exit 1; }
 
 swift build -c release
-binary="$(swift build -c release --show-bin-path)/MarieHelper"
+binary="$(swift build -c release --show-bin-path)/Marie"
 
-app="$here/build/MARIE Helper.app"
+app="$here/build/MARIE.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$binary" "$app/Contents/MacOS/MarieHelper"
+cp "$binary" "$app/Contents/MacOS/Marie"
 
 # The icon is drawn by the program itself, so the repository holds no picture of it.
 iconset="$here/build/AppIcon.iconset"
@@ -29,11 +29,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>de</string>
-  <key>CFBundleExecutable</key><string>MarieHelper</string>
+  <key>CFBundleExecutable</key><string>Marie</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundleIdentifier</key><string>io.github.makerwolf.marie.helper</string>
+  <key>CFBundleIdentifier</key><string>io.github.makerwolf.marie</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>MARIE Helper</string>
+  <key>CFBundleName</key><string>MARIE</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>${version%%-*}</string>
@@ -42,7 +42,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>MARIE Helper fragt den Status Ihres MARIE-Servers ab.</string>
+  <string>MARIE fragt den Status Ihres MARIE-Servers ab.</string>
 </dict>
 </plist>
 PLIST

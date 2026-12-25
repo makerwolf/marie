@@ -1,5 +1,5 @@
 import AppKit
-import MarieHelperCore
+import MarieCore
 import SwiftUI
 
 /// The output windows, one per environment, and the settings window. While one of them is open (also minimized), the app stands in
@@ -10,17 +10,21 @@ final class WindowKeeper: NSObject, NSWindowDelegate {
     private var open: Set<NSWindow> = []
 
     func showOutput(_ environment: MarieEnvironment, model: AppModel) {
-        show("output-\(environment)", title: model.texts.outputTitle(environment), resizable: true) {
+        show("output-\(environment)", title: model.texts.outputTitle(model.title(environment)), resizable: true) {
             OutputView(model: model, environment: environment)
         }
     }
 
+    var willClose: () -> Void = {}
+
     func showSettings(model: AppModel) {
-        show("settings", title: model.texts.settingsTitle, resizable: false) { SettingsView(model: model) }
+        willClose = { [weak model] in model?.commitAddresses() }
+        show("settings", title: model.texts.settingsTitle, resizable: true) { SettingsView(model: model) }
     }
 
     private func show(_ key: String, title: String, resizable: Bool, content: () -> some View) {
         let window = windows[key] ?? make(key, title: title, resizable: resizable, content: content())
+        window.title = title
         windows[key] = window
         open.insert(window)
         // Before the activation: macOS shows the app's menu only for an app that is a regular one by then.
@@ -31,6 +35,9 @@ final class WindowKeeper: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
+        // Ends an edit, so what is in the field counts.
+        window.makeFirstResponder(nil)
+        willClose()
         open.remove(window)
         if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
     }
@@ -43,10 +50,12 @@ final class WindowKeeper: NSObject, NSWindowDelegate {
         window.styleMask = resizable ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.delegate = self
-        if resizable { window.setContentSize(NSSize(width: 760, height: 480)) }
+        if resizable {
+            window.setContentSize(key == "settings" ? NSSize(width: 560, height: 640) : NSSize(width: 760, height: 480))
+        }
         window.center()
         // Restores the place of the last time, if there is one.
-        window.setFrameAutosaveName("helper-\(key)")
+        window.setFrameAutosaveName("window-\(key)")
         return window
     }
 }

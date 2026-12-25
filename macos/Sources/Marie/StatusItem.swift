@@ -1,5 +1,5 @@
 import AppKit
-import MarieHelperCore
+import MarieCore
 import SwiftUI
 
 /// The symbol in the menu bar and the panel below it.
@@ -21,8 +21,9 @@ final class StatusItemController: NSObject {
             button.target = self
             button.action = #selector(pressed)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.setAccessibilityLabel("MARIE Helper")
-            // Menu bar managers know the symbol by this identifier: a change drops it out of the person's groups.
+            button.setAccessibilityLabel("MARIE")
+            // Menu bar managers know the symbol by this identifier, the name of the app's predecessor: a change drops it out
+            // of the person's groups.
             button.setAccessibilityIdentifier("MARIE Helper")
         }
         showState()
@@ -150,7 +151,7 @@ private final class MenuPanel: NSPanel {
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        title = "MARIE Helper"
+        title = "MARIE"
         contentView = host
         fit()
         // The panel grows and shrinks with a running or failed command; its upper edge stays.

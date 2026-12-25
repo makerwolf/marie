@@ -1,6 +1,6 @@
 import Foundation
 
-/// The texts of the helper: German first, English for everyone whose first language is not German.
+/// The texts of the app: German first, English for everyone whose first language is not German.
 public struct L10n: Sendable {
     public let german: Bool
 
@@ -49,7 +49,7 @@ public struct L10n: Sendable {
     public var settingsMenu: String { t("Einstellungen…", "Settings…") }
     public var settingsTitle: String { t("Einstellungen", "Settings") }
     public var quit: String { t("Beenden", "Quit") }
-    public var openPanel: String { t("MARIE Helper öffnen", "Open MARIE Helper") }
+    public var openPanel: String { t("MARIE öffnen", "Open MARIE") }
     public var editMenu: String { t("Bearbeiten", "Edit") }
     public var undo: String { t("Widerrufen", "Undo") }
     public var redo: String { t("Wiederholen", "Redo") }
@@ -84,8 +84,8 @@ public struct L10n: Sendable {
 
     // MARK: Confirmation
 
-    public func confirmTitle(_ action: MarieAction, in environment: MarieEnvironment) -> String {
-        "\(name(action, in: environment)): \(name(environment))?"
+    public func confirmTitle(_ action: MarieAction, in environment: MarieEnvironment, of installation: String) -> String {
+        "\(name(action, in: environment)): \(installation)?"
     }
 
     public func confirmText(_ action: MarieAction) -> String {
@@ -114,8 +114,8 @@ public struct L10n: Sendable {
 
     // MARK: Output window
 
-    public func outputTitle(_ environment: MarieEnvironment) -> String {
-        t("Ausgabe – \(name(environment))", "Output – \(name(environment))")
+    public func outputTitle(_ installation: String) -> String {
+        t("Ausgabe – \(installation)", "Output – \(installation)")
     }
     public var noOutput: String { t("Noch kein Befehl ausgeführt.", "No command run yet.") }
     public var stopFollowing: String { t("Stopp", "Stop") }
@@ -152,8 +152,8 @@ public struct L10n: Sendable {
     }
     public var serverStopped: String { t("Server gestoppt.", "Server stopped.") }
     public var startedElsewhere: String {
-        t("Hinweis: Der laufende Server wurde nicht vom Helper gestartet; seine Ausgabe steht nicht hier.",
-          "Note: the running server was not started by the helper; its output is not here.")
+        t("Hinweis: Der laufende Server wurde nicht von dieser App gestartet; seine Ausgabe steht nicht hier.",
+          "Note: the running server was not started by this app; its output is not here.")
     }
 
     // MARK: Settings
@@ -197,4 +197,45 @@ public struct L10n: Sendable {
         t("Adresse, unter der MARIE erreichbar ist (für den Status).",
           "Address MARIE is reachable at (for the status).")
     }
+
+    // MARK: Installations
+
+    public var noInstallation: String {
+        t("Noch keine Installation eingetragen.", "No installation entered yet.")
+    }
+    public var noAddress: String { t("keine Adresse", "no address") }
+    public var unnamed: String { t("Ohne Namen", "Unnamed") }
+    public var development: String { t("Entwicklung", "Development") }
+    public var installationsTitle: String { t("Installationen", "Installations") }
+    public var addInstallation: String { t("Installation hinzufügen", "Add installation") }
+    public var nameLabel: String { "Name" }
+    public var addressHelp: String {
+        t("Adresse, unter der MARIE erreichbar ist.", "Address MARIE is reachable at.")
+    }
+    public var markDevelopment: String { t("Als Entwicklung kennzeichnen", "Mark as development") }
+    public var standardLabel: String { t("Standard-Installation", "Standard installation") }
+    public var remove: String { t("Entfernen", "Remove") }
+    public var removeAsk: String { t("Entfernen…", "Remove…") }
+    public func removeTitle(_ name: String) -> String { t("„\(name)“ entfernen?", "Remove “\(name)”?") }
+    public var removeText: String {
+        t("Der Eintrag wird aus der App entfernt. MARIE selbst und seine Daten bleiben.",
+          "The entry is removed from the app. MARIE itself and its data stay.")
+    }
+    public var serverControl: String { t("Server-Steuerung", "Server control") }
+    public var serverControlHelp: String {
+        t("Starten, stoppen und aktualisieren von diesem Mac aus. Die Befehle laufen in einer Shell.",
+          "Start, stop and update from this Mac. The commands run in a shell.")
+    }
+    public var operationLabel: String { t("Wird betrieben als", "Operated as") }
+    public var notOperated: String { t("nicht von hier", "not from here") }
+    public var listUnreadable: String {
+        t("Die gespeicherte Liste der Installationen war nicht lesbar. Sie ist in den Einstellungen des Mac aufbewahrt.",
+          "The stored list of installations could not be read. It is kept in the preferences of the Mac.")
+    }
+    public var oldAppTitle: String { t("„MARIE Helper“ läuft noch", "“MARIE Helper” is still running") }
+    public var oldAppText: String {
+        t("MARIE ersetzt ihn. Sie können ihn beenden und löschen; seine Einstellungen wurden übernommen.",
+          "MARIE replaces it. You can quit and delete it; its settings were taken over.")
+    }
+    public var ok: String { "OK" }
 }

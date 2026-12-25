@@ -57,7 +57,7 @@ public enum ProcessRunner {
     public enum Output: Sendable {
         /// stdout and stderr arrive as events.
         case events
-        /// stdout and stderr are appended to the file itself, so the process survives the helper.
+        /// stdout and stderr are appended to the file itself, so the process survives the app.
         case appendTo(String)
     }
 

@@ -1,6 +1,8 @@
-# MARIE Helper
+# MARIE for the Mac
 
-A menu bar app for macOS (14 or newer) that operates three MARIE installations: the development server of the
+A menu bar app for macOS (14 or newer) that grows into the desktop app of [ADR-0072](../docs/adr/0072-desktop-app-for-macos.md).
+It keeps a list of MARIE installations (name, address, development mark, one of them the standard) and shows their state.
+With "Server-Steuerung" switched on in the settings it also operates up to three of them: the development server of the
 source folder, a production installation on this Mac (Docker, `deploy/marie`) and one on a server reached through
 SSH. For each: migrate, start, stop, restart, status and logs. German, or English when the Mac's first language is
 not German.
@@ -10,12 +12,16 @@ not German.
 ```bash
 cd macos
 swift test
-./build-app.sh      # -> macos/build/MARIE Helper.app
+./build-app.sh      # -> macos/build/MARIE.app
 ```
 
 The app is signed ad hoc: build it on the Mac that runs it. Move it to `/Applications` if it should stay.
 Then open "Einstellungen…" in its panel. The settings are stored in the preferences of the Mac, not in the
 repository.
+
+The app replaces "MARIE Helper": at its first start it reads that app's preferences once, without changing them, and
+enters its three installations with server control on. Quit and delete the old app by hand. A development server that the
+old app started counts as started elsewhere; its log stays in `~/Library/Logs/MARIE Helper`.
 
 ## What each action runs
 
@@ -41,27 +47,27 @@ Stop, restart, update and ship of a production installation ask first. "Status" 
 `GET <url>/api/health`, every 10 seconds.
 
 The development server is started detached and keeps running when the app quits. Its output is appended to
-`~/Library/Logs/MARIE Helper/dev-server.log`.
+`~/Library/Logs/MARIE/dev-server.log`.
 
 ## Look
 
-The panel uses MARIE's own colours (`packages/shared-ui/tokens.css`, copied into `Sources/MarieHelper/Theme.swift`), light and dark, and MARIE's mark
+The panel uses MARIE's own colours (`packages/shared-ui/tokens.css`, copied into `Sources/Marie/Theme.swift`), light and dark, and MARIE's mark
 (`packages/web/public/mark.svg`); the menu bar symbol is the mark without its square, with three dots under the M while a command runs.
-`MarieHelper --snapshot <folder>` writes pictures of the panel, the output window, the settings window and the menu bar symbol with invented states and ends; it runs
+`Marie --snapshot <folder>` writes pictures of the panel, the output window, the settings window and the menu bar symbol with invented states and ends; it runs
 nothing. After a change of the look:
 
 ```bash
-swift build && "$(swift build --show-bin-path)/MarieHelper" --snapshot /tmp/marie-helper
+swift build && "$(swift build --show-bin-path)/Marie" --snapshot /tmp/marie-app
 ```
 
-The app icon is the mark too. `build-app.sh` lets the program draw it (`MarieHelper --iconset <folder.iconset>`, `AppIcon.swift`), so no picture
+The app icon is the mark too. `build-app.sh` lets the program draw it (`Marie --iconset <folder.iconset>`, `AppIcon.swift`), so no picture
 lies in the repository. Menu bar managers such as Thaw show the app icon for a hidden symbol they have no picture of.
 
 ## The symbol in the menu bar
 
 A click opens the panel, a right click a short menu (open, settings, quit). The symbol is an `NSStatusItem` of its own (`StatusItem.swift`), not
 SwiftUI's `MenuBarExtra`: that one does nothing when it is pressed through the accessibility interface, which is how menu bar managers such as Thaw
-open a symbol they hide. While the symbol is hidden, the panel opens at the pointer. Its identifier "MARIE Helper" must not change: the managers
+open a symbol they hide. While the symbol is hidden, the panel opens at the pointer. Its identifier "MARIE Helper" (the old name) must not change: the managers
 sort it by that.
 
 While a window is open (settings, or the output of a command, also minimized) the app stands in the Dock too; the panel alone does not bring it

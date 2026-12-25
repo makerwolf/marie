@@ -1,5 +1,5 @@
 import AppKit
-import MarieHelperCore
+import MarieCore
 import SwiftUI
 
 struct OutputView: View {

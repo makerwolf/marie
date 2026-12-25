@@ -57,7 +57,7 @@ public enum PlanError: Error, Equatable, Sendable {
     case unavailableAction
 }
 
-extension HelperSettings {
+extension CommandSettings {
     /// Nil when the environment can be operated, else what is missing.
     public func problem(in environment: MarieEnvironment, fileManager: FileManager = .default) -> PlanError? {
         switch environment {

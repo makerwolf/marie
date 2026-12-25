@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "MarieHelper",
+    name: "Marie",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "MarieHelperCore"),
-        .executableTarget(name: "MarieHelper", dependencies: ["MarieHelperCore"]),
-        .testTarget(name: "MarieHelperCoreTests", dependencies: ["MarieHelperCore"]),
+        .target(name: "MarieCore"),
+        .executableTarget(name: "Marie", dependencies: ["MarieCore"]),
+        .testTarget(name: "MarieCoreTests", dependencies: ["MarieCore"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -5,7 +5,7 @@ public enum RunMode: Equatable, Sendable {
     case wait
     /// Runs until the person stops it (logs).
     case follow
-    /// Keeps running without the helper; its output is appended to a file.
+    /// Keeps running without the app; its output is appended to a file.
     case detached(logFile: String, pidFile: String)
 }
 
@@ -55,8 +55,8 @@ public enum Plans {
     }
 
     public static func plan(
-        for action: MarieAction, in environment: MarieEnvironment, settings: HelperSettings,
-        paths: HelperPaths = .standard, texts: L10n = L10n(), fileManager: FileManager = .default
+        for action: MarieAction, in environment: MarieEnvironment, settings: CommandSettings,
+        paths: AppPaths = .standard, texts: L10n = L10n(), fileManager: FileManager = .default
     ) throws(PlanError) -> CommandPlan {
         guard action.isAvailable(in: environment) else { throw .unavailableAction }
         if let problem = settings.problem(in: environment, fileManager: fileManager) { throw problem }
@@ -74,7 +74,7 @@ public enum Plans {
     // MARK: Development
 
     private static func development(
-        _ action: MarieAction, settings: HelperSettings, paths: HelperPaths, texts: L10n
+        _ action: MarieAction, settings: CommandSettings, paths: AppPaths, texts: L10n
     ) throws(PlanError) -> CommandPlan {
         let url = settings.urlString(for: .development)
         guard let port = Validation.port(of: url) else { throw .devURLInvalid }
@@ -212,19 +212,19 @@ public enum Plans {
         }
     }
 
-    private static func local(_ command: String, settings: HelperSettings) -> CommandPlan {
+    private static func local(_ command: String, settings: CommandSettings) -> CommandPlan {
         let dir = settings.effectiveDeployDir
         var environment: [String: String] = [:]
         let project = settings.prodProject.trimmingCharacters(in: .whitespacesAndNewlines)
         if !project.isEmpty { environment["MARIE_PROJECT"] = project }
-        let envFile = HelperSettings.expand(settings.prodEnvFile)
+        let envFile = CommandSettings.expand(settings.prodEnvFile)
         if !envFile.isEmpty { environment["MARIE_ENV_FILE"] = envFile }
         return CommandPlan(
             executable: "/bin/bash", arguments: [dir + "/marie", command], environment: environment,
             workingDirectory: dir, display: "marie \(command)")
     }
 
-    private static func remote(_ command: String, settings: HelperSettings) -> CommandPlan {
+    private static func remote(_ command: String, settings: CommandSettings) -> CommandPlan {
         let host = settings.trimmedRemoteHost
         let line = "\(settings.effectiveRemoteDir)/current/deploy/marie \(command)"
         return CommandPlan(
@@ -232,7 +232,7 @@ public enum Plans {
             display: "ssh \(host) \(line)")
     }
 
-    private static func ship(settings: HelperSettings, fileManager: FileManager) throws(PlanError) -> CommandPlan {
+    private static func ship(settings: CommandSettings, fileManager: FileManager) throws(PlanError) -> CommandPlan {
         let repo = settings.expandedRepoPath
         guard Validation.isRepository(repo, fileManager: fileManager) else { throw .repositoryMissing }
         let host = settings.trimmedRemoteHost

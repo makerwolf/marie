@@ -1,17 +1,17 @@
 import Foundation
 import Testing
 
-@testable import MarieHelperCore
+@testable import MarieCore
 
-/// A source folder with the files the helper looks for; nothing in it is ever run.
+/// A source folder with the files the app looks for; nothing in it is ever run.
 private struct Fixture {
     let repo: String
-    var settings = HelperSettings()
-    let paths = HelperPaths(logDirectory: "/tmp/logs dir")
+    var settings = CommandSettings()
+    let paths = AppPaths(logDirectory: "/tmp/logs dir")
     let german = L10n(preferredLanguages: ["de-AT"])
 
     init() throws {
-        repo = FileManager.default.temporaryDirectory.path + "/marie helper $(x) " + UUID().uuidString
+        repo = FileManager.default.temporaryDirectory.path + "/marie app $(x) " + UUID().uuidString
         let files = FileManager.default
         try files.createDirectory(atPath: repo + "/deploy", withIntermediateDirectories: true)
         for name in ["package.json", "deploy/marie", "deploy/compose.yaml"] {
@@ -97,14 +97,14 @@ private func script(_ plan: CommandPlan) -> String { plan.arguments.last ?? "" }
     @Test func thePortComesFromTheURL() throws {
         var fixture = try Fixture()
         defer { fixture.remove() }
-        fixture.settings.devURL = "http://localhost:4100"
+        fixture.settings.addresses[.development] = "http://localhost:4100"
         #expect(script(try fixture.plan(.stop, .development)).contains("-tiTCP:4100 "))
     }
 
     @Test func refusedWithoutSourceOrWithForeignURL() throws {
         var fixture = try Fixture()
         defer { fixture.remove() }
-        fixture.settings.devURL = "http://vm.example:3940"
+        fixture.settings.addresses[.development] = "http://vm.example:3940"
         #expect(throws: PlanError.devURLInvalid) { try fixture.plan(.stop, .development) }
         fixture.settings.repoPath = ""
         #expect(throws: PlanError.repositoryMissing) { try fixture.plan(.stop, .development) }
@@ -208,7 +208,7 @@ private func script(_ plan: CommandPlan) -> String { plan.arguments.last ?? "" }
     }
 }
 
-@Suite struct Rules {
+@Suite struct CommandRules {
     @Test func confirmationOnlyForProduction() {
         for environment in MarieEnvironment.allCases {
             let asking = MarieAction.allCases.filter { $0.needsConfirmation(in: environment) }
@@ -241,14 +241,14 @@ private func script(_ plan: CommandPlan) -> String { plan.arguments.last ?? "" }
     }
 
     @Test func settingsSurviveUserDefaults() throws {
-        let name = "marie-helper-test-" + UUID().uuidString
+        let name = "marie-test-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        #expect(HelperSettings.load(from: defaults) == HelperSettings())
-        var settings = HelperSettings()
+        #expect(CommandSettings.load(from: defaults) == CommandSettings())
+        var settings = CommandSettings()
         settings.repoPath = "/a"
-        settings.remoteURL = "https://b"
+        settings.remoteDir = "/srv/b"
         settings.save(to: defaults)
-        #expect(HelperSettings.load(from: defaults) == settings)
+        #expect(CommandSettings.load(from: defaults) == settings)
     }
 }

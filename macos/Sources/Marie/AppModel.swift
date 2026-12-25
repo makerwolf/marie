@@ -1,5 +1,5 @@
 import AppKit
-import MarieHelperCore
+import MarieCore
 import Observation
 import SwiftUI
 
@@ -21,12 +21,13 @@ final class AppModel {
     static let shared = AppModel()
 
     let texts = L10n()
-    let paths = HelperPaths.standard
-    var settings = HelperSettings.load(from: .standard) {
-        // The health loop picks a change up; asking at once would send requests to half-typed addresses.
+    let paths = AppPaths.standard
+    var settings: AppSettings {
         didSet { if !isSample { settings.save(to: .standard) } }
     }
-    private(set) var health: [MarieEnvironment: HealthState] = [:]
+    /// Addresses being typed; they count once the field is left.
+    var addressDrafts: [UUID: String] = [:]
+    private(set) var health: [UUID: HealthState] = [:]
     private(set) var runs: [MarieEnvironment: CommandRun] = [:]
     /// The panel lies above every window and alert, so it gives way to them.
     @ObservationIgnored var closePanel: () -> Void = {}
@@ -35,7 +36,7 @@ final class AppModel {
     @ObservationIgnored private var processes: [MarieEnvironment: RunningProcess] = [:]
 
     /// A model with a given state and nothing running, for the pictures of `--snapshot`.
-    init(settings: HelperSettings, health: [MarieEnvironment: HealthState], runs: [MarieEnvironment: CommandRun]) {
+    init(settings: AppSettings, health: [UUID: HealthState], runs: [MarieEnvironment: CommandRun]) {
         self.settings = settings
         self.health = health
         self.runs = runs
@@ -45,6 +46,8 @@ final class AppModel {
     @ObservationIgnored private var isSample = false
 
     private init() {
+        Takeover.run(into: .standard)
+        settings = AppSettings.load(from: .standard)
         Task { [weak self] in
             while let self {
                 self.refreshHealth()
@@ -61,21 +64,78 @@ final class AppModel {
     }
 
     var anyBusy: Bool { MarieEnvironment.allCases.contains(where: isBusy) }
+    var anyRunning: Bool { runs.values.contains(where: \.isRunning) }
 
     func refreshHealth() {
         guard !isSample else { return }
-        for environment in MarieEnvironment.allCases {
-            let url = settings.urlString(for: environment)
-            guard settings.problem(in: environment) == nil, !url.isEmpty else {
-                health[environment] = .unknown
+        for installation in settings.installations {
+            let id = installation.id
+            let url = address(of: installation)
+            guard !url.isEmpty else {
+                health[id] = .unknown
                 continue
             }
             Task {
                 let state = await HealthCheck.check(url)
                 // The settings may have changed while the request was under way.
-                if url == settings.urlString(for: environment) { health[environment] = state }
+                if let current = settings[id], url == address(of: current) { health[id] = state }
             }
         }
+    }
+
+    // MARK: Installations
+
+    func address(of installation: Installation) -> String {
+        CommandSettings.effectiveAddress(installation.address, operation: installation.operation)
+    }
+
+    func health(of installation: Installation) -> HealthState { health[installation.id] ?? .unknown }
+
+    func health(of environment: MarieEnvironment) -> HealthState {
+        settings.installation(for: environment).map(health(of:)) ?? .unknown
+    }
+
+    func title(_ installation: Installation) -> String {
+        if !installation.name.isEmpty { return installation.name }
+        return installation.address.isEmpty ? texts.unnamed : installation.address
+    }
+
+    func title(_ environment: MarieEnvironment) -> String {
+        settings.installation(for: environment).map(title) ?? texts.name(environment)
+    }
+
+    func addInstallation() {
+        settings.append(Installation())
+    }
+
+    func commitAddresses() {
+        for (id, typed) in addressDrafts { commitAddress(typed, of: id) }
+    }
+
+    func commitAddress(_ typed: String, of id: UUID) {
+        addressDrafts[id] = nil
+        guard var installation = settings[id] else { return }
+        let address = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard address != installation.address else { return }
+        installation.setAddress(address)
+        settings[id] = installation
+        health[id] = .unknown
+        refreshHealth()
+    }
+
+    func confirmRemoval(of id: UUID) {
+        guard let installation = settings[id] else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = texts.removeTitle(title(installation))
+        alert.informativeText = texts.removeText
+        alert.addButton(withTitle: texts.remove)
+        alert.addButton(withTitle: texts.cancel)
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if let operation = installation.operation { stopRun(operation) }
+        addressDrafts[id] = nil
+        settings[id] = nil
     }
 
     // MARK: Windows
@@ -90,9 +150,9 @@ final class AppModel {
         windows.showSettings(model: self)
     }
 
-    func openInBrowser(_ environment: MarieEnvironment) {
+    func openInBrowser(_ installation: Installation) {
         closePanel()
-        if let url = Validation.webURL(settings.urlString(for: environment)) { NSWorkspace.shared.open(url) }
+        if let url = Validation.webURL(address(of: installation)) { NSWorkspace.shared.open(url) }
     }
 
     // MARK: Commands
@@ -105,7 +165,7 @@ final class AppModel {
 
         let plan: CommandPlan
         do {
-            plan = try Plans.plan(for: action, in: environment, settings: settings, paths: paths, texts: texts)
+            plan = try Plans.plan(for: action, in: environment, settings: settings.commands, paths: paths, texts: texts)
         } catch {
             refreshHealth()
             return
@@ -137,7 +197,7 @@ final class AppModel {
         closePanel()
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = texts.confirmTitle(action, in: environment)
+        alert.messageText = texts.confirmTitle(action, in: environment, of: title(environment))
         alert.informativeText = texts.confirmText(action)
         alert.addButton(withTitle: texts.name(action, in: environment))
         alert.addButton(withTitle: texts.cancel)
@@ -218,7 +278,7 @@ final class AppModel {
         if !files.fileExists(atPath: logFile) { files.createFile(atPath: logFile, contents: nil) }
         let handle = FileHandle(forWritingAtPath: logFile)
         let offset = try handle?.seekToEnd() ?? 0
-        try handle?.write(contentsOf: Data("=== MARIE Helper: \(Date().ISO8601Format()) ===\n".utf8))
+        try handle?.write(contentsOf: Data("=== MARIE: \(Date().ISO8601Format()) ===\n".utf8))
         try handle?.close()
 
         let (process, _) = try ProcessRunner.start(
@@ -228,7 +288,7 @@ final class AppModel {
         try String(process.pid).write(toFile: pidFile, atomically: true, encoding: .utf8)
         _ = update(id, environment) { $0.buffer.appendLine(texts.serverComingUp) }
 
-        let url = settings.urlString(for: environment)
+        let url = settings.commands.urlString(for: environment)
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline {
             if runs[environment]?.id != id || runs[environment]?.cancelled == true { return -1 }

@@ -1,8 +1,8 @@
 import AppKit
-import MarieHelperCore
+import MarieCore
 import SwiftUI
 
-/// `MarieHelper --snapshot <folder>` writes pictures of the panel with invented states, light and dark, and ends.
+/// `Marie --snapshot <folder>` writes pictures of the panel with invented states, light and dark, and ends.
 /// It is how the look is checked without clicking through the menu bar; nothing is run and nothing is asked.
 @MainActor
 enum Snapshot {
@@ -10,24 +10,50 @@ enum Snapshot {
         _ = NSApplication.shared
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
 
-        var settings = HelperSettings.load(from: UserDefaults(suiteName: "io.github.makerwolf.marie.helper") ?? .standard)
-        settings.remoteHost = "root@marie.example"
-        settings.remoteURL = "https://marie.example"
-        var failed = CommandRun(action: .migrate, follows: false, title: L10n().name(.migrate, in: .development))
+        // Invented settings only: the person's are not read. The source folder is an empty stand-in that makes the cards
+        // count as set up.
+        let fixture = FileManager.default.temporaryDirectory.path + "/marie-snapshot-" + UUID().uuidString
+        try? FileManager.default.createDirectory(atPath: fixture + "/deploy", withIntermediateDirectories: true)
+        for name in ["package.json", "deploy/marie", "deploy/compose.yaml"] {
+            FileManager.default.createFile(atPath: fixture + "/" + name, contents: Data())
+        }
+        defer { try? FileManager.default.removeItem(atPath: fixture) }
+
+        let texts = L10n()
+        var settings = AppSettings()
+        settings.serverControl = true
+        settings.fields.repoPath = fixture
+        settings.fields.remoteHost = "root@marie.example"
+        for (environment, address) in [
+            (MarieEnvironment.development, CommandSettings.defaultDevURL), (.localProduction, CommandSettings.defaultProdURL),
+            (.remoteProduction, "https://marie.example"),
+        ] {
+            settings.append(Installation(
+                name: texts.name(environment), address: address, operation: environment,
+                isDevelopment: environment == .development))
+        }
+        func health(_ states: [HealthState], _ settings: AppSettings) -> [UUID: HealthState] {
+            Dictionary(uniqueKeysWithValues: zip(settings.installations.map(\.id), states))
+        }
+        var failed = CommandRun(action: .migrate, follows: false, title: texts.name(.migrate, in: .development))
         failed.isRunning = false
         failed.exitCode = 1
-        let working = CommandRun(action: .ship, follows: false, title: L10n().name(.ship, in: .remoteProduction))
+        let working = CommandRun(action: .ship, follows: false, title: texts.name(.ship, in: .remoteProduction))
 
-        var empty = HelperSettings()
-        empty.repoPath = "/nowhere"
+        var unset = settings
+        unset.fields = CommandSettings()
+        var plain = AppSettings()
+        plain.append(Installation(name: "Büro", address: "https://marie.example"))
+        plain.append(Installation(name: "Test", address: "http://127.0.0.1:3940", isDevelopment: true))
+        plain.append(Installation(name: "Neu"))
         let states: [(String, AppModel)] = [
-            ("calm", AppModel(
-                settings: settings, health: [.development: .running, .localProduction: .stopped, .remoteProduction: .running],
-                runs: [:])),
+            ("calm", AppModel(settings: settings, health: health([.running, .stopped, .running], settings), runs: [:])),
             ("busy", AppModel(
-                settings: settings, health: [.development: .stopped, .localProduction: .stopped, .remoteProduction: .running],
+                settings: settings, health: health([.stopped, .stopped, .running], settings),
                 runs: [.development: failed, .remoteProduction: working])),
-            ("empty", AppModel(settings: empty, health: [:], runs: [:])),
+            ("unset", AppModel(settings: unset, health: [:], runs: [:])),
+            ("plain", AppModel(settings: plain, health: health([.running, .stopped], plain), runs: [:])),
+            ("empty", AppModel(settings: AppSettings(), health: [:], runs: [:])),
         ]
         var done = CommandRun(action: .status, follows: false, title: "Status")
         done.buffer.appendLine("$ status")
@@ -44,7 +70,10 @@ enum Snapshot {
                 appearance: appearance, to: "\(folder)/output-\(scheme).png")
         }
         for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            save(SettingsView(model: output), appearance: appearance, to: "\(folder)/settings-\(scheme).png")
+            save(SettingsContent(model: output), appearance: appearance, to: "\(folder)/settings-\(scheme).png")
+            for (name, model) in states where name == "plain" || name == "empty" {
+                save(SettingsContent(model: model), appearance: appearance, to: "\(folder)/settings-\(name)-\(scheme).png")
+            }
             // The menu bar symbol, eight times its size, idle and busy, on a bar of the scheme.
             let icons = HStack(spacing: 24) {
                 Image(nsImage: MenuBarIcon.image(busy: false, height: 144)).renderingMode(.template)

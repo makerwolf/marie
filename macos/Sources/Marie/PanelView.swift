@@ -1,20 +1,38 @@
 import AppKit
-import MarieHelperCore
+import MarieCore
 import SwiftUI
 
 struct PanelView: View {
     let model: AppModel
 
     var body: some View {
+        let operated = model.settings.serverControl ? model.settings.installations.filter { $0.operation != nil } : []
+        let others = model.settings.installations.filter { installation in !operated.contains { $0.id == installation.id } }
         VStack(alignment: .leading, spacing: 8) {
             header
-            ForEach(MarieEnvironment.allCases, id: \.self) { environment in
-                EnvironmentCard(model: model, environment: environment)
+            ForEach(operated) { installation in
+                if let environment = installation.operation {
+                    EnvironmentCard(model: model, installation: installation, environment: environment)
+                }
             }
+            ForEach(others) { InstallationRow(model: model, installation: $0) }
+            if model.settings.installations.isEmpty { empty }
         }
         .padding(12)
         .frame(width: 348)
         .background(Theme.bg)
+    }
+
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(model.texts.noInstallation)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(model.texts.openSettings) { model.showSettings() }
+                .buttonStyle(PanelButtonStyle(kind: .prominent))
+        }
+        .panelCard()
     }
 
     private var header: some View {
@@ -38,26 +56,104 @@ struct PanelView: View {
     }
 }
 
+extension View {
+    fileprivate func panelCard() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.line))
+    }
+}
+
+/// An installation's name, marked if it is the development, and its address as a link.
+private struct InstallationHeading: View {
+    let model: AppModel
+    let installation: Installation
+    var showsAddress = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(model.title(installation))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                if installation.isDevelopment && model.title(installation) != model.texts.development {
+                    Text(model.texts.development)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Theme.warn)
+                        .padding(.horizontal, 5)
+                        .background(Theme.warnSoft, in: Capsule())
+                }
+            }
+            if showsAddress, let address { addressLink(address) }
+        }
+    }
+
+    /// Host and port, without the scheme.
+    private var address: String? {
+        guard let parsed = Validation.webURL(model.address(of: installation)), let host = parsed.host() else { return nil }
+        return parsed.port.map { "\(host):\($0)" } ?? host
+    }
+
+    private func addressLink(_ address: String) -> some View {
+        Button { model.openInBrowser(installation) } label: {
+            HStack(spacing: 3) {
+                Text(address).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .semibold))
+            }
+            .foregroundStyle(Theme.muted)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(model.texts.openInBrowser)
+        .accessibilityLabel("\(model.texts.openInBrowser), \(model.title(installation))")
+    }
+}
+
+private func healthPill(_ health: HealthState, _ texts: L10n) -> StatusPill {
+    switch health {
+    case .running: StatusPill(kind: .running, word: texts.running)
+    case .stopped: StatusPill(kind: .stopped, word: texts.stopped)
+    case .unknown: StatusPill(kind: .idle, word: texts.unknown)
+    }
+}
+
+/// An installation without server control: name, state and address.
+private struct InstallationRow: View {
+    let model: AppModel
+    let installation: Installation
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            InstallationHeading(model: model, installation: installation)
+            Spacer()
+            if Validation.webURL(model.address(of: installation)) == nil {
+                StatusPill(kind: .idle, word: model.texts.noAddress)
+            } else {
+                healthPill(model.health(of: installation), model.texts)
+            }
+        }
+        .panelCard()
+    }
+}
+
 private struct EnvironmentCard: View {
     let model: AppModel
+    let installation: Installation
     let environment: MarieEnvironment
 
     private var texts: L10n { model.texts }
-    private var url: String { model.settings.urlString(for: environment) }
-    private var health: HealthState { model.health[environment] ?? .unknown }
+    private var url: String { model.address(of: installation) }
+    private var health: HealthState { model.health(of: installation) }
 
     var body: some View {
-        let problem = model.settings.problem(in: environment)
+        let problem = model.settings.commands.problem(in: environment)
         let busy = model.isBusy(environment)
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(texts.name(environment))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                    if problem == nil, let address { addressLink(address) }
-                }
+                InstallationHeading(model: model, installation: installation, showsAddress: problem == nil)
                 Spacer()
                 status(problem: problem, busy: busy)
             }
@@ -76,39 +172,13 @@ private struct EnvironmentCard: View {
                 progress(busy: busy)
             }
         }
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.line))
-    }
-
-    /// Host and port, without the scheme.
-    private var address: String? {
-        guard let parsed = Validation.webURL(url), let host = parsed.host() else { return nil }
-        return parsed.port.map { "\(host):\($0)" } ?? host
-    }
-
-    private func addressLink(_ address: String) -> some View {
-        Button { model.openInBrowser(environment) } label: {
-            HStack(spacing: 3) {
-                Text(address).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .semibold))
-            }
-            .foregroundStyle(Theme.muted)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(texts.openInBrowser)
-        .accessibilityLabel("\(texts.openInBrowser), \(texts.name(environment))")
+        .panelCard()
     }
 
     private func status(problem: PlanError?, busy: Bool) -> StatusPill {
         if busy { return StatusPill(kind: .working, word: texts.busy) }
         if problem != nil { return StatusPill(kind: .idle, word: texts.notConfigured) }
-        switch health {
-        case .running: return StatusPill(kind: .running, word: texts.running)
-        case .stopped: return StatusPill(kind: .stopped, word: texts.stopped)
-        case .unknown: return StatusPill(kind: .idle, word: texts.unknown)
-        }
+        return healthPill(health, texts)
     }
 
     // MARK: Actions
@@ -131,7 +201,7 @@ private struct EnvironmentCard: View {
             Spacer(minLength: 4)
             if environment == .remoteProduction {
                 textButton(.ship, kind: .prominent)
-                    .disabled(!Validation.isRepository(model.settings.expandedRepoPath))
+                    .disabled(!Validation.isRepository(model.settings.commands.expandedRepoPath))
             }
             moreMenu
         }
@@ -144,7 +214,7 @@ private struct EnvironmentCard: View {
         }
         .buttonStyle(PanelButtonStyle(square: true))
         .help(name)
-        .accessibilityLabel("\(name), \(texts.name(environment))")
+        .accessibilityLabel("\(name), \(model.title(installation))")
     }
 
     private func textButton(
@@ -163,7 +233,7 @@ private struct EnvironmentCard: View {
                 Button(texts.name(action, in: environment)) { model.perform(action, in: environment) }
             }
             Divider()
-            Button(texts.openInBrowser) { model.openInBrowser(environment) }
+            Button(texts.openInBrowser) { model.openInBrowser(installation) }
                 .disabled(Validation.webURL(url) == nil)
             Button(texts.showOutput) { model.showOutput(environment) }
         } label: {
@@ -176,7 +246,7 @@ private struct EnvironmentCard: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(texts.more)
-        .accessibilityLabel("\(texts.more), \(texts.name(environment))")
+        .accessibilityLabel("\(texts.more), \(model.title(installation))")
     }
 
     // MARK: Running and failed commands

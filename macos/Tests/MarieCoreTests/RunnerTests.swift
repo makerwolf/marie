@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import MarieHelperCore
+@testable import MarieCore
 
 @Suite struct Buffer {
     @Test func keepsTheLastLines() {
@@ -65,7 +65,7 @@ import Testing
     }
 
     @Test func appendsToAFile() async throws {
-        let path = FileManager.default.temporaryDirectory.path + "/helper-" + UUID().uuidString
+        let path = FileManager.default.temporaryDirectory.path + "/marie-" + UUID().uuidString
         defer { try? FileManager.default.removeItem(atPath: path) }
         for word in ["one", "two"] {
             let (_, events) = try ProcessRunner.start(

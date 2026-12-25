@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// MARIE's own colours (packages/shared-ui/tokens.css), light and dark, so the helper looks like the web app.
+/// MARIE's own colours (packages/shared-ui/tokens.css), light and dark, so the app looks like the web app.
 enum Theme {
     static let bg = color(0xfbfaf8, 0x141311)
     static let surface = color(0xffffff, 0x1c1b19)

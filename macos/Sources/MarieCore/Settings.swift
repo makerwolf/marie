@@ -1,30 +1,29 @@
 import Foundation
 
-public struct HelperSettings: Equatable, Sendable {
+/// What the commands of the server control are built from.
+public struct CommandSettings: Equatable, Sendable {
     public static let defaultDevURL = "http://127.0.0.1:3940"
     public static let defaultProdURL = "http://localhost:3950"
     public static let defaultRemoteDir = "/opt/marie"
 
     public var repoPath = ""
-    public var devURL = defaultDevURL
     public var prodDeployDir = ""
-    public var prodURL = defaultProdURL
     public var prodProject = ""
     public var prodEnvFile = ""
     public var remoteHost = ""
     public var remoteDir = defaultRemoteDir
-    public var remoteURL = ""
+    /// The addresses of the operated installations; `AppSettings` fills them in, they are not stored here.
+    public var addresses: [MarieEnvironment: String] = [:]
 
     public init() {}
 
-    private static let keys: [(String, WritableKeyPath<HelperSettings, String> & Sendable)] = [
-        ("repoPath", \.repoPath), ("devURL", \.devURL), ("prodDeployDir", \.prodDeployDir),
-        ("prodURL", \.prodURL), ("prodProject", \.prodProject), ("prodEnvFile", \.prodEnvFile),
-        ("remoteHost", \.remoteHost), ("remoteDir", \.remoteDir), ("remoteURL", \.remoteURL),
+    private static let keys: [(String, WritableKeyPath<CommandSettings, String> & Sendable)] = [
+        ("repoPath", \.repoPath), ("prodDeployDir", \.prodDeployDir), ("prodProject", \.prodProject),
+        ("prodEnvFile", \.prodEnvFile), ("remoteHost", \.remoteHost), ("remoteDir", \.remoteDir),
     ]
 
-    public static func load(from defaults: UserDefaults) -> HelperSettings {
-        var settings = HelperSettings()
+    public static func load(from defaults: UserDefaults) -> CommandSettings {
+        var settings = CommandSettings()
         for (key, path) in keys {
             if let value = defaults.string(forKey: key) { settings[keyPath: path] = value }
         }
@@ -51,27 +50,32 @@ public struct HelperSettings: Equatable, Sendable {
     }
 
     public func urlString(for environment: MarieEnvironment) -> String {
-        let value: String
-        switch environment {
-        case .development: value = devURL.isEmpty ? Self.defaultDevURL : devURL
-        case .localProduction: value = prodURL.isEmpty ? Self.defaultProdURL : prodURL
-        case .remoteProduction: value = remoteURL
+        Self.effectiveAddress(addresses[environment] ?? "", operation: environment)
+    }
+
+    /// The development server and the local installation have an address even when none was typed.
+    public static func effectiveAddress(_ address: String, operation: MarieEnvironment?) -> String {
+        let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed.isEmpty else { return typed }
+        switch operation {
+        case .development: return defaultDevURL
+        case .localProduction: return defaultProdURL
+        case .remoteProduction, nil: return ""
         }
-        return value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
-/// Where the helper keeps the development server's log.
-public struct HelperPaths: Equatable, Sendable {
+/// Where the app keeps the development server's log.
+public struct AppPaths: Equatable, Sendable {
     public var logDirectory: String
 
     public init(logDirectory: String) { self.logDirectory = logDirectory }
 
-    public static var standard: HelperPaths {
-        HelperPaths(logDirectory: NSHomeDirectory() + "/Library/Logs/MARIE Helper")
+    public static var standard: AppPaths {
+        AppPaths(logDirectory: NSHomeDirectory() + "/Library/Logs/MARIE")
     }
 
     public var devServerLog: String { logDirectory + "/dev-server.log" }
-    /// Holds the process group of the server the helper started last.
+    /// Holds the process group of the server the app started last.
     public var devServerPid: String { logDirectory + "/dev-server.pid" }
 }

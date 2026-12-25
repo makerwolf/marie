@@ -1,5 +1,5 @@
 import AppKit
-import MarieHelperCore
+import MarieCore
 import SwiftUI
 
 @MainActor
@@ -12,10 +12,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let statusItem = StatusItemController(model: model)
         model.closePanel = { [weak statusItem] in statusItem?.closePanel() }
         self.statusItem = statusItem
+        noticeOldApp(model)
+    }
+
+    /// Its symbol would stand beside this one. It is not touched: it may be running a command.
+    private func noticeOldApp(_ model: AppModel) {
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: Takeover.oldDomain).isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = model.texts.oldAppTitle
+        alert.informativeText = model.texts.oldAppText
+        alert.addButton(withTitle: model.texts.ok)
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let model = AppModel.shared
+        NSApp.windows.forEach { $0.makeFirstResponder(nil) }
+        model.commitAddresses()
         if model.anyBusy {
             model.closePanel()
             let alert = NSAlert()
