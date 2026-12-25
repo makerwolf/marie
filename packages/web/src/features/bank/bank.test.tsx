@@ -447,6 +447,46 @@ describe('the Bank screen', () => {
     expect(document.querySelector('main b')).toBeNull();
   });
 
+  describe('entered through a link that names a transaction', () => {
+    const list = (rows: readonly unknown[], nextAfterId: string | null = null) => ok({ transactions: rows, nextAfterId, accounts: [SUMMARY] });
+    const arrive = (state: string, handler: (body: Record<string, unknown>) => ReturnType<typeof ok>) =>
+      mockApi(
+        bankRoutes({
+          'POST /api/commands/bank_transaction.list': (call: { body: unknown }) => handler(call.body as Record<string, unknown>),
+          'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ id: 'tx-9', state }) }),
+          'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [] }),
+          'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+          'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        }),
+      );
+    const marked = () => waitFor(() => expect(document.querySelector('[data-bank-row][data-tx-id="tx-9"]')).toHaveAttribute('aria-current'));
+    const listed = (api: ReturnType<typeof mockApi>) => api.callsTo('POST /api/commands/bank_transaction.list').map((call) => call.body as Record<string, unknown>);
+
+    it('shows the state the transaction is in, and marks its row', async () => {
+      const api = arrive('drafted', (body) => list(body['state'] === 'drafted' ? [transaction({ id: 'tx-9', state: 'drafted' })] : [transaction()]));
+      renderApp('/bank?tx=tx-9');
+      await marked();
+      expect(screen.getByLabelText('Stand')).toHaveValue('drafted');
+      // The list of the open ones was never asked for by the list itself.
+      expect(listed(api).filter((body) => body['limit'] === 200).map((body) => body['state'])).toEqual(['drafted']);
+    });
+
+    it('reads on until the row is there', async () => {
+      const api = arrive('open', (body) => (body['afterId'] === 'tx-1' ? list([transaction({ id: 'tx-9' })]) : list([transaction()], 'tx-1')));
+      renderApp('/bank?tx=tx-9');
+      await marked();
+      expect(listed(api).some((body) => body['afterId'] === 'tx-1')).toBe(true);
+    });
+
+    it('keeps a state the address names', async () => {
+      const api = arrive('drafted', () => list([transaction({ id: 'tx-9', state: 'drafted' })]));
+      renderApp('/bank?tx=tx-9&state=all');
+      await marked();
+      expect(screen.getByLabelText('Stand')).toHaveValue('all');
+      expect(listed(api).some((body) => body['state'] === 'drafted')).toBe(false);
+    });
+  });
+
   it('makes the transaction a page of its own on a narrow screen', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
     mockApi(

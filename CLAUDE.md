@@ -1774,7 +1774,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   opens a field for a word to the agent, which reads it with `approval.status` (a tool of the MCP server, not a command). A new command with a reason
   field of its own names it in `approvalReasonField` and in `REASON_FIELDS` of `features/approvals/model.ts`. No approval of several at once (the
   owner, 2026-12-25). Never used by a real agent; the cards of an invoice, an archived invoice, a foreign currency and a reversal have no
-  test; `receipt.book_owed_tax` shows no receipt; the sentences were not read by the owner.
+  test; `receipt.book_owed_tax` shows no receipt; the sentences were not read by the owner. Since the same day the movement folds out behind the
+  button "Kontobewegung" (web only) with a link to the bank list.
+
+- A link to a bank movement marks it in the list (built 2026-12-25, web only, no migration, `useArrival.ts`): entered with `tx` and without
+  `state`, the page takes the state (and account) of the movement, reads the list on (200 per page, at most 10 pages) and scrolls to the row. The mark
+  of the open row had never shown: the router writes `aria-current="page"` over the "true" the style asked for, so style a `Link` by the attribute,
+  not its value. A reload while working through the open ones changes the list to the state of the open movement; other filters in the address can
+  still hide the row; reading on is tested in a component test only. The panel calls the text "Buchungstext der Bank", search and reasons still
+  say "Verwendungszweck". YAXI's `additionalInformation` is not read (camt's `AddtlNtryInf` is, where there is no other text), so a fetched
+  movement could lack a text the bank sent there; not checked with real data.
 
 - Explanations behind an "i" (built 2026-12-23, web only, no migration, `ui/FieldHead.tsx`, prop `info` of `Field`, `TextField` and `DateField`):
   on the receipt review the help of a field and the reason of its mark stand behind an "i", the mark at the right edge of the label's row; since the
@@ -1990,6 +1999,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the model); the chat of the desktop app has no way in; the handbook sentences were not read by the owner.
 
 ## Waiting for the owner
+
+- Bank movement on an approval (2026-12-25): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On
+  "Freigaben" press "Kontobewegung", then "In der Bankliste öffnen": the row should be marked on the left and the text of the bank stand first on
+  the right. If the panel says that no text is stored while the bank's own app shows one, say so.
 
 - Approvals (2026-12-25): `pnpm db:migrate` (migration 0120), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Open "Freigaben": the bookings that wait already show movement, receipt and what is missing, but no reason.

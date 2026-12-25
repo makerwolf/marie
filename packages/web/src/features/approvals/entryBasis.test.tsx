@@ -51,13 +51,28 @@ const basis = async (): Promise<HTMLElement> => screen.findByTestId('entry-basis
 const fileCalls = (api: ReturnType<typeof mockApi>) => api.calls.filter((call) => call.path.startsWith('/api/files/'));
 
 describe('what a posting that waits for approval rests on', () => {
-  it('shows the movement with the whole bank text and the receipt with its lines, above the entry, and no notice', async () => {
-    mockApi(routes(DRAFT));
+  it('folds out the movement with the whole bank text, shows the receipt with its lines, above the entry, and no notice', async () => {
+    const full = { ...movement(), valueDate: '2026-03-17', endToEndId: 'E2E-77', bankReference: 'BR-99', details: [] };
+    const api = mockApi(routes(DRAFT, { 'POST /api/commands/bank_transaction.get': () => ok({ transaction: full }) }));
+    const user = userEvent.setup();
     renderApp('/approvals');
     const block = await basis();
     const bankPart = await within(block).findByTestId('basis-movement');
-    for (const text of ['Geschäftskonto', '16.03.2026', 'Büroladen Muster', 'AT483200000012345864', 'SPESEN LAUT AUSHANG']) expect(bankPart).toHaveTextContent(text);
-    expect(within(bankPart).getByRole('link', { name: 'Kontobewegung in neuem Tab öffnen' })).toHaveAttribute('href', '/bank?account=ba-1&tx=tx-1');
+    // closed: the button and one line that says which movement it is
+    const toggle = within(bankPart).getByRole('button', { name: 'Kontobewegung' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAccessibleDescription(/16\.03\.2026 · -120,00\s€ · Büroladen Muster/);
+    expect(within(bankPart).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(bankPart).getByText(/SPESEN LAUT AUSHANG/)).not.toBeVisible();
+    expect(api.calls.filter((call) => call.path.endsWith('/bank_transaction.get'))).toHaveLength(0);
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(bankPart).getByText(/SPESEN LAUT AUSHANG/)).toBeVisible();
+    expect(await within(bankPart).findByText('E2E-77')).toBeVisible();
+    for (const text of ['Buchungstext der Bank', 'Geschäftskonto', '16.03.2026', '17.03.2026', 'Büroladen Muster', 'AT483200000012345864', 'BR-99']) expect(bankPart).toHaveTextContent(text);
+    const link = within(bankPart).getByRole('link', { name: 'In der Bankliste öffnen (neuer Tab)' });
+    expect(link).toHaveAttribute('href', '/bank?account=ba-1&tx=tx-1');
+    expect(link).toHaveAttribute('target', '_blank');
     const document = within(block).getByTestId('basis-document');
     expect(await within(document).findByText('Ordner und Papier')).toBeInTheDocument();
     expect(document).toHaveTextContent('ER-88');
@@ -65,6 +80,17 @@ describe('what a posting that waits for approval rests on', () => {
     expect(within(document).getByRole('link', { name: 'Beleg in neuem Tab öffnen' })).toHaveAttribute('target', '_blank');
     expect(within(block).queryAllByRole('note')).toHaveLength(0);
     expect(block.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says that no text of the bank is stored, and keeps what is known when the rest cannot be read', async () => {
+    mockApi(routes(DRAFT, { 'POST /api/commands/journal.documents': () => ok(documents({ bankTransactions: [movement({ remittance: null })] })), 'POST /api/commands/bank_transaction.get': () => fail(500, 'internal', 'Boom.') }));
+    const user = userEvent.setup();
+    renderApp('/approvals');
+    await user.click(await screen.findByRole('button', { name: 'Kontobewegung' }));
+    const bankPart = screen.getByTestId('basis-movement');
+    expect(within(bankPart).getByText('Zu dieser Bewegung ist kein Text der Bank gespeichert.')).toBeVisible();
+    expect(await within(bankPart).findByRole('alert')).toBeInTheDocument();
+    expect(within(bankPart).getByRole('link')).toBeVisible();
   });
 
   it('asks for the file only after the click, and a letter typed in the opened file decides nothing', async () => {

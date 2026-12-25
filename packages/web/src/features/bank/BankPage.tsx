@@ -19,6 +19,7 @@ import { TaxAccountTransferButton } from './TaxAccountTransfer';
 import { TransactionDetail } from './TransactionDetail';
 import { TransactionList } from './TransactionList';
 import { useRowAnchor } from './rowAnchor';
+import { useArrival } from './useArrival';
 import styles from './Bank.module.css';
 
 export interface BankSearch extends ListFilterSearch {
@@ -162,6 +163,8 @@ export function BankPage({ search }: { search: BankSearch }) {
     },
     [navigate],
   );
+  const applyArrival = useCallback((patch: { state?: TxFilter; account?: string }) => update(patch, { replace: true }), [update]);
+  const { resolving, arrivedWith } = useArrival(search, shownAccountId, applyArrival);
 
   const start = useCallback(
     (files: readonly File[]): void => {
@@ -431,24 +434,31 @@ export function BankPage({ search }: { search: BankSearch }) {
             }} />
           ) : (
             <div className={showPanel ? styles['split'] : undefined}>
-              <TransactionList
-                bankAccountId={account.id}
-                filter={filter}
-                search={search.q ?? ''}
-                filters={parseListFilters({ ...search }, BANK_FILTER_OPTIONS)}
-                currency={account.currency}
-                selectedId={search.tx}
-                wide={wide}
-                anchor={anchor}
-                onFilters={(next: ListFilters) => update({ ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])), ...listFiltersToSearch(next), tx: null } as Parameters<typeof update>[0])}
-                onFilter={(next) => update({ state: next === 'open' ? null : next, tx: null })}
-                onSearch={(text) => update({ q: text === '' ? null : text }, { replace: true })}
-                sort={parseBankSort({ ...search })}
-                onSort={(next: BankSort) => {
-                  const { sort = null, order = null } = bankSortToSearch(next);
-                  void update({ sort, order });
-                }}
-              />
+              {resolving ? (
+                <p role="status" className="muted">
+                  {t('common.loading')}
+                </p>
+              ) : (
+                <TransactionList
+                  bankAccountId={account.id}
+                  filter={filter}
+                  search={search.q ?? ''}
+                  filters={parseListFilters({ ...search }, BANK_FILTER_OPTIONS)}
+                  currency={account.currency}
+                  selectedId={search.tx}
+                  seekId={search.tx === arrivedWith ? arrivedWith : undefined}
+                  wide={wide}
+                  anchor={anchor}
+                  onFilters={(next: ListFilters) => update({ ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])), ...listFiltersToSearch(next), tx: null } as Parameters<typeof update>[0])}
+                  onFilter={(next) => update({ state: next === 'open' ? null : next, tx: null })}
+                  onSearch={(text) => update({ q: text === '' ? null : text }, { replace: true })}
+                  sort={parseBankSort({ ...search })}
+                  onSort={(next: BankSort) => {
+                    const { sort = null, order = null } = bankSortToSearch(next);
+                    void update({ sort, order });
+                  }}
+                />
+              )}
               {showPanel && search.tx !== undefined && (
                 <aside
                   ref={panel}

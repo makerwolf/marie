@@ -265,7 +265,8 @@
   background: var(--accent-soft);
 }
 
-.txRow[aria-current='true'] {
+/* Any value: the router writes "page" over the "true" of the row, because its link leads to the address that is shown. */
+.txRow[aria-current] {
   background: var(--accent-soft);
   box-shadow: inset 4px 0 0 var(--accent);
 }

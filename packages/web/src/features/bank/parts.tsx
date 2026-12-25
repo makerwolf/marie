@@ -35,3 +35,30 @@ export function SignedAmount({ transaction, value }: { transaction: Pick<Transac
     </span>
   );
 }
+
+/** The text the bank sent with a transaction, as it is; when it sent none, a sentence says so instead of a dash nobody can read. */
+export function BankText({ text }: { text: string | null }) {
+  const { t } = useI18n();
+  return text === null || text.trim() === '' ? <span className="muted">{t('bankTx.remittance.none')}</span> : <span className={styles['plain']}>{text}</span>;
+}
+
+/** The parts of a batch the bank booked as one entry; nothing for an ordinary transaction. */
+export function BatchDetails({ transaction }: { transaction: Pick<Transaction, 'currency' | 'details'> }) {
+  const { t, money } = useI18n();
+  if (transaction.details.length === 0) return null;
+  return (
+    <div className="stack-sm">
+      <h4 className={styles['subhead']}>{t('bankTx.batch', { count: transaction.details.length })}</h4>
+      <ul className={styles['batch']} data-testid="tx-batch">
+        {transaction.details.map((detail, index) => (
+          <li key={index}>
+            <span className={styles['plain']}>{detail.counterpartyName ?? '–'}</span>
+            {detail.amount !== null && <span className="num"> · {money(detail.amount, transaction.currency)}</span>}
+            {detail.counterpartyIban !== null && <span className={`mono ${styles['plain']}`}> · {detail.counterpartyIban}</span>}
+            {detail.remittance !== null && <span className={`muted ${styles['plain']}`}> · {detail.remittance}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
