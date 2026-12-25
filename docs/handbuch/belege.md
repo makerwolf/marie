@@ -16,7 +16,7 @@ unverändert gespeichert; gebucht wird erst nach einer Vorschau.
 
 ## Stände eines Belegs
 
-Die Seite zeigt Reiter nach Stand (**Eingang**, **Zu prüfen**, **Bereit**, **Gebucht**, **Übernommen**,
+Die Seite zeigt Reiter nach Stand (**Eingang**, **Zu prüfen**, **Bereit**, **Entwurf**, **Gebucht**, **Übernommen**,
 **Abgelehnt**) und am Ende **Alle**, mit Belegen jedes Stands; dort steht der Stand in jeder Zeile. Der neueste Beleg
 steht oben. Mit den Pfeiltasten wechseln Sie zwischen den Reitern, `Pos1` und `Ende` springen zum ersten und letzten.
 
@@ -24,7 +24,8 @@ steht oben. Mit den Pfeiltasten wechseln Sie zwischen den Reitern, `Pos1` und `E
 |---|---|
 | **Eingang** | Datei ist da, es ist noch nichts eingetragen (oder nur, was MARIE aus einer E-Rechnung las). |
 | **Zu prüfen** | Es ist schon etwas eingetragen; jemand muss es ansehen. |
-| **Bereit zum Buchen** | Der Beleg ist als bereit markiert und wartet auf die Buchung. Mit einem Buchungsentwurf bleibt er bereit, bis der Entwurf gebucht ist. |
+| **Bereit zum Buchen** | Der Beleg ist als bereit markiert und noch zu buchen. Reiter **Bereit**. |
+| **Entwurf** | Die Buchung ist vorbereitet, aber noch nicht festgeschrieben; sie zählt erst danach. Der Beleg ist gesperrt und im Grunde noch bereit zum Buchen. Reiter **Entwurf**, gleich wer den Entwurf angelegt hat; Entwürfe eines Agenten finden Sie auch unter **Freigaben**. |
 | **Gebucht** | Die Buchung steht im Journal. Der Beleg ist gesperrt. |
 | **Abgelehnt** | Mit Begründung aus dem Weg geräumt; lässt sich wieder öffnen. |
 | **Übernommen** | Aus dem alten System als bereits gebucht übernommen (Abschnitt unten). Reiter **Übernommen**. |
@@ -470,7 +471,7 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
    weiterer Beleg, steht dort statt **Nächster Beleg** der Knopf **Zu den Belegen**.
 
 Der nächste Beleg ist der, der in der Reihe nach diesem kommt: zuerst die Belege unter **Zu prüfen**, dann die im **Eingang**, dann
-die unter **Bereit**, jeweils der älteste zuerst. Haben Sie den Beleg unter **Bereit** geöffnet, geht es dort weiter.
+die unter **Bereit** und **Entwurf**, jeweils der älteste zuerst. Haben Sie den Beleg unter **Bereit** geöffnet, geht es dort weiter.
 
 Klappt das Buchen nicht, bleibt der Entwurf bestehen (**Nicht gebucht**) und der Dialog verweist auf ihn
 (**Entwurf im Journal ansehen**). Ein Beleg mit Entwurf zeigt **Buchungsentwurf vorhanden**: Seine Angaben bleiben

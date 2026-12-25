@@ -22,7 +22,12 @@ function NoteLink({ code, period }: { code: NoteCode; period: Period }) {
     case 'receipts_needs_review':
       return <Link to="/receipts" search={{ status: 'needs_review' }}>{label}</Link>;
     case 'receipts_ready_not_booked':
-      return <Link to="/receipts" search={{ status: 'ready' }}>{label}</Link>;
+      return (
+        <>
+          <Link to="/receipts" search={{ status: 'ready' }}>{label}</Link>{' '}
+          <Link to="/receipts" search={{ status: 'drafted' }}>{t('handover.note.receipts_ready_not_booked.drafted')}</Link>
+        </>
+      );
     case 'draft_entries':
       return <Link to="/journal" search={{ status: 'draft' }}>{label}</Link>;
     case 'vat_periods_not_submitted':

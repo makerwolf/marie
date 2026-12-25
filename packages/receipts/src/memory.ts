@@ -88,6 +88,8 @@ interface StoredSeries {
   versions: StoredVersion[];
 }
 
+const hasBookingDraft = (record: { readonly status: ReceiptStatus; readonly journalEntryId: string | null }): boolean => record.status === 'ready' && record.journalEntryId !== null;
+
 interface Stored {
   record: Mutable<Omit<ReceiptRecord, 'paidTotal'>>;
   /** The period and the template version of a receipt a series made (ADR-0044). */
@@ -465,6 +467,11 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return { total: added.length, imported: added.filter(({ record }) => record.origin === 'import').length };
   }
 
+  async countBookingDrafts(): Promise<number> {
+    for (const stored of this.#receipts) await this.#sync(stored);
+    return this.#receipts.filter((stored) => hasBookingDraft(stored.record)).length;
+  }
+
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
     for (const stored of this.#receipts) await this.#sync(stored);
     const counts: Partial<Record<ReceiptStatus, number>> = {};
@@ -508,6 +515,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       const record = stored.record;
       if (filter.status !== undefined && record.status !== filter.status) continue;
       if (filter.direction !== undefined && record.direction !== filter.direction) continue;
+      if (filter.bookingDraft !== undefined && hasBookingDraft(record) !== filter.bookingDraft) continue;
       if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
       if (!matchesSearch(record, stored.lines, filter.search ?? '')) continue;
       const date = await this.#dateOf(stored, field, filter);

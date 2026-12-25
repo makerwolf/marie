@@ -213,7 +213,7 @@ describe('the receipt search and the tabs "Übernommen" and "Alle" (ADR-0067)', 
     await screen.findByText('Lieferant 1');
     expect(lastBody(api)).toMatchObject({ status: 'imported' });
     expect(screen.queryByTestId('status-marker')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Eingang', 'Zu prüfen', 'Bereit', 'Gebucht', 'Übernommen', 'Abgelehnt', 'Alle']);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Eingang', 'Zu prüfen', 'Bereit', 'Entwurf', 'Gebucht', 'Übernommen', 'Abgelehnt', 'Alle']);
     await user.click(screen.getByRole('tab', { name: 'Alle' }));
     await screen.findByText('Lieferant 2');
     expect(history.location.search).toContain('status=all');
@@ -261,5 +261,28 @@ describe('the receipt search and the tabs "Übernommen" and "Alle" (ADR-0067)', 
     renderApp('/receipts?status=all&q=nichts');
     expect(await screen.findByTestId('receipts-search-empty')).toHaveTextContent('Keine Belege gefunden.');
     expect(screen.queryByTestId('search-all')).not.toBeInTheDocument();
+  });
+});
+
+describe('the tab "Entwurf"', () => {
+  const drafted = receipt('1', { status: 'ready', journalEntryId: 'e-draft' });
+
+  it('asks for the ready receipts with a draft, "Bereit" for those without', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes(() => page([])));
+    renderApp('/receipts?status=drafted');
+    expect(await screen.findByTestId('receipts-empty')).toHaveTextContent('Keine Belege mit Buchungsentwurf');
+    expect(api.callsTo('POST /api/commands/receipt.list').at(-1)?.body).toMatchObject({ status: 'ready', bookingDraft: true });
+    await user.click(screen.getByRole('tab', { name: 'Bereit' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.list').at(-1)?.body).toMatchObject({ status: 'ready', bookingDraft: false }));
+  });
+
+  it('marks a receipt with a draft as "Entwurf" among all receipts', async () => {
+    const api = mockApi(routes(() => page([drafted, receipt('2', { status: 'ready' })])));
+    renderApp('/receipts?status=all');
+    await screen.findByText('Lieferant 1');
+    const markers = screen.getAllByTestId('status-marker');
+    expect(markers.map((marker) => [marker.textContent, marker.getAttribute('data-status')])).toEqual([['Entwurf', 'drafted'], ['Bereit zum Buchen', 'ready']]);
+    expect(api.callsTo('POST /api/commands/receipt.list').at(-1)?.body.bookingDraft).toBeUndefined();
   });
 });
