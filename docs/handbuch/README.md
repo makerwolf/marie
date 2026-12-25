@@ -21,6 +21,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 |---|---|
 | [Erste Schritte](erste-schritte.md) | Einrichten, Anmelden, geführter Start, Navigation, Befehlspalette, Tastenkürzel, Rollen |
 | [Übersicht](uebersicht.md) | Die Startseite: was offen ist und was als Nächstes ansteht |
+| [Die App für den Mac](app-fuer-mac.md) | MARIE in einem eigenen Fenster statt im Browser, mehrere Installationen, Server-Steuerung, Tastenkürzel |
 
 ## Verkauf
 
