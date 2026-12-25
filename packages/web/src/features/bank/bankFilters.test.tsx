@@ -78,7 +78,7 @@ describe('the filters of the bank list', () => {
 
 describe('the sort buttons of the bank list', () => {
   const sortOf = (api: ReturnType<typeof mockApi>) => {
-    const body = api.callsTo('POST /api/commands/bank_transaction.list').map((call) => call.body as Record<string, unknown>).filter((entry) => entry['limit'] === 25).at(-1);
+    const body = api.callsTo('POST /api/commands/bank_transaction.list').map((call) => call.body as Record<string, unknown>).filter((entry) => entry['sort'] !== undefined).at(-1);
     return { sort: body?.['sort'], order: body?.['order'] };
   };
   const group = () => screen.getByRole('group', { name: 'Sortieren nach' });
@@ -96,7 +96,7 @@ describe('the sort buttons of the bank list', () => {
 
   it('sorts by the clicked column, turns it on a second click, and keeps account, search, filter and state', async () => {
     const user = userEvent.setup();
-    const api = mockApi(routes());
+    const api = mockApi(routes({ 'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction('tx-1', -4990) }) }));
     const { history } = renderApp('/bank?account=ba-1&q=Erika&dir=out&tx=tx-1');
     await screen.findByTestId('bank-tx-list');
     await user.click(within(group()).getByRole('button', { name: 'Name' }));

@@ -157,10 +157,11 @@ Die Seite **Freigaben** hat zwei Ansichten, **Offen** (mit Zahl) und **Entschied
    altem und neuem Wert; private IBANs nur als Anzahl, nie im Wortlaut). Ohne eigene Vorschau zeigt die Karte die gespeicherte
    Eingabe als Liste, mit dem Satz, dass es keine Vorschau gibt: Nichts wird blind freigegeben.
 4. Bei Buchung festschreiben und Buchung stornieren sehen Sie darin auch, worauf die Buchung beruht: die
-   **Kontobewegung** (Bankkonto, Datum, Betrag, Gegenpartei und der ganze Buchungstext der Bank) und den **Beleg** oder die
-   **Rechnung** mit Beträgen, Positionen, Kategorie und Steuercode. **Beleg hier anzeigen** öffnet die Datei in der Karte
-   (das steht wie jedes Öffnen im Zugriffsprotokoll), die Links daneben öffnen Beleg und Kontobewegung in einem neuen
-   Tab. Bei einer offenen Buchung steht darüber, was fehlt oder nicht passt: kein Beleg, ein Beleg ohne Datei, keine
+   Kontobewegung und den Beleg oder die Rechnung. Die Schaltfläche **Kontobewegung** steht neben Datum, Betrag und
+   Gegenpartei und klappt alle Angaben der Bank auf, zuerst den ganzen **Buchungstext der Bank**. Der Link **In der Bankliste
+   öffnen (neuer Tab)** darunter führt zur Seite **Bank**, wo diese Bewegung in der Liste markiert ist. Darunter steht der
+   **Beleg** oder die **Rechnung** mit Beträgen, Positionen, Kategorie und Steuercode. **Beleg hier anzeigen** öffnet die Datei
+   in der Karte (das steht wie jedes Öffnen im Zugriffsprotokoll), der Link daneben den Beleg in einem neuen Tab. Bei einer offenen Buchung steht darüber, was fehlt oder nicht passt: kein Beleg, ein Beleg ohne Datei, keine
    Kontobewegung, ein Rest der Kontobewegung, der offen bliebe, ein Betrag des Belegs, der nicht zur Zahlung passt.
    Ein solcher Hinweis verhindert die Freigabe nicht: Bankspesen zum Beispiel haben oft keinen eigenen Beleg.
 5. Unter **Was der Agent genau gesendet hat (technisch)** steht die Eingabe im Wortlaut.

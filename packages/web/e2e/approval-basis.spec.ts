@@ -85,8 +85,24 @@ test('charges of the bank without a receipt: the card shows the movement, says t
   await expect(fees.getByText('Kein Beleg. Die Buchung stützt sich nur auf die Kontobewegung.')).toBeVisible();
   const movement = fees.getByTestId('basis-movement');
   await expect(movement).toContainText('Musterbank AG');
-  await expect(movement).toContainText(FEE_TEXT);
-  await expect(movement).toContainText('Girokonto');
+  await expect(movement.getByText(FEE_TEXT)).toBeHidden();
+  await movement.getByRole('button', { name: 'Kontobewegung' }).click();
+  await expect(movement.getByText(FEE_TEXT)).toBeVisible();
+  await expect(movement.getByText('Girokonto')).toBeVisible();
+  await expect(movement.getByText('B1', { exact: true })).toBeVisible();
+
+  // The link opens the bank list in a new tab with this movement marked and in view, although the list shows the open ones by default and this one is prepared.
+  const [tab] = await Promise.all([context.waitForEvent('page'), movement.getByRole('link', { name: 'In der Bankliste öffnen (neuer Tab)' }).click()]);
+  await tab.setViewportSize({ width: 1400, height: 800 });
+  await expect(tab.getByTestId('tx-remittance')).toHaveText(FEE_TEXT);
+  const listed = tab.locator(`[data-bank-row][data-tx-id="${transactions.fee}"]`);
+  await expect(listed).toHaveAttribute('aria-current');
+  // Marked for the eye too: an open row without a mark has no shadow.
+  expect(await listed.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe('none');
+  await expect(listed).toContainText(FEE_TEXT);
+  await expect(listed).toBeInViewport({ ratio: 1 });
+  await captureScreen(tab, '70-approval-bank-list', { locales: ['de-AT'] });
+  await tab.close();
   await expect(fees.getByTestId('basis-document')).toHaveCount(0);
 
   await fees.focus();
@@ -114,7 +130,7 @@ test('charges of the bank without a receipt: the card shows the movement, says t
   await expect(row.getByRole('region', { name: 'Ihre Begründung' })).toContainText('bitte auf Bankspesen buchen');
 });
 
-test('a receipt paid from the bank: movement and receipt side by side, the file on request, on a phone one below the other', async () => {
+test('a receipt paid from the bank: the movement behind its button above the receipt, the file on request, on a phone too', async () => {
   const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', {
     fileName: 'papier.pdf',
     contentBase64: makePdf(['Papier Muster GmbH', 'Rechnung PM-2026-17', 'Summe 120,00']).toString('base64'),
@@ -140,8 +156,8 @@ test('a receipt paid from the bank: movement and receipt side by side, the file 
   await expect(document).toContainText('Kopierpapier');
   await expect(paper.getByText(/^Kein Beleg/u)).toHaveCount(0);
   await expect(paper.getByText('Die Beträge passen nicht zusammen')).toHaveCount(0);
-  const [left, right] = [await paper.getByTestId('basis-movement').boundingBox(), await document.boundingBox()];
-  expect(right?.x ?? 0).toBeGreaterThan((left?.x ?? 0) + (left?.width ?? 0) - 1);
+  await paper.getByRole('button', { name: 'Kontobewegung' }).click();
+  await expect(paper.getByTestId('basis-movement').getByText('Rechnung PM-2026-17')).toBeVisible();
   await captureScreen(page, '68-approval-basis');
 
   const files: string[] = [];

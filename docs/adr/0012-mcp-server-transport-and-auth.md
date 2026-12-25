@@ -91,3 +91,8 @@ earlier grant of the same program sent; `approval.status` gives no reason
 for the four commands with a field of their own; the note is lost when the
 page is left before declining; `receipt.book_owed_tax` shows its entry
 without the receipt; no real agent has used either field yet.
+
+Since the same day the movement stands behind a button "Kontobewegung" with
+date, amount and counterparty beside it; it folds out everything the bank
+sent and a link to the bank list (the owner asked for both). The receipt
+stands below it, no longer beside it.

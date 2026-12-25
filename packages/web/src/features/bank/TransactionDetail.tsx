@@ -18,7 +18,7 @@ import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
 import { MoreWays } from './MoreWays';
 import { QuickActions, type FormKind, type PrivateOutcome } from './QuickActions';
-import { SignedAmount, StateBadge } from './parts';
+import { BankText, BatchDetails, SignedAmount, StateBadge } from './parts';
 import { SeriesProposalDetail } from './SeriesProposals';
 import { StrongEntry } from './StrongEntry';
 import { StrongMatch } from './StrongMatch';
@@ -353,6 +353,9 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
           <StateBadge state={transaction.state} />
         </div>
         <dl className={styles['facts']}>
+          <Fact label={t('bankTx.remittance')} testId="tx-remittance">
+            <BankText text={transaction.remittance} />
+          </Fact>
           <Fact label={t('bankTx.amount')} testId="tx-amount">
             <SignedAmount transaction={transaction} />
           </Fact>
@@ -365,9 +368,6 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
           <Fact label={t('bankTx.bookingDate')}>{date(transaction.bookingDate)}</Fact>
           <Fact label={t('bankTx.counterparty')}>
             <span className={styles['plain']}>{transaction.counterpartyName ?? '–'}</span>
-          </Fact>
-          <Fact label={t('bankTx.remittance')} testId="tx-remittance">
-            <span className={styles['plain']}>{transaction.remittance ?? '–'}</span>
           </Fact>
         </dl>
         <details key={transaction.id} className={styles['partDetails']} data-testid="tx-all-data">
@@ -390,21 +390,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
             {account !== undefined && <Fact label={t('bankTx.account')}>{account.name}</Fact>}
           </dl>
         </details>
-        {transaction.details.length > 0 && (
-          <div className="stack-sm">
-            <h4 className={styles['subhead']}>{t('bankTx.batch', { count: transaction.details.length })}</h4>
-            <ul className={styles['batch']} data-testid="tx-batch">
-              {transaction.details.map((detail, index) => (
-                <li key={index}>
-                  <span className={styles['plain']}>{detail.counterpartyName ?? '–'}</span>
-                  {detail.amount !== null && <span className="num"> · {money(detail.amount, transaction.currency)}</span>}
-                  {detail.counterpartyIban !== null && <span className={`mono ${styles['plain']}`}> · {detail.counterpartyIban}</span>}
-                  {detail.remittance !== null && <span className={`muted ${styles['plain']}`}> · {detail.remittance}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <BatchDetails transaction={transaction} />
       </section>
     </Fragment>,
   );

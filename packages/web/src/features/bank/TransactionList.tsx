@@ -23,6 +23,11 @@ import { SortButton } from '../../ui/SortButton';
 import { BANK_SORT_KEYS, bankSortParams, clickBankSort, type BankSort } from './bankSort';
 
 const PAGE_SIZE = 25;
+/** While the transaction a link named is looked for, a page is as large as the command allows, and this many pages are read at most. */
+const SEEK_PAGE_SIZE = 200;
+const SEEK_PAGES = 10;
+/** What the header of the app covers at the top of the window, in pixels. */
+const APP_HEADER = 64;
 
 /** The filters as the command takes them: booking date, direction, amount (days inclusive, minor units without sign). */
 function bankFilterInput(filters: ListFilters) {
@@ -63,6 +68,7 @@ export function TransactionList({
   filters,
   currency,
   selectedId,
+  seekId,
   wide,
   anchor,
   onFilter,
@@ -77,6 +83,8 @@ export function TransactionList({
   filters: ListFilters;
   currency: string;
   selectedId: string | undefined;
+  /** The transaction the page was entered with, if it is the open one: the list loads on until its row is there and brings it into view. Read once. */
+  seekId?: string | undefined;
   /** Beside a panel the page stays put; a transaction as a page of its own starts at the top. */
   wide: boolean;
   anchor: RowAnchor;
@@ -103,6 +111,8 @@ export function TransactionList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced]);
 
+  const [seeking, setSeeking] = useState(seekId);
+  const [pageSize] = useState(seekId === undefined ? PAGE_SIZE : SEEK_PAGE_SIZE);
   const [withInquiry, setWithInquiry] = useState(false);
   const open = useOpenInquiryIds('bank_transaction', withInquiry);
   const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry, open.data?.capped === true);
@@ -118,7 +128,7 @@ export function TransactionList({
     queryKey,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('bank_transaction.list', { bankAccountId, ...bankSortParams(sort), limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...bankFilterInput(filters), ...(ids !== undefined && { ids }), ...(automatic && { automatic: true as const }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('bank_transaction.list', { bankAccountId, ...bankSortParams(sort), limit: pageSize, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...bankFilterInput(filters), ...(ids !== undefined && { ids }), ...(automatic && { automatic: true as const }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     // While a new sort loads, the rows and the buttons stay (the clicked one keeps the focus); any other change shows "loading".
     placeholderData: (previous, previousQuery) => (previousQuery !== undefined && hashKey(previousQuery.queryKey.slice(0, -1)) === hashKey(queryKey.slice(0, -1)) ? previous : undefined),
@@ -134,6 +144,19 @@ export function TransactionList({
     anchor.track(selectedId);
     anchor.restore();
   }, [anchor, selectedId, shown]);
+  const { hasNextPage, isFetching, fetchNextPage, isError } = query;
+  const pages = query.data?.pages.length ?? 0;
+  const isShown = seeking !== undefined && transactions.some((transaction) => transaction.id === seeking);
+  useEffect(() => {
+    if (seeking === undefined || pages === 0) return;
+    if (isShown) {
+      const row = [...(list.current?.querySelectorAll<HTMLElement>('[data-bank-row]') ?? [])].find((candidate) => candidate.dataset['txId'] === seeking);
+      const place = row?.getBoundingClientRect();
+      if (place !== undefined && (place.top < APP_HEADER || place.bottom > window.innerHeight)) row?.scrollIntoView?.({ block: 'center' });
+      setSeeking(undefined);
+    } else if (selectedId !== seeking || isError || !hasNextPage || pages >= SEEK_PAGES) setSeeking(undefined);
+    else if (!isFetching) void fetchNextPage();
+  }, [seeking, pages, isShown, selectedId, isError, hasNextPage, isFetching, fetchNextPage]);
   const marks = useInquiryMarks('bank_transaction', transactions.map((transaction) => transaction.id));
 
   // Transactions with one of the owner's private IBANs (ADR-0040): proposed, never booked by themselves.
