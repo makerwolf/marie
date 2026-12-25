@@ -194,6 +194,9 @@ export function ReviewFields({
     historyAgrees: (position) => historyAgreement.has(position),
   };
   const marks: Marks = readOnly ? {} : marksOf(receipt.extraction, untouched, lineState);
+  // A booked receipt shows no marks, but it must not say that an uncertain reading matches the document either.
+  const readTotals = readOnly ? marksOf(receipt.extraction, untouched, lineState).totals : undefined;
+  const unsureReading = readTotals !== undefined && readTotals.level !== 'supported';
   const lineMarkByKey = useMemo(() => {
     const byKey = new Map<string, LineMark>();
     if (readOnly) return byKey;
@@ -512,7 +515,7 @@ export function ReviewFields({
         <AmountBlock
           lines={form.lines}
           onLines={(lines) => setForm((current) => ({ ...current, lines }))}
-          document={{ totals: form.document, expense: !income, mark: marks.totals, onDrop: () => setForm((current) => ({ ...current, document: null })) }}
+          document={{ totals: form.document, expense: !income, creditNote: header.kind === 'credit_note', unsureReading, mark: marks.totals, onDrop: () => setForm((current) => ({ ...current, document: null })) }}
           derived={derive.data}
           pending={pending}
           accounts={accounts}

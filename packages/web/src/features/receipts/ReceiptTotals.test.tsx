@@ -164,4 +164,17 @@ describe('the totals area of a receipt', () => {
     expect(screen.queryByTestId('totals-add-line')).not.toBeInTheDocument();
     expect(screen.queryByTestId('totals-drop')).not.toBeInTheDocument();
   });
+
+  it('does not say that an uncertain reading matches on a read-only receipt either', async () => {
+    show(receipt({}, 'check'), { locked: true });
+    await waitFor(() => expect(text('total-gross')).toBe('120,00 €'));
+    expect(screen.queryByTestId('totals-match')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('totals-unsure')).not.toBeInTheDocument();
+  });
+
+  it('does not call the credit note of a supplier an expense', async () => {
+    show(receipt({ kind: 'credit_note', lines: [line(0, 12_000, 0, 'AT:vat.input.none')] }));
+    expect(await screen.findByText('Gebucht wird')).toBeInTheDocument();
+    expect(screen.queryByText('Ihre Ausgabe')).not.toBeInTheDocument();
+  });
 });

@@ -11,6 +11,10 @@ import styles from './ReceiptTotals.module.css';
 export interface DocumentCompare {
   readonly totals: DocumentTotals | null;
   readonly expense: boolean;
+  /** A credit note of a supplier: what is recorded is no expense. */
+  readonly creditNote?: boolean | undefined;
+  /** The reading of the totals was not sure, on a receipt whose marks are no longer shown (read only): nothing then says that they match. */
+  readonly unsureReading?: boolean | undefined;
   /** How sure the reading of the totals is; absent: nothing was read, or the marks are not shown. */
   readonly mark?: TotalsMarkInfo | undefined;
   /** "Misread": the totals follow the lines from now on. */
@@ -75,7 +79,7 @@ export function ReceiptTotals(props: ReceiptTotalsProps) {
         </div>
       );
     }
-    if (match === null) return null;
+    if (match === null || document?.unsureReading === true) return null;
     return (
       <p className={styles['matches']} data-testid="totals-match">
         <Icon name="check" size={16} />
@@ -199,7 +203,7 @@ export function ReceiptTotals(props: ReceiptTotalsProps) {
         <dl className={styles['rows']}>
           {row('net', t('totals.onReceipt'), money(view.gross), { testId: 'document-gross', note: t('totals.including', { amount: money(view.tax) }) })}
           {row('tax', t('totals.deductible'), money(0), { note: t('totals.notDeducted') })}
-          {row('gross', t(props.splitBooking ? 'totals.booked' : 'totals.expense'), money(view.sums.gross), { large: true })}
+          {row('gross', t(props.splitBooking || document?.creditNote === true ? 'totals.booked' : 'totals.expense'), money(view.sums.gross), { large: true })}
         </dl>
         {verdict(view.match)}
       </>
