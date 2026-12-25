@@ -90,6 +90,7 @@ enum Snapshot {
         }
         for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             windows(settings, appearance: appearance) { "\(folder)/\($0)-\(scheme).png" }
+            serverAreas(settings, appearance: appearance) { "\(folder)/\($0)-\(scheme).png" }
             let first = FirstStart(texts: texts)
             save(FirstStartView(first: first), appearance: appearance, to: "\(folder)/first-start-\(scheme).png")
             first.address = "https://marie.example"
@@ -119,15 +120,98 @@ enum Snapshot {
 
     // MARK: Windows
 
-    /// Invented pages given as text, so nothing is loaded from anywhere. The windows are on screen for a moment, invisible.
-    private static func windows(_ settings: AppSettings, appearance: NSAppearance.Name, path: (String) -> String) {
-        let texts = L10n()
-        let browser = Browser(Browser.Environment(
-            texts: texts, settings: { settings }, defaults: UserDefaults(suiteName: "marie-snapshot")!,
-            downloadFolder: FileManager.default.temporaryDirectory, openExternally: { _ in },
-            confirmDiscard: { _ in false }, storeRemoved: { _ in }, startServer: { _ in nil },
-            windowOpened: { _ in }, windowClosed: { _ in }, nothingToOpen: {}))
+    private static let windowSize = NSSize(width: 980, height: 560)
+
+    private static func windows(_ settings: AppSettings, appearance: NSAppearance.Name, path: @escaping (String) -> String) {
+        let scene = Scene(settings: settings, appearance: appearance, path: path)
+        let texts = scene.texts
         let development = settings.installations[0], server = settings.installations[2]
+
+        scene.shoot("window", [scene.tab(server, "Belege"), scene.tab(server, "Rechnungen")])
+        scene.shoot("window-development", [scene.tab(development, "Übersicht")])
+        scene.shoot("window-bank", [scene.tab(server, "Anmeldung der Bank", base: "https://bank.example/login")])
+        scene.shoot("window-find-download", [scene.tab(server, "Belege")]) {
+            $0.page.findShown = true
+            $0.page.findText = "Miete"
+            $0.page.findFailed = true
+            $0.page.notice = .init(
+                text: texts.downloaded("Rechnung RE-2026-0001.pdf"), file: URL(fileURLWithPath: "/tmp/x.pdf"))
+        }
+        let problems: [(String, LoadProblem)] = [
+            ("unreachable", .unreachable), ("certificate", .certificate), ("failed", .other("Die Antwort ist ungültig.")),
+        ]
+        for (name, problem) in problems {
+            scene.shoot("window-\(name)", [scene.tab(server, "Belege")]) {
+                if name == "unreachable" { $0.page.startServer = {} }
+                $0.page.fail(problem, at: URL(string: "https://marie.example/receipts")!)
+                $0.page.discard()
+            }
+        }
+        scene.end()
+    }
+
+    /// The area "Server" in the window of one installation, wide and at the smallest width.
+    private static func serverAreas(
+        _ settings: AppSettings, appearance: NSAppearance.Name, path: @escaping (String) -> String
+    ) {
+        let texts = L10n()
+        func run(_ action: MarieAction, _ environment: MarieEnvironment, _ lines: [String], code: Int32?) -> CommandRun {
+            var run = CommandRun(action: action, follows: false, title: texts.name(action, in: environment))
+            lines.forEach { run.buffer.appendLine($0) }
+            if let code {
+                run.buffer.appendLine(texts.finished(code))
+                run.isRunning = false
+                run.exitCode = code
+            }
+            return run
+        }
+        let states: [(String, Int, [MarieEnvironment: CommandRun])] = [
+            ("calm", 2, [:]),
+            ("busy", 2, [.remoteProduction: run(
+                .ship, .remoteProduction,
+                ["$ ship root@marie.example", "Sending main (1a2b3c4) …", "Building the image …", " => [4/9] RUN pnpm install"],
+                code: nil)]),
+            ("failed", 0, [.development: run(
+                .migrate, .development,
+                ["$ pnpm db:migrate", "Error: connect ECONNREFUSED 127.0.0.1:54329", "ELIFECYCLE Command failed."], code: 1)]),
+        ]
+        for (name, own, runs) in states {
+            let health = Dictionary(uniqueKeysWithValues: zip(
+                settings.installations.map(\.id), [HealthState.running, .stopped, .running]))
+            let model = AppModel(settings: settings, health: health, runs: runs)
+            let scene = Scene(settings: settings, appearance: appearance, model: model, path: path)
+            for (width, size) in [("wide", windowSize), ("narrow", NSSize(width: 640, height: 560))] {
+                scene.shoot("server-\(name)-\(width)", [scene.tab(settings.installations[own], "Belege")], size: size) {
+                    $0.area.show(true)
+                }
+            }
+            scene.end()
+        }
+    }
+
+    /// A browser of its own for the pictures, with invented pages given as text, so nothing is loaded from anywhere.
+    /// The windows are on screen for a moment, invisible.
+    @MainActor
+    private struct Scene {
+        let texts = L10n()
+        let browser: Browser
+        let appearance: NSAppearance.Name
+        let path: (String) -> String
+        /// Preferences under a path, which leaves nothing in Library/Preferences.
+        private let preferences = NSTemporaryDirectory() + "marie-snapshot-" + UUID().uuidString
+
+        init(
+            settings: AppSettings, appearance: NSAppearance.Name, model: AppModel? = nil,
+            path: @escaping (String) -> String
+        ) {
+            self.appearance = appearance
+            self.path = path
+            browser = Browser(Browser.Environment(
+                texts: texts, settings: { settings }, defaults: UserDefaults(suiteName: preferences)!,
+                downloadFolder: FileManager.default.temporaryDirectory, openExternally: { _ in },
+                confirmDiscard: { _ in false }, storeRemoved: { _ in }, startServer: { _ in nil },
+                windowOpened: { _ in }, windowClosed: { _ in }, nothingToOpen: {}, model: { model }))
+        }
 
         func tab(_ installation: Installation, _ title: String, base: String? = nil) -> BrowserTab {
             let home = installation.home!
@@ -135,17 +219,21 @@ enum Snapshot {
                 home: home, store: .nonPersistent(), downloadFolder: FileManager.default.temporaryDirectory, texts: texts)
             page.installationName = browser.title(installation)
             page.isDevelopment = installation.isDevelopment
-            let tab = BrowserTab(installationID: installation.id, page: page, browser: browser)
+            let tab = BrowserTab(installationID: installation.id, page: page, browser: browser, model: browser.model)
             page.onChange = { [weak tab] in tab?.update() }
             tab.window.appearance = NSAppearance(named: appearance)
             tab.window.alphaValue = 0
             tab.window.animationBehavior = .none
-            tab.window.setContentSize(NSSize(width: 980, height: 560))
-            page.webView.loadHTMLString(sample(title), baseURL: URL(string: base ?? home.description + "/"))
+            page.webView.loadHTMLString(Snapshot.sample(title), baseURL: URL(string: base ?? home.description + "/"))
             return tab
         }
-        func shoot(_ name: String, _ shown: [BrowserTab], change: (BrowserPage) -> Void = { _ in }) {
+
+        func shoot(
+            _ name: String, _ shown: [BrowserTab], size: NSSize = Snapshot.windowSize,
+            change: (BrowserTab) -> Void = { _ in }
+        ) {
             let front = shown[0]
+            front.window.setContentSize(size)
             front.window.orderFrontRegardless()
             var last = front.window as NSWindow
             for other in shown.dropFirst() {
@@ -153,37 +241,23 @@ enum Snapshot {
                 last = other.window
             }
             front.window.tabGroup?.selectedWindow = front.window
-            run(until: { shown.allSatisfy { !$0.page.webView.isLoading } })
+            Snapshot.run(until: { shown.allSatisfy { !$0.page.webView.isLoading } })
             front.update()
-            change(front.page)
+            change(front)
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-            save(front, to: path(name))
+            Snapshot.save(front, to: path(name))
             for tab in shown {
                 tab.window.delegate = nil
                 tab.window.close()
             }
         }
 
-        shoot("window", [tab(server, "Belege"), tab(server, "Rechnungen")])
-        shoot("window-development", [tab(development, "Übersicht")])
-        shoot("window-bank", [tab(server, "Anmeldung der Bank", base: "https://bank.example/login")])
-        shoot("window-find-download", [tab(server, "Belege")]) {
-            $0.findShown = true
-            $0.findText = "Miete"
-            $0.findFailed = true
-            $0.notice = .init(text: texts.downloaded("Rechnung RE-2026-0001.pdf"), file: URL(fileURLWithPath: "/tmp/x.pdf"))
+        func end() { removeDomain(preferences) }
+
+        private func removeDomain(_ name: String) {
+            UserDefaults.standard.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(atPath: name + ".plist")
         }
-        let problems: [(String, LoadProblem)] = [
-            ("unreachable", .unreachable), ("certificate", .certificate), ("failed", .other("Die Antwort ist ungültig.")),
-        ]
-        for (name, problem) in problems {
-            shoot("window-\(name)", [tab(server, "Belege")]) { page in
-                if name == "unreachable" { page.startServer = {} }
-                page.fail(problem, at: URL(string: "https://marie.example/receipts")!)
-                page.discard()
-            }
-        }
-        UserDefaults.standard.removePersistentDomain(forName: "marie-snapshot")
     }
 
     private static func sample(_ title: String) -> String {

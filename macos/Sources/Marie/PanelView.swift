@@ -6,7 +6,7 @@ struct PanelView: View {
     let model: AppModel
 
     var body: some View {
-        let operated = model.settings.serverControl ? model.settings.installations.filter { $0.operation != nil } : []
+        let operated = model.settings.operated
         let others = model.settings.installations.filter { installation in !operated.contains { $0.id == installation.id } }
         VStack(alignment: .leading, spacing: 8) {
             header
@@ -57,11 +57,12 @@ struct PanelView: View {
 }
 
 extension View {
-    fileprivate func panelCard() -> some View {
-        frame(maxWidth: .infinity, alignment: .leading)
+    fileprivate func panelCard(chosen: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous)
+        return frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.line))
+            .background(Theme.surface, in: shape)
+            .overlay(shape.strokeBorder(chosen ? Theme.accent : Theme.line, lineWidth: chosen ? 2 : 1))
     }
 }
 
@@ -70,23 +71,37 @@ private struct InstallationHeading: View {
     let model: AppModel
     let installation: Installation
     var showsAddress = true
+    /// In the area "Server", where the name picks the card.
+    var area: ServerArea?
+    var isChosen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Text(model.title(installation))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                if installation.isDevelopment && model.title(installation) != model.texts.development {
-                    Text(model.texts.development)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Theme.warn)
-                        .padding(.horizontal, 5)
-                        .background(Theme.warnSoft, in: Capsule())
-                }
+            if let area, let environment = installation.operation {
+                Button { area.pick(environment) } label: { name.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(model.texts.showOutput)
+                    .accessibilityAddTraits(isChosen ? .isSelected : [])
+            } else {
+                name
             }
             if showsAddress, let address { addressLink(address) }
+        }
+    }
+
+    private var name: some View {
+        HStack(spacing: 6) {
+            Text(model.title(installation))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+            if installation.isDevelopment && model.title(installation) != model.texts.development {
+                Text(model.texts.development)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Theme.warn)
+                    .padding(.horizontal, 5)
+                    .background(Theme.warnSoft, in: Capsule())
+            }
         }
     }
 
@@ -161,10 +176,13 @@ private struct MoreLabel: View {
     }
 }
 
-private struct EnvironmentCard: View {
+struct EnvironmentCard: View {
     let model: AppModel
     let installation: Installation
     let environment: MarieEnvironment
+    /// Nil in the panel.
+    var area: ServerArea?
+    var isChosen = false
 
     private var texts: L10n { model.texts }
     private var url: String { model.address(of: installation) }
@@ -176,7 +194,8 @@ private struct EnvironmentCard: View {
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                InstallationHeading(model: model, installation: installation, showsAddress: problem == nil)
+                InstallationHeading(
+                    model: model, installation: installation, showsAddress: problem == nil, area: area, isChosen: isChosen)
                 Spacer()
                 status(problem: problem, busy: busy)
             }
@@ -195,7 +214,15 @@ private struct EnvironmentCard: View {
                 progress(busy: busy)
             }
         }
-        .panelCard()
+        .panelCard(chosen: isChosen)
+        .contentShape(Rectangle())
+        .onTapGesture { area?.pick(environment) }
+    }
+
+    private func perform(_ action: MarieAction) { model.perform(action, in: environment, from: area) }
+
+    private func showOutput() {
+        if let area { area.pick(environment) } else { model.showOutput(environment) }
     }
 
     private func status(problem: PlanError?, busy: Bool) -> StatusPill {
@@ -232,7 +259,7 @@ private struct EnvironmentCard: View {
 
     private func symbolButton(_ action: MarieAction, symbol: String) -> some View {
         let name = texts.name(action, in: environment)
-        return Button { model.perform(action, in: environment) } label: {
+        return Button { perform(action) } label: {
             Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
         }
         .buttonStyle(PanelButtonStyle(square: true))
@@ -243,7 +270,7 @@ private struct EnvironmentCard: View {
     private func textButton(
         _ action: MarieAction, title: String? = nil, kind: PanelButtonStyle.Kind = .quiet
     ) -> some View {
-        Button(title ?? texts.name(action, in: environment)) { model.perform(action, in: environment) }
+        Button(title ?? texts.name(action, in: environment)) { perform(action) }
             .buttonStyle(PanelButtonStyle(kind: kind))
             .help(texts.name(action, in: environment))
     }
@@ -253,12 +280,12 @@ private struct EnvironmentCard: View {
         let hidden: MarieAction = health == .running ? .start : .stop
         return Menu {
             ForEach([hidden, .buildWeb, .update].filter { $0.isAvailable(in: environment) }, id: \.self) { action in
-                Button(texts.name(action, in: environment)) { model.perform(action, in: environment) }
+                Button(texts.name(action, in: environment)) { perform(action) }
             }
             Divider()
             Button(texts.openInBrowser) { model.openInBrowser(installation) }
                 .disabled(Validation.webURL(url) == nil)
-            Button(texts.showOutput) { model.showOutput(environment) }
+            Button(texts.showOutput) { showOutput() }
         } label: {
             MoreLabel()
         }
@@ -287,7 +314,7 @@ private struct EnvironmentCard: View {
                     }
                     Spacer(minLength: 4)
                     if busy { link(texts.cancel) { model.stopRun(environment) } }
-                    link(texts.output) { model.showOutput(environment) }
+                    link(texts.output) { showOutput() }
                 }
                 .font(.system(size: 11, weight: .medium))
                 .lineLimit(1)

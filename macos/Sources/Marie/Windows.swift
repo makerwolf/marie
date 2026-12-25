@@ -12,7 +12,7 @@ final class WindowKeeper: NSObject, NSWindowDelegate {
 
     func showOutput(_ environment: MarieEnvironment, model: AppModel) {
         show("output-\(environment)", title: model.texts.outputTitle(model.title(environment)), resizable: true) {
-            OutputView(model: model, environment: environment)
+            OutputView(model: model, environment: environment).frame(minWidth: 480, minHeight: 280)
         }
     }
 

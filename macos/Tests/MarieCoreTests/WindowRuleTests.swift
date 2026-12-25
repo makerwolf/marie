@@ -51,9 +51,9 @@ private func url(_ text: String) -> URL { URL(string: text)! }
     }
 
     @Test func surviveTheSettings() {
-        let name = "marie-test-" + UUID().uuidString
+        let name = NSTemporaryDirectory() + "marie-test-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
-        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        defer { removeDomain(name) }
         #expect(SavedTabs.load(from: defaults) == SavedTabs())
         let saved = SavedTabs(windows: [.init(installation: UUID(), frame: "f", tabs: [url("https://a.example/")], selected: 0)])
         saved.save(to: defaults)

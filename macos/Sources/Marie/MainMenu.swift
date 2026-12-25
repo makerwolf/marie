@@ -44,6 +44,9 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         item(edit, texts.findPrevious, #selector(findPrevious), "G")
 
         let view = NSMenu(title: texts.viewMenu)
+        item(view, texts.bookkeeping, #selector(showBookkeeping), "1", [.command, .option])
+        item(view, texts.servers, #selector(showServers), "2", [.command, .option])
+        view.addItem(.separator())
         item(view, texts.reload, #selector(reload), "r")
         view.addItem(.separator())
         item(view, texts.zoomIn, #selector(zoomIn), "+")
@@ -96,14 +99,23 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     private var tab: BrowserTab? { model.browser.tab(of: NSApp.keyWindow) }
 
+    /// The tab's area "Server", while it lies over the page.
+    private var server: ServerArea? { tab.flatMap { $0.area.isShown ? $0.area : nil } }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(settings), #selector(newTab), #selector(newWindow): true
+        case #selector(settings), #selector(newTab), #selector(newWindow): return true
         // The output window has a find of its own.
-        case #selector(find): NSApp.keyWindow != nil
-        case #selector(back): tab?.page.canGoBack == true
-        case #selector(forward): tab?.page.canGoForward == true
-        default: tab != nil
+        case #selector(find): return NSApp.keyWindow != nil
+        case #selector(showBookkeeping), #selector(showServers):
+            let available = tab != nil && model.browser.hasServerArea
+            item.state = available && (server != nil) == (item.action == #selector(showServers)) ? .on : .off
+            return available
+        case #selector(back): return server == nil && tab?.page.canGoBack == true
+        case #selector(forward): return server == nil && tab?.page.canGoForward == true
+        case #selector(reload), #selector(printPage), #selector(zoomIn), #selector(zoomOut), #selector(actualSize):
+            return tab != nil && server == nil
+        default: return tab != nil
         }
     }
 
@@ -119,10 +131,19 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     @objc private func actualSize() { if let tab { model.browser.zoom(tab, step: 0) } }
     @objc private func back() { tab?.page.goBack() }
     @objc private func forward() { tab?.page.goForward() }
-    @objc private func findNext() { tab?.page.find() }
-    @objc private func findPrevious() { tab?.page.find(backwards: true) }
+    @objc private func showBookkeeping() { tab?.area.show(false) }
+    @objc private func showServers() { tab?.area.show(true) }
+
+    @objc private func findNext() {
+        if let server { server.find(.nextMatch) } else { tab?.page.find() }
+    }
+
+    @objc private func findPrevious() {
+        if let server { server.find(.previousMatch) } else { tab?.page.find(backwards: true) }
+    }
 
     @objc private func find() {
+        if let server { return server.find(.showFindInterface) }
         if let tab { return tab.page.findShown = true }
         let item = NSMenuItem()
         item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)

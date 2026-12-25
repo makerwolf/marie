@@ -17,10 +17,11 @@ final class BrowserTab: NSObject, NSWindowDelegate {
     let window: BrowserNSWindow
     let page: BrowserPage
     let installationID: UUID
+    let area = ServerArea()
     weak var browser: Browser?
     private let toolbar: BrowserToolbar
 
-    init(installationID: UUID, page: BrowserPage, browser: Browser) {
+    init(installationID: UUID, page: BrowserPage, browser: Browser, model: AppModel? = nil) {
         self.installationID = installationID
         self.page = page
         self.browser = browser
@@ -29,7 +30,8 @@ final class BrowserTab: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         toolbar = BrowserToolbar()
         super.init()
-        let content = NSHostingController(rootView: BrowserContent(page: page))
+        area.tab = self
+        let content = NSHostingController(rootView: BrowserContent(page: page, area: area, model: model))
         content.sizingOptions = []
         window.contentViewController = content
         window.setContentSize(NSSize(width: 1180, height: 800))
@@ -49,6 +51,7 @@ final class BrowserTab: NSObject, NSWindowDelegate {
 
     func update() {
         window.title = page.shownTitle
+        if browser?.hasServerArea == false { area.show(false) }
         toolbar.update()
     }
 
@@ -65,6 +68,7 @@ final class BrowserTab: NSObject, NSWindowDelegate {
         return browser == nil
     }
 
+    func windowDidResize(_ notification: Notification) { toolbar.fitTitle() }
     func windowDidMove(_ notification: Notification) { browser?.scheduleSave() }
     func windowDidEndLiveResize(_ notification: Notification) { browser?.scheduleSave() }
     func windowDidBecomeKey(_ notification: Notification) { browser?.scheduleSave() }

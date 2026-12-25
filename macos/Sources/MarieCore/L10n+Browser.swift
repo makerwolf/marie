@@ -28,6 +28,12 @@ extension L10n {
     public var installationChoice: String { t("Installation", "Installation") }
     public var open: String { t("Öffnen", "Open") }
 
+    // MARK: Areas
+
+    public var areaChoice: String { t("Bereich", "Area") }
+    public var bookkeeping: String { t("Buchhaltung", "Bookkeeping") }
+    public var servers: String { t("Server", "Servers") }
+
     // MARK: Strips
 
     public func foreignPage(_ host: String) -> String { t("Fremde Seite: \(host)", "Another site: \(host)") }

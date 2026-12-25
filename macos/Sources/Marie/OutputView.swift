@@ -5,6 +5,8 @@ import SwiftUI
 struct OutputView: View {
     let model: AppModel
     let environment: MarieEnvironment
+    /// Where it stands in a tab, which finds in it.
+    var area: ServerArea?
 
     var body: some View {
         let run = model.runs[environment]
@@ -32,15 +34,16 @@ struct OutputView: View {
             .frame(height: 44)
             .background(Theme.bg)
             Rectangle().fill(Theme.line).frame(height: 1)
-            LogTextView(text: run?.buffer.text ?? "")
+            LogTextView(text: run?.buffer.text ?? "") { area?.output = $0 }
+                .id(environment)
         }
-        .frame(minWidth: 480, minHeight: 280)
     }
 }
 
 /// An AppKit text view: SwiftUI's `Text` is too slow for thousands of lines.
 private struct LogTextView: NSViewRepresentable {
     let text: String
+    let made: (NSTextView) -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
@@ -52,6 +55,7 @@ private struct LogTextView: NSViewRepresentable {
             view.textColor = NSColor(Theme.text)
             view.backgroundColor = NSColor(Theme.surface)
             view.textContainerInset = NSSize(width: 10, height: 10)
+            made(view)
         }
         return scroll
     }

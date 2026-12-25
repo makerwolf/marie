@@ -241,9 +241,9 @@ private func script(_ plan: CommandPlan) -> String { plan.arguments.last ?? "" }
     }
 
     @Test func settingsSurviveUserDefaults() throws {
-        let name = "marie-test-" + UUID().uuidString
+        let name = NSTemporaryDirectory() + "marie-test-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        defer { removeDomain(name) }
         #expect(CommandSettings.load(from: defaults) == CommandSettings())
         var settings = CommandSettings()
         settings.repoPath = "/a"

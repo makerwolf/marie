@@ -7,8 +7,9 @@ import WebKit
 
 /// What a test sees of the app around the windows.
 @MainActor
-private final class Stage {
+final class Stage {
     var settings = AppSettings()
+    var model: AppModel?
     var asked: [String] = []
     var discard = false
     var external: [URL] = []
@@ -53,7 +54,8 @@ private final class Stage {
             startServer: { _ in nil },
             // Invisible: the tests run on a person's screen.
             windowOpened: { $0.alphaValue = 0 }, windowClosed: { _ in },
-            nothingToOpen: { self.nothing += 1 }))
+            nothingToOpen: { self.nothing += 1 },
+            model: { self.model }))
     }
 
     var office: UUID { settings.installations[0].id }

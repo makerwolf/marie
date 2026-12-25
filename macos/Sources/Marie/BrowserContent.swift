@@ -5,10 +5,21 @@ import WebKit
 /// The inside of a tab: strips, find bar, the page, and over it the app's own pages.
 struct BrowserContent: View {
     @Bindable var page: BrowserPage
+    let area: ServerArea
+    let model: AppModel?
 
     private var texts: L10n { page.texts }
 
     var body: some View {
+        ZStack {
+            bookkeeping
+                .disabled(area.isShown)
+                .accessibilityHidden(area.isShown)
+            if area.isShown, let model { ServerView(model: model, area: area) }
+        }
+    }
+
+    private var bookkeeping: some View {
         VStack(spacing: 0) {
             if page.isDevelopment {
                 strip(Theme.warnSoft, Theme.warn) {
@@ -27,7 +38,7 @@ struct BrowserContent: View {
             if let notice = page.notice { noticeStrip(notice) }
             if page.findShown { FindBar(page: page) }
             ZStack {
-                WebViewHost(webView: page.webView, hidden: page.problem != nil)
+                WebViewHost(webView: page.webView, hidden: page.problem != nil || area.isShown)
                 if let problem = page.problem { problemPage(problem) }
             }
         }
@@ -142,7 +153,7 @@ private struct FindBar: View {
 
 private struct WebViewHost: NSViewRepresentable {
     let webView: WKWebView
-    /// Under a page of the app's own, so that no key reaches it.
+    /// Under a page or an area of the app's own, so that no key reaches it.
     let hidden: Bool
 
     func makeNSView(context: Context) -> WKWebView { webView }

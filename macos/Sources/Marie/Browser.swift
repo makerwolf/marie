@@ -22,6 +22,7 @@ final class Browser {
         var windowClosed: (NSWindow) -> Void
         /// Where no installation can be opened: the first start or the settings.
         var nothingToOpen: () -> Void
+        var model: () -> AppModel? = { nil }
     }
 
     private let environment: Environment
@@ -43,6 +44,11 @@ final class Browser {
 
     func tab(of window: NSWindow?) -> BrowserTab? { (window as? BrowserNSWindow)?.owner }
 
+    /// What the area "Server" of a tab shows and runs.
+    var model: AppModel? { environment.model() }
+
+    var hasServerArea: Bool { !environment.settings().operated.isEmpty }
+
     func hasTabs(_ installation: UUID) -> Bool { tabs.contains { $0.installationID == installation } }
 
     // MARK: Opening
@@ -53,6 +59,8 @@ final class Browser {
         let ordered = NSApp.orderedWindows.compactMap { tab(of: $0) }.first { $0.installationID == id }
         if let found = ordered ?? own.first {
             if found.window.isMiniaturized { found.window.deminiaturize(nil) }
+            // Going to an installation means going to its bookkeeping.
+            found.area.show(false)
             front(found)
         } else {
             open(id)
@@ -80,7 +88,7 @@ final class Browser {
         let page = BrowserPage(home: home, store: store, downloadFolder: environment.downloadFolder, texts: environment.texts)
         page.webView.pageZoom = zoom(of: id)
         page.openExternally = environment.openExternally
-        let tab = BrowserTab(installationID: id, page: page, browser: self)
+        let tab = BrowserTab(installationID: id, page: page, browser: self, model: model)
         page.onChange = { [weak self, weak tab] in
             tab?.update()
             self?.scheduleSave()
@@ -107,7 +115,7 @@ final class Browser {
     private func front(_ tab: BrowserTab) {
         tab.window.tabGroup?.selectedWindow = tab.window
         tab.window.makeKeyAndOrderFront(nil)
-        if tab.page.problem == nil { tab.window.makeFirstResponder(tab.page.webView) }
+        if tab.page.problem == nil, !tab.area.isShown { tab.window.makeFirstResponder(tab.page.webView) }
     }
 
     private func place(_ window: NSWindow, frame: String?) {
@@ -193,6 +201,8 @@ final class Browser {
             some, holdsInput: { await $0.page.holdsInput() },
             confirm: { tab in
                 tab.window.tabGroup?.selectedWindow = tab.window
+                // The page that holds the input is shown with the question.
+                tab.area.show(false)
                 return await self.environment.confirmDiscard(tab)
             })
     }
@@ -200,6 +210,7 @@ final class Browser {
     private func close(_ tab: BrowserTab) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         tabs.remove(at: index)
+        tab.area.close()
         tab.page.discard()
         tab.window.delegate = nil
         tab.window.close()

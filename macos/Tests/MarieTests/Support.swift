@@ -25,9 +25,13 @@ func script(_ page: BrowserPage, _ body: String) async throws -> String {
 @MainActor
 func removeStore(_ id: UUID) async {
     let key = "stores"
-    let notes = UserDefaults(suiteName: "marie-test-stores")!
+    let name = NSHomeDirectory() + "/Library/Preferences/marie-test-stores"
+    let notes = UserDefaults(suiteName: name)!
     var left = (notes.stringArray(forKey: key) ?? []).compactMap(UUID.init)
     if !left.contains(id) { left.append(id) }
+    defer {
+        if notes.stringArray(forKey: key)?.isEmpty != false { removeDomain(name) }
+    }
     for other in left {
         for _ in 0..<3 where await WKWebsiteDataStore.allDataStoreIdentifiers.contains(other) {
             try? await WKWebsiteDataStore.remove(forIdentifier: other)
@@ -57,9 +61,16 @@ final class Loaded {
     }
 }
 
+/// Preferences in the temporary folder, under a path as their name: by a mere name, macOS leaves a file in
+/// Library/Preferences behind, also after the domain is removed.
 func scratchDefaults() -> (UserDefaults, () -> Void) {
-    let name = "marie-test-" + UUID().uuidString
-    return (UserDefaults(suiteName: name)!, { UserDefaults.standard.removePersistentDomain(forName: name) })
+    let name = NSTemporaryDirectory() + "marie-test-" + UUID().uuidString
+    return (UserDefaults(suiteName: name)!, { removeDomain(name) })
+}
+
+func removeDomain(_ name: String) {
+    UserDefaults.standard.removePersistentDomain(forName: name)
+    try? FileManager.default.removeItem(atPath: name + ".plist")
 }
 
 /// AppKit stops the main run loop now and then; `NSApplication.run` goes on, but the test runner's loop would end, and with it

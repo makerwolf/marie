@@ -5,12 +5,19 @@ import Testing
 
 /// Preferences under a random name, removed again; the real domains are never written to.
 private struct Scratch {
-    let name = "marie-test-" + UUID().uuidString
+    let name = NSTemporaryDirectory() + "marie-test-" + UUID().uuidString
     let defaults: UserDefaults
 
     init() { defaults = UserDefaults(suiteName: name)! }
 
-    func remove() { UserDefaults.standard.removePersistentDomain(forName: name) }
+    func remove() { removeDomain(name) }
+}
+
+/// The name of scratch preferences is a path in the temporary folder: by a mere name, macOS leaves a file in
+/// Library/Preferences behind, also after the domain is removed.
+func removeDomain(_ name: String) {
+    UserDefaults.standard.removePersistentDomain(forName: name)
+    try? FileManager.default.removeItem(atPath: name + ".plist")
 }
 
 private let german = L10n(preferredLanguages: ["de-AT"])

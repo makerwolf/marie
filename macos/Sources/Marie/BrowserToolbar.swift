@@ -7,10 +7,13 @@ final class BrowserToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     weak var tab: BrowserTab?
     private var items: [NSToolbarItem.Identifier: NSToolbarItem] = [:]
     private let choice = NSPopUpButton(frame: .zero, pullsDown: false)
+    private var areas: NSSegmentedControl?
+    private weak var toolbar: NSToolbar?
 
     private static let back = NSToolbarItem.Identifier("back")
     private static let forward = NSToolbarItem.Identifier("forward")
     private static let reload = NSToolbarItem.Identifier("reload")
+    private static let area = NSToolbarItem.Identifier("area")
     private static let installation = NSToolbarItem.Identifier("installation")
     private static let browser = NSToolbarItem.Identifier("openInBrowser")
 
@@ -18,15 +21,48 @@ final class BrowserToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
         let toolbar = NSToolbar(identifier: "marie")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
+        toolbar.centeredItemIdentifiers = [Self.area]
         window.toolbar = toolbar
+        self.toolbar = toolbar
         window.toolbarStyle = .unified
     }
 
     func update() {
-        guard let page = tab?.page else { return }
-        items[Self.back]?.isEnabled = page.canGoBack
-        items[Self.forward]?.isEnabled = page.canGoForward
+        guard let tab else { return }
+        placeAreaSwitch()
+        areas?.selectedSegment = tab.area.isShown ? 1 : 0
+        // Nothing acts on a page that lies hidden.
+        let shown = !tab.area.isShown
+        items[Self.back]?.isEnabled = shown && tab.page.canGoBack
+        items[Self.forward]?.isEnabled = shown && tab.page.canGoForward
+        items[Self.reload]?.isEnabled = shown
         fill()
+        fitTitle()
+    }
+
+    /// Beside the switch a narrow window has no room for the title: AppKit would move the installations into the
+    /// overflow menu. The title stays that of the tab and the window.
+    func fitTitle() {
+        guard let window = tab?.window else { return }
+        let crowded = tab?.browser?.hasServerArea == true && window.frame.width < 780
+        window.titleVisibility = crowded ? .hidden : .visible
+    }
+
+    /// The switch exists only where there is a server area. AppKit repeats a change in every toolbar of the same name.
+    private func placeAreaSwitch() {
+        guard let toolbar, let browser = tab?.browser else { return }
+        let index = toolbar.items.firstIndex { $0.itemIdentifier == Self.area }
+        if !browser.hasServerArea {
+            if let index { toolbar.removeItem(at: index) }
+        } else if index == nil, let space = toolbar.items.firstIndex(where: { $0.itemIdentifier == .flexibleSpace }) {
+            toolbar.insertItem(withItemIdentifier: Self.area, at: space)
+        }
+    }
+
+    @objc private func areaChosen(_ control: NSSegmentedControl) {
+        tab?.area.show(control.selectedSegment == 1)
+        // As the area is, also where it refused.
+        update()
     }
 
     private func fill() {
@@ -60,7 +96,7 @@ final class BrowserToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        toolbarDefaultItemIdentifiers(toolbar) + [Self.area]
     }
 
     func toolbar(
@@ -89,10 +125,23 @@ final class BrowserToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
         case Self.reload:
             button("arrow.clockwise", texts.reload, #selector(reloadPage))
             item.isNavigational = true
+        case Self.area:
+            let control = NSSegmentedControl(
+                labels: [texts.bookkeeping, texts.servers], trackingMode: .selectOne, target: self,
+                action: #selector(areaChosen))
+            control.setAccessibilityLabel(texts.areaChoice)
+            control.selectedSegment = tab?.area.isShown == true ? 1 : 0
+            areas = control
+            item.label = texts.areaChoice
+            item.view = control
+            item.visibilityPriority = .high
         case Self.installation:
             choice.target = self
             choice.action = #selector(chosen)
             choice.setAccessibilityLabel(texts.installationChoice)
+            // A long name is cut rather than the whole choice moved into the overflow menu.
+            choice.widthAnchor.constraint(lessThanOrEqualToConstant: 200).isActive = true
+            (choice.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingTail
             fill()
             item.label = texts.installationChoice
             item.view = choice

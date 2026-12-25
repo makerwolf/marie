@@ -13,6 +13,8 @@ struct CommandRun {
     var isRunning = true
     var cancelled = false
     var exitCode: Int32?
+    /// The area "Server" it was started in; nil from the panel.
+    weak var origin: ServerArea?
 }
 
 @MainActor
@@ -192,7 +194,12 @@ final class AppModel {
 
     func showOutput(_ environment: MarieEnvironment) {
         closePanel()
-        windows.showOutput(environment, model: self)
+        openOutputWindow(environment)
+    }
+
+    /// Tests stand in.
+    @ObservationIgnored lazy var openOutputWindow: (MarieEnvironment) -> Void = { [unowned self] in
+        windows.showOutput($0, model: self)
     }
 
     func showSettings() {
@@ -251,7 +258,8 @@ final class AppModel {
             windowClosed: { [unowned self] in windows.closed($0) },
             nothingToOpen: { [unowned self] in
                 if settings.installations.isEmpty { showFirstStart() } else { showSettings() }
-            }))
+            },
+            model: { [unowned self] in self }))
     }
 
     private func confirmDiscard(_ tab: BrowserTab) async -> Bool {
@@ -276,10 +284,26 @@ final class AppModel {
 
     // MARK: Commands
 
-    func perform(_ action: MarieAction, in environment: MarieEnvironment) {
+    /// `area`: the area "Server" it is started in, which asks in its window and shows the output itself.
+    func perform(_ action: MarieAction, in environment: MarieEnvironment, from area: ServerArea? = nil) {
         guard !isBusy(environment) else { return }
-        if action.needsConfirmation(in: environment), !confirm(action, in: environment) { return }
-        // The alert ran a modal loop: look again.
+        guard action.needsConfirmation(in: environment) else { return launch(action, in: environment, from: area) }
+        closePanel()
+        let alert = confirmation(action, in: environment)
+        if let window = area?.tab?.window {
+            Task {
+                if await alert.beginSheetModal(for: window) == .alertFirstButtonReturn {
+                    launch(action, in: environment, from: area)
+                }
+            }
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn { launch(action, in: environment, from: area) }
+        }
+    }
+
+    private func launch(_ action: MarieAction, in environment: MarieEnvironment, from area: ServerArea?) {
+        // The question took its time: look again.
         guard !isBusy(environment) else { return }
 
         let plan: CommandPlan
@@ -294,10 +318,39 @@ final class AppModel {
         processes[environment]?.terminate()
         processes[environment] = nil
 
-        let run = CommandRun(action: action, follows: plan.follows, title: texts.name(action, in: environment))
+        let id = begin(action, in: environment, follows: plan.follows, from: area)
+        Task { await execute(plan, run: id, in: environment) }
+    }
+
+    /// Records the run and shows where its output will be.
+    @discardableResult
+    func begin(_ action: MarieAction, in environment: MarieEnvironment, follows: Bool = false, from area: ServerArea? = nil)
+        -> UUID
+    {
+        var run = CommandRun(action: action, follows: follows, title: texts.name(action, in: environment))
+        run.origin = area
         runs[environment] = run
-        if action.opensOutput { showOutput(environment) }
-        Task { await execute(plan, run: run.id, in: environment) }
+        if let area { area.pick(environment) } else if action.opensOutput { showOutput(environment) }
+        return run.id
+    }
+
+    /// A failure is shown: in the window, unless the area it was started in is still to be seen.
+    func finish(_ id: UUID, in environment: MarieEnvironment, code: Int32) {
+        var failed = false
+        let current = update(id, environment) { run in
+            run.isRunning = false
+            run.exitCode = code
+            if run.cancelled {
+                run.buffer.appendLine(texts.aborted)
+            } else {
+                run.buffer.appendLine(texts.finished(code))
+                failed = code != 0
+            }
+        }
+        guard current else { return }
+        processes[environment] = nil
+        refreshHealth()
+        if failed, runs[environment]?.origin?.isOnScreen != true { showOutput(environment) }
     }
 
     /// Stops the running command (a followed log, or one that takes too long).
@@ -312,16 +365,14 @@ final class AppModel {
         for environment in MarieEnvironment.allCases { stopRun(environment) }
     }
 
-    private func confirm(_ action: MarieAction, in environment: MarieEnvironment) -> Bool {
-        closePanel()
+    private func confirmation(_ action: MarieAction, in environment: MarieEnvironment) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = texts.confirmTitle(action, in: environment, of: title(environment))
         alert.informativeText = texts.confirmText(action)
         alert.addButton(withTitle: texts.name(action, in: environment))
         alert.addButton(withTitle: texts.cancel)
-        NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertFirstButtonReturn
+        return alert
     }
 
     /// False once another command has taken the environment's place.
@@ -349,21 +400,7 @@ final class AppModel {
             if code != 0 { break }
         }
 
-        var failed = false
-        let current = update(id, environment) { run in
-            run.isRunning = false
-            run.exitCode = code
-            if run.cancelled {
-                run.buffer.appendLine(texts.aborted)
-            } else {
-                run.buffer.appendLine(texts.finished(code))
-                failed = code != 0
-            }
-        }
-        guard current else { return }
-        processes[environment] = nil
-        refreshHealth()
-        if failed { showOutput(environment) }
+        finish(id, in: environment, code: code)
     }
 
     private func childEnvironment(_ step: CommandPlan) -> [String: String] {

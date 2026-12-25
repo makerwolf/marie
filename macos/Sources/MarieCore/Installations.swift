@@ -133,6 +133,11 @@ public struct AppSettings: Equatable, Sendable {
         installations.first { $0.operation == environment }
     }
 
+    /// The installations the server control runs; none while it is off.
+    public var operated: [Installation] {
+        serverControl ? installations.filter { $0.operation != nil } : []
+    }
+
     /// Where a file without a window goes: the person's choice, else the first one that is not marked as development.
     public var standard: Installation? {
         installations.first { $0.id == standardID } ?? installations.first { !$0.isDevelopment }
