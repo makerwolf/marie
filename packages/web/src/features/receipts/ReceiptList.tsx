@@ -15,7 +15,7 @@ import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import { ExtractionListHint } from '../extraction/ExtractionHint';
 import { DropZones } from './DropZones';
-import { RECEIPT_FILTER_OPTIONS, RECEIPT_TABS, SEARCH_MAX, fileMarkOf, missingOf, type ReceiptTab, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
+import { RECEIPT_FILTER_OPTIONS, RECEIPT_TABS, SEARCH_MAX, fileMarkOf, hasBookingDraft, missingOf, tabQuery, type ReceiptTab, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
 import { clickSort, receiptSortParams, receiptSortToSearch, type ReceiptSort, type ReceiptSortKey } from './receiptSort';
@@ -41,6 +41,7 @@ function zoneOf(target: EventTarget | null): ReceiptDirection | undefined {
 function Row({ receipt, tabIndex, onFocusRow, marks, bySupply, withStatus }: { receipt: ReceiptListItem; tabIndex: 0 | -1; onFocusRow: () => void; marks: ReadonlyMap<string, number>; bySupply: boolean; withStatus: boolean }) {
   const { t, money, date } = useI18n();
   const mark = fileMarkOf(receipt.fileMimeType);
+  const state = hasBookingDraft(receipt) ? 'drafted' : receipt.status;
   const missing = missingOf(receipt);
   // The date the list is sorted by, where the row has it: the supply date under that choice; the payment date is not a field of the row.
   const shownDate = bySupply ? (receipt.serviceDateTo ?? receipt.issueDate) : receipt.issueDate;
@@ -57,8 +58,8 @@ function Row({ receipt, tabIndex, onFocusRow, marks, bySupply, withStatus }: { r
           <strong>{title}</strong>
           <MarkOf marks={marks} id={receipt.id} />
           {withStatus && (
-            <span className={`status status-r-${receipt.status}`} data-testid="status-marker" data-status={receipt.status}>
-              {t(`receipts.status.${receipt.status}`)}
+            <span className={`status status-r-${state}`} data-testid="status-marker" data-status={state}>
+              {t(`receipts.status.${state}`)}
             </span>
           )}
           <span className="muted">{receipt.documentNumber ?? '–'}</span>
@@ -135,7 +136,7 @@ function Items({ status, search, searchAll, filters, sort, onSort, offered, with
     enabled: !withInquiry || ids !== undefined,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('receipt.list', { ...(status !== 'all' && { status }), ...(search !== '' && { search }), ...receiptSortParams(sort), limit: PAGE_SIZE, ...params, ...(filters.direction === 'expense' || filters.direction === 'income' ? { direction: filters.direction } : {}), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('receipt.list', { ...tabQuery(status), ...(search !== '' && { search }), ...receiptSortParams(sort), limit: PAGE_SIZE, ...params, ...(filters.direction === 'expense' || filters.direction === 'income' ? { direction: filters.direction } : {}), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });

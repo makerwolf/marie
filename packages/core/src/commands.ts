@@ -99,6 +99,24 @@ export interface CommandDefinition<I = unknown, O = unknown> {
    * reversal). An adapter that asks an agent for an approval reason does not ask such a command a second time.
    */
   readonly approvalReasonField?: string;
+  /**
+   * What declining a waiting request for this command also runs, as the person who declines: an agent's preparation
+   * must not stay behind. Undefined: nothing.
+   */
+  onDecline?(input: I, context: HandlerContext): MaybePromise<{ readonly command: string; readonly input: unknown } | undefined>;
+  /**
+   * Whether a person who has run this command has thereby decided a request that still waits, and how. So a decision
+   * made on another page closes the request.
+   */
+  closesRequest?(input: I, waiting: { readonly command: string; readonly input: unknown }): 'approved' | 'rejected' | undefined;
+}
+
+/** What an agent prepared without asking, as far as deciding it needs to know. */
+export interface UnrequestedProposal {
+  /** The agent; `onBehalfOfUserId` is who may decide. */
+  readonly requestedBy: Actor;
+  readonly requestedAt: string;
+  readonly channel: Channel;
 }
 
 /** Longest reason of an agent and longest note of the person who declines, in characters. */
@@ -219,6 +237,8 @@ export interface PendingAction {
   readonly reason?: string;
   /** The words of the person who declined; only on a rejected action. */
   readonly declineNote?: string;
+  /** `draft`: nobody asked, a person decided what an agent had prepared (ADR-0074). Absent: `request`. */
+  readonly origin?: 'request' | 'draft';
 }
 
 export interface PendingActionFilter {
@@ -469,6 +489,89 @@ export class CommandExecutor {
   }
 
   async decline(pendingActionId: string, context: CommandContext, options: DeclineOptions = {}): Promise<DecisionResult> {
+    return this.#decline(pendingActionId, context, options).catch(domainErrorToResult);
+  }
+
+  /**
+   * A person decides about a command an agent has prepared and not asked for: approving runs it as the person,
+   * declining runs its `onDecline`. Both are recorded like a decided request. `read` looks up what is to be decided
+   * and locks it; undefined when there is nothing (any more).
+   */
+  async decideUnrequested(
+    name: string,
+    rawInput: unknown,
+    verb: 'approve' | 'decline',
+    context: CommandContext,
+    read: (tx: TransactionHandle) => Promise<UnrequestedProposal | undefined>,
+    options: DeclineOptions = {},
+  ): Promise<DecisionResult> {
+    const note = approvalText(verb === 'decline' ? options.note : undefined);
+    if (note.tooLong) {
+      return { status: 'rejected', reason: 'invalid_input', details: `note has more than ${APPROVAL_TEXT_MAX} characters` };
+    }
+    const command = this.#registry.get(name);
+    if (command === undefined) return { status: 'rejected', reason: 'unknown_command', details: name };
+    const parsed = command.input.safeParse(rawInput);
+    if (!parsed.success) return { status: 'rejected', reason: 'invalid_input', details: parsed.error.message };
+    const input = parsed.data;
+    return this.#unit
+      .run(context, async (scope): Promise<DecisionResult> => {
+        const proposal = await read(scope.tx);
+        if (proposal === undefined) return { status: 'rejected', reason: 'not_pending' };
+        if (context.actor.type !== 'user' || context.actor.id !== proposal.requestedBy.onBehalfOfUserId) {
+          return { status: 'rejected', reason: 'not_allowed_to_decide' };
+        }
+        if (!context.actor.scopes.has(command.scope)) {
+          return { status: 'rejected', reason: 'forbidden', details: `missing scope ${command.scope}` };
+        }
+        const preview = await command.preview?.(input, { ...context, tx: scope.tx });
+        const followUp = verb === 'decline' ? await command.onDecline?.(input, { ...context, tx: scope.tx }) : undefined;
+        const action: PendingAction = {
+          id: await scope.newId(),
+          organizationId: context.organizationId,
+          command: command.name,
+          input,
+          requestedBy: proposal.requestedBy,
+          requestedAt: proposal.requestedAt,
+          channel: proposal.channel,
+          status: 'pending',
+          origin: 'draft',
+          ...(preview !== undefined && { preview }),
+        };
+        const decided = { ...action, decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() };
+        if (verb === 'approve') {
+          // Run before the action is stored: `closesRequest` must not find it waiting.
+          const result = await this.#run(scope, command, input, context, { pendingActionId: action.id });
+          await scope.pending.save(action);
+          await scope.pending.save({ ...decided, status: 'approved' });
+          return result;
+        }
+        await scope.pending.save(action);
+        await scope.pending.save({ ...decided, status: 'rejected', ...(note.text !== undefined && { declineNote: note.text }) });
+        if (followUp !== undefined) {
+          const refused = await this.#runFollowUp(scope, followUp, context, action.id);
+          if (refused !== undefined) throw new DomainError(refused.code, refused.message);
+        }
+        return { status: 'declined', pendingActionId: action.id };
+      })
+      .catch(domainErrorToResult);
+  }
+
+  /** The command a decline brings with it, run as the person and audited like any other. */
+  async #runFollowUp(
+    scope: UnitScope,
+    followUp: { readonly command: string; readonly input: unknown },
+    context: CommandContext,
+    pendingActionId: string,
+  ): Promise<{ readonly code: string; readonly message: string } | undefined> {
+    const command = this.#registry.get(followUp.command);
+    if (command === undefined) throw new Error(`Unknown follow-up command "${followUp.command}".`);
+    if (!context.actor.scopes.has(command.scope)) return { code: 'forbidden', message: `missing scope ${command.scope}` };
+    await this.#run(scope, command, command.input.parse(followUp.input), context, { pendingActionId });
+    return undefined;
+  }
+
+  async #decline(pendingActionId: string, context: CommandContext, options: DeclineOptions): Promise<DecisionResult> {
     const note = approvalText(options.note);
     if (note.tooLong) {
       return { status: 'rejected', reason: 'invalid_input', details: `note has more than ${APPROVAL_TEXT_MAX} characters` };
@@ -476,6 +579,8 @@ export class CommandExecutor {
     return this.#unit.run(context, async (scope): Promise<DecisionResult> => {
       const checked = await this.#checkDecision(scope, pendingActionId, context);
       if ('status' in checked) return checked;
+      const followUp = await checked.command.onDecline?.(checked.action.input, { ...context, tx: scope.tx });
+      // The decision is stored before the follow-up runs, so that the follow-up does not find the request waiting.
       await scope.pending.save({
         ...checked.action,
         status: 'rejected',
@@ -483,6 +588,10 @@ export class CommandExecutor {
         decidedAt: context.now.toISOString(),
         ...(note.text !== undefined && { declineNote: note.text }),
       });
+      if (followUp !== undefined) {
+        const refused = await this.#runFollowUp(scope, followUp, context, pendingActionId);
+        if (refused !== undefined) throw new DomainError(refused.code, refused.message);
+      }
       return { status: 'declined', pendingActionId };
     });
   }
@@ -502,6 +611,16 @@ export class CommandExecutor {
       .reverse()
       .filter((action) => ids === undefined || ids.has(action.id))
       .slice(0, filter.limit);
+  }
+
+  async #closeRequests(scope: UnitScope, command: CommandDefinition, input: unknown, context: CommandContext): Promise<void> {
+    for (const waiting of await scope.pending.list(context.organizationId, { status: 'pending' })) {
+      const status = command.closesRequest?.(input, waiting);
+      if (status === undefined) continue;
+      const locked = await scope.pending.get(waiting.id, { forUpdate: true });
+      if (locked?.status !== 'pending') continue;
+      await scope.pending.save({ ...locked, status, decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
+    }
   }
 
   async #checkDecision(
@@ -542,6 +661,7 @@ export class CommandExecutor {
     }
 
     const { actor } = context;
+    if (command.closesRequest !== undefined && actor.type === 'user') await this.#closeRequests(scope, command, input, context);
     const event = await scope.audit.append({
       organizationId: context.organizationId,
       occurredAt: context.now.toISOString(),

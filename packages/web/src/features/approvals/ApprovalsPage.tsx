@@ -29,6 +29,13 @@ function useAgentNames(): (grantId: string | null) => string {
 /** Why the agent asks, in its own words and marked as such: MARIE does not check them, unlike the preview below. */
 function ReasonView({ action }: { action: PendingActionView }) {
   const { t } = useI18n();
+  if (action.origin === 'draft') {
+    return (
+      <section className={styles['reason']}>
+        <p className={styles['reasonNone']}>{t('approvals.draft.unasked')}</p>
+      </section>
+    );
+  }
   const reason = agentReason(action.command, action.input, action.reason);
   return (
     <section className={styles['reason']} aria-label={t('approvals.reason.title')}>
@@ -43,6 +50,10 @@ function ReasonView({ action }: { action: PendingActionView }) {
       )}
     </section>
   );
+}
+
+function titleOf(i18n: ReturnType<typeof useI18n>, action: PendingActionView): string {
+  return action.origin === 'draft' ? i18n.t('approvals.draft.title') : commandTitle(i18n, action.command);
 }
 
 /** What the person wrote when declining. */
@@ -76,11 +87,12 @@ interface Outcome {
 function OutcomeNotice({ outcome, onDismiss }: { outcome: Outcome; onDismiss: () => void }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const title = commandTitle(i18n, outcome.action.command);
+  const title = titleOf(i18n, outcome.action);
+  const declined = outcome.action.discardsDraft ? 'approvals.result.declinedDraft' : 'approvals.result.declined';
   const link = outcome.verb === 'approve' ? resultLink(outcome.action.command, outcome.output) : undefined;
   return (
     <Alert kind="ok">
-      <span>{t(outcome.verb === 'approve' ? 'approvals.result.approved' : 'approvals.result.declined', { title })}</span>
+      <span>{t(outcome.verb === 'approve' ? 'approvals.result.approved' : declined, { title })}</span>
       <span className="cluster">
         {link?.kind === 'entry' && (
           <Link to="/journal/$entryId" params={{ entryId: link.id }}>
@@ -122,7 +134,7 @@ function PendingCard({
 }) {
   const i18n = useI18n();
   const { t, dateTime } = i18n;
-  const title = commandTitle(i18n, action.command);
+  const title = titleOf(i18n, action);
   const headingId = `pending-${action.id}`;
   const stillPending = error instanceof ApiError && error.status !== 409 && error.status !== 404;
   return (
@@ -136,12 +148,12 @@ function PendingCard({
             {t('approvals.agent')}: <strong>{agentName}</strong>
           </span>
           <span>{t('approvals.onBehalf', { name: userName })}</span>
-          <span>{t('approvals.requestedAt', { time: dateTime(action.requestedAt) })}</span>
+          <span>{t(action.origin === 'draft' ? 'approvals.preparedAt' : 'approvals.requestedAt', { time: dateTime(action.requestedAt) })}</span>
         </p>
       </header>
       <ReasonView action={action} />
       <PreviewView command={action.command} input={action.input} preview={action.preview} open />
-      <InputDisclosure input={action.input} />
+      {action.origin !== 'draft' && <InputDisclosure input={action.input} />}
       {error !== undefined && (
         <div className="stack-sm" data-testid="approval-error">
           <ErrorNotice error={error} />
@@ -149,7 +161,7 @@ function PendingCard({
         </div>
       )}
       {declining ? (
-        <DeclineForm id={action.id} title={title} busy={busy} onDecline={onDecline} onCancel={onCloseDecline} />
+        <DeclineForm id={action.id} title={title} discardsDraft={action.discardsDraft} busy={busy} onDecline={onDecline} onCancel={onCloseDecline} />
       ) : (
         <div className={styles['actions']}>
           <button type="button" className="btn btn-primary" disabled={busy} aria-keyshortcuts="a" aria-label={t('approvals.approve.label', { title })} onClick={onApprove}>
@@ -227,13 +239,13 @@ function PendingList() {
       });
       setAlreadyDecided(false);
       try {
-        const output = verb === 'approve' ? await pendingApi.approve(action.id) : await pendingApi.decline(action.id, note);
+        const output = verb === 'approve' ? await pendingApi.approve(action) : await pendingApi.decline(action, note);
         focusIndex.current = items.findIndex((item) => item.id === action.id);
         setOutcome({ verb, action, output });
         setFormOpen(action.id, false);
-        // What an approval changed shows up everywhere: journal, VAT, receipts.
+        // What a decision changed shows up everywhere: journal, VAT, receipts. Declining can discard a draft.
         await client.invalidateQueries({ queryKey: ['pending-actions'] });
-        if (verb === 'approve') await client.invalidateQueries({ queryKey: ['command'] });
+        await client.invalidateQueries({ queryKey: ['command'] });
       } catch (error) {
         if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
           setAlreadyDecided(true);
@@ -379,7 +391,7 @@ function History() {
             </thead>
             <tbody>
               {rows.map((action) => {
-                const title = commandTitle(i18n, action.command);
+                const title = titleOf(i18n, action);
                 const approved = action.status === 'approved';
                 return (
                   <tr key={action.id} data-history-id={action.id}>
@@ -388,13 +400,13 @@ function History() {
                       <details className={styles['rowDetails']}>
                         <summary aria-label={t('approvals.history.detailsLabel', { title })}>{title}</summary>
                         <div className="stack-sm">
-                          <p className="muted">{t('approvals.requestedOn', { time: dateTime(action.requestedAt) })}</p>
+                          <p className="muted">{t(action.origin === 'draft' ? 'approvals.preparedOn' : 'approvals.requestedOn', { time: dateTime(action.requestedAt) })}</p>
                           <ReasonView action={action} />
                           {action.status === 'rejected' && typeof action.declineNote === 'string' && action.declineNote !== '' && (
                             <DeclineNoteView note={action.declineNote} own={action.decidedByUserId === session.user.id} />
                           )}
                           <PreviewView command={action.command} input={action.input} preview={action.preview} />
-                          <InputDisclosure input={action.input} />
+                          {action.origin !== 'draft' && <InputDisclosure input={action.input} />}
                         </div>
                       </details>
                     </th>

@@ -767,6 +767,7 @@ describe('fewer clicks: "Buchen" marks ready and opens the booking, "Buchen und 
     );
     const user = userEvent.setup();
     const { history } = renderApp('/receipts/r-1');
+    expect(await screen.findByRole('link', { name: '‹ Belege' })).toHaveAttribute('href', expect.stringContaining('status=drafted'));
     await user.click(await screen.findByTestId('open-draft'));
     const dialog = await screen.findByRole('dialog');
     const primary = await within(dialog).findByTestId('post-entry');

@@ -13,7 +13,7 @@ import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import { registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
-import { registerReceiptCommands } from '@marie/receipts';
+import { RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { MIGRATIONS_DIRECTORY, migrate } from './migrate.js';
@@ -281,6 +281,22 @@ describe.skipIf(!databaseTestsEnabled)('receipts and files on PostgreSQL with th
       await run(orgs.main, 'journal.draft.discard', { id: unrelated });
       await run(orgs.main, 'journal.draft.discard', { id: entryOfA });
       expect(await status(b)).toEqual({ status: 'ready', journal_entry_id: null });
+    });
+
+    it('lists and counts the receipts with a booking draft apart from the others (bookingDraft)', async () => {
+      const drafted = await readyReceipt(orgs.other, 'draft-filter-a');
+      const open = await readyReceipt(orgs.other, 'draft-filter-b');
+      const posted = await readyReceipt(orgs.other, 'draft-filter-c');
+      const entry = (await book(orgs.other, drafted))['entry'].id as string;
+      await run(orgs.other, 'journal.post', { id: (await book(orgs.other, posted))['entry'].id });
+      const ids = async (input: Record<string, unknown>) => (await run(orgs.other, 'receipt.list', input))['receipts'].map((receipt: { id: string }) => receipt.id);
+      expect(await ids({ bookingDraft: true })).toEqual([drafted]);
+      expect(await ids({ status: 'ready', bookingDraft: false })).toEqual([open]);
+      expect(await ids({ bookingDraft: false })).toEqual([open, posted]);
+      expect(await run(orgs.other, 'receipt.list', { bookingDraft: true, dateField: 'payment', from: '2026-01-01' })).toMatchObject({ receipts: [], withoutDate: 1 });
+      expect(await unitOfWork.run(ctx(orgs.other), ({ tx }) => tx.get(RECEIPT_STORE).countBookingDrafts())).toBe(1);
+      await run(orgs.other, 'journal.draft.discard', { id: entry });
+      expect(await ids({ bookingDraft: true })).toEqual([]);
     });
 
     it('cannot say booked while the entry is a draft, nor ready for an entry that was never reversed', async () => {

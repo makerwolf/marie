@@ -71,6 +71,9 @@ type VersionLineRow = Selectable<ReceiptSeriesVersionLineTable>;
 /** How many candidate receipts the supplier history reads before the exact comparison. */
 const SUPPLIER_HISTORY_SCAN = 300;
 
+/** A booked receipt links its entry too, so the status belongs to the condition. */
+const BOOKING_DRAFT = sql<boolean>`(receipt.status = 'ready' AND receipt.journal_entry_id IS NOT NULL)`;
+
 interface PgError extends Error {
   code?: string;
   constraint?: string;
@@ -662,6 +665,11 @@ export class PgReceiptRepository implements ReceiptRepository {
     return { total: Number(row?.total ?? 0), imported: Number(row?.imported ?? 0) };
   }
 
+  async countBookingDrafts(): Promise<number> {
+    const row = await this.#db.selectFrom('receipt').select(sql<string>`count(*)`.as('n')).where(BOOKING_DRAFT).executeTakeFirst();
+    return Number(row?.n ?? 0);
+  }
+
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
     const rows = await this.#db.selectFrom('receipt').select('status').select(sql<string>`count(*)`.as('n')).groupBy('status').execute();
     return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
@@ -716,6 +724,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     const conditions: Array<RawBuilder<boolean>> = [];
     if (filter.status !== undefined) conditions.push(sql<boolean>`receipt.status = ${filter.status}`);
     if (filter.direction !== undefined) conditions.push(sql<boolean>`receipt.direction = ${filter.direction}`);
+    if (filter.bookingDraft !== undefined) conditions.push(filter.bookingDraft ? BOOKING_DRAFT : sql<boolean>`NOT ${BOOKING_DRAFT}`);
     if (filter.ids !== undefined) conditions.push(filter.ids.length === 0 ? sql<boolean>`false` : sql<boolean>`receipt.id IN (${sql.join(filter.ids.map((id) => sql`${id}::uuid`))})`);
     conditions.push(...this.#searchConditions(filter.search ?? ''));
     const field = filter.dateField ?? 'issue';

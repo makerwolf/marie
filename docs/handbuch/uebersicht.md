@@ -36,7 +36,7 @@ Bankzeilen; fehlt das Recht für Rechnungen, fehlt der Abschnitt **Offene Rechnu
 
 Zwei Zahlen vom heutigen Tag. Der Zeitraum weiter unten ändert sie nicht.
 
-- **Belege in Prüfung**: Belege im Eingang und in Prüfung, darunter, wie viele bereit zum Buchen sind.
+- **Belege in Prüfung**: Belege im Eingang und in Prüfung, darunter, wie viele bereit zum Buchen sind (Belege mit Buchungsentwurf zählen nicht mit).
 - **Offene Rechnungen**: der offene Betrag, die Zahl der Rechnungen und wie viele davon überfällig sind.
 
 ## Geld rein, Geld raus
@@ -76,7 +76,7 @@ blass; stehen überall Nullen, sagt die Seite **Nichts offen.**
 | Zeile | Der Link führt zu |
 |---|---|
 | **Belege zu prüfen** | [Belege](belege.md) |
-| **Belege zu buchen** | Belege, gefiltert auf den Stand **Bereit zum Buchen** |
+| **Belege zu buchen** | Belege, Reiter **Bereit**. Belege mit Buchungsentwurf zählen hier nicht mit, sondern bei den Buchungsentwürfen |
 | **Offene Banktransaktionen** | [Bank](bank.md) |
 | **Banktransaktionen mit Buchungsentwurf** | Bank, gefiltert auf "Vorbereitet (Entwurf)" |
 | **Buchungsentwürfe im Journal** | [Journal](journal.md), gefiltert auf Entwürfe |

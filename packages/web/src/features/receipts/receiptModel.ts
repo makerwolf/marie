@@ -6,19 +6,33 @@ export type ReceiptDetail = CommandOutput<'receipt.get'>;
 export type ReceiptStatus = ReceiptDetail['status'];
 
 /**
- * The tabs of the receipt list, in the order of the work: what arrived, what needs a look, what can be booked, what is done, what came
+ * The tabs of the receipt list, in the order of the work: what arrived, what needs a look, what can be booked, what has a booking draft, what is done, what came
  * booked from an old system, what was refused; then every receipt, whatever its status (ADR-0067 section 5).
  */
-export const RECEIPT_TABS = ['inbox', 'needs_review', 'ready', 'booked', 'imported', 'rejected', 'all'] as const;
+export const RECEIPT_TABS = ['inbox', 'needs_review', 'ready', 'drafted', 'booked', 'imported', 'rejected', 'all'] as const;
 export type ReceiptTab = (typeof RECEIPT_TABS)[number];
 
 export function isReceiptTab(value: unknown): value is ReceiptTab {
   return typeof value === 'string' && (RECEIPT_TABS as readonly string[]).includes(value);
 }
 
-/** The tab a receipt stands in: that of its status; `all` for a status without a tab of its own. */
-export function tabOfStatus(status: ReceiptStatus): ReceiptTab {
-  return isReceiptTab(status) ? status : 'all';
+/** A booking is prepared and not posted: the receipt is still `ready`. */
+export function hasBookingDraft(receipt: Pick<ReceiptDetail, 'status' | 'journalEntryId'>): boolean {
+  return receipt.status === 'ready' && receipt.journalEntryId !== null;
+}
+
+/** The tab a receipt stands in: `drafted` with a booking draft, else that of its status; `all` for a status without a tab of its own. */
+export function tabOfReceipt(receipt: Pick<ReceiptDetail, 'status' | 'journalEntryId'>): ReceiptTab {
+  if (hasBookingDraft(receipt)) return 'drafted';
+  return isReceiptTab(receipt.status) ? receipt.status : 'all';
+}
+
+/** What a tab asks `receipt.list` for. */
+export function tabQuery(tab: ReceiptTab): { status?: ReceiptStatus; bookingDraft?: boolean } {
+  if (tab === 'all') return {};
+  if (tab === 'drafted') return { status: 'ready', bookingDraft: true };
+  if (tab === 'ready') return { status: 'ready', bookingDraft: false };
+  return { status: tab };
 }
 
 /** The longest search text `receipt.list` takes. */

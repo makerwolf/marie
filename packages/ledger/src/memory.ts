@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { sortedPage, textSortKey, type SortKeyValue } from '@marie/core';
+import { sortedPage, textSortKey, type SortKeyValue, type Actor } from '@marie/core';
 import { balancedPerCurrency } from './balance.js';
 import {
   type Filing,
@@ -31,6 +31,8 @@ import {
   type DebitTotal,
   type EntryFilter,
   type FiscalYear,
+  type AgentDraft,
+  type EntryMaker,
   type JournalEntry,
   type JournalEntrySummary,
   type LedgerRepository,
@@ -69,8 +71,25 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     this.#reversalGuards.push(guard);
   }
 
-  constructor(filings?: InMemoryFilingRepository) {
+  readonly #makers = new Map<string, EntryMaker>();
+  readonly #currentActor: (() => Actor | undefined) | undefined;
+
+  /** `currentActor`: who is acting, for the maker of an entry; the database takes it from the transaction. */
+  constructor(filings?: InMemoryFilingRepository, currentActor?: () => Actor | undefined) {
     this.#filings = filings;
+    this.#currentActor = currentActor;
+  }
+
+  async getEntryMaker(id: string): Promise<EntryMaker | undefined> {
+    return this.#entries.some((entry) => entry.id === id) ? this.#makers.get(id) : undefined;
+  }
+
+  async listAgentDrafts(grantIds: readonly string[]): Promise<readonly AgentDraft[]> {
+    return this.#entries.flatMap((entry) => {
+      const maker = this.#makers.get(entry.id);
+      if (entry.status !== 'draft' || maker?.actorType !== 'agent' || maker.grantId === null || !grantIds.includes(maker.grantId)) return [];
+      return [{ entry, maker }];
+    });
   }
 
   /** Refuses an entry with a tax line in the period of a submitted filing (the in-memory twin of the posting trigger). */
@@ -212,6 +231,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       lines: input.lines,
     };
     this.#entries.push(entry);
+    const actor = this.#currentActor?.();
+    this.#makers.set(entry.id, { actorType: actor?.type ?? null, actorId: actor?.id ?? null, grantId: actor?.grantId ?? null, createdAt: new Date().toISOString() });
     return entry;
   }
 

@@ -1162,4 +1162,81 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       }
     });
   });
+
+  describe('a draft the agent did not ask to post (ADR-0074)', () => {
+    it('stands under approvals, is posted or discarded by the person and is read back by the agent', async () => {
+      const { client } = await agent(app, owner, ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write']);
+      const api = new Api(app.origin);
+      await signIn(api, owner);
+      const accounts = structured(await client.callTool({ name: 'account.list', arguments: {} }))['accounts'] as Array<{ id: string; templateKey: string | null }>;
+      const supplies = accounts.find((account) => account.templateKey === 'AT:ea.office_supplies')?.id;
+
+      const captured = await api.command('receipt.capture', { fileName: 'paper.png', contentBase64: Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64') });
+      expect(captured.status, JSON.stringify(captured.json)).toBe(200);
+      const receiptId = captured.json.receipt.id as string;
+      const updated = await api.command('receipt.update', {
+        id: receiptId,
+        supplierName: 'Papier Huber',
+        issueDate: '2026-04-15',
+        currency: 'EUR',
+        grossAmount: 120_00,
+        netAmount: 100_00,
+        taxAmount: 20_00,
+        lines: [{ description: 'Paper', accountId: supplies, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
+      });
+      expect(updated.status, JSON.stringify(updated.json)).toBe(200);
+      const ready = await api.command('receipt.mark_ready', { id: receiptId });
+      expect(ready.status, JSON.stringify(ready.json)).toBe(200);
+      const book = async (): Promise<string> => {
+        const booked = await client.callTool({ name: 'receipt.book', arguments: { id: receiptId, paymentDate: '2026-04-15', paymentAccount: 'bank' } });
+        expect(booked.isError, JSON.stringify(booked.content)).toBeFalsy();
+        return (await t.admin.query<{ id: string }>(`SELECT id FROM journal_entry WHERE status = 'draft' AND source_id = $1`, [receiptId])).rows[0]?.id as string;
+      };
+      const all = async (): Promise<Array<Record<string, any>>> => (await api.get('/api/pending-actions')).json.pendingActions;
+      // Earlier tests leave requests and drafts behind.
+      const before = new Set((await all()).map((item) => item['id']));
+      const list = async () => (await all()).filter((item) => !before.has(item['id']));
+
+      const first = await book();
+      expect(await list()).toMatchObject([{ id: first, command: 'journal.post', origin: 'draft', discardsDraft: true, reason: null, preview: { wouldPost: { id: first } } }]);
+      expect((await api.post(`/api/agent-drafts/${first}/decline`, { note: 'not yet' })).status).toBe(200);
+      expect(await list()).toEqual([]);
+      expect((await api.command('receipt.get', { id: receiptId })).json.status).toBe('ready');
+      const status = structured(await client.callTool({ name: 'approval.status', arguments: { status: 'rejected' } }))['actions'];
+      expect(status).toMatchObject([{ origin: 'draft', targetId: first, declineNote: 'not yet' }]);
+      expect((await api.post(`/api/agent-drafts/${first}/approve`)).status).toBe(409);
+
+      // A declined request takes the draft with it and does not come back as a draft card.
+      const second = await book();
+      const held = structured(await client.callTool({ name: 'journal.post', arguments: { id: second } }));
+      expect(await list()).toMatchObject([{ id: held['pendingActionId'], origin: 'request', discardsDraft: true }]);
+      expect((await api.post(`/api/agent-drafts/${second}/approve`)).status).toBe(409);
+      expect((await api.post(`/api/pending-actions/${held['pendingActionId']}/decline`)).status).toBe(200);
+      expect(await list()).toEqual([]);
+
+      // Posted on another page: the waiting request is closed.
+      const third = await book();
+      const waiting = structured(await client.callTool({ name: 'journal.post', arguments: { id: third } }));
+      expect((await api.command('journal.post', { id: third })).status).toBe(200);
+      expect(await list()).toEqual([]);
+      expect(structured(await client.callTool({ name: 'approval.status', arguments: { pendingActionIds: [waiting['pendingActionId']] } }))['actions']).toMatchObject([{ status: 'approved' }]);
+
+      // Another person neither sees nor decides the draft.
+      const fourth = structured(
+        await client.callTool({
+          name: 'booking.record_expense',
+          arguments: { paymentDate: '2026-04-16', paymentAccount: 'bank', description: 'Pens', lines: [{ accountId: supplies, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }] },
+        }),
+      )['entry'].id as string;
+      const member = await addAccount('member-drafts@example.test', { organizationId: owner.organizationId });
+      const theirs = new Api(app.origin);
+      await signIn(theirs, member);
+      expect((await theirs.get('/api/pending-actions')).json.pendingActions).toEqual([]);
+      expect((await theirs.post(`/api/agent-drafts/${fourth}/approve`)).json.error.reason).toBe('not_allowed_to_decide');
+      const approved = await api.post(`/api/agent-drafts/${fourth}/approve`);
+      expect(approved.json.status).toBe('posted');
+      const stored = await t.admin.query(`SELECT posted_by_actor_type, posted_by_actor_id, created_by_actor_type FROM journal_entry WHERE id = $1`, [fourth]);
+      expect(stored.rows[0]).toEqual({ posted_by_actor_type: 'user', posted_by_actor_id: owner.userId, created_by_actor_type: 'agent' });
+    });
+  });
 });

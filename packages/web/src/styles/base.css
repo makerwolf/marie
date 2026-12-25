@@ -529,7 +529,7 @@ legend {
   transform: rotate(45deg);
 }
 
-/* Receipt statuses: hollow circle = not yet looked at, half = ready, filled = booked, square = refused. */
+/* Receipt statuses: hollow circle = not yet looked at, half = ready, dashed half = booking draft, filled = booked, square = refused. */
 .status-r-inbox,
 .status-r-needs_review,
 .status-r-duplicate {
@@ -539,6 +539,13 @@ legend {
   color: var(--accent);
 }
 .status-r-ready::before {
+  background: linear-gradient(90deg, currentcolor 50%, transparent 50%);
+}
+.status-r-drafted {
+  color: var(--warn);
+}
+.status-r-drafted::before {
+  border-style: dashed;
   background: linear-gradient(90deg, currentcolor 50%, transparent 50%);
 }
 .status-r-booked,

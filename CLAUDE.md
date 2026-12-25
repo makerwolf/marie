@@ -1998,7 +1998,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   real agent, through Caddy or Tailscale, or in PowerShell; not for bank statements and not for downloads (slices 2 and 3, both still Base64 through
   the model); the chat of the desktop app has no way in; the handbook sentences were not read by the owner.
 
+- Drafts of an agent under "Freigaben" and the receipt tab "Entwurf" (ADR-0074, built 2026-12-26, migration 0121, limits in its "As built"): every
+  open draft entry an agent made is a card (`packages/server/src/agent-drafts.ts`), asked for or not; declining discards it (`onDecline` of
+  `journal.post`), a person's `journal.post` or `journal.draft.discard` closes the request that waits (`closesRequest`). Drafts of invoices and
+  estimates are not shown there. The backfill saw invented rows only; never used by a real agent; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Drafts of an agent (ADR-0074, 2026-12-26): `pnpm db:migrate` (migration 0121), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. The drafts the agent left should stand under "Freigaben" and, with a receipt, in the tab "Entwurf" of
+  "Belege". Decline one with a word and ask the agent what became of it (`approval.status`). Say if a draft is missing under "Freigaben".
 
 - Bank movement on an approval (2026-12-25): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. On
   "Freigaben" press "Kontobewegung", then "In der Bankliste öffnen": the row should be marked on the left and the text of the bank stand first on
