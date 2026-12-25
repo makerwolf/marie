@@ -152,15 +152,15 @@ function journalSortKey(sort: NonNullable<EntryFilter['sort']>): { key: RawBuild
   };
 }
 
+function toMaker(row: { created_by_actor_type: string | null; created_by_actor_id: string | null; created_by_grant_id: string | null; created_at: Date }): EntryMaker {
+  return { actorType: row.created_by_actor_type, actorId: row.created_by_actor_id, grantId: row.created_by_grant_id, createdAt: row.created_at.toISOString() };
+}
+
 /**
  * Accounts and journal entries inside one transaction. The tenant comes from
  * the transaction's `app.organization_id`; `organizationId` is only what the
  * rows are stamped with (row-level security rejects any other value).
  */
-function toMaker(row: { created_by_actor_type: string | null; created_by_actor_id: string | null; created_by_grant_id: string | null; created_at: Date }): EntryMaker {
-  return { actorType: row.created_by_actor_type, actorId: row.created_by_actor_id, grantId: row.created_by_grant_id, createdAt: row.created_at.toISOString() };
-}
-
 export class PgLedgerRepository implements LedgerRepository {
   readonly #db: Kysely<Database>;
   readonly #organizationId: string;
