@@ -57,7 +57,9 @@ struct SettingsContent: View {
             field(texts.nameLabel) {
                 ThemedField(label: texts.nameLabel, text: binding(id, \.name, default: ""), prompt: "")
             }
-            row(texts.addressLabel, address(of: installation), help: addressHelp(operation), prompt: addressPrompt(operation))
+            row(
+                texts.addressLabel, address(of: installation), help: addressHelp(operation), prompt: addressPrompt(operation),
+                problem: model.addressProblems[id].map(texts.addressProblem))
             field("") {
                 Toggle(texts.markDevelopment, isOn: binding(id, \.isDevelopment, default: false))
                 Toggle(texts.standardLabel, isOn: standard(id))
@@ -197,7 +199,8 @@ struct SettingsContent: View {
     }
 
     private func row(
-        _ label: String, _ value: Binding<String>, help: String, prompt: String = "", choose: (() -> Void)? = nil
+        _ label: String, _ value: Binding<String>, help: String, prompt: String = "", problem: String? = nil,
+        choose: (() -> Void)? = nil
     ) -> some View {
         field(label) {
             HStack(spacing: 6) {
@@ -206,6 +209,7 @@ struct SettingsContent: View {
                     Button(texts.choose, action: choose).buttonStyle(PanelButtonStyle(kind: .tinted))
                 }
             }
+            if let problem { note(problem).foregroundStyle(Theme.danger) }
             note(help).foregroundStyle(Theme.muted)
         }
     }

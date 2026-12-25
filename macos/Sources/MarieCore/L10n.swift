@@ -212,6 +212,19 @@ public struct L10n: Sendable {
     public var addressHelp: String {
         t("Adresse, unter der MARIE erreichbar ist.", "Address MARIE is reachable at.")
     }
+    public func addressProblem(_ problem: AddressProblem) -> String {
+        switch problem {
+        case .empty, .invalid:
+            t("Das ist keine gültige Adresse.", "This is not a valid address.")
+        case .unsupportedScheme:
+            t("Nur Adressen mit https:// oder http://.", "Only addresses with https:// or http://.")
+        case .userInfo:
+            t("Ohne Benutzername und Passwort eingeben.", "Enter it without user name and password.")
+        case .insecure:
+            t("Ohne https nur auf diesem Mac und in privaten Netzen.",
+              "Without https only on this Mac and in private networks.")
+        }
+    }
     public var markDevelopment: String { t("Als Entwicklung kennzeichnen", "Mark as development") }
     public var standardLabel: String { t("Standard-Installation", "Standard installation") }
     public var remove: String { t("Entfernen", "Remove") }

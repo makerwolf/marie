@@ -46,6 +46,9 @@ enum Snapshot {
         plain.append(Installation(name: "Büro", address: "https://marie.example"))
         plain.append(Installation(name: "Test", address: "http://127.0.0.1:3940", isDevelopment: true))
         plain.append(Installation(name: "Neu"))
+        let refused = AppModel(settings: plain, health: [:], runs: [:])
+        refused.addressDrafts[plain.installations[2].id] = "http://marie.example"
+        refused.commitAddresses()
         let states: [(String, AppModel)] = [
             ("calm", AppModel(settings: settings, health: health([.running, .stopped, .running], settings), runs: [:])),
             ("busy", AppModel(
@@ -54,6 +57,7 @@ enum Snapshot {
             ("unset", AppModel(settings: unset, health: [:], runs: [:])),
             ("plain", AppModel(settings: plain, health: health([.running, .stopped], plain), runs: [:])),
             ("empty", AppModel(settings: AppSettings(), health: [:], runs: [:])),
+            ("refused", refused),
         ]
         var done = CommandRun(action: .status, follows: false, title: "Status")
         done.buffer.appendLine("$ status")
@@ -71,7 +75,7 @@ enum Snapshot {
         }
         for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             save(SettingsContent(model: output), appearance: appearance, to: "\(folder)/settings-\(scheme).png")
-            for (name, model) in states where name == "plain" || name == "empty" {
+            for (name, model) in states where name == "plain" || name == "empty" || name == "refused" {
                 save(SettingsContent(model: model), appearance: appearance, to: "\(folder)/settings-\(name)-\(scheme).png")
             }
             // The menu bar symbol, eight times its size, idle and busy, on a bar of the scheme.

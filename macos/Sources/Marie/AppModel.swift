@@ -27,6 +27,8 @@ final class AppModel {
     }
     /// Addresses being typed; they count once the field is left.
     var addressDrafts: [UUID: String] = [:]
+    /// Why the typed address was not taken.
+    var addressProblems: [UUID: AddressProblem] = [:]
     private(set) var health: [UUID: HealthState] = [:]
     private(set) var runs: [MarieEnvironment: CommandRun] = [:]
     /// The panel lies above every window and alert, so it gives way to them.
@@ -113,9 +115,19 @@ final class AppModel {
     }
 
     func commitAddress(_ typed: String, of id: UUID) {
-        addressDrafts[id] = nil
         guard var installation = settings[id] else { return }
-        let address = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address: String
+        do {
+            address = try TypedAddress.origin(typed).description
+        } catch .empty {
+            address = ""
+        } catch {
+            // What was typed stays in the field, with the reason below it.
+            addressProblems[id] = error
+            return
+        }
+        addressDrafts[id] = nil
+        addressProblems[id] = nil
         guard address != installation.address else { return }
         installation.setAddress(address)
         settings[id] = installation
@@ -135,6 +147,7 @@ final class AppModel {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         if let operation = installation.operation { stopRun(operation) }
         addressDrafts[id] = nil
+        addressProblems[id] = nil
         settings[id] = nil
     }
 

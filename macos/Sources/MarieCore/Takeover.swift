@@ -31,9 +31,9 @@ public enum Takeover {
         for (environment, key) in [
             (MarieEnvironment.development, "devURL"), (.localProduction, "prodURL"), (.remoteProduction, "remoteURL"),
         ] {
+            let written = CommandSettings.effectiveAddress(value(key) ?? "", operation: environment)
             settings.append(Installation(
-                name: texts.name(environment),
-                address: CommandSettings.effectiveAddress(value(key) ?? "", operation: environment),
+                name: texts.name(environment), address: (try? TypedAddress.origin(written))?.description ?? written,
                 operation: environment, isDevelopment: environment == .development))
         }
         settings.save(to: defaults)

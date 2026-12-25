@@ -141,3 +141,15 @@ private let german = L10n(preferredLanguages: ["de-AT"])
         #expect((installation.storeID != store) == renews)
     }
 }
+
+@Suite struct TakingOverAddresses {
+    @Test func oldAddressesAreStoredAsOriginsAndRefusedOnesAsTheyWere() {
+        let old = Scratch(), new = Scratch()
+        defer { old.remove(); new.remove() }
+        old.defaults.set("http://LOCALHOST:3950/", forKey: "prodURL")
+        old.defaults.set("http://marie.example", forKey: "remoteURL")
+        Takeover.run(from: old.name, into: new.defaults, texts: german)
+        let addresses = AppSettings.load(from: new.defaults).installations.map(\.address)
+        #expect(addresses == [CommandSettings.defaultDevURL, "http://localhost:3950", "http://marie.example"])
+    }
+}

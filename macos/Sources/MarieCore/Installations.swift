@@ -27,10 +27,7 @@ public struct Installation: Codable, Equatable, Identifiable, Sendable {
     }
 
     private static func origin(of address: String) -> String {
-        guard let url = Validation.webURL(address), let scheme = url.scheme?.lowercased(), let host = url.host() else {
-            return address
-        }
-        return "\(scheme)://\(host.lowercased()):\(url.port ?? (scheme == "https" ? 443 : 80))"
+        Validation.webURL(address).flatMap(Origin.init)?.description ?? address
     }
 }
 
