@@ -157,8 +157,8 @@ Bankkonto stehen zugeklappt unter **Alle Angaben**. Der Text kommt von Dritten u
 Sammelbuchung der Bank stehen die Einzelposten darunter. Unter **Verknüpfte Buchungen** stehen die Buchungen dieser Bewegung
 mit Stand (**Entwurf**, **Gebucht**, **Storniert**) und Betrag, mit Links zur Buchung, Rechnung oder zum Beleg.
 
-Unter den Angaben der Bank steht **Notiz hinzufügen**: ein freier Text zu dieser Bewegung, in jedem Stand. In der Liste zeigt ein kleines
-Zeichen, dass es eine Notiz gibt. Wer sie sieht und was mit ihr geschieht: [Notizen](journal.md#notizen).
+Über den **Rückfragen** steht **Notiz hinzufügen**: ein freier Text zu dieser Bewegung, in jedem Stand. In der Liste und neben dem Namen der
+geöffneten Bewegung zeigt ein kleines Zeichen, dass es eine Notiz gibt. Wer sie sieht und was mit ihr geschieht: [Notizen](journal.md#notizen).
 
 Die geöffnete Bewegung ist in der Liste markiert. Kommen Sie über einen Link hierher (von einer Freigabe, einer Buchung oder einer
 Rückfrage), stellt die Seite die Auswahl **Stand** auf den Stand dieser Bewegung, lädt die Liste bis zu ihr und rückt sie ins Bild.
