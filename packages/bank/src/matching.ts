@@ -12,7 +12,7 @@
  */
 import { DomainError, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE, assertPaymentPeriodOpen, openAmountOf, planInvoicePayment, recordInvoicePayment, recordInvoiceRefund, storeInvoicePayment } from '@marie/invoicing';
-import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
+import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BankAccount, type BookingKind, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
 import { RECEIPT_STORE, attachReceiptBooking, type ReceiptRecord as Receipt, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
 import { chargesOf } from './charges.js';
@@ -528,6 +528,18 @@ interface PlannedMovement {
 }
 
 /**
+ * What a category booking is: the direction of the money says expense or income, unless every line is on a category of the other side.
+ * Then it is money that comes back: a credit on expense categories takes an expense back (goods returned, a double payment), a debit on
+ * income categories takes income back. Its lines are negative; `amount_mismatch` refuses them with the wrong sign.
+ */
+async function categoryBookingKind(context: HandlerContext, lines: readonly BookingLine[], amount: number): Promise<BookingKind> {
+  const [usual, opposite] = amount < 0 ? (['expense', 'income'] as const) : (['income', 'expense'] as const);
+  const kinds = new Map((await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false })).map((account) => [account.id, account.kind]));
+  const kind = lines.every((line) => line.accountId !== undefined && kinds.get(line.accountId) === opposite) ? opposite : usual;
+  return kind === 'expense' ? 'expense_paid' : 'income_received';
+}
+
+/**
  * The planning of a movement without a document (`bank_transaction.book`, and a part of a settlement): what a booking of the given kind
  * makes of `amount` (signed like the transaction: a debit is negative) on the bank account of the transaction, on the payment date.
  * Nothing is stored. `counterAccountId` names the other side of a transfer to another transaction; the other kinds find theirs.
@@ -552,7 +564,7 @@ async function planMovement(
       context,
       countries,
       {
-        kind: amount < 0 ? 'expense_paid' : 'income_received',
+        kind: await categoryBookingKind(context, lines, amount),
         paymentDate,
         supplyDate: booking.supplyDate,
         invoiceDate: booking.invoiceDate,
@@ -568,7 +580,7 @@ async function planMovement(
       throw new BankError(
         'amount_mismatch',
         `The lines come to ${formatMinor(moved, currency)} on the bank account, but ${formatMinor(amount, transaction.currency)} ${inSettlement ? 'is the amount of this part' : 'of the transaction is left'}: ` +
-          'the gross amount of the lines (net plus tax, for a purchase with reverse charge the net amount) must equal it, with the sign of the amount.',
+          'the gross amount of the lines (net plus tax, for a purchase with reverse charge the net amount) must equal it. An expense that is paid and income that is received have positive lines; a refund (an expense category on money received, an income category on money paid out) has negative lines.',
       );
     }
     return { entryDate: plan.result.entryDate, description: plan.result.description, lines: [...plan.result.lines], warnings: plan.warnings.map(({ code, lineIndex, message }) => ({ code, lineIndex, message })) };
@@ -1174,6 +1186,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'Book a bank transaction that has no document, always for the whole amount that no link covers yet: creates a DRAFT journal entry and links it. Post it with journal.post. The payment date defaults to the booking date. ' +
         'booking {kind: "category", lines: [{accountId, taxCodeKey, net, tax}], description?, supplyDate?, invoiceDate?}: an expense for a debit, income for a credit, through the posting policy on the bank account of the transaction (this is how bank fees are booked); ' +
         'the gross of the lines must equal what is left of the transaction. ' +
+        'A refund without a document is booked on the category and with the tax code of the payment it takes back, with NEGATIVE net and tax: a credit on expense categories takes back an expense and its input tax (goods sent back, a payment made twice), ' +
+        'a debit on income categories takes back income and its VAT; it counts in the period of the refund, the payment stays as booked. Lines of both sides do not mix here (bank_transaction.settle does). With a credit note of the supplier use bank_transaction.match {receiptId} instead. ' +
         '{kind: "private", description?}: a plain entry between the bank account and the private account (a private withdrawal or deposit), without tax lines. ' +
         '{kind: "transfer", to}: a plain entry between two money accounts. to is {transactionId} (a transaction on another bank account with the opposite amount, whose whole amount is still open: both transactions are linked to the one entry), ' +
         '{bankAccountId} (only this transaction is linked; link the other side later with bank_transaction.match {entryId} when its statement arrives) or "cash". ' +
@@ -1287,7 +1301,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'Explain one bank transaction by several parts, which may go in both directions, as ONE draft journal entry linked by ONE link (ADR-0025): ' +
         'an invoice paid in full while the payer kept back a fee, an invoice set off against an expense receipt, several invoices paid in one sum, a fee deducted without a document. ' +
         'parts (at least two): {invoiceId, amount?} money received for an issued invoice (default: what is open of it), as invoice.record_payment; {receiptId, amount?, vatRate?, vatRateSource?} a ready, unbooked receipt (an income receipt too: it moves money received), booked whole, as receipt.book; a receipt in a foreign currency (see bank_transaction.match) needs amount: what the bank account pays or receives for the whole document (there is no default, the other parts share the transaction), and refuses it otherwise; ' +
-        '{booking, amount} a movement without a document, shaped like the booking of bank_transaction.book (category, private, transfer to cash or to a bank account, tax_office), with its own signed amount (money out is negative). ' +
+        '{booking, amount} a movement without a document, shaped like the booking of bank_transaction.book (category, private, transfer to cash or to a bank account, tax_office), with its own signed amount (money out is negative); a refund has negative lines there too, while the amount keeps the direction of the money. ' +
         'Each part is booked as if it had been paid alone on the payment date on the bank account of the transaction (gross, with its tax); only the bank account shows the difference. ' +
         'What all parts move on the bank account together must have the direction of the transaction and must not exceed what is left of it; a single part may go the other way. A document appears once. ' +
         'The payment date defaults to the booking date of the transaction. A tax point or entry date in a submitted VAT period is refused. ' +

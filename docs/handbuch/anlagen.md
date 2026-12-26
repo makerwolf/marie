@@ -46,7 +46,7 @@ Wann der Schalter erscheint:
   Schalter immer.
 
 1. Schalten Sie bei der Zeile **Als Anlage aktivieren** ein. Eine Gutschrift lässt sich nicht aktivieren
-   (**Eine Gutschrift kann nicht als Anlage aktiviert werden.**).
+   (**Eine Gutschrift kann nicht als Anlage aktiviert werden. …**). Ging eine Anlage zurück, siehe „Zurückgeben“ unten.
 2. Füllen Sie die Gruppe **Anlage zu Zeile <Nummer>**:
    - **Bezeichnung**;
    - **Anlagenklasse**: **Computer und Zubehör**, **Kamera und Objektive**, **Büromöbel und Einrichtung**, **Pkw und
@@ -127,10 +127,11 @@ den Kosten entspricht.
 
 ## Ausscheiden
 
-Verkauf oder Verschrottung buchen Sie auf der Seite der Anlage mit **Ausscheiden** (nur eine aktive Anlage).
+Verkauf, Verschrottung oder Rückgabe an den Lieferanten buchen Sie auf der Seite der Anlage mit **Ausscheiden** (nur eine aktive Anlage).
 
-1. Im Dialog **Anlage ausscheiden: <Bezeichnung>**: **Datum des Ausscheidens** (nicht vor der Inbetriebnahme),
-   **Art** (**Verkauft** oder **Verschrottet**) und bei einem Verkauf **Verkaufserlös, netto**. Der Erlös dient nur
+1. Im Dialog **Anlage ausscheiden: <Bezeichnung>**: **Datum des Ausscheidens** (nicht vor der Inbetriebnahme, bei
+   einer Rückgabe nicht vor der Anschaffung), **Art** (**Verkauft**, **Verschrottet** oder **Zurückgegeben (Kauf
+   rückgängig)**) und bei einem Verkauf **Verkaufserlös, netto**, bei einer Rückgabe **Erstattung, netto**. Der Betrag dient nur
    der Anzeige im Anlageverzeichnis; gebucht wird er nicht hier.
 2. Der Dialog zeigt **Das würde gebucht**: die Abschreibung des Jahres bis zum Datum (**ist schon gebucht**, wenn sie es
    ist) und den Restwert als Aufwand (**Buchwert beim Ausscheiden**). Dazu die Annahme, dass im Jahr des Ausscheidens
@@ -144,6 +145,23 @@ Verkauf oder Verschrottung buchen Sie auf der Seite der Anlage mit **Ausscheiden
 Eine **Entnahme** ins Privatvermögen kann MARIE noch nicht buchen. Scheitert das Ausscheiden, sagt der Dialog, was zu
 tun ist: Gibt es eine Abschreibung nach dem Ausscheidungsdatum, stornieren Sie sie zuerst; fehlt die Abschreibung früherer
 Jahre, buchen Sie sie zuerst im Anlageverzeichnis.
+
+### Zurückgeben
+
+Sie haben eine Anlage zurückgeschickt und das Geld bekommen. Das sind zwei Schritte:
+
+1. **Ausscheiden** mit der Art **Zurückgegeben (Kauf rückgängig)**. Im Jahr der Rückgabe schreibt MARIE nichts ab; alles, was
+   noch da ist, geht als **Buchwert beim Ausscheiden** in die Kategorie „Buchwert ausgeschiedener Anlagen“.
+2. Die Erstattung buchen Sie **auf dieselbe Kategorie**, mit dem Steuercode des Kaufs: als Beleg mit der Art **Gutschrift** oder bei
+   der Bankbewegung ohne Beleg mit **Eine Ausgabe kommt zurück** ([bank.md](bank.md), „Geld kommt zurück“). Damit geht auch die
+   Vorsteuer zurück.
+
+Kauf und Rückgabe im selben Jahr heben sich auf. Haben Sie in früheren Jahren schon abgeschrieben, bleibt dieser Teil im
+Jahr der Rückgabe als Gewinn übrig. Das ist eine Annahme, die Frage an die Steuerberatung ist offen (Q-85). Ist die Abschreibung
+des Jahres schon gebucht, stornieren Sie sie zuerst.
+
+Haben Sie die Anlage behalten und nur einen Teil des Preises zurückbekommen, ist das kein Ausscheiden: Die Anschaffungskosten
+werden kleiner. Das kann MARIE noch nicht.
 
 ### Ausscheiden rückgängig machen
 
@@ -243,7 +261,7 @@ Befehle (Details in [befehle/asset.md](befehle/asset.md)):
 - Ein Jahr schließen Sie auf der Seite [Jahr abschließen](jahresabschluss.md) ab; solange die Abschreibung des Jahres nicht gebucht ist, lässt MARIE das nicht zu (`depreciation_missing`), und die Liste dort führt hierher.
   Fehlende Abschreibungen früherer Jahre holen Sie im Verzeichnis nach.
 - Eine **Entnahme** ins Privatvermögen ist nicht möglich (Q-56). Die Regel zum Ausscheidungsjahr ist eine Annahme
-  (Q-62). Die Zeilennummern 9060 und 9210 der Einnahmen-Ausgaben-Rechnung im Kontenplan sind nicht an der Quelle geprüft.
+  (Q-62), ebenso die zur Rückgabe (Q-85). Die Zeilennummern 9060 und 9210 der Einnahmen-Ausgaben-Rechnung im Kontenplan sind nicht an der Quelle geprüft.
 - Die Grenze für geringwertige Wirtschaftsgüter ist ein fester Wert ohne Datum. Die vorgeschlagenen Nutzungsdauern
   der Klassen haben keine Quelle.
 - Im Formular der Prüfseite zählt der Hinweis zur Grenze Netto und Brutto der Zeile, nicht die Kosten mit nicht

@@ -213,6 +213,37 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
       expect(await assetRow(depreciated.assetId)).toMatchObject({ disposal_kind: 'scrapped', book_value: 0, proceeds: 0 });
     });
 
+    it('an asset returned to the supplier: no depreciation of the year, and the credit note on the same category cancels the book value', async () => {
+      const camera = await activeAsset(orgs.main, { designation: 'Kamera R', net: 2_000_00, inServiceDate: '2026-05-01', life: 4 });
+      expect(await refused(orgs.main, 'asset.dispose', { id: camera.assetId, date: '2026-02-28', kind: 'returned' })).toMatchObject({ code: 'disposal_before_acquisition' });
+      expect(await run(orgs.main, 'asset.dispose_preview', { id: camera.assetId, date: '2026-04-10', kind: 'returned' })).toMatchObject({ depreciation: 0, bookValue: 2_000_00 });
+      // sent back before it was ever put into service
+      const out = await run(orgs.main, 'asset.dispose', { id: camera.assetId, date: '2026-04-10', kind: 'returned', proceeds: 2_000_00 });
+      expect(out).toMatchObject({ kind: 'returned', depreciation: 0, depreciationEntryId: null, bookValue: 2_000_00, proceeds: 2_000_00 });
+      expect(await assetRow(camera.assetId)).toEqual({ state: 'active', disposal_date: '2026-04-10', disposal_kind: 'returned', proceeds: 2_000_00, book_value: 2_000_00 });
+      expect((await run(orgs.main, 'asset.get', { id: camera.assetId }))['plan']).toEqual([expect.objectContaining({ year: 2026, amount: 0, remainingValue: 0 })]);
+
+      const category = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.asset_book_value_disposed'`, [orgs.main.id]))[0]?.id as string;
+      const noteId = (await run(orgs.main, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('returned-note')) }))['receipt'].id as string;
+      await run(orgs.main, 'receipt.update', { id: noteId, kind: 'credit_note', supplierName: 'Foto Handel GmbH', documentNumber: 'GS-R', issueDate: '2026-04-12', currency: 'EUR', netTotal: 2_000_00, taxTotal: 400_00, grossTotal: 2_400_00, lines: [{ description: 'Kamera R zurück', accountId: category, taxCodeKey: STD, net: 2_000_00, tax: 400_00 }] });
+      await run(orgs.main, 'receipt.mark_ready', { id: noteId });
+      const booked = await run(orgs.main, 'receipt.book', { id: noteId, paymentDate: '2026-04-15', paymentAccount: 'bank' });
+      expect(await lines(booked['entry'].id)).toEqual([
+        { template_key: 'AT:ea.asset_book_value_disposed', system_role: null, amount: -2_000_00, tax_code: STD },
+        { template_key: 'AT:sys.vat_input', system_role: 'vat_input', amount: -400_00, tax_code: null },
+        expect.objectContaining({ system_role: 'bank', amount: 2_400_00 }),
+      ]);
+      await run(orgs.main, 'journal.draft.discard', { id: booked['entry'].id });
+      await run(orgs.main, 'asset.undo_disposal', { id: camera.assetId });
+      await run(orgs.main, 'journal.reverse', { id: camera.entryId });
+    });
+
+    it('returned after a year of depreciation: only what is left goes out, so the refund brings that depreciation back as profit', async () => {
+      const lens = await activeAsset(orgs.main, { designation: 'Objektiv R', net: 1_200_00, inServiceDate: '2025-03-01', life: 4 });
+      await run(orgs.main, 'asset.post_depreciation', { year: 2025 });
+      expect(await run(orgs.main, 'asset.dispose', { id: lens.assetId, date: '2026-08-01', kind: 'returned', proceeds: 1_200_00 })).toMatchObject({ depreciation: 0, bookValue: 900_00 });
+    });
+
     it('refuses withdrawn, a date before the in-service date, proceeds on a scrapping, an asset disposed of twice and an asset that is not active', async () => {
       plain = await activeAsset(orgs.main, { designation: 'Kamera E', net: 900_00, inServiceDate: '2026-06-01', life: 3 });
       const before = await countEntries(orgs.main);
@@ -279,7 +310,7 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
         [orgs.main.id],
       );
       // sold again as scrapped: 1 050; Kamera B 1 050; Kamera C 600; Kamera E 750; the reversed first disposal nets to nothing
-      expect(row?.total).toBe(1_050_00 + 1_050_00 + 600_00 + 750_00);
+      expect(row?.total).toBe(1_050_00 + 1_050_00 + 600_00 + 750_00 + 900_00);
       const category = austria.chart.template('AT:standard', '2026-03-15').find((account) => account.key === 'AT:ea.asset_book_value_disposed');
       expect(category).toMatchObject({ kind: 'expense', visibleInSimpleMode: true });
       expect(category?.defaultTaxCode).toBeUndefined();

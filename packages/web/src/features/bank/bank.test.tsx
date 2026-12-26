@@ -1080,6 +1080,42 @@ describe('booking a transfer to a transaction on a second bank account', () => {
   });
 });
 
+describe('booking money that comes back without a document', () => {
+  it('a credit as an expense that comes back: expense categories, input-side codes, a positive entry and negative lines', async () => {
+    const credit = transaction({ id: 'tx-9', counterpartyName: 'Musterbehörde', remittance: 'Rueckzahlung' });
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: credit }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/account.list': () => ok({ accounts: [{ id: 'a-levy', key: 'levy', templateKey: null, name: 'Beiträge', kind: 'expense', defaultTaxCode: 'in-20' }, { id: 'a-inc', key: 'income', templateKey: null, name: 'Erlöse', kind: 'income', defaultTaxCode: null }] }),
+        'POST /api/commands/tax_code.list': () => ok({ codes: [{ key: 'in-20', rateBp: 2000, category: 'taxable', direction: 'input', labels: { 'de-AT': 'Vorsteuer 20 %', en: 'Input 20%' } }, { key: 'out-20', rateBp: 2000, category: 'taxable', direction: 'output', labels: { 'de-AT': 'Umsatzsteuer 20 %', en: 'Output 20%' } }] }),
+        'POST /api/commands/receipt.derive_amounts': () =>
+          ok({
+            lines: [{ blank: false, complete: true, errors: {}, rateBp: 2000, net: 10_000, tax: 2_000, gross: 12_000, snappedFromBp: null, derived: [], codeRateBp: 2000 }],
+            sums: { net: 10_000, tax: 2_000, gross: 12_000 }, totals: { net: 10_000, tax: 2_000, gross: 12_000 }, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true,
+          }),
+        'POST /api/commands/bank_transaction.book': () => ok({ transaction: { ...credit, state: 'drafted', matchedAmount: 12_000, openAmount: 0 }, entry: { id: 'e-9', entryDate: '2026-03-05', description: 'x', sourceType: 'manual', status: 'draft', sequenceNo: null, postedAt: null, reversesEntryId: null, lines: [] }, otherTransaction: null, warnings: [] }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-9');
+    await user.click(await screen.findByTestId('book-without-toggle'));
+    const form = screen.getByTestId('book-without-form');
+    expect(within(form).getByRole('radio', { name: 'Eine Einnahme' })).toBeChecked();
+    await user.click(within(form).getByRole('radio', { name: /Eine Ausgabe kommt zurück/u }));
+    await user.click(within(form).getByRole('combobox', { name: 'Kategorie' }));
+    expect(await screen.findByRole('option', { name: /Beiträge/u })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Erlöse/u })).toBeNull();
+    await user.click(screen.getByRole('option', { name: /Beiträge/u }));
+    await waitFor(() => expect(screen.getByTestId('book-submit')).toBeEnabled());
+    await user.click(screen.getByTestId('book-submit'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.book')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.book')[0]?.body).toEqual({ id: 'tx-9', booking: { kind: 'category', lines: [{ accountId: 'a-levy', taxCodeKey: 'in-20', net: -10_000, tax: -2_000 }] } });
+  });
+});
+
 describe('importing a statement', () => {
   const CSV_PREVIEW = {
     format: 'csv',

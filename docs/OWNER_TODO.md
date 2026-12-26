@@ -13,6 +13,10 @@ only what it needs beyond it:
 
 ## Items
 
+- Money that comes back (2026-12-26): Take a credit that pays back an expense and book it on "Bank" with "Ohne Beleg buchen", "Eine Ausgabe
+  kommt zurück", same category and tax code as the expense, or let the agent do it. Say whether the
+  choice is found and the sentences are clear. Q-85 and the addition to Q-37 go to the tax advisor.
+
 - CSV of George (2026-12-26): On "Bank" upload the CSV of one account: the columns should stand rightly
   without a change ("Partner IBAN" as "IBAN der Gegenpartei"). Then try the same file on another account: it should
   be refused.

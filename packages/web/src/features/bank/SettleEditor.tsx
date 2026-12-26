@@ -180,17 +180,20 @@ function MovementFields({
 }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const kind = part.direction === 'out' ? 'expense' : 'income';
-  const side = part.direction === 'out' ? 'input' : 'output';
+  const expense = (part.direction === 'out') !== part.refund;
+  const kind = expense ? 'expense' : 'income';
+  const side = expense ? 'input' : 'output';
   const categories = accounts.filter((account) => account.kind === kind);
   const codes = taxCodes.filter((code) => code.direction === 'both' || code.direction === side);
   return (
     <div className={styles['settleFields']}>
       <div className="field">
         <label htmlFor={`${id}-direction`}>{t('settle.move.direction')}</label>
-        <select id={`${id}-direction`} className="select" value={part.direction} onChange={(event) => onChange({ direction: event.target.value as 'out' | 'in', accountId: null, taxCodeKey: null })}>
+        <select id={`${id}-direction`} className="select" value={part.refund ? `${part.direction}-refund` : part.direction} onChange={(event) => onChange({ direction: event.target.value.startsWith('out') ? 'out' : 'in', refund: event.target.value.endsWith('-refund'), accountId: null, taxCodeKey: null })}>
           <option value="out">{t('settle.move.out')}</option>
           <option value="in">{t('settle.move.in')}</option>
+          <option value="in-refund">{t('settle.move.inRefund')}</option>
+          <option value="out-refund">{t('settle.move.outRefund')}</option>
         </select>
       </div>
       <div className="field">

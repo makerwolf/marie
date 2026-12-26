@@ -326,7 +326,7 @@ Ein Einnahmebeleg passt nur zu einem Eingang, ein Ausgabenbeleg nur zu einem Aus
 
 ### Ohne Beleg buchen
 
-Das ist für Bewegungen, zu denen es kein Dokument gibt (Zinsen, eine kleine Rückerstattung). Gibt es ein Dokument,
+Das ist für Bewegungen, zu denen es kein Dokument gibt (Zinsen, eine doppelt bezahlte Abgabe, die zurückkommt). Gibt es ein Dokument,
 laden Sie es als Einnahmebeleg hoch und ordnen es zu (siehe oben): Dann bleibt es mit der Buchung verbunden.
 
 Unter **Ohne Beleg buchen** (**Öffnen**) wählen Sie, **Was ist das für eine Bewegung?**:
@@ -341,6 +341,27 @@ Unter **Ohne Beleg buchen** (**Öffnen**) wählen Sie, **Was ist das für eine B
 Optional geben Sie einen **Buchungstext** an; ohne Angabe nimmt MARIE Name und Verwendungszweck der Bank, gekürzt.
 Die Schaltfläche heißt **Als Entwurf anlegen**. Eine Kategoriebuchung deckt immer den ganzen offenen Betrag; die
 Zeilen müssen genau dessen Summe ergeben.
+
+#### Geld kommt zurück
+
+Sie haben etwas zurückgeschickt oder eine Abgabe doppelt überwiesen, und das Geld kommt wieder. Das ist keine neue
+Einnahme aus Ihrer Arbeit: Die Ausgabe wird kleiner, und mit ihr die Vorsteuer. Die ursprüngliche Zahlung buchen Sie
+wie immer (eine doppelte also zweimal), die Rückzahlung so:
+
+- **Mit Gutschrift des Händlers:** Laden Sie sie unter „Belege“ als **Ausgabe** mit der Art **Gutschrift** hoch, die Beträge
+  ohne Minus, und ordnen Sie sie dem Eingang zu ([belege.md](belege.md)). Das ist der bessere Weg, weil das Dokument bei der
+  Buchung bleibt.
+- **Ohne Dokument:** Wählen Sie **Ausgabe oder Einnahme in einer Kategorie** und unter **Einnahme oder Ausgabe?**
+  **Eine Ausgabe kommt zurück**. Nehmen Sie dieselbe Kategorie und denselben Steuercode wie bei der Zahlung, und
+  tragen Sie den Betrag ohne Minus ein; MARIE bucht ihn negativ.
+
+Bei einem Ausgang heißt die Wahl **Eine Einnahme wird zurückgezahlt**: Geld, das Sie zurückgeben, ohne dass es eine
+Rechnung in MARIE gibt. Zu einer Rechnung nehmen Sie das Storno ([rechnungen.md](rechnungen.md)).
+
+Die Rückzahlung zählt an dem Tag, an dem sie auf dem Konto ist, auch wenn die Zahlung im Jahr davor war; die Vorsteuer
+wird in diesem Zeitraum berichtigt (§ 16 UStG 1994). Ob die Einnahmen-Ausgaben-Rechnung statt der kleineren Ausgabe
+eine Einnahme zeigen soll, ist eine offene Frage an die Steuerberatung (Q-37); der Gewinn ist derselbe. War das
+Zurückgegebene eine Anlage, siehe [anlagen.md](anlagen.md).
 
 ### Der Kunde hat zu viel überwiesen
 
@@ -576,7 +597,8 @@ So gehen Sie vor:
    Diesen Betrag gibt es nicht vorab: Die anderen Teile teilen sich dieselbe Bewegung. Eine Rechnung in Fremdwährung
    kann noch kein Teil sein.
 4. Eine Gebühr ohne Beleg fügen Sie mit "Gebühr ohne Beleg hinzufügen" an: Richtung, Kategorie, Steuer und
-   Bruttobetrag.
+   Bruttobetrag. Die Richtung kennt auch "Eine Ausgabe kommt zurück" und "Eine Einnahme wird zurückgezahlt"; den Betrag
+   tragen Sie immer ohne Minus ein.
 5. Das Zahlungsdatum ist das Buchungsdatum der Bewegung; Sie können es ändern.
 6. Die Zusammenfassung unten zeigt laufend, wie viel der Bewegung erklärt ist und was fehlt oder zu viel ist.
    Probleme eines Teils stehen bei diesem Teil.

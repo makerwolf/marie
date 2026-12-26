@@ -198,6 +198,13 @@ test('the asset is sold from its detail, shows the disposal and the marker in th
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Eine Entnahme ins Privatvermögen kann MARIE noch nicht buchen.');
   await expect(dialog).toContainText('Erlöse aus Anlagenverkauf');
+  // a return to the supplier: nothing is depreciated, all that is left goes out against the refund
+  await dialog.getByRole('radio', { name: /Zurückgegeben/u }).check();
+  await expect(dialog.getByTestId('dispose-preview-depreciation')).toContainText(/0,00\s€/u);
+  await expect(dialog.getByTestId('dispose-preview-book-value')).toContainText(/3\.000,00\s€/u);
+  await expect(dialog).toContainText('Buchwert ausgeschiedener Anlagen');
+  await captureScreen(page, '46-asset-return');
+  await dialog.getByRole('radio', { name: /Verkauft/u }).check();
   await dialog.getByLabel('Datum des Ausscheidens').fill('30.6.2026');
   await dialog.getByLabel('Verkaufserlös, netto').fill('2.000,00');
   await expect(dialog.getByTestId('dispose-preview-depreciation')).toContainText(/300,00\s€/u);

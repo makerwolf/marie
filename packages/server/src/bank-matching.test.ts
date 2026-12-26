@@ -94,6 +94,63 @@ describe('bank matching (in memory, Austrian module)', () => {
     expect(env.registry.get('bank_transaction.unmatch')?.description).toMatch(/journal\.reverse/);
   });
 
+  describe('money that comes back without a document', () => {
+    const lineOn = (key: string, taxCodeKey: string, net: number, tax = 0) => ({ kind: 'category', lines: [{ accountId: (accounts[key] as Account).id, taxCodeKey, net, tax }] });
+    const balanceOf = async (key: string) => {
+      const account = accounts[key] as Account;
+      const entries = await Promise.all((await env.ledger.listEntries({ status: 'posted', limit: 100 })).map((entry) => env.ledger.getEntry(entry.id)));
+      return entries.flatMap((entry) => entry?.lines ?? []).filter((line) => line.accountId === account.id).reduce((sum, line) => sum + line.amount, 0);
+    };
+
+    it('a levy paid twice and paid back once: a credit takes the expense back with a negative line, and the levy counts once', async () => {
+      const levy = (net: number) => lineOn('AT:ea.memberships', 'AT:vat.input.none', net);
+      for (const bookingDate of ['2026-05-10', '2026-05-11']) await post((await book((await one({ amount: -100_00, bookingDate })).id, levy(100_00)))['entry'].id);
+      const back = await one({ amount: 100_00, bookingDate: '2026-05-20' });
+      const refund = await book(back.id, levy(-100_00));
+      expect(refund['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 100_00, openAmount: 0 });
+      expect(refund['entry']).toMatchObject({ entryDate: '2026-05-20' });
+      await post(refund['entry'].id);
+      expect(await balanceOf('AT:ea.memberships')).toBe(100_00);
+    });
+
+    it('goods sent back: the input tax goes back in the period of the refund, not in that of the purchase', async () => {
+      const goods = (net: number, tax: number) => lineOn('AT:ea.bank_fees', 'AT:vat.standard', net, tax);
+      await post((await book((await one({ amount: -120_00, bookingDate: '2026-05-12' })).id, goods(100_00, 20_00)))['entry'].id);
+      const refund = await book((await one({ amount: 120_00, bookingDate: '2026-06-02' })).id, goods(-100_00, -20_00));
+      expect(refund['entry'].lines).toEqual([
+        expect.objectContaining({ amount: -100_00, tax: expect.objectContaining({ code: 'AT:vat.standard', baseAmount: -100_00, amount: -20_00, pointDate: '2026-06-02' }) }),
+        expect.objectContaining({ amount: -20_00 }),
+        expect.objectContaining({ accountId: main.ledgerAccountId, amount: 120_00 }),
+      ]);
+      await post(refund['entry'].id);
+      expect(await balanceOf('AT:ea.bank_fees')).toBe(0);
+      expect(await balanceOf('AT:sys.vat_input')).toBe(0);
+    });
+
+    it('income paid back: a debit takes the income and its VAT back', async () => {
+      const refund = await book((await one({ amount: -120_00, bookingDate: '2026-06-02' })).id, lineOn('AT:ea.revenue_other', 'AT:vat.standard', -100_00, -20_00));
+      expect(refund['entry'].lines.map((line: { amount: number }) => line.amount)).toEqual([100_00, 20_00, -120_00]);
+    });
+
+    it('refuses the wrong sign and lines of both sides; a settlement takes a refund as a part', async () => {
+      const credit = await one({ amount: 100_00, bookingDate: '2026-05-20' });
+      expect(await failing('bank_transaction.book', { id: credit.id, booking: lineOn('AT:ea.memberships', 'AT:vat.input.none', 100_00) })).toMatchObject({ code: 'amount_mismatch' });
+      expect(await failing('bank_transaction.book', { id: credit.id, booking: lineOn('AT:ea.revenue_other', 'AT:vat.standard', -100_00) })).toMatchObject({ code: 'amount_mismatch' });
+      const debit = await one({ amount: -100_00, bookingDate: '2026-05-20' });
+      expect(await failing('bank_transaction.book', { id: debit.id, booking: lineOn('AT:ea.memberships', 'AT:vat.input.none', -100_00) })).toMatchObject({ code: 'amount_mismatch' });
+      const mixed = { kind: 'category', lines: [...lineOn('AT:ea.memberships', 'AT:vat.input.none', -40_00).lines, ...lineOn('AT:ea.revenue_other', 'AT:vat.standard', 50_00, 10_00).lines] };
+      expect(await failing('bank_transaction.book', { id: credit.id, booking: mixed })).toMatchObject({ code: 'wrong_category_kind' });
+      const settled = await run(env, 'bank_transaction.settle', {
+        id: credit.id,
+        parts: [
+          { booking: lineOn('AT:ea.memberships', 'AT:vat.input.none', -40_00), amount: 40_00 },
+          { booking: lineOn('AT:ea.revenue_other', 'AT:vat.standard', 50_00, 10_00), amount: 60_00 },
+        ],
+      });
+      expect(settled['transaction']).toMatchObject({ state: 'drafted', openAmount: 0 });
+    });
+  });
+
   describe('an invoice paid by a transaction: the state follows the entry', () => {
     it('a transaction that names the number of a settled advance invoice is suggested for the final invoice; the advance invoice itself takes nothing more (ADR-0023)', async () => {
       const advance = await run(env, 'invoice.issue', {

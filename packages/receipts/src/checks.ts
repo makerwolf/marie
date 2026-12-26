@@ -154,7 +154,7 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
       error('line_sign_mismatch', `Line ${line.position}: net and tax must have the same sign.`, line.position);
     }
     if (receipt.kind === 'credit_note' && line.asset !== null) {
-      error('asset_on_credit_note', `Line ${line.position}: a credit note cannot be capitalised.`, line.position);
+      error('asset_on_credit_note', `Line ${line.position}: a credit note cannot be capitalised. For an asset that went back to the supplier, record asset.dispose {kind: returned} and give this line the category for the book value of disposed assets.`, line.position);
     }
     if (receipt.kind === 'credit_note' && (line.net < 0 || line.tax < 0)) {
       error('credit_note_negative', `Line ${line.position}: enter the amounts of a credit note as the positive amounts credited; booking reverses them.`, line.position);

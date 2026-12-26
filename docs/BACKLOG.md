@@ -1159,3 +1159,7 @@ project is written down".
   upload already. Tried by script with one real George export (parser only, UTF-16, not through the page); the header words of other banks are MARIE's
   own list; a file without such a column, with masked numbers, or a mapping whose last row before the data is not the header is not checked; a mapping
   saved before wins over the new suggestion; a CSV states no balance, so nothing checks its sum; the handbook sentences were not read by the owner.
+
+- Money that comes back (built 2026-12-26, migration 0126, limits in ADR-0020 and ADR-0028, "As built (2026-12-26)"): no link between a refund and
+  its payment, no proposal that a credit is a refund; a price reduction for an asset that is kept is not built (cost and plan would change);
+  consequences of a return for the investment allowance and the profit allowance were not read (Q-85 d).

@@ -338,6 +338,27 @@ describe('disposing of an asset', () => {
     expect(await within(dialog).findByText('keine Buchung nötig')).toBeInTheDocument();
   });
 
+  it('a return to the supplier: from the acquisition date on, with the refund, and says where the refund is booked', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({
+      ...withRule,
+      'POST /api/commands/asset.get': () => ok(DETAIL),
+      'POST /api/commands/asset.dispose': () => ok({ id: 'as-1', date: '2026-06-30', kind: 'returned', proceeds: 300_000, depreciation: 0, depreciationEntryId: null, bookValue: 300_000, bookValueEntryId: 'e-21' }),
+    }));
+    renderApp('/assets/as-1');
+    await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: /Zurückgegeben/u }));
+    expect(within(dialog).getByText(/Die Erstattung selbst buchen Sie/u)).toBeInTheDocument();
+    const date = within(dialog).getByLabelText(/Datum des Ausscheidens/u);
+    await user.clear(date);
+    await user.type(date, '30.6.2026');
+    await user.type(within(dialog).getByLabelText('Erstattung, netto'), '3.000,00');
+    await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
+    expect(api.callsTo('POST /api/commands/asset.dispose')[0]?.body).toEqual({ id: 'as-1', date: '2026-06-30', kind: 'returned', proceeds: 300_000 });
+    expect(await within(dialog).findByTestId('dispose-result')).toHaveTextContent('Zurückgegeben, 30.06.2026');
+  });
+
   it('says in German what to do when depreciation stands after the disposal date', async () => {
     const user = userEvent.setup();
     mockApi(routes({
