@@ -98,8 +98,9 @@ function dateFormatOf(cell: string): DateFormat | null {
 const HEADER_GUESSES: Array<[keyof CsvMapping['columns'], RegExp]> = [
   ['valueDate', /valuta|wertstellung|value\s*date/i],
   ['bookingDate', /buchungs?(tag|datum)|booking\s*date|^datum$|^date$|transaction\s*date/i],
-  ['debit', /^soll$|debit|belastung/i],
-  ['credit', /^haben$|credit|gutschrift/i],
+  // Word boundaries: "Creditor ID" and "Debitor" are not a credit or debit column.
+  ['debit', /^soll$|\bdebits?\b|belastung/i],
+  ['credit', /^haben$|\bcredits?\b|gutschrift/i],
   ['amount', /betrag|amount|umsatz/i],
   ['currency', /w[äa]hrung|currency/i],
   ['counterpartyIban', /iban|konto.*(partner|empf|auftrag)/i],
@@ -107,6 +108,30 @@ const HEADER_GUESSES: Array<[keyof CsvMapping['columns'], RegExp]> = [
   ['bankReference', /referenz|reference\s*(no|nr|number)|bank\s*ref|buchungsreferenz/i],
   ['remittance', /verwendungszweck|buchungstext|zahlungsreferenz|description|purpose|memo|details|text/i],
 ];
+
+/** A column about the own account (George: "Eigene IBAN"; German banks: "IBAN Auftragskonto"): never a column of an entry. */
+function isOwnAccountHeader(name: string): boolean {
+  return /^(eigene[rs]?|own)\b|auftragskonto/i.test(name.trim());
+}
+
+/**
+ * The distinct IBANs in the column of the own account. The header is the last row before the data. Masked or plain account numbers
+ * are not IBANs and are left out; a file without such a column or header row gives an empty list.
+ */
+export function csvAccountIbans(bytes: Uint8Array, options: Pick<CsvMapping, 'separator' | 'encoding' | 'headerRows'>): string[] {
+  assertSize(bytes);
+  const records = splitRecords(decodeText(bytes, options.encoding), options.separator);
+  const header = options.headerRows > 0 ? (records[options.headerRows - 1] ?? []) : [];
+  const columns = header.flatMap((name, index) => (isOwnAccountHeader(name) && /iban|^\s*auftragskonto\s*$/i.test(name) ? [index] : []));
+  const ibans = new Set<string>();
+  for (const row of records.slice(options.headerRows)) {
+    for (const index of columns) {
+      const iban = normalizeIban(row[index]);
+      if (iban !== null && /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) ibans.add(iban);
+    }
+  }
+  return [...ibans];
+}
 
 export interface CsvPreview {
   separator: Separator;
@@ -137,12 +162,18 @@ export function previewCsv(bytes: Uint8Array, options: Partial<Pick<CsvMapping, 
     const columns: Partial<CsvMapping['columns']> = {};
     const remittance: number[] = [];
     header.forEach((name, index) => {
+      if (isOwnAccountHeader(name)) return;
       const hit = HEADER_GUESSES.find(([key, pattern]) => pattern.test(name.trim()) && (key === 'remittance' || columns[key] === undefined));
       if (hit === undefined) return;
       if (hit[0] === 'remittance') remittance.push(index);
       else (columns as Record<string, number>)[hit[0]] = index;
     });
     if (remittance.length > 0) columns.remittance = remittance;
+    // The parser refuses an amount column together with a debit or credit column.
+    if (columns.amount !== undefined) {
+      delete columns.debit;
+      delete columns.credit;
+    }
     if (columns.bookingDate !== undefined) suggestion.columns = columns as CsvMapping['columns'];
     const sampleIndex = columns.amount ?? columns.credit ?? columns.debit;
     if (sampleIndex !== undefined && first !== undefined) suggestion.decimal = guessDecimal(first[sampleIndex] ?? '');
