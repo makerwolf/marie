@@ -93,8 +93,8 @@ in `packages/core/src/record-note.ts`, the store in
 - The search of the journal does not look into accounts, suppliers or the
   text of the bank. No index serves it.
 - A note of a bank movement does not show on the page of its booking.
-- Not in the handover package, on an approval, or for invoices, estimates
-  and assets.
+- Not in the handover package, on an approval, or for estimates and assets
+  (invoices since the amendment below).
 - `receipt.merge` says nothing when both notes together were too long.
 
 ## Amendment (2026-12-26): invoices, and the place of the note
@@ -128,3 +128,19 @@ Beside the title stands the sign of a note, only when there is one (on a
 booking also for the note of a receipt or invoice). It is a button: it leads
 to the note and puts the keyboard there. The text shows as its tooltip, so
 that a short note is read without leaving the top.
+
+### 3. As built (2026-12-26)
+
+Migration 0123; `packages/web/src/features/notes/`: `RecordNote.tsx` (the
+note), `NoteJump.tsx` (the sign), `CarriedNotes.tsx` (what a booking shows of
+its receipts and invoices). Limits:
+
+- On the page of an issued invoice its versions and its log follow below the
+  note and the inquiries.
+- A draft shows no inquiries, so its note is the last thing of the form;
+  issuing saves a note that is still open, or stops where that fails.
+- The sign shows the text of the first note only, the own one before those of
+  the receipt and the invoice. A touch screen has no tooltip.
+- `invoice.history` and the log on the page leave notes out; the audit log
+  has them.
+- The internal notes the old system may hold for an invoice are not imported.
