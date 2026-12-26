@@ -19,7 +19,7 @@ const proposal = (kind: Kind) => ({ kind, otherBankAccountId: 'ba-2', otherBankA
 const listed = (id: string, amount = -50_000) => ({ ...proposal('account'), transactionId: id, bankAccountId: 'ba-1', bookingDate: '2026-04-09', openAmount: amount, currency: 'EUR' });
 const entry = (status: 'draft' | 'posted') => ({ id: 'e-1', entryDate: '2026-04-09', description: 'Umbuchung', sourceType: 'manual', status, sequenceNo: status === 'posted' ? 42 : null, postedAt: null, reversesEntryId: null, lines: [] });
 
-function server({ kind = 'account' as Kind, credit = false, posted = true, refuse = false, scopes = SCOPES } = {}) {
+function server({ kind = 'account' as Kind, clear = true, credit = false, posted = true, refuse = false, scopes = SCOPES } = {}) {
   const sign = credit ? 1 : -1;
   let booked = false;
   const current = () =>
@@ -42,7 +42,7 @@ function server({ kind = 'account' as Kind, credit = false, posted = true, refus
     'POST /api/commands/inquiry.for_subjects': () => ok({ subjects: [] }),
     'POST /api/commands/bank_transaction.strong_proposals': () => ok({ proposals: [], capped: false }),
     'POST /api/commands/bank_transaction.transfer_proposals': () => ok({ proposals: booked ? [] : [listed('tx-1', sign * 50_000)] }),
-    'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 50_000, suggestions: [], transferProposal: booked ? null : proposal(kind) }),
+    'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 50_000, suggestions: [], transferProposal: booked ? null : { ...proposal(kind), clear } }),
     'POST /api/commands/bank_transaction.suggest_entries': () => ok({ remaining: 50_000, entries: [], cut: false }),
     'POST /api/commands/bank_transaction.suggest_settlement': () => ok({ proposals: [], searchCut: false }),
     'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
@@ -72,16 +72,16 @@ describe('the list', () => {
     expect(await screen.findByTestId('bank-transfer-proposal')).toHaveTextContent(words);
   });
 
-  it('books all listed, and says what was booked, what has a draft and why the rest stayed open', async () => {
+  it('books the clear ones, marks the others, and says what was booked, what has a draft and why the rest stayed open', async () => {
     const api = mockApi(
       signedInRoutes({
         'GET /api/auth/session': () => ok(sessionView({ scopes: SCOPES })),
         'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [ACCOUNT] }),
         'POST /api/commands/bank_statement.list': () => ok({ statements: [] }),
-        'POST /api/commands/bank_transaction.list': () => ok({ transactions: [transaction('tx-1'), transaction('tx-2'), transaction('tx-3')], nextAfterId: null, accounts: [] }),
+        'POST /api/commands/bank_transaction.list': () => ok({ transactions: [transaction('tx-1'), transaction('tx-2'), transaction('tx-3'), transaction('tx-4')], nextAfterId: null, accounts: [] }),
         'POST /api/commands/bank_transaction.series_proposals': () => ok({ proposals: [] }),
         'POST /api/commands/bank_transaction.strong_proposals': () => ok({ proposals: [], capped: false }),
-        'POST /api/commands/bank_transaction.transfer_proposals': () => ok({ proposals: [listed('tx-1'), listed('tx-2'), listed('tx-3')] }),
+        'POST /api/commands/bank_transaction.transfer_proposals': () => ok({ proposals: [listed('tx-1'), listed('tx-2'), listed('tx-3'), { ...listed('tx-4'), clear: false }] }),
         'POST /api/commands/bank_transaction.book_transfer_proposals': () =>
           ok({
             booked: [
@@ -96,7 +96,8 @@ describe('the list', () => {
     renderApp('/bank');
     const block = await screen.findByTestId('bank-transfer-bulk');
     expect(block).toHaveTextContent('Geld zwischen Ihren eigenen Konten.');
-    await user.click(within(block).getByRole('button', { name: 'Umbuchungen buchen (3)' }));
+    expect(screen.getAllByText(/bitte prüfen\)/u)).toHaveLength(1);
+    await user.click(within(block).getByRole('button', { name: 'Eindeutige Umbuchungen buchen (3)' }));
     const done = await screen.findByTestId('bank-transfer-done');
     expect(done).toHaveTextContent('1 Umbuchung gebucht.');
     expect(done).toHaveTextContent('1 mit einem Entwurf verknüpft, der noch zu buchen ist.');
@@ -123,7 +124,7 @@ describe('the panel', () => {
   it.each<[Kind, boolean, string, string]>([
     ['account', false, 'Als Umbuchung auf „Sparkonto“ buchen', 'ist nicht da. Kommt sie später'],
     ['transaction', true, 'Als Umbuchung von „Sparkonto“ buchen', 'ist auch offen'],
-    ['entry', false, 'Mit vorhandener Umbuchung verknüpfen', 'ist schon gebucht'],
+    ['entry', false, 'Mit vorhandener Umbuchung verknüpfen', 'gibt es schon'],
   ])('offers kind %s first and books it with one click', async (kind, credit, label, hint) => {
     const api = server({ kind, credit });
     const user = userEvent.setup();
@@ -148,6 +149,13 @@ describe('the panel', () => {
     await user.click(await screen.findByTestId('quick-own-transfer'));
     const draft = await screen.findByTestId('draft-entry');
     await waitFor(() => expect(within(draft).getByTestId('post-entry')).toHaveFocus());
+  });
+
+  it('asks to check a proposal that is not clear', async () => {
+    server({ clear: false });
+    renderApp('/bank?tx=tx-1');
+    expect(await screen.findByTestId('transfer-hint')).toHaveTextContent('Bitte prüfen, das ist nicht eindeutig');
+    expect(screen.getByTestId('quick-own-transfer')).toBeEnabled();
   });
 
   it('says why it was refused and leaves the movement open', async () => {

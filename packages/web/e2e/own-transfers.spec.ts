@@ -80,7 +80,7 @@ test('a transfer to the savings account is proposed in the list and the panel an
   await importStatement('Auszug 2026-03.xml', statement('2026-03-01', '2026-03-31', '900.00', '400.00', '500.00', 'T1'));
   await page.getByTestId('import-result').getByTestId('show-open').click();
   await expect(page.getByTestId('bank-transfer-proposal')).toHaveText('Umbuchung auf „Sparkonto“');
-  await expect(page.getByRole('button', { name: 'Umbuchungen buchen (1)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Eindeutige Umbuchungen buchen (1)' })).toBeVisible();
   await captureScreen(page, '190-own-transfer-list');
   await page.setViewportSize(phone);
   await captureScreen(page, '191-own-transfer-list-phone');

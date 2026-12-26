@@ -1,6 +1,6 @@
 # ADR-0076: Transfers between own bank accounts are recognised
 
-- Status: accepted (2026-12-26)
+- Status: accepted and built (2026-12-26)
 - Decided by: the owner asked that the transfers between two own accounts
   of a business are booked by themselves, and chose the recognition
   with a switch that is off at first (2026-12-26). The rest is MARIE's choice.
@@ -52,7 +52,9 @@ an entry between this account and another own one waits for exactly it.
 
 ### 3. When a proposal is clear
 
-Only a clear proposal is booked without a click. Not clear is:
+Only a clear proposal is booked without a click, and only clear ones by the
+button above the list; any other says "please check" and is booked one by one.
+Not clear is:
 
 - a movement without a counterparty IBAN;
 - more than one entry or movement that would fit;

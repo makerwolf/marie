@@ -10,7 +10,7 @@ import { useRefreshBank } from './bankQueries';
 import styles from './Bank.module.css';
 
 /**
- * Transfers between two bank accounts of the organization (ADR-0076): the words of a row of the list, the block that books them all, and
+ * Transfers between two bank accounts of the organization (ADR-0076): the words of a row of the list, the block that books the clear ones, and
  * the one-click button of the transaction panel. Booking posts at once; only a link to an entry that is a draft leaves a draft.
  */
 
@@ -36,10 +36,15 @@ export function useTransferProposals(bankAccountId: string): readonly ListedTran
 /** "Umbuchung auf „Sparkonto“" for money that leaves, "von" for money that arrives. */
 export function TransferRowText({ proposal }: { proposal: ListedTransfer }) {
   const { t } = useI18n();
-  return <span className={styles['txTransfer']} data-testid="bank-transfer-proposal">{t(proposal.openAmount < 0 ? 'bankTransfer.row.out' : 'bankTransfer.row.in', { name: proposal.otherBankAccountName })}</span>;
+  return (
+    <span className={styles['txTransfer']} data-testid="bank-transfer-proposal">
+      {t(proposal.openAmount < 0 ? 'bankTransfer.row.out' : 'bankTransfer.row.in', { name: proposal.otherBankAccountName })}
+      {!proposal.clear && ` (${t('bankTransfer.row.check')})`}
+    </span>
+  );
 }
 
-/** Above the list: book all listed transfers, and what became of them. */
+/** Above the list: book all clear transfers listed, and what became of them. What is not clear is booked one by one in the panel. */
 export function OwnTransferBulk({ proposals }: { proposals: readonly ListedTransfer[] }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -55,6 +60,7 @@ export function OwnTransferBulk({ proposals }: { proposals: readonly ListedTrans
     },
   });
   const first = outcome?.refused[0];
+  const clear = proposals.filter((proposal) => proposal.clear);
   return (
     <>
       {book.error !== null && <ErrorNotice error={book.error} />}
@@ -65,10 +71,10 @@ export function OwnTransferBulk({ proposals }: { proposals: readonly ListedTrans
           {first !== undefined && <p>{t('bankTransfer.done.refused', { count: outcome.refused.length, reason: describeDomainCode(first.code, first.message, i18n) })}</p>}
         </div>
       )}
-      {canBook && proposals.length > 0 && (
+      {canBook && clear.length > 0 && (
         <div className="stack-sm" data-testid="bank-transfer-bulk">
-          <button type="button" className="btn" disabled={book.isPending} onClick={() => book.mutate(proposals.map((proposal) => proposal.transactionId))}>
-            {t('bankTransfer.bulk', { count: proposals.length })}
+          <button type="button" className="btn" disabled={book.isPending} onClick={() => book.mutate(clear.map((proposal) => proposal.transactionId))}>
+            {t('bankTransfer.bulk', { count: clear.length })}
           </button>
           <p className="hint">{t('bankTransfer.bulk.hint')}</p>
         </div>

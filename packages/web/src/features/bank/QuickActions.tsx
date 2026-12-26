@@ -86,6 +86,7 @@ export function QuickActions({
       {proposal !== null && transfer.available && (
         <p className="hint" data-testid="transfer-hint">
           {t(`bankTransfer.hint.${proposal.kind}`, { name: proposal.otherBankAccountName })}
+          {!proposal.clear && ` ${t('bankTransfer.hint.check')}`}
         </p>
       )}
       {transfer.notice}

@@ -481,8 +481,9 @@ nicht vor dem Startdatum dieses anderen Kontos liegen (dessen Eröffnungssaldo e
 einen Beleg, eine private IBAN oder eine andere Buchung vor.
 
 In der Liste steht in der Zeile **Umbuchung auf „…“** (Geld ging hinaus) oder **Umbuchung von „…“** (Geld kam
-herein). Die Bewegung öffnen und buchen, oder über der Liste alle auf einmal mit **Umbuchungen buchen (n)**
-(höchstens 200). Was beim Buchen geschieht, hängt davon ab, was schon da ist:
+herein). Sie öffnen die Bewegung und buchen sie, oder Sie buchen über der Liste alle eindeutigen auf einmal mit
+**Eindeutige Umbuchungen buchen (n)** (höchstens 200). Was nicht eindeutig ist, trägt den Zusatz **bitte prüfen**
+und wird nur einzeln gebucht. Was beim Buchen geschieht, hängt davon ab, was schon da ist:
 
 | Fall | Was MARIE macht |
 |---|---|
@@ -503,7 +504,7 @@ Schalter für [eindeutige Zuordnungen](#eindeutige-zuordnungen-automatisch-buche
 eingelesenen Kontoauszug und jedem Abruf die eindeutigen Umbuchungen, noch vor den Belegen, und markiert sie
 **Automatisch gebucht**. Beim ersten Mal werden auch ältere offene Umbuchungen gebucht. Ein Agent löst das nie aus.
 
-**Nicht eindeutig** ist eine Umbuchung, und bleibt dann ein Vorschlag, wenn:
+**Nicht eindeutig** ist eine Umbuchung, und bleibt dann ein Vorschlag mit **bitte prüfen**, wenn:
 
 - die Bank keine IBAN der Gegenseite nennt,
 - mehr als eine Buchung oder Gegenbewegung in Frage kommt,

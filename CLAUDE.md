@@ -2015,7 +2015,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   none; the invoice made from an estimate does not show the estimate's note. The journal has a text search since then. The conflict of two writers and read-only roles were seen in component tests only; not on a real phone; the
   sentences were not read by the owner.
 
+- Transfers between own bank accounts (ADR-0076, built 2026-12-26, migration 0124): an open movement whose counterparty IBAN is another own bank account's
+  is linked to the entry or movement of the other side, else booked against that account; the switch `autoBookTransfers` is off at first. Never run with a
+  real fetch or statement; the bank gives the IBAN for a part of the movements only, one without it gets a proposal only when an entry waits for it; interest
+  and the tax withheld on a savings account without statements are booked nowhere (their tax treatment is not looked into); a rule-booked transfer that is
+  unlinked without a reversal is linked again at the next run; 7 and 30 days are constants; the panel names all reasons for "bitte prüfen", not the one that
+  holds; the quick buttons of the panel appear only once the suggestions have answered; dark mode, English and the result line of the button were not seen
+  by eye; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Transfers between own accounts (ADR-0076, 2026-12-26): `pnpm db:migrate` (migration 0124), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Bankkonten" add a second own account with its IBAN, its start date and its opening balance.
+  On "Bank" the open transfers of the first one should say "Umbuchung auf …": book one from the panel, then the rest above the list, then switch on
+  "Umbuchungen zwischen eigenen Konten automatisch buchen". Say whether interest on an account without statements should be bookable there without a statement.
 
 - Notes (ADR-0075, 2026-12-26): `pnpm db:migrate` (migrations 0122 and 0123), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Write a note on an invoice and on its draft, look at the sign beside the title (point at it, press it) on a receipt, an
