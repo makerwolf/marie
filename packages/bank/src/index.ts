@@ -1,6 +1,6 @@
 export { BankParseError, type BankParseErrorCode } from './errors.js';
 export { parseCamt053 } from './camt.js';
-export { previewCsv, parseCsv, type CsvPreview } from './csv.js';
+export { previewCsv, parseCsv, csvAccountIbans, type CsvPreview } from './csv.js';
 export { SEVDESK_REFERENCE_PREFIX, SEVDESK_SKIP_REASONS, parseSevdeskTransactions, unreadableCounts, type SevdeskOptions, type SevdeskSkipReason } from './sevdesk.js';
 export { checkBalance, dedupeKey, detectFormat, fetchedContentKey, fetchedReferenceKey, squashText } from './helpers.js';
 export { MAX_FILE_BYTES } from './values.js';

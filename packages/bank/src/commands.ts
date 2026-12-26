@@ -25,7 +25,7 @@ import { DEFAULT_MAX_FILE_BYTES, FILE_STORE, FileError, base64Length, checkUploa
 import { BANK_ACCOUNT_STORE, organizationOf, type BankAccount } from '@marie/ledger';
 import { z } from 'zod';
 import { parseCamt053 } from './camt.js';
-import { parseCsv, previewCsv } from './csv.js';
+import { csvAccountIbans, parseCsv, previewCsv } from './csv.js';
 import { parseSevdeskTransactions, unreadableCounts } from './sevdesk.js';
 import { autoBookAfter, autoBookFields, NO_AUTO } from './auto-book.js';
 import { fetchCoverage } from './commands-fetch.js';
@@ -140,15 +140,34 @@ function sniffStatementFile(bytes: Uint8Array): Sniffed {
   return detected === 'csv' ? { format: 'csv' } : { format: 'camt', statements: parseCamt053(bytes) };
 }
 
+function checkIban(iban: string | null, account: BankAccount, which = ''): void {
+  if (iban !== null && account.iban !== null && iban !== account.iban) {
+    throw new BankError(
+      'iban_mismatch',
+      `The statement${which} is for the account ${iban}, but the bank account "${account.name}" has the IBAN ${account.iban}. Nothing was imported; choose the right bank account.`,
+    );
+  }
+}
+
+function checkOneAccount(ibans: readonly string[]): void {
+  if (ibans.length > 1) {
+    throw new BankError('iban_mismatch', `The file holds statements of different accounts (${ibans.join(', ')}). Upload one file per account.`);
+  }
+}
+
+/** The own-account column of a CSV file, where it has one, names one account: that of the bank account. Returns its IBAN. */
+function checkCsvAccount(bytes: Uint8Array, reading: Pick<CsvMapping, 'separator' | 'encoding' | 'headerRows'>, account: BankAccount): string | null {
+  const ibans = csvAccountIbans(bytes, reading);
+  checkOneAccount(ibans);
+  const iban = ibans[0] ?? null;
+  checkIban(iban, account);
+  return iban;
+}
+
 /** IBAN, currency and balance rules of one statement against the bank account. Throws; nothing is written before all statements pass. */
 function checkStatement(statement: ParsedStatement, account: BankAccount, index: number, total: number): void {
   const which = total > 1 ? ` (statement ${index + 1} of ${total} in the file)` : '';
-  if (statement.accountIban !== null && account.iban !== null && statement.accountIban !== account.iban) {
-    throw new BankError(
-      'iban_mismatch',
-      `The statement${which} is for the account ${statement.accountIban}, but the bank account "${account.name}" has the IBAN ${account.iban}. Nothing was imported; choose the right bank account.`,
-    );
-  }
+  checkIban(statement.accountIban, account, which);
   const currencies = new Set<string>([...(statement.currency === null ? [] : [statement.currency]), ...statement.entries.map((entry) => entry.currency)]);
   for (const currency of currencies) {
     if (currency !== account.currency) {
@@ -275,10 +294,7 @@ function summarize(statements: readonly ParsedStatement[]): { periodFrom: string
 
 /** The rules of a camt file against the bank account: one account in the file, the right IBAN and currency, every Stmt adds up. */
 function checkFile(statements: readonly ParsedStatement[], account: BankAccount): void {
-  const ibans = new Set(statements.map((statement) => statement.accountIban).filter((iban): iban is string => iban !== null));
-  if (ibans.size > 1) {
-    throw new BankError('iban_mismatch', `The file holds statements of different accounts (${[...ibans].join(', ')}). Upload one file per account.`);
-  }
+  checkOneAccount([...new Set(statements.map((statement) => statement.accountIban).filter((iban): iban is string => iban !== null))]);
   statements.forEach((statement, index) => checkStatement(statement, account, index, statements.length));
 }
 
@@ -298,6 +314,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         'The file is stored and belongs to the statement; a camt file with several statements is one statement here. Nothing is imported yet: the result carries the preview ' +
         '(per statement of a camt file the account IBAN, period, balances, entry counts and the balance check; for CSV the first rows, a suggested column mapping and the mapping saved on the bank account). ' +
         'A camt file is refused (nothing is stored) when its statements are for different accounts, for another IBAN or currency than the bank account, or do not add up. ' +
+        'A CSV file with a column of the own IBAN is refused in the same way when it names another or a second account. ' +
         'If the bank account holds this very file in a statement that is not discarded, nothing new is made and that statement is returned (created false). Then import it with bank_statement.import. ' +
         'format sevdesk (with checkAccountId, the id of one check account of the old system): the file is the transaction file of the export (JSON); only the rows of that check account are read. ' +
         'It is imported only up to the seam date of the bank account (set it with bank_account.update first; the import is refused without one). The same file can be uploaded for every bank account, once each. ' +
@@ -357,6 +374,8 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
           }
         }
         const preview = buildPreview(bytes, sniffed, account, await fetchCoverage(context, account.id));
+        // Read as the preview suggests it, so that a file of another account is not stored.
+        if (preview.csv !== null) checkCsvAccount(bytes, preview.csv.suggestedMapping as unknown as CsvMapping, account);
 
         const store = repo(context);
         const sha256 = sha256Hex(bytes);
@@ -440,7 +459,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
         'Import an uploaded statement: its booked entries become bank transactions of its bank account (uploaded to imported). camt.053: all statements of the file; CSV: the csvMapping from the input, else the one saved on the bank account ' +
         '(without either, look at bank_statement.preview first). Pending entries are skipped and counted, entries of amount 0 are skipped and counted. ' +
         'An entry that the bank account has stored already (same bank reference, or same date, amount, counterparty IBAN and remittance and position among identical ones) is not added again and counted as a duplicate. ' +
-        'The file is refused (nothing is stored) when a statement is for another IBAN or currency than the bank account or does not add up. ' +
+        'The file is refused (nothing is stored) when a statement is for another IBAN or currency than the bank account or does not add up, or the own-IBAN column of a CSV file names another or a second account. ' +
         'A statement whose opening balance does not continue the closing balance of the one before it is imported with the warning statement_gap; one with nothing new gets nothing_new. ' +
         'A CSV mapping that worked is saved on the bank account. When the organization switched on bank_settings autoBookClear (not for an agent, not for a statement of the old system), the clear proposals of the account are then matched and posted by themselves: autoBooked, autoRefused and autoBookings say which (ADR-0020). With autoBookTransfers, clear transfers between own bank accounts are booked first: autoTransfers, autoTransferBookings (ADR-0076). Transactions before the start date of the bank account are stored but are not open. ' +
         'The seam date of the bank account (bank_account.update): entries of a camt or CSV file dated on or before it are skipped and counted (skippedBeforeSeam; the balance check is still made over the whole file); ' +
@@ -507,7 +526,7 @@ export function registerBankStatementCommands(registry: CommandRegistry, countri
               `This is a CSV file and the bank account "${account.name}" has no saved column mapping. Look at the preview with bank_statement.preview, then import again with csvMapping.`,
             );
           }
-          parts = [parseCsv(bytes, mapping, account.currency)];
+          parts = [{ ...parseCsv(bytes, mapping, account.currency), accountIban: checkCsvAccount(bytes, mapping, account) }];
           checkFile(parts, account);
           if (input.csvMapping !== undefined && JSON.stringify(account.csvMapping) !== JSON.stringify(mapping)) mappingToSave = mapping;
         }

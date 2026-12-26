@@ -90,6 +90,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- CSV bank statements: the columns of the George export (Erste Bank) are
+  suggested rightly, and a file whose column of the own IBAN names another
+  account is refused.
 - On a phone the label of a tax rate and its amounts lay over each other in
   the totals of an invoice and an estimate; the amounts now take the next line.
 - The inquiries about a record stand in a box of their own, as the note above

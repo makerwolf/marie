@@ -103,6 +103,10 @@ Dazu kommen **Zeilen vor den Daten** (Kopfzeilen), **Datumsformat**, **Dezimalze
 was fehlt. Nach dem ersten Einlesen speichert MARIE die Zuordnung am Bankkonto
 (**Die Spaltenzuordnung wurde für … gespeichert**); jede weitere CSV-Datei dieses Kontos ist dann vorbelegt.
 
+Die Spalten des CSV-Exports aus George erkennt MARIE selbst. Nennt die Datei in einer Spalte die eigene IBAN
+und gehört diese zu einem anderen Konto, lehnt MARIE die Datei ab. Ohne eine solche Spalte kann MARIE das
+nicht prüfen.
+
 ## Kontoauszüge ansehen und verwerfen
 
 Der Reiter **Kontoauszüge** listet jede hochgeladene Datei mit Stand (**Eingelesen**, **Hochgeladen, noch nicht

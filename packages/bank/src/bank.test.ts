@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BankParseError, checkBalance, dedupeKey, detectFormat, parseCamt053, parseCsv, previewCsv, type CsvMapping, type ParsedEntry } from './index.js';
+import { BankParseError, checkBalance, dedupeKey, detectFormat, csvAccountIbans, parseCamt053, parseCsv, previewCsv, type CsvMapping, type ParsedEntry } from './index.js';
 
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -328,6 +328,36 @@ describe('csv', () => {
     expect(detectFormat(latin1(csv))).toBe('csv');
     expect(preview.rows.length).toBeLessThanOrEqual(20);
     expect(previewCsv(enc('Datum,Betrag\n2025-01-01,1.50\n'), { separator: ',' }).suggestion).toMatchObject({ dateFormat: 'YYYY-MM-DD', decimal: '.' });
+  });
+
+  const george = (rows: string[][]): Uint8Array => {
+    const head = ['Eigener Kontoname', 'Eigene IBAN', 'Buchungsdatum', 'Partnername', 'Partner IBAN', 'BIC/SWIFT', 'Partner Kontonummer', 'Bankleitzahl', 'Betrag', 'Währung', 'Buchungs-Details', 'Buchungsreferenz', 'Notiz', 'Valutadatum', 'Virtuelle Kartennummer', 'Bezahlt mit', 'App', 'Zahlungsreferenz', 'Mandats ID', 'Creditor ID', 'Empfänger-Überprüfung', 'Diese IBAN ist registriert auf'];
+    const text = [head, ...rows].map((row) => row.map((field) => `"${field}"`).join(',')).join('\r\n');
+    return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+  };
+
+  it('reads the export of George with its own suggestion, and leaves the own account out', () => {
+    const bytes = george([
+      ['Beispielkonto', 'XX11 FAKE 0000 0000 0001', '03.02.2025', 'Kiosk Muster', 'XX22FAKE0000000002', '', '', '', '-1.012,30', 'EUR', 'Zeitung', 'REF-1', '', '04.02.2025', '', '', '', 'ZR 7', '', 'XX98ZZZ000', '', ''],
+    ]);
+    const preview = previewCsv(bytes);
+    expect(preview.suggestion).toMatchObject({ separator: ',', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',' });
+    expect(preview.suggestion.columns).toEqual({ bookingDate: 2, valueDate: 13, amount: 8, currency: 9, counterpartyName: 3, counterpartyIban: 4, bankReference: 11, remittance: [10, 17] });
+    expect(parseCsv(bytes, preview.suggestion as CsvMapping, 'EUR').entries[0]).toMatchObject({ bookingDate: '2025-02-03', valueDate: '2025-02-04', amount: -101230, counterpartyIban: 'XX22FAKE0000000002', bankReference: 'REF-1', remittance: 'Zeitung ZR 7' });
+    expect(csvAccountIbans(bytes, preview.suggestion as CsvMapping)).toEqual(['XX11FAKE000000000001']);
+  });
+
+  it('suggests nothing for the Auftragskonto or a Creditor ID, and no debit or credit beside an amount', () => {
+    const german = enc('IBAN Auftragskonto;Bezeichnung Auftragskonto;Buchungstag;Betrag;IBAN;Creditor ID;Debitorennummer\nXX11FAKE000000000001;Giro;03.02.2025;1,00;XX22FAKE0000000002;XX98;5\n');
+    expect(previewCsv(german).suggestion.columns).toEqual({ bookingDate: 2, amount: 3, counterpartyIban: 4 });
+    expect(csvAccountIbans(german, { separator: ';', encoding: 'utf-8', headerRows: 1 })).toEqual(['XX11FAKE000000000001']);
+    expect(previewCsv(enc('Datum;Betrag;Soll;Haben\n03.02.2025;1,00;;1,00\n')).suggestion.columns).toEqual({ bookingDate: 0, amount: 1 });
+  });
+
+  it('takes only values shaped like an IBAN from an own-account column', () => {
+    const csv = enc('Auftragskonto;Datum\nXX11****0001;03.02.2025\n123456;04.02.2025\n');
+    expect(csvAccountIbans(csv, { separator: ';', encoding: 'utf-8', headerRows: 1 })).toEqual([]);
+    expect(csvAccountIbans(csv, { separator: ';', encoding: 'utf-8', headerRows: 0 })).toEqual([]);
   });
 
   it('knows binary from text', () => {

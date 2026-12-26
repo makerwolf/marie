@@ -397,6 +397,32 @@ describe('bank statement commands (in memory)', () => {
       expect(next['statements'][0].counts).toMatchObject({ added: 1, duplicates: 2 });
     });
 
+    const ownCsv = (...ibans: string[]): string => `Eigene IBAN;Buchungsdatum;Betrag\n${ibans.map((iban, i) => `${iban};0${i + 1}.02.2025;-1,00\n`).join('')}`;
+    const ownMapping = { separator: ';', encoding: 'utf-8', headerRows: 1, dateFormat: 'DD.MM.YYYY', decimal: ',', columns: { bookingDate: 1, amount: 2 } };
+
+    it('refuses the upload of another or a second account and stores nothing', async () => {
+      expect(await refused(env, 'bank_statement.upload', uploadInput(ownCsv(OTHER_IBAN), account.id))).toMatchObject({ code: 'iban_mismatch', details: expect.stringContaining(OTHER_IBAN) });
+      expect(await refused(env, 'bank_statement.upload', uploadInput(ownCsv(IBAN, OTHER_IBAN), account.id))).toMatchObject({ code: 'iban_mismatch', details: expect.stringContaining('one file per account') });
+      expect((await run(env, 'bank_statement.list', {}))['statements']).toHaveLength(0);
+    });
+
+    it('refuses the import when the IBAN of the bank account is another one by then', async () => {
+      const card = await env.addAccount({ name: 'Karte', iban: null });
+      const id = (await upload(ownCsv(OTHER_IBAN), card.id))['statement'].id as string;
+      await env.banks.update(card.id, { name: card.name, iban: validIban('FR', '5555500000000003'), startDate: card.startDate, seamDate: card.seamDate, active: true });
+      expect(await refused(env, 'bank_statement.import', { id, csvMapping: ownMapping })).toMatchObject({ code: 'iban_mismatch' });
+      expect(await listAll()).toHaveLength(0);
+    });
+
+    it('takes the right account, a bank account without IBAN and masked values', async () => {
+      const card = await env.addAccount({ name: 'Karte', iban: null });
+      const spaced = IBAN.replace(/(.{4})/g, '$1 ');
+      for (const [text, accountId] of [[ownCsv(spaced, IBAN), account.id], [ownCsv(OTHER_IBAN), card.id], [ownCsv('FR**0002'), account.id]] as const) {
+        const id = (await upload(text, accountId))['statement'].id as string;
+        expect(await run(env, 'bank_statement.import', { id, csvMapping: ownMapping })).toMatchObject({ statement: { status: 'imported' } });
+      }
+    });
+
     it('does not save a mapping that failed', async () => {
       const id = (await upload(csv))['statement'].id as string;
       const result = await refused(env, 'bank_statement.import', { id, csvMapping: { ...mapping, dateFormat: 'YYYY-MM-DD' } });
