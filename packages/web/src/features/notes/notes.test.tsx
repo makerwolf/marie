@@ -43,7 +43,8 @@ describe('the note beside a booking', () => {
     const api = entryPage(store);
     renderApp('/journal/e-1');
     const add = await screen.findByRole('button', { name: 'Notiz hinzufügen' });
-    expect(screen.queryByRole('heading', { name: 'Notiz' })).toBeNull();
+    expect(screen.queryByTestId('note-text')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Notiz ansehen' })).toBeNull();
 
     await user.click(add);
     const field = screen.getByRole('textbox', { name: 'Notiz' });
@@ -142,6 +143,38 @@ describe('the note beside a booking', () => {
     expect(within(block).getByRole('heading', { name: 'Notiz zum Beleg' })).toBeInTheDocument();
     expect(within(block).getByText('Garantie bis 2028')).toBeInTheDocument();
     expect(within(block).getByRole('link', { name: 'Im Beleg ändern' })).toHaveAttribute('href', '/receipts/r-1');
+  });
+
+  it('has a sign beside the title only while there is a note, which leads to it', async () => {
+    const user = userEvent.setup();
+    entryPage(noteStore(), { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'ledger:write', 'receipts:read', 'inquiries:read'] })), 'POST /api/commands/inquiry.list': () => ok({ inquiries: [] }) });
+    renderApp('/journal/e-1');
+    await user.click(await screen.findByRole('button', { name: 'Notiz hinzufügen' }));
+    expect(screen.queryByTestId('note-jump')).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'merken');
+    await user.click(screen.getByTestId('note-save'));
+    const sign = await screen.findByTestId('note-jump');
+    expect(sign).toHaveAccessibleName('Notiz ansehen');
+    expect(sign).toHaveAttribute('title', 'Notiz: merken');
+    await user.click(sign);
+    const heading = screen.getByRole('heading', { name: 'Notiz' });
+    expect(heading).toHaveFocus();
+    // The note stands right before the inquiries.
+    expect(heading.compareDocumentPosition(screen.getByTestId('inquiry-panel')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Ändern' }));
+    await user.click(screen.getByRole('button', { name: 'Notiz entfernen' }));
+    await waitFor(() => expect(screen.queryByTestId('note-jump')).toBeNull());
+  });
+
+  it('leads to the note of the receipt where the booking has none of its own', async () => {
+    const user = userEvent.setup();
+    entryPage(noteStore(), {
+      'POST /api/commands/journal.get': () => ok({ ...ENTRY, ...noted(null, 0) }),
+      'POST /api/commands/receipt.get': () => ok({ id: 'r-1', supplierName: 'Hofer', files: [], ...noted('Garantie bis 2028', 1) }),
+    });
+    renderApp('/journal/e-1');
+    await user.click(await screen.findByTestId('note-jump'));
+    expect(screen.getByRole('heading', { name: 'Notiz zum Beleg' })).toHaveFocus();
   });
 
   it('keeps working when the receipt cannot be read', async () => {
@@ -252,13 +285,21 @@ function bankPage(store: ReturnType<typeof noteStore>, extra: Record<string, Han
 describe('the note beside a bank movement', () => {
   it('is saved in the panel and marked in the list', async () => {
     const user = userEvent.setup();
-    const api = bankPage(noteStore());
+    const api = bankPage(noteStore(), {
+      'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read', 'bank:write', 'inquiries:read'] })),
+      'POST /api/commands/inquiry.list': () => ok({ inquiries: [] }),
+    });
     renderApp('/bank?tx=tx-1&state=all');
     await user.click(await screen.findByRole('button', { name: 'Notiz hinzufügen' }));
     await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'Trinkgeld');
     await user.click(screen.getByTestId('note-save'));
     expect(await screen.findByTestId('note-text')).toHaveTextContent('Trinkgeld');
-    expect(await screen.findByTitle('Notiz: Trinkgeld')).toBeInTheDocument();
+    // The sign beside the title and the mark of the row.
+    await waitFor(() => expect(screen.getAllByTitle('Notiz: Trinkgeld')).toHaveLength(2));
+    const sign = screen.getByRole('button', { name: 'Notiz ansehen' });
+    await user.click(sign);
+    expect(screen.getByRole('heading', { name: 'Notiz' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Notiz' }).compareDocumentPosition(screen.getByTestId('inquiry-panel')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(api.callsTo('POST /api/commands/bank_transaction.set_note')[0]?.body).toEqual({ id: 'tx-1', note: 'Trinkgeld', expectedVersion: 0 });
   });
 

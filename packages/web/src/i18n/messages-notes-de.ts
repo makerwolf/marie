@@ -1,6 +1,7 @@
 /** Notes on bookings, receipts and bank movements (ADR-0075). */
 export const notesDe = {
   'note.title': 'Notiz',
+  'note.jump': 'Notiz ansehen',
   'note.add': 'Notiz hinzufügen',
   'note.change': 'Ändern',
   'note.remove': 'Notiz entfernen',

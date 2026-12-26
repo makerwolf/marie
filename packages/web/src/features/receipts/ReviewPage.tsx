@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
+import { NoteJump } from '../notes/NoteJump';
 import { RecordNote, type NoteApi } from '../notes/RecordNote';
 import { PageHeader } from '../../ui/PageHeader';
 import { AssignSeries } from './AssignSeries';
@@ -106,6 +108,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
   }, []);
   const [pane, setPane] = useState<'document' | 'fields'>('fields');
   const [bookOpen, setBookOpen] = useState(false);
+  const noteId = useId();
   // What the booking refused about a field of the form (the private share of a line, ADR-0051), by the code of the refusal: shown in words at that field.
   const [bookRefusals, setBookRefusals] = useState<Record<string, string>>({});
 
@@ -244,7 +247,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
           <Link to="/receipts" search={{ status: tab }} className={styles['back']}>
             ‹ {t('review.back')}
           </Link>
-          <PageHeader title={title} titleSuffix={t('review.title')} compact />
+          <PageHeader title={title} titleSuffix={t('review.title')} mark={<NoteJump text={data.note?.text} target={noteId} onBefore={() => flushSync(() => setPane('fields'))} />} compact />
           <p className={styles['barMeta']}>
             <ReceiptStatus status={data.status} drafted={hasBookingDraft(data)} /> <span className="muted">{file?.originalName}</span>
             {bookingEntry !== null && (
@@ -348,8 +351,10 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
           )}
           <UnreadPagesNote receipt={data} canWrite={canWrite} rulesCanRead={rulesCanRead} unsaved={dirty} />
           <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} unsaved={dirty} rulesCanRead={rulesCanRead} againElsewhere={showsUnreadPages(data)} />
-          <RecordNote kind="receipt" id={data.id} note={data.note ?? null} noteVersion={data.noteVersion ?? 0} guard={false} onDirtyChange={onNoteDirty} apiRef={noteApi} />
           <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} paidFromAddress={paid} onPaidTaken={paidTaken} />
+          <div id={noteId}>
+            <RecordNote kind="receipt" id={data.id} note={data.note ?? null} noteVersion={data.noteVersion ?? 0} guard={false} onDirtyChange={onNoteDirty} apiRef={noteApi} />
+          </div>
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>
       </section>

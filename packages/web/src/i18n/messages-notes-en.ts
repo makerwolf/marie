@@ -2,6 +2,7 @@ import type { notesDe } from './messages-notes-de';
 
 export const notesEn: Record<keyof typeof notesDe, string> = {
   'note.title': 'Note',
+  'note.jump': 'View note',
   'note.add': 'Add note',
   'note.change': 'Change',
   'note.remove': 'Remove note',

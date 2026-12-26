@@ -130,11 +130,18 @@
   margin: 0;
 }
 
+/* Below the lines: the notes, then the inquiries. */
+.below {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin: var(--space-6) 0 var(--space-5);
+}
+
 .notes {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
+  gap: var(--space-5);
 }
 
 .notes:empty {

@@ -4,11 +4,13 @@ import styles from './Notes.module.css';
 
 const CUT = 200;
 
+export const cutNote = (text: string): string => (text.length > CUT ? `${text.slice(0, CUT)}…` : text);
+
 /** The small mark of a row with a note (ADR-0075): an icon with the text as tooltip and for assistive technology. */
 export function NoteMark({ text, onReceipt = false }: { text?: string | null | undefined; onReceipt?: boolean }) {
   const { t } = useI18n();
   if (!text && !onReceipt) return null;
-  const label = text ? t('note.mark', { text: text.length > CUT ? `${text.slice(0, CUT)}…` : text }) : t('note.mark.receipt');
+  const label = text ? t('note.mark', { text: cutNote(text) }) : t('note.mark.receipt');
   return (
     <span className={styles['mark']} title={label} data-testid="note-mark">
       <Icon name="note" size={14} />

@@ -26,6 +26,7 @@ import { StrongSettlement } from './StrongSettlement';
 import { SettleSection, type SettleResult } from './SettleEditor';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { keepNote, keepTransactionNote } from '../notes/noteCache';
+import { NoteJump } from '../notes/NoteJump';
 import { RecordNote } from '../notes/RecordNote';
 import styles from './Bank.module.css';
 
@@ -215,7 +216,7 @@ function Fact({ label, children, testId }: { label: string; children: React.Reac
  * One transaction: what the bank said (as plain text, whatever it contains), what it is linked to, and what can be done with
  * it: suggestions and a search for a document, booking without a document, setting aside, taking a link away.
  */
-export function TransactionDetail({ transactionId, bankAccounts, onClose, showHeader = true }: { transactionId: string; bankAccounts: readonly BankAccount[]; onClose: () => void; showHeader?: boolean }) {
+export function TransactionDetail({ transactionId, bankAccounts, onClose, showHeader = true, noteTarget }: { transactionId: string; bankAccounts: readonly BankAccount[]; onClose: () => void; showHeader?: boolean; /** The id of the note block, where the sign of the note stands outside (on a phone, beside the page title). */ noteTarget?: string }) {
   const i18n = useI18n();
   const { t, date, dateTime, money } = i18n;
   const client = useQueryClient();
@@ -240,6 +241,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const [partText, setPartText] = useState('');
   const [partOpen, setPartOpen] = useState(false);
   const headingId = useId();
+  const noteId = noteTarget ?? `${headingId}-note`;
   const dataHeading = useRef<HTMLHeadingElement>(null);
   const linksHeading = useRef<HTMLHeadingElement>(null);
 
@@ -325,9 +327,12 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
     blocks.push(
       <Fragment key="header">
       <header className="cluster-between">
-        <h2 id={headingId} className="h3">
-          {name ?? t('bankTx.noCounterparty')}
-        </h2>
+        <div className="cluster">
+          <h2 id={headingId} className="h3">
+            {name ?? t('bankTx.noCounterparty')}
+          </h2>
+          <NoteJump text={transaction.note?.text} target={noteId} />
+        </div>
         <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>
           {t('bankTx.close')}
         </button>
@@ -392,7 +397,6 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
             {account !== undefined && <Fact label={t('bankTx.account')}>{account.name}</Fact>}
           </dl>
         </details>
-        <RecordNote kind="bank_transaction" id={transaction.id} note={transaction.note ?? null} noteVersion={transaction.noteVersion ?? 0} headingLevel="h3" />
         <BatchDetails transaction={transaction} />
       </section>
     </Fragment>,
@@ -540,8 +544,14 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
       </Fragment>,
     );
   }
+  // The note and the inquiries belong together. Both carry keys: they move between the two orders without being mounted again.
+  const note = (
+    <div key="note" id={noteId} className={styles['noteBlock']}>
+      <RecordNote kind="bank_transaction" id={transaction.id} note={transaction.note ?? null} noteVersion={transaction.noteVersion ?? 0} />
+    </div>
+  );
   const inquiry = <InquiryPanel key="inquiry" subject={{ kind: 'bank_transaction', id: transaction.id }} />;
-  if (!canMatch) blocks.push(inquiry);
+  if (!canMatch) blocks.push(note, inquiry);
   if (canMatch) {
     blocks.push(
       <SeriesProposalDetail key="series" transactionId={transaction.id} onBooked={(booked) => void onCreated({ transaction: booked.transaction, entry: booked.entry, warnings: [] })} />,
@@ -617,6 +627,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
         <CustomerCredit key={`credit-${transaction.id}`} transaction={transaction} />
         {ignoreSection}
       </MoreWays>,
+      note,
       inquiry,
     );
   } else if (ignoreSection !== null) {

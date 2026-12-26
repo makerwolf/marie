@@ -1,12 +1,13 @@
 import { Link } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useCan } from '../../api/hooks';
 import { usePaletteItems } from '../../app/palette';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
-import { ReceiptNotes } from '../notes/ReceiptNotes';
+import { NoteJump } from '../notes/NoteJump';
+import { ReceiptNotes, useReceiptNotes } from '../notes/ReceiptNotes';
 import { RecordNote } from '../notes/RecordNote';
 import { EntryLines, invoicesOf, receiptsOf, sourceKeyOf } from './EntryLines';
 import { EntryPaymentFacts } from './EntryPayment';
@@ -49,6 +50,9 @@ export function JournalDetail({ entryId }: { entryId: string }) {
   const [reversing, setReversing] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const reversedBy = useRef<HTMLAnchorElement>(null);
+  const notesId = useId();
+  const carriedReceipts = entry.data === undefined ? [] : receiptsOf(entry.data);
+  const receiptNotes = useReceiptNotes(carriedReceipts);
   // The payment of an invoice of a closed year carries no invoice id on its lines; only the server knows the archived invoice (ADR-0067).
   const documents = useEntryDocuments(entryId).data;
   const archived = documents?.archivedInvoices ?? [];
@@ -87,7 +91,7 @@ export function JournalDetail({ entryId }: { entryId: string }) {
   const title = data.sequenceNo === null ? t('journal.detail.draft') : t('journal.detail.numbered', { number: data.sequenceNo });
   return (
     <>
-      <PageHeader title={title} lead={data.description === '' ? t('journal.noDescription') : data.description} actions={
+      <PageHeader title={title} lead={data.description === '' ? t('journal.noDescription') : data.description} mark={<NoteJump text={data.note?.text ?? receiptNotes[0]?.text} target={notesId} />} actions={
           <>
             {canReverse && (
               <button ref={button} type="button" className="btn btn-sm" onClick={() => setReversing(true)} data-testid="reverse-open">
@@ -174,14 +178,16 @@ export function JournalDetail({ entryId }: { entryId: string }) {
           </>
         )}
       </dl>
-      <div className={styles['notes']}>
-        <RecordNote kind="journal_entry" id={entryId} note={data.note ?? null} noteVersion={data.noteVersion ?? 0} />
-        <ReceiptNotes receiptIds={receiptsOf(data)} />
-      </div>
       <EntryLock entry={data} />
       <SettlementBlock entryId={entryId} />
       <EntryLines entry={data} />
-      <InquiryPanel subject={{ kind: 'journal_entry', id: entryId }} />
+      <div className={styles['below']}>
+        <div id={notesId} className={styles['notes']}>
+          <RecordNote kind="journal_entry" id={entryId} note={data.note ?? null} noteVersion={data.noteVersion ?? 0} />
+          <ReceiptNotes notes={receiptNotes} several={carriedReceipts.length > 1} />
+        </div>
+        <InquiryPanel subject={{ kind: 'journal_entry', id: entryId }} />
+      </div>
       <TechnicalDetails entry={data} />
       {reversing && (
         <ReverseDialog
