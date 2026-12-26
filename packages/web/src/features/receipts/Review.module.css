@@ -66,7 +66,10 @@
   /* A positioned ancestor: visually hidden text inside the pane (absolute) is then clipped by the pane, not placed below the page. */
   position: relative;
   overflow-y: auto;
-  padding-right: var(--space-2);
+  /* A scrolling pane cuts what stands out of it: room for the focus ring, taken from the gaps around the pane. */
+  --ring: 0.375rem;
+  margin: calc(-1 * var(--ring)) 0 0 calc(-1 * var(--ring));
+  padding: var(--ring) var(--space-3) 0 var(--ring);
   scroll-padding-bottom: 6rem;
 }
 
@@ -159,8 +162,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* One solid block: nothing of the form shows above the bar. */
-  padding-top: var(--space-2);
+  /* One solid block: nothing of the form shows above the bar, no focus ring beside it. */
+  margin-inline: calc(-1 * var(--ring));
+  padding: var(--space-2) var(--ring) 0;
   background: var(--bg);
 }
 
@@ -260,7 +264,8 @@
   }
 
   .paneFields {
-    padding-right: 0;
+    margin-right: calc(-1 * var(--ring));
+    padding-right: var(--ring);
   }
 
   /* On a phone the action bar is a compact row: no key hints, buttons share the width. */
