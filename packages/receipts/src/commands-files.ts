@@ -59,7 +59,7 @@ function assertCanTake(context: HandlerContext, options: ReceiptCommandOptions, 
   }
 }
 
-/** `receipt.merge` adds the note of the other receipt, after an empty line, when both fit (ADR-0075 section 5); the other keeps its own. */
+/** `receipt.merge` and `receipt.add_late_file` add the note of the other receipt, after an empty line, when both fit (ADR-0075 section 5); the other keeps its own. */
 async function appendNote(context: HandlerContext, targetId: string, sourceId: string): Promise<void> {
   const notes = repository(context).notes;
   const found = await notes.of([targetId, sourceId]);
@@ -338,7 +338,7 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
       name: 'receipt.add_late_file',
       description:
         'Add a file to a receipt that is booked, imported or has a booking draft (ADR-0065 section 3): the second page found later, a delivery note, the document of an imported receipt that came without one. ' +
-        'Either file (a new document: fileName, contentBase64) or fromReceiptId (all files of another receipt, as receipt.merge moves them: the other receipt is rejected and names this one), exactly one of them. ' +
+        'Either file (a new document: fileName, contentBase64) or fromReceiptId (all files of another receipt with its note, as receipt.merge moves them: the other receipt is rejected and names this one), exactly one of them. ' +
         'The file goes to the end, with the role (page by default; an XML file on a receipt that has a file is an attachment). No value of the receipt changes and no entry is made or changed; the file is marked addedLate with its time and cannot be moved, reordered or given another role while the receipt stays booked. ' +
         'It works in a closed year too, and it cannot be taken back, so an agent needs a person\'s approval; an agent gives fromReceiptId, never file (capture the document first with receipt.capture: the person who approves must be able to look at it). Only for such a frozen receipt (wrong_status otherwise: for a receipt that is still open use receipt.attach_file with a new file or receipt.merge with a receipt that exists). ' +
         'The same rules as receipt.merge hold for the other receipt, and a new file must be new to the organization (duplicate_file). At most 20 files (too_many_files). Nothing is read.',
@@ -384,6 +384,7 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
         if (input.fromReceiptId !== undefined) {
           const source = await requireReceipt(context, input.fromReceiptId);
           await takeFilesOf(context, countries, options, receipt, source, requested);
+          await appendNote(context, receipt.id, source.id);
           return withState(context, await requireReceipt(context, input.receiptId));
         }
         if (input.file === undefined) throw new ReceiptError('invalid_input', 'Give exactly one of file and fromReceiptId.');

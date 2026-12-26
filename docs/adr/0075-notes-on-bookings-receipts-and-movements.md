@@ -55,8 +55,9 @@ with a note has a mark; in the journal also for the note of its receipt.
 
 ### 5. Merging and splitting receipts
 
-`receipt.merge` adds the note of the other receipt to the one that stays,
-after an empty line; the rejected receipt keeps its own. Where both together
+`receipt.merge`, and `receipt.add_late_file` with another receipt, add the
+note of the other receipt to the one that stays, after an empty line; the
+rejected receipt keeps its own. Where both together
 are too long, nothing is added. `receipt.split` leaves the note on the
 receipt that was split.
 
