@@ -625,6 +625,11 @@ describe('fetching now', () => {
     expect(await screen.findByTestId('fetch-result')).toHaveTextContent(/^3 neue Bewegungen\. 2 automatisch gebucht\.$/u);
   });
 
+  it('says how many transfers were booked by themselves (ADR-0076)', async () => {
+    await fetchOnce(fetched({ autoBooked: 0, autoRefused: 0, autoBookings: [], autoTransfers: 2 }));
+    expect(await screen.findByTestId('fetch-result')).toHaveTextContent(/^3 neue Bewegungen\. 2 Umbuchungen automatisch gebucht\.$/u);
+  });
+
   it('says there is nothing new', async () => {
     await fetchOnce(fetched({ status: 'nothing_new', statementId: null, counts: { ...COUNTS, new: 0, known: 5 } }));
     expect(await screen.findByTestId('fetch-result')).toHaveTextContent('Keine neuen Bewegungen (5 schon bekannt).');

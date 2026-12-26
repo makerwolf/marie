@@ -295,6 +295,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Which own account a transfer goes to is never cut off. */
+.txMain .txTransfer {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .txAmount {
   text-align: right;
   font-weight: 600;
@@ -935,4 +941,10 @@
 
 .noteBlock:empty {
   display: none;
+}
+
+/* The second switch of "Automatisch buchen": set apart from the first one and its list of rules. */
+.autoSecond {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-4);
 }

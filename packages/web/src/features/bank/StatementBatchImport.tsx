@@ -221,6 +221,9 @@ export function StatementBatchImport({ account, files, onClose, onShowOpen }: { 
             </span>
             {attempted.length > succeeded.length && <span data-testid="batch-failed-count"> {t('bankBatch.totalFailed', { count: attempted.length - succeeded.length })}</span>}
           </Alert>
+          {succeeded.some((item) => item.result.autoTransfers > 0) && (
+            <p data-testid="batch-auto-transfers">{t('bankTransfer.result', { count: succeeded.reduce((sum, item) => sum + item.result.autoTransfers, 0) })}</p>
+          )}
           {rows.length > attempted.length && <p className="hint">{t('bankBatch.skipped', { count: rows.length - attempted.length })}</p>}
           <div className="cluster">
             <button

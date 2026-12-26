@@ -389,6 +389,11 @@ export function StatementImport({ account, source, onClose, onShowOpen }: { acco
               {t('bankAuto.result', { count: state.result.autoBooked })}
             </p>
           )}
+          {state.result.autoTransfers > 0 && (
+            <p role="status" data-testid="count-auto-transfers">
+              {t('bankTransfer.result', { count: state.result.autoTransfers })}
+            </p>
+          )}
           {state.result.autoRefused > 0 && <p className="hint">{t('bankAuto.result.refused', { count: state.result.autoRefused })}</p>}
           {state.result.counts.coveredByFetch > 0 && (
             <p className="hint" data-testid="covered-hint">

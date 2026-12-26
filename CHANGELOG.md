@@ -6,6 +6,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- Transfers between your own bank accounts are recognised by the IBAN of the
+  other side (ADR-0076), also to a savings account without statements. The
+  bank list names the other account, one click books the transfer or links the
+  entry that is there, and "Umbuchungen buchen" does it for all. A switch
+  under "Einstellungen, Bankkonten", off at first, books clear ones after a
+  statement or a fetch. Commands `bank_transaction.transfer_proposals` and
+  `bank_transaction.book_transfer_proposals`; `bank_settings` has
+  `autoBookTransfers`. Migration 0124.
 - A note on a booking, a receipt, an invoice, an estimate and a bank movement (ADR-0075):
   a free text of at most 2000 characters, changed at any time, also on a
   posted booking, an issued invoice and in a closed year. It stands at the

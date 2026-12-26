@@ -119,9 +119,14 @@ export function useStrongView(transaction: Transaction): StrongView {
   const entriesAsked = useEntriesEnabled(transaction);
   const entries = useEntriesQuery(transaction);
   // A first failure counts as an answer: the retry of a network error must not hold the whole panel back.
-  return strongView(suggest.data?.suggestions, settlement.data?.proposals, asked, !settlement.isPending || settlement.failureCount > 0, {
-    list: entries.data?.entries,
-    asked: entriesAsked,
-    done: !entries.isPending || entries.failureCount > 0,
-  });
+  // A transfer between own accounts wins over a document and an entry (ADR-0076): no card beside its button, and the lists step back.
+  const transfer = (suggest.data?.transferProposal ?? null) !== null;
+  const view = strongView(
+    suggest.data?.suggestions,
+    transfer ? settlement.data?.proposals.map((proposal) => ({ ...proposal, strong: false })) : settlement.data?.proposals,
+    asked,
+    !settlement.isPending || settlement.failureCount > 0,
+    { list: transfer ? entries.data?.entries.map((entry) => ({ ...entry, strong: false })) : entries.data?.entries, asked: entriesAsked, done: !entries.isPending || entries.failureCount > 0 },
+  );
+  return transfer ? { ...view, hasStrong: true } : view;
 }

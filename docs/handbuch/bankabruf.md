@@ -72,7 +72,9 @@ erneuern und beenden können nur Personen, keine Agenten.
   Bewegungen. MARIE fragt ab fünf Tage vor der neuesten bereits
   abgerufenen Buchung, höchstens 89 Tage zurück, und legt nur Neues an. Das Ergebnis steht unter den Schaltflächen: **n neue
   Bewegungen**, **Keine neuen Bewegungen**, dazu **schon bekannt**, **noch nicht gebucht** (noch nicht gebuchte
-  Einträge der Bank werden nicht übernommen) und **vor dem ersten Tag**.
+  Einträge der Bank werden nicht übernommen) und **vor dem ersten Tag**. Hat MARIE nach Ihrer Einstellung selbst
+  gebucht, steht dort auch, wie viel (**automatisch gebucht**, **Umbuchungen automatisch gebucht**, siehe
+  [bank.md](bank.md#umbuchungen-zwischen-eigenen-konten)).
 - Außerdem ruft der Server jede aktive Verbindung etwa alle zwölf Stunden von selbst ab. Nach einer Ablehnung
   wegen der Abrufgrenze der Bank (meist vier Abrufe am Tag ohne Ihre Anwesenheit) wartet er bis zum nächsten Tag
   (UTC), nach anderen Fehlern eine Stunde.
