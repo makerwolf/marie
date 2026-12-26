@@ -4,6 +4,7 @@ import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { readPickedFile } from './seriesForm';
+import { keepNote } from '../notes/noteCache';
 
 /**
  * "Dokument hinzufügen": the first document of a receipt that has none (the receipt a series made on its due day waits for it), sent inside
@@ -21,7 +22,7 @@ export function AttachDocument({ receiptId, label, ariaLabel, testId = 'attach-d
       return callCommand('receipt.attach_file', { receiptId, file: { fileName: picked.name, contentBase64: picked.contentBase64 } });
     },
     onSuccess: async (updated) => {
-      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      keepNote(client, 'receipt.get', receiptId, updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt_series.get'] });
       await client.invalidateQueries({ queryKey: ['command', 'receipt_series.hints'] });
       await client.invalidateQueries({ queryKey: ['command', 'overview.get'] });

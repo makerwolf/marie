@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { useId, useState } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useEffect, useId, useRef, useState } from 'react';
 import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
@@ -15,11 +15,13 @@ import { MoreButton } from '../../ui/MoreButton';
 import { SortButton } from '../../ui/SortButton';
 import { SortHeader } from '../../ui/SortHeader';
 import { keepWhileSorting } from '../../lib/listSort';
+import { NoteMark } from '../notes/NoteMark';
 import { JOURNAL_SORT_KEYS, journalSort, journalSortParams, type JournalSort, type JournalSortKey } from './journalSort';
 
 const PAGE_SIZE = 25;
+/** The longest text `journal.list` takes. */
+const SEARCH_MAX = 200;
 type StatusFilter = 'all' | 'posted' | 'draft';
-
 
 /** The filters as the command takes them (days inclusive, minor units without sign). */
 function journalFilterInput(filters: ListFilters) {
@@ -53,6 +55,7 @@ function Row({ entry, marks }: { entry: EntrySummary; marks: ReadonlyMap<string,
           {entry.description === '' ? t('journal.noDescription') : entry.description}
         </Link>
         <MarkOf marks={marks} id={entry.id} />
+        <NoteMark text={entry.note?.text} onReceipt={entry.hasReceiptNote === true} />
         {entry.sourceType === 'receipt' && entry.sourceId !== null && (
           <>
             {' '}
@@ -99,30 +102,66 @@ function EmptyState({ filtered }: { filtered: boolean }) {
 
 export function JournalList({
   initialStatus = 'all',
+  search = '',
   filters = emptyListFilters(),
   onFilters = () => undefined,
   sort = journalSort.defaultSort,
   onSort = () => undefined,
-}: { initialStatus?: StatusFilter; filters?: ListFilters; onFilters?: (next: ListFilters) => void; sort?: JournalSort; onSort?: (next: JournalSort) => void } = {}) {
+}: { initialStatus?: StatusFilter; search?: string; filters?: ListFilters; onFilters?: (next: ListFilters, extra?: Record<string, unknown>) => void; sort?: JournalSort; onSort?: (next: JournalSort) => void } = {}) {
   const { t } = useI18n();
   const barOptions: ListFilterBarOptions = { ...JOURNAL_FILTER_OPTIONS, dateLabel: t('journal.filter.entryDate') };
   const filtered = activeFilterCount(filters, barOptions) > 0;
   const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const filterId = useId();
   const [withInquiry, setWithInquiry] = useState(false);
+  const navigate = useNavigate();
+  /** Writes keys of this page into its address, in place: the list searches what the address holds. An empty value removes a key. */
+  const writeAddress = (patch: Record<string, string>): void => {
+    void navigate({
+      to: '/journal',
+      replace: true,
+      resetScroll: false,
+      search: ((previous: Record<string, unknown>) => {
+        const merged: Record<string, unknown> = { ...previous, ...patch };
+        for (const key of Object.keys(patch)) if (patch[key] === '') delete merged[key];
+        return merged;
+      }) as never,
+    } as never);
+  };
+  // The search text stands in the address (`q`), written a short pause after the typing.
+  const [typed, setTyped] = useState(search);
+  const written = useRef(search);
+  useEffect(() => {
+    // The address changed from outside (back, a link): the field follows.
+    if (search === written.current) return;
+    written.current = search;
+    setTyped(search);
+  }, [search]);
+  useEffect(() => {
+    const next = typed.trim();
+    if (next === written.current.trim()) return;
+    const timer = setTimeout(() => {
+      written.current = next;
+      writeAddress({ q: next });
+    }, 250);
+    return () => clearTimeout(timer);
+    // `writeAddress` changes with every render; only typing starts the pause.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed]);
+  const searched = search.trim().slice(0, SEARCH_MAX);
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('journal_entry', withInquiry);
   const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry, open.data?.capped === true);
   const ids = withInquiry ? open.data?.ids : undefined;
-  // The sort stands last in the key (`keepWhileSorting`).
-  const queryKey = ['command', 'journal.list', 'pages', status, filters, ids ?? null, sort];
+  // The search and the sort stand last in the key: while only they change, the rows of before stay.
+  const queryKey = ['command', 'journal.list', 'pages', status, filters, ids ?? null, searched, sort];
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
     queryKey,
-    placeholderData: keepWhileSorting(queryKey),
+    placeholderData: keepWhileSorting(queryKey, 2),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('journal.list', { limit: PAGE_SIZE, ...journalSortParams(sort), ...(status !== 'all' && { status }), ...journalFilterInput(filters), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('journal.list', { limit: PAGE_SIZE, ...journalSortParams(sort), ...(status !== 'all' && { status }), ...journalFilterInput(filters), ...(searched !== '' && { text: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 30_000,
   });
@@ -138,12 +177,17 @@ export function JournalList({
     <>
       <PageHeader title={t('journal.title')} lead={t('journal.lead')} />
       <ListToolbar
+        search={{ id: 'journal-search', label: t('journal.search'), placeholder: t('journal.search.placeholder'), value: typed, onChange: (text) => setTyped(text.slice(0, SEARCH_MAX)) }}
         filters={{ value: filters, onChange: onFilters, options: barOptions }}
         extras={[inquiryFilter]}
         views={
           <div className="field">
             <label htmlFor={filterId}>{t('journal.filter.label')}</label>
-            <select id={filterId} className="select" value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
+            <select id={filterId} className="select" value={status} onChange={(event) => {
+              const next = event.target.value as StatusFilter;
+              setStatus(next);
+              writeAddress({ status: next === 'all' ? '' : next });
+            }}>
               <option value="all">{t('journal.filter.all')}</option>
               <option value="posted">{t('journal.status.posted')}</option>
               <option value="draft">{t('journal.status.draft')}</option>
@@ -161,8 +205,16 @@ export function JournalList({
           {t('common.loading')}
         </p>
       )}
-      {query.isSuccess && entries.length === 0 && filtered && <FilteredEmpty onClear={() => onFilters(emptyListFilters())} />}
-      {query.isSuccess && entries.length === 0 && !filtered && <EmptyState filtered={status !== 'all'} />}
+      {query.isSuccess && entries.length === 0 && (filtered || searched !== '') && (
+        <FilteredEmpty
+          onClear={() => {
+            written.current = '';
+            setTyped('');
+            onFilters(emptyListFilters(), { q: undefined });
+          }}
+        />
+      )}
+      {query.isSuccess && entries.length === 0 && !filtered && searched === '' && <EmptyState filtered={status !== 'all'} />}
       {entries.length > 0 && (
         <div className="stack">
           {/* On a narrow screen the table has no header row; the buttons stand here instead. */}

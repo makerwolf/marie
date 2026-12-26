@@ -23,6 +23,7 @@ import {
 } from '@marie/bank';
 import { bankSearchTerms, type ParsedEntryDetail } from '@marie/bank';
 import { sql, type Kysely, type Selectable, type RawBuilder } from 'kysely';
+import { noteMatches, PgRecordNotes } from './record-note.js';
 import { parseSafeInteger } from './connection.js';
 import { translateDbError } from './errors.js';
 import { seamConflictsOf } from './seam.js';
@@ -98,12 +99,14 @@ const CHUNK = 500;
 
 /** Bank statements and their transactions inside one transaction. Row-level security scopes every query to the tenant. */
 export class PgBankStatementRepository implements BankStatementRepository {
+  readonly notes: PgRecordNotes;
   readonly #db: Kysely<Database>;
   readonly #organizationId: string;
 
   constructor(db: Kysely<Database>, organizationId: string) {
     this.#db = db;
     this.#organizationId = organizationId;
+    this.notes = new PgRecordNotes(db, organizationId, 'bank_transaction_id');
   }
 
   /** The statement rows with the name of their file. */
@@ -382,6 +385,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
             sql<boolean>`unaccent(remittance) ILIKE unaccent(${likePattern(term.text)})`,
             sql<boolean>`unaccent(counterparty_iban) ILIKE unaccent(${likePattern(term.text.replace(/\s+/g, ''))})`,
           ];
+          hits.push(noteMatches('bank_transaction_id', 'bank_transaction.organization_id', 'bank_transaction.id', likePattern(term.text)));
           if (term.amount !== undefined) hits.push(sql<boolean>`abs(amount) = ${term.amount}`);
           conditions.push(eb.or(hits));
         }

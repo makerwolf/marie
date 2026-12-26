@@ -29,6 +29,7 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
     case 'journal.post':
     case 'journal.reverse':
     case 'journal.draft.create':
+    case 'journal.set_note':
       return entry(idOf(output));
     case 'booking.record_expense':
     case 'booking.record_income':
@@ -61,6 +62,7 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
     case 'receipt.mark_ready':
     case 'receipt.reject':
     case 'receipt.reopen':
+    case 'receipt.set_note':
       return receipt(idOf(output));
     default:
       return null;

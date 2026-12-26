@@ -6,6 +6,7 @@ import { Link } from '@tanstack/react-router';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import styles from './ExtractionNote.module.css';
+import { keepNote } from '../notes/noteCache';
 import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
@@ -367,7 +368,7 @@ export function ReadAgain({
     mutationFn: () => callCommand('receipt.extract', { id: receiptId, ...(!first && { replace: true }), ...(hint.trim() !== storedHint.trim() && { extractionHint: hint.trim() === '' ? null : hint.trim() }) }),
     onSuccess: async (updated) => {
       setOpen(false);
-      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      keepNote(client, 'receipt.get', receiptId, updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
       await client.invalidateQueries({ queryKey: ['command', 'overview.get'] });
       await client.invalidateQueries({ queryKey: ['command', 'receipt.extraction_hints'] });
@@ -422,7 +423,7 @@ function ExtractButton({ receiptId, label }: { receiptId: string; label: string 
   const ask = useMutation({
     mutationFn: () => callCommand('receipt.extract', { id: receiptId }),
     onSuccess: async (updated) => {
-      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      keepNote(client, 'receipt.get', receiptId, updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
       await client.invalidateQueries({ queryKey: ['command', 'receipt.extraction_hints'] });
     },

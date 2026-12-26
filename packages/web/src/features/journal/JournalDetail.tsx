@@ -6,6 +6,8 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
+import { ReceiptNotes } from '../notes/ReceiptNotes';
+import { RecordNote } from '../notes/RecordNote';
 import { EntryLines, invoicesOf, receiptsOf, sourceKeyOf } from './EntryLines';
 import { EntryPaymentFacts } from './EntryPayment';
 import styles from './Journal.module.css';
@@ -172,6 +174,10 @@ export function JournalDetail({ entryId }: { entryId: string }) {
           </>
         )}
       </dl>
+      <div className={styles['notes']}>
+        <RecordNote kind="journal_entry" id={entryId} note={data.note ?? null} noteVersion={data.noteVersion ?? 0} />
+        <ReceiptNotes receiptIds={receiptsOf(data)} />
+      </div>
       <EntryLock entry={data} />
       <SettlementBlock entryId={entryId} />
       <EntryLines entry={data} />

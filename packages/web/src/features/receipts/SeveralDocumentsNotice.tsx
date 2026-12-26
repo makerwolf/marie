@@ -35,7 +35,7 @@ export function SeveralDocumentsNotice({ receipt, canWrite }: { receipt: Receipt
       refreshAfterFiles(
         client,
         receipt.id,
-        result.receipt as ReceiptDetail,
+        result.receipt,
         result.newReceipts.map((entry) => entry.id),
       ),
   });

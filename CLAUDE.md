@@ -2008,7 +2008,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (`document` of the review form), so who corrects a misread amount in the line presses "Falsch gelesen" too. A proposal of the tax code or a
   notice for an EU supplier that charges VAT was offered and not ordered. Q-84 is new. The sentences were not read by the owner.
 
+- Notes on bookings, receipts and bank movements (ADR-0075, built 2026-12-26, migration 0122, limits in its "As built"): `journal.set_note`,
+  `receipt.set_note`, `bank_transaction.set_note` with a required `expectedVersion`; the text never reaches the audit log. A command whose answer is written
+  into the cache of a `get` goes through `keepNote` (`features/notes/noteCache.ts`), or the note is lost on the page. The journal has a text search since then.
+  The conflict of two writers and read-only roles were seen in component tests only; seen in e2e screenshots (German), not on a real phone; the
+  sentences were not read by the owner. On the page of an entry "Rückfragen" stands close below the table of the lines (older, not changed).
+
 ## Waiting for the owner
+
+- Notes (ADR-0075, 2026-12-26): `pnpm db:migrate` (migration 0122), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Write a note on a receipt, open its booking (the note stands there too), add one there and on a bank movement, then
+  search a word of them in the journal. Say whether the note of the movement should show on the booking as well, and whether invoices need one.
 
 - Totals of a receipt (2026-12-26): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open the
   receipt whose VAT you do not deduct: three rows should stand under the lines ("Vorsteuer, die Sie abziehen 0,00"), without a warning.

@@ -1298,6 +1298,19 @@ export interface DocumentTitleTable {
   updated_by_actor_id: Generated<string>;
 }
 
+export interface RecordNoteTable {
+  id: Generated<string>;
+  organization_id: string;
+  journal_entry_id: string | null;
+  receipt_id: string | null;
+  bank_transaction_id: string | null;
+  body: string | null;
+  version: number;
+  updated_at: Generated<Date>;
+  updated_by_actor_type: Generated<string>;
+  updated_by_actor_id: Generated<string>;
+}
+
 export interface FileAccessLogTable {
   id: Generated<string>;
   organization_id: string;
@@ -1444,6 +1457,7 @@ export interface SchemaMigrationTable {
 export interface Database {
   archived_invoice: ArchivedInvoiceTable;
   document_title: DocumentTitleTable;
+  record_note: RecordNoteTable;
   archived_invoice_entry: ArchivedInvoiceEntryTable;
   organization: OrganizationTable;
   organization_profile: OrganizationProfileTable;

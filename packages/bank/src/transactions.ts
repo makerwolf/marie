@@ -2,7 +2,7 @@
  * What the transaction commands share: the shapes of a transaction with its links, and the lookups every command of a
  * bank transaction needs. Country-neutral.
  */
-import type { HandlerContext } from '@marie/core';
+import { NO_RECORD_NOTE, recordNoteFields, type HandlerContext } from '@marie/core';
 import { BANK_ACCOUNT_STORE, type BankAccount } from '@marie/ledger';
 import { z } from 'zod';
 import { chargesOf } from './charges.js';
@@ -77,6 +77,15 @@ export const transactionOutput = z.object({
   ignoredBy: actorOutput.nullable(),
   createdAt: z.string(),
 });
+
+/** A transaction as `bank_transaction.get` and `.list` give it: with its note (ADR-0075). The commands that change a transaction do not carry it. */
+export const transactionWithNoteOutput = transactionOutput.extend(recordNoteFields);
+
+/** The given transactions with their notes, read in one query. */
+export async function withNotes(context: HandlerContext, transactions: readonly z.output<typeof transactionOutput>[]): Promise<z.output<typeof transactionWithNoteOutput>[]> {
+  const notes = await repo(context).notes.of(transactions.map((transaction) => transaction.id));
+  return transactions.map((transaction) => ({ ...transaction, ...(notes.get(transaction.id) ?? NO_RECORD_NOTE) }));
+}
 
 const sumOutput = z.object({ count: z.int(), sum: minor });
 export const coverageOutput = z.object({

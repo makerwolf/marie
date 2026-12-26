@@ -216,9 +216,11 @@ describe.skipIf(!databaseTestsEnabled)('several files of a receipt on PostgreSQL
     it('takes the files of another receipt, which is rejected and names the booked one', async () => {
       const other = await capture(orgs.main);
       await run(orgs.main, 'receipt.attach_file', { receiptId: other, file: png(51) });
+      await run(orgs.main, 'receipt.set_note', { id: other, note: 'Seite 2 lag im Auto', expectedVersion: 0 });
       const out = await run(orgs.main, 'receipt.add_late_file', { receiptId: booked, fromReceiptId: other });
       expect(out['files'].filter((file: { addedLate: boolean }) => file.addedLate).length).toBeGreaterThanOrEqual(2);
       expect(await run(orgs.main, 'receipt.get', { id: other })).toMatchObject({ status: 'rejected', mergedInto: booked, files: [] });
+      expect(await run(orgs.main, 'receipt.get', { id: booked })).toMatchObject({ note: { text: 'Seite 2 lag im Auto' }, noteVersion: 1 });
     });
 
     it('refuses everything that would reorder, move or remove a file, or change a line', async () => {

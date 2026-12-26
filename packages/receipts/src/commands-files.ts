@@ -2,6 +2,7 @@
  * The commands that give a receipt several files (ADR-0065): arrange them, take the files of another receipt, split one off, and add one after the booking.
  * `receipt.attach_file` (a new file at the end) lives in `commands.ts` next to the capture. Nothing here reads a document or changes a value of a receipt.
  */
+import { NO_RECORD_NOTE, RECORD_NOTE_MAX } from '@marie/core';
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, base64Length, checkUpload, decodeBase64, sanitizeFileName, sha256Hex } from '@marie/files';
 import { organizationOf } from '@marie/ledger';
@@ -56,6 +57,17 @@ function assertCanTake(context: HandlerContext, options: ReceiptCommandOptions, 
   if (target.files.length + source.files.length > MAX_RECEIPT_FILES) {
     throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files; this one has ${target.files.length}, the other ${source.files.length}.`);
   }
+}
+
+/** `receipt.merge` and `receipt.add_late_file` add the note of the other receipt, after an empty line, when both fit (ADR-0075 section 5); the other keeps its own. */
+async function appendNote(context: HandlerContext, targetId: string, sourceId: string): Promise<void> {
+  const notes = repository(context).notes;
+  const found = await notes.of([targetId, sourceId]);
+  const added = found.get(sourceId)?.note?.text;
+  if (added === undefined) return;
+  const target = found.get(targetId) ?? NO_RECORD_NOTE;
+  const text = target.note === null ? added : `${target.note.text}\n\n${added}`;
+  if (text.length <= RECORD_NOTE_MAX) await notes.write(targetId, text, target.noteVersion);
 }
 
 function assertLate(receipt: ReceiptDetail): void {
@@ -176,6 +188,7 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
         'Move all files of another receipt to the end of this one (ADR-0065): the second photo that was uploaded as a receipt of its own. The pages of the other receipt take role (page by default); its attachments stay attachments; ' +
         'an XML file, and every file when this receipt\'s values come from a structured e-invoice, becomes an attachment. The other receipt (fromReceiptId) is then rejected with a short reason and names this one (mergedInto); it is not deleted, and it cannot be reopened: ' +
         'receipt.detach_file splits a file off again. Nothing is read and no value of either receipt changes: the values of this receipt stay, a page that came after the latest reading shows as unreadPages (receipt.extract with replace reads again). ' +
+        'The note of the other receipt (receipt.set_note) is added to this one\'s after an empty line, unless both together are longer than 2000 characters (then nothing is added); the other receipt keeps its own. ' +
         'The retention of the moved files becomes that of this receipt. This receipt must be editable (not booked, imported, rejected or frozen; for a booked receipt see receipt.add_late_file). ' +
         'The other receipt must be in the inbox, needs_review, ready or rejected (and not merged before) with at least one file, the same direction, no receipt series, no structured e-invoice, no booking draft and no job reading it (job_running). ' +
         'At most 20 files in all (too_many_files).',
@@ -191,6 +204,7 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
         const source = await requireReceipt(context, input.fromReceiptId);
         assertEditable(target);
         await takeFilesOf(context, countries, options, target, source, input.role ?? 'page');
+        await appendNote(context, target.id, source.id);
         return withState(context, await requireReceipt(context, input.receiptId));
       },
     }),
@@ -324,7 +338,7 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
       name: 'receipt.add_late_file',
       description:
         'Add a file to a receipt that is booked, imported or has a booking draft (ADR-0065 section 3): the second page found later, a delivery note, the document of an imported receipt that came without one. ' +
-        'Either file (a new document: fileName, contentBase64) or fromReceiptId (all files of another receipt, as receipt.merge moves them: the other receipt is rejected and names this one), exactly one of them. ' +
+        'Either file (a new document: fileName, contentBase64) or fromReceiptId (all files of another receipt with its note, as receipt.merge moves them: the other receipt is rejected and names this one), exactly one of them. ' +
         'The file goes to the end, with the role (page by default; an XML file on a receipt that has a file is an attachment). No value of the receipt changes and no entry is made or changed; the file is marked addedLate with its time and cannot be moved, reordered or given another role while the receipt stays booked. ' +
         'It works in a closed year too, and it cannot be taken back, so an agent needs a person\'s approval; an agent gives fromReceiptId, never file (capture the document first with receipt.capture: the person who approves must be able to look at it). Only for such a frozen receipt (wrong_status otherwise: for a receipt that is still open use receipt.attach_file with a new file or receipt.merge with a receipt that exists). ' +
         'The same rules as receipt.merge hold for the other receipt, and a new file must be new to the organization (duplicate_file). At most 20 files (too_many_files). Nothing is read.',
@@ -370,6 +384,7 @@ export function registerReceiptFileCommands(registry: CommandRegistry, countries
         if (input.fromReceiptId !== undefined) {
           const source = await requireReceipt(context, input.fromReceiptId);
           await takeFilesOf(context, countries, options, receipt, source, requested);
+          await appendNote(context, receipt.id, source.id);
           return withState(context, await requireReceipt(context, input.receiptId));
         }
         if (input.file === undefined) throw new ReceiptError('invalid_input', 'Give exactly one of file and fromReceiptId.');

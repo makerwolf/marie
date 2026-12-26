@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { sortedPage, textSortKey, type SortKeyValue, type Actor } from '@marie/core';
+import { InMemoryRecordNotes, sortedPage, textSortKey, type SortKeyValue, type Actor } from '@marie/core';
 import { balancedPerCurrency } from './balance.js';
 import {
   type Filing,
@@ -236,12 +236,38 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return entry;
   }
 
+  readonly notes = new InMemoryRecordNotes();
+  #receiptNotes: InMemoryRecordNotes | undefined;
+
+  /** The in-memory receipt store says where the notes of receipts are (for the journal search and `hasReceiptNote`). */
+  useReceiptNotes(notes: InMemoryRecordNotes): void {
+    this.#receiptNotes = notes;
+  }
+
+  #receiptNoteTexts(entry: JournalEntry): string[] {
+    return entry.lines.flatMap((line) => (line.receiptId === undefined ? [] : (this.#receiptNotes?.text(line.receiptId) ?? [])));
+  }
+
+  async entriesWithReceiptNote(entryIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const wanted = new Set(entryIds);
+    return new Set(this.#entries.filter((entry) => wanted.has(entry.id) && this.#receiptNoteTexts(entry).length > 0).map((entry) => entry.id));
+  }
+
+  #matchesText(entry: JournalEntry, search: NonNullable<EntryFilter['text']>): boolean {
+    const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/gu, 'ss');
+    const texts = [entry.description, String(entry.sequenceNo ?? ''), this.notes.text(entry.id) ?? '', ...(search.receiptNotes ? this.#receiptNoteTexts(entry) : [])].map(fold);
+    const totals = new Map<string, number>();
+    for (const line of entry.lines) if (line.amount > 0) totals.set(line.currency, (totals.get(line.currency) ?? 0) + line.amount);
+    return search.words.every((word) => texts.some((text) => text.includes(fold(word.text))) || (word.amount !== undefined && [...totals.values()].includes(word.amount)));
+  }
+
   async discardDraft(id: string): Promise<{ id: string }> {
     const index = this.#entries.findIndex((entry) => entry.id === id);
     const entry = this.#entries[index];
     if (entry === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
     if (entry.status !== 'draft') throw new LedgerError('not_a_draft', 'Only drafts can be discarded.');
     this.#entries.splice(index, 1);
+    this.notes.delete(id);
     return { id };
   }
 
@@ -315,6 +341,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       (filter.sourceType === undefined || entry.sourceType === filter.sourceType) &&
       (filter.sourceId === undefined || entry.sourceId === filter.sourceId) &&
       (filter.ids === undefined || filter.ids.includes(entry.id)) &&
+      (filter.text === undefined || this.#matchesText(entry, filter.text)) &&
       this.#debitInRange(entry, filter)
     );
   }

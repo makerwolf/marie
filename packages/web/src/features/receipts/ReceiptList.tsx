@@ -13,6 +13,7 @@ import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from 
 import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilters, type SecondDate } from '../filters';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
+import { NamedWithNote } from '../notes/NoteMark';
 import { ExtractionListHint } from '../extraction/ExtractionHint';
 import { DropZones } from './DropZones';
 import { RECEIPT_FILTER_OPTIONS, RECEIPT_TABS, SEARCH_MAX, fileMarkOf, hasBookingDraft, missingOf, tabQuery, type ReceiptTab, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
@@ -55,7 +56,7 @@ function Row({ receipt, tabIndex, onFocusRow, marks, bySupply, withStatus }: { r
           <span className="visually-hidden">{t(`receipts.file.${mark}`)}</span>
         </span>
         <span className={styles['rowMain']}>
-          <strong>{title}</strong>
+          <NamedWithNote name={title} text={receipt.note?.text} />
           <MarkOf marks={marks} id={receipt.id} />
           {withStatus && (
             <span className={`status status-r-${state}`} data-testid="status-marker" data-status={state}>

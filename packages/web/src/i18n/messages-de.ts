@@ -44,6 +44,7 @@ import { privateShareDe } from './messages-privateShare-de';
 import { moneyFlowDe } from './messages-moneyFlow-de';
 import { payDifferenceDe } from './messages-payDifference-de';
 import { zmDe } from './messages-zm-de';
+import { notesDe } from './messages-notes-de';
 import { settleDe } from './messages-settle-de';
 import { filtersDe } from './messages-filters-de';
 
@@ -72,6 +73,7 @@ export const de = {
   ...moneyFlowDe,
   ...payDifferenceDe,
   ...zmDe,
+  ...notesDe,
   ...overviewDe,
   ...agentsDe,
   ...invoicesDe,
@@ -421,6 +423,7 @@ export const de = {
   'error.domain.not_found': 'Das wurde nicht gefunden.',
   'error.domain.unknown_account': 'Dieses Konto gibt es nicht.',
   'error.domain.inactive_account': 'Dieses Konto ist stillgelegt.',
+  'error.domain.note_changed': 'Die Notiz wurde inzwischen geändert.',
   'error.domain.not_a_draft': 'Nur ein Entwurf kann noch geändert werden.',
   'error.domain.not_posted': 'Nur eine gebuchte Buchung kann storniert werden.',
   'error.domain.already_reversed': 'Diese Buchung ist bereits storniert.',

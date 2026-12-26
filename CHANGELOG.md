@@ -6,6 +6,13 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- A note on a booking, a receipt and a bank movement (ADR-0075): a free text
+  of at most 2000 characters, changed at any time, also on a posted booking
+  and in a closed year. A booking also shows the note of its receipt. The
+  lists mark a note and their searches find it; the journal has a text search
+  now. The tax advisor and connected agents see notes; nothing prints or
+  sends them. Commands `journal.set_note`, `receipt.set_note`,
+  `bank_transaction.set_note`; `journal.list` takes `text`. Migration 0122.
 - A booking that an agent prepared and did not ask to post stands under
   "Freigaben" too. Approving posts it in your name, also when the agent may
   not post. Declining, here and for a posting the agent asked for, now

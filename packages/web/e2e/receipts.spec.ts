@@ -641,7 +641,15 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await expect(page.getByTestId('lines-mark')).toContainText('Bitte prüfen');
   await expect(page.locator('#amounts-info')).toContainText('Die Summen gehen nicht auf.');
   await expect(page.getByTestId('field-mark')).toHaveCount(6);
-  await captureScreen(page, '34-review-model-marks');
+  // As on the phone below: the window is as tall as the form, so that no control lies half under the sticky bar.
+  await captureScreen(page, '34-review-model-marks', {
+    settle: async () => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width: 1280, height: Math.min(Math.max(tall + 40, 800), 4000) });
+    },
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // The reason stands behind the "i" beside the label, in sight only while it is open.
   const why = form.getByRole('button', { name: 'Erklärung zu: UID-Nummer des Lieferanten' });

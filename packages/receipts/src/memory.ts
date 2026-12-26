@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { searchAmountOf } from '@marie/core';
+import { InMemoryRecordNotes, searchAmountOf } from '@marie/core';
 import { DUPLICATE_CANDIDATE_LIMIT, normalizeDocumentNumber, type DuplicateCandidate, type DuplicateSubject } from './duplicates.js';
 import { LedgerError, type InMemoryLedgerRepository } from '@marie/ledger';
 import {
@@ -55,11 +55,11 @@ import { pickHistory, type SupplierHistoryReceipt, type SupplierKey } from './su
 /** Folded for the search as PostgreSQL's `unaccent` and `ILIKE` compare: no case, no accents, ß as ss. */
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/gu, 'ss');
 
-/** Every word of the search occurs in the supplier, the document number or a line; a word that reads as an amount also matches the gross total. */
-function matchesSearch(record: Pick<ReceiptRecord, 'supplierName' | 'documentNumber' | 'grossTotal'>, lines: readonly ReceiptLineRecord[], search: string): boolean {
+/** Every word of the search occurs in the supplier, the document number, a line or the note; a word that reads as an amount also matches the gross total. */
+function matchesSearch(record: Pick<ReceiptRecord, 'supplierName' | 'documentNumber' | 'grossTotal'>, lines: readonly ReceiptLineRecord[], note: string | null, search: string): boolean {
   const words = search.split(/\s+/u).filter((word) => word !== '');
   if (words.length === 0) return true;
-  const texts = [record.supplierName ?? '', record.documentNumber ?? '', ...lines.map((line) => line.description)].map(fold);
+  const texts = [record.supplierName ?? '', record.documentNumber ?? '', ...lines.map((line) => line.description), note ?? ''].map(fold);
   return words.every((word) => {
     const amount = searchAmountOf(word);
     return (amount !== undefined && record.grossTotal !== null && Math.abs(record.grossTotal) === amount) || texts.some((text) => text.includes(fold(word)));
@@ -127,8 +127,11 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   /** Who created what; tests set it. The database takes it from the transaction. */
   actor: ActorRef = { type: 'user', id: 'in-memory-user' };
 
+  readonly notes = new InMemoryRecordNotes();
+
   constructor(ledger?: InMemoryLedgerRepository) {
     this.#ledger = ledger;
+    ledger?.useReceiptNotes(this.notes);
     // the twin of the trigger of migration 0113
     ledger?.addReversalGuard(async (entry) => {
       for (const stored of this.#receipts) {
@@ -517,7 +520,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       if (filter.direction !== undefined && record.direction !== filter.direction) continue;
       if (filter.bookingDraft !== undefined && hasBookingDraft(record) !== filter.bookingDraft) continue;
       if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
-      if (!matchesSearch(record, stored.lines, filter.search ?? '')) continue;
+      if (!matchesSearch(record, stored.lines, this.notes.text(record.id), filter.search ?? '')) continue;
       const date = await this.#dateOf(stored, field, filter);
       if (apply.period && (filter.from !== undefined || filter.to !== undefined)) {
         if (date === null || (filter.from !== undefined && date < filter.from) || (filter.to !== undefined && date > filter.to)) continue;

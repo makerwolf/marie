@@ -35,6 +35,7 @@ import { RevisionHistory } from './RevisionHistory';
 import { TitleEditor } from './TitleEditor';
 import { useIssuedPdfShown } from './useIssuedPdfShown';
 import styles from './Invoices.module.css';
+import { keepNote } from '../notes/noteCache';
 
 type Entry = CommandOutput<'journal.get'>;
 
@@ -95,7 +96,7 @@ function PaymentDialog({ doc, onClose, mode = 'payment' }: { doc: Doc; onClose: 
   const post = useMutation({
     mutationFn: (entryId: string) => callCommand('journal.post', { id: entryId }),
     onSuccess: async (posted) => {
-      setEntry(posted);
+      setEntry(keepNote(client, 'journal.get', posted.id, posted));
       setStep('done');
       await refresh();
     },

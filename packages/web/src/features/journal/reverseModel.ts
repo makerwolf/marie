@@ -55,6 +55,8 @@ export function mirroredEntry(preview: ReversePreview): Entry {
     postedAt: null,
     reversesEntryId: entry.id,
     reversedByEntryId: null,
+    note: null,
+    noteVersion: 0,
     lines: entry.lines.map((line, index) => ({
       ...line,
       amount: mirroredLines[index]?.amount ?? -line.amount,

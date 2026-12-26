@@ -213,7 +213,7 @@ export const bankDe = {
   'bankTx.state.ignored': 'Beiseitegelegt',
   'bankTx.state.before_start': 'Vor Startdatum',
   'bankTx.search': 'Suche',
-  'bankTx.search.placeholder': 'Name, Verwendungszweck oder IBAN',
+  'bankTx.search.placeholder': 'Name, Verwendungszweck, IBAN, Notiz',
   'bankTx.empty.search': 'Keine Bewegung passt zur Suche.',
   'bankTx.empty.open.title': 'Nichts offen',
   'bankTx.empty.open.body': 'Alle eingelesenen Bewegungen sind zugeordnet, vorbereitet oder beiseitegelegt.',

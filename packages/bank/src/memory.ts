@@ -1,3 +1,4 @@
+import { InMemoryRecordNotes } from '@marie/core';
 import { randomUUID } from 'node:crypto';
 import {
   BankError,
@@ -81,6 +82,8 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   readonly #environment: BankLinkEnvironment;
   /** Who created what; tests set it. The database takes it from the transaction. */
   actor: ActorRef = { type: 'user', id: 'in-memory-user' };
+
+  readonly notes = new InMemoryRecordNotes();
 
   constructor(environment: BankLinkEnvironment = NO_ENVIRONMENT) {
     this.#environment = environment;
@@ -193,7 +196,9 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
     statement.status = 'discarded';
     const before = this.#transactions.length;
     for (let i = this.#transactions.length - 1; i >= 0; i -= 1) {
-      if (this.#transactions[i]?.statementId === id) this.#transactions.splice(i, 1);
+      if (this.#transactions[i]?.statementId !== id) continue;
+      this.notes.delete((this.#transactions[i] as BankTransactionRecord).id);
+      this.#transactions.splice(i, 1);
     }
     return { statement: { ...statement }, deleted: before - this.#transactions.length };
   }
@@ -282,7 +287,8 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
             (term.amount !== undefined && Math.abs(t.amount) === term.amount) ||
             fold(t.counterpartyName ?? '').includes(term.text) ||
             fold(t.remittance ?? '').includes(term.text) ||
-            fold(t.counterpartyIban ?? '').includes(term.ibanText);
+            fold(t.counterpartyIban ?? '').includes(term.ibanText) ||
+            fold(this.notes.text(t.id) ?? '').includes(term.text);
           if (!hit) return false;
         }
         return true;

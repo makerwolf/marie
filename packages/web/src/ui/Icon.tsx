@@ -57,6 +57,7 @@ const PATHS = {
   devices: 'M3 5h14v10H3z M7 19h6 M10 15v4 M19 9h3v10h-3z',
   palette: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2 1.5-2h2a4 4 0 0 0 4-4c0-5-4.5-10-9-10z M7.5 11h.01 M10 7.5h.01 M15 7.5h.01',
   list: 'M9 6h11 M9 12h11 M9 18h11 M4 6h.01 M4 12h.01 M4 18h.01',
+  note: 'M5 4h14v11l-5 5H5z M14 20v-5h5 M8 9h8 M8 12h5',
   history: 'M3 12a9 9 0 1 0 3-6.7 M3 4v5h5 M12 8v4l3 2',
 } as const;
 

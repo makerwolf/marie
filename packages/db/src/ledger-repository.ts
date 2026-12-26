@@ -30,6 +30,7 @@ import {
 import { sql, type Kysely, type Selectable, type RawBuilder } from 'kysely';
 import { parseSafeInteger } from './connection.js';
 import { sortedAfter, sortedOrder, textSortSql, type SortKeyType } from './list-sort.js';
+import { noteMatches, PgRecordNotes } from './record-note.js';
 import { translateDbError } from './errors.js';
 import type { AccountTable, Database, JournalEntryTable, JournalLineTable } from './schema.js';
 
@@ -162,12 +163,14 @@ function toMaker(row: { created_by_actor_type: string | null; created_by_actor_i
  * rows are stamped with (row-level security rejects any other value).
  */
 export class PgLedgerRepository implements LedgerRepository {
+  readonly notes: PgRecordNotes;
   readonly #db: Kysely<Database>;
   readonly #organizationId: string;
 
   constructor(db: Kysely<Database>, organizationId: string) {
     this.#db = db;
     this.#organizationId = organizationId;
+    this.notes = new PgRecordNotes(db, organizationId, 'journal_entry_id');
   }
 
   async createAccount(input: NewAccount): Promise<Account> {
@@ -338,6 +341,19 @@ export class PgLedgerRepository implements LedgerRepository {
     } catch (error) {
       throw translateDbError(error);
     }
+  }
+
+  async entriesWithReceiptNote(entryIds: readonly string[]): Promise<ReadonlySet<string>> {
+    if (entryIds.length === 0) return new Set();
+    const rows = await this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('record_note as n', (join) => join.onRef('n.organization_id', '=', 'l.organization_id').onRef('n.receipt_id', '=', 'l.receipt_id'))
+      .select('l.entry_id')
+      .distinct()
+      .where('l.entry_id', 'in', [...entryIds])
+      .where('n.body', 'is not', null)
+      .execute();
+    return new Set(rows.map((row) => row.entry_id));
   }
 
   async discardDraft(id: string): Promise<{ id: string }> {
@@ -728,6 +744,22 @@ export class PgLedgerRepository implements LedgerRepository {
     if (filter.sourceType !== undefined) query = query.where('source_type', '=', filter.sourceType);
     if (filter.sourceId !== undefined) query = query.where('source_id', '=', filter.sourceId);
     if (filter.ids !== undefined) query = filter.ids.length === 0 ? query.where(sql<boolean>`false`) : query.where('id', 'in', [...filter.ids]);
+    for (const word of filter.text?.words ?? []) {
+      const pattern = `%${word.text.replace(/[\\%_]/g, '\\$&')}%`;
+      const hits = [
+        sql<boolean>`unaccent(journal_entry.description) ILIKE unaccent(${pattern})`,
+        sql<boolean>`journal_entry.sequence_no::text ILIKE ${pattern}`,
+        noteMatches('journal_entry_id', 'journal_entry.organization_id', 'journal_entry.id', pattern),
+      ];
+      if (filter.text?.receiptNotes === true) {
+        hits.push(sql<boolean>`EXISTS (SELECT 1 FROM journal_line l JOIN record_note n ON n.organization_id = l.organization_id AND n.receipt_id = l.receipt_id
+          WHERE l.organization_id = journal_entry.organization_id AND l.entry_id = journal_entry.id AND unaccent(n.body) ILIKE unaccent(${pattern}))`);
+      }
+      if (word.amount !== undefined) {
+        hits.push(sql<boolean>`EXISTS (SELECT 1 FROM journal_line l WHERE l.organization_id = journal_entry.organization_id AND l.entry_id = journal_entry.id AND l.amount > 0 GROUP BY l.currency HAVING sum(l.amount) = ${word.amount})`);
+      }
+      query = query.where(sql<boolean>`(${sql.join(hits, sql` OR `)})`);
+    }
     if (filter.amountFrom !== undefined || filter.amountTo !== undefined) {
       const from = filter.amountFrom ?? 0;
       const to = filter.amountTo;

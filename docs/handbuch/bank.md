@@ -130,7 +130,7 @@ kommen die nächsten von selbst, **Weitere laden** holt sie auch. Eine Zeile zei
 | **Beiseitegelegt** | Von Ihnen mit einer Begründung aus der Arbeit genommen. |
 | **Vor Startdatum** | Liegt vor dem Startdatum des Bankkontos und gilt nicht als offen. |
 
-Über der Liste steht eine Zeile (ADR-0055) mit der **Suche** (Name, Verwendungszweck oder IBAN), dem **Zeitraum**, der Schaltfläche **Filter** und rechts der Auswahl **Stand** (die fünf Stände oder **Alle**). Der Zeitraum steht in der Zeile selbst, Richtung und Betrag hinter **Filter**:
+Über der Liste steht eine Zeile (ADR-0055) mit der **Suche** (Name, Verwendungszweck, IBAN oder Notiz), dem **Zeitraum**, der Schaltfläche **Filter** und rechts der Auswahl **Stand** (die fünf Stände oder **Alle**). Der Zeitraum steht in der Zeile selbst, Richtung und Betrag hinter **Filter**:
 
 - **Zeitraum**: dieser oder letzter Monat, dieses oder letztes Quartal, dieses oder letztes Jahr, ein bestimmter
   Monat oder ein bestimmtes Quartal, **Alle Zeiträume** oder **Benutzerdefiniert** (**von** und **bis**, getippt oder aus
@@ -156,6 +156,9 @@ zugeordnet ist), Buchungsdatum und Gegenpartei. Valuta, IBAN, Ende-zu-Ende-Refer
 Bankkonto stehen zugeklappt unter **Alle Angaben**. Der Text kommt von Dritten und wird nur als Text dargestellt. Bei einer
 Sammelbuchung der Bank stehen die Einzelposten darunter. Unter **Verknüpfte Buchungen** stehen die Buchungen dieser Bewegung
 mit Stand (**Entwurf**, **Gebucht**, **Storniert**) und Betrag, mit Links zur Buchung, Rechnung oder zum Beleg.
+
+Unter den Angaben der Bank steht **Notiz hinzufügen**: ein freier Text zu dieser Bewegung, in jedem Stand. In der Liste zeigt ein kleines
+Zeichen, dass es eine Notiz gibt. Wer sie sieht und was mit ihr geschieht: [Notizen](journal.md#notizen).
 
 Die geöffnete Bewegung ist in der Liste markiert. Kommen Sie über einen Link hierher (von einer Freigabe, einer Buchung oder einer
 Rückfrage), stellt die Seite die Auswahl **Stand** auf den Stand dieser Bewegung, lädt die Liste bis zu ihr und rückt sie ins Bild.
@@ -586,6 +589,7 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
 - `journal.documents` (siehe [befehle/journal.md](befehle/journal.md)): alle Dokumente einer Buchung.
 - `bank_transaction.unmatch`, `bank_transaction.ignore`, `bank_transaction.unignore`: Verknüpfung lösen,
   beiseitelegen, wieder aufnehmen.
+- `bank_transaction.set_note`: die Notiz einer Bewegung schreiben, ändern oder entfernen.
 - `bank_transaction.private_proposals`, `bank_transaction.book_private_proposals`: Vorschläge für private
   Zahlungen lesen und bestätigen.
 - `bank_transaction.series_proposals`, `bank_transaction.book_series_proposals`: Vorschläge für wiederkehrende

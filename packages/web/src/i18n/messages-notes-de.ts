@@ -1,0 +1,23 @@
+/** Notes on bookings, receipts and bank movements (ADR-0075). */
+export const notesDe = {
+  'note.title': 'Notiz',
+  'note.add': 'Notiz hinzufügen',
+  'note.change': 'Ändern',
+  'note.remove': 'Notiz entfernen',
+  'note.hint': 'Nur in MARIE sichtbar, für alle mit Zugang, auch für die Steuerberatung. Steht nie auf einem Dokument.',
+  'note.updated': 'Zuletzt geändert am {date}',
+  'note.newer': 'Die neuere Notiz:',
+  'note.removedMeanwhile': 'Die Notiz wurde inzwischen entfernt.',
+  'note.replaceHint': 'Wenn Sie jetzt speichern, ersetzt Ihr Text die neuere Notiz.',
+  'note.receipt': 'Notiz zum Beleg',
+  'note.receiptOf': 'Notiz zum Beleg: {name}',
+  'note.receipt.change': 'Im Beleg ändern',
+  'note.receipt.open': 'Beleg öffnen',
+  'note.mark': 'Notiz: {text}',
+  'note.mark.receipt': 'Notiz am Beleg',
+  'journal.search': 'Buchungen suchen',
+  'journal.search.placeholder': 'Text, Nummer, Betrag, Notiz',
+  'members.activity.do.journal.set_note': 'Notiz an einer Buchung geändert',
+  'members.activity.do.receipt.set_note': 'Notiz an einem Beleg geändert',
+  'members.activity.do.bank_transaction.set_note': 'Notiz an einer Bankbuchung geändert',
+} as const;

@@ -598,16 +598,17 @@ const JournalList = lazyRouteComponent(() => import('../features/journal/Journal
 const journalRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'journal',
-  validateSearch: (search: Record<string, unknown>): { status?: 'draft'; sort?: string; order?: SortDirection } & ListFilterSearch => ({
+  validateSearch: (search: Record<string, unknown>): { status?: 'draft' | 'posted'; q?: string; sort?: string; order?: SortDirection } & ListFilterSearch => ({
     ...journalSort.toSearch(journalSort.parse(search)),
-    ...(search['status'] === 'draft' && { status: 'draft' as const }),
+    ...((search['status'] === 'draft' || search['status'] === 'posted') && { status: search['status'] }),
+    ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
     ...listFiltersToSearch(parseListFilters(search, JOURNAL_FILTER_OPTIONS)),
   }),
   component: function JournalRoute() {
     const search = journalRoute.useSearch();
     const onFilters = useFilterNavigation('/journal');
     const toSort = useSortNavigation('/journal');
-    return <JournalList initialStatus={search.status ?? 'all'} filters={parseListFilters(search, JOURNAL_FILTER_OPTIONS)} onFilters={onFilters} sort={journalSort.parse({ ...search })} onSort={(next) => toSort(journalSort.toSearch(next))} />;
+    return <JournalList initialStatus={search.status ?? 'all'} search={search.q ?? ''} filters={parseListFilters(search, JOURNAL_FILTER_OPTIONS)} onFilters={onFilters} sort={journalSort.parse({ ...search })} onSort={(next) => toSort(journalSort.toSearch(next))} />;
   },
 });
 const JournalDetail = lazyRouteComponent(() => import('../features/journal/JournalDetail'), 'JournalDetail');
