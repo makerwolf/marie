@@ -77,8 +77,10 @@ Vertrag nach. Ohne Lieferung hilft das Erkennen von Umbuchungen
 5. Klicken Sie im Reiter **Sandbox** auf **Generate Credentials**: Sie bekommen **Client-ID**, **Client-Secret** und
    **API-Key**. Weiter unten auf der Seite laden Sie das Zertifikat (`public-key-….pem`) und den privaten Schlüssel
    (`private-key-….key`) herunter.
-6. Damit können Sie die Testumgebung (Sandbox) verwenden. Für echte Konten brauchen Sie den Vertrag mit der Bank
-   und eigene Zugangsdaten samt Zertifikat für den Echtbetrieb.
+6. Damit können Sie die Testumgebung (Sandbox) verwenden.
+7. Für echte Konten brauchen Sie den Vertrag mit der Bank. Außerdem prüft die Bank Anwendungen, die nicht unter PSD2
+   laufen: Sie beschreiben im Portal (**Administration Center**) den Zweck und warten auf die Freigabe. Danach erzeugen Sie
+   im Reiter **Production** eigene Zugangsdaten und ein eigenes Zertifikat; die der Testumgebung gelten dort nicht.
 
 **In MARIE**: Öffnen Sie **Einstellungen**, **Bankabruf**, Abschnitt **Erste Connect**, wählen Sie Testumgebung oder
 Echtbetrieb und tragen Sie **Client-ID**, **Client-Secret** und **API-Key** ein. Für **Zertifikat** und **Privater

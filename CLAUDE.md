@@ -2041,9 +2041,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
-- Erste Connect (ADR-0077, 2026-12-26): ask EAHSupport@erstegroup.com whether the savings account of a business customer is delivered and costs its own EUR 15
-  (P5). The sandbox works (2026-12-26; its credentials lie in `private/erste-connect-sandbox/`). Next the contract with the
-  bank and the credentials for production. Then `pnpm db:migrate` (migration 0125), `pnpm web:build`, restart the server; the VM: `deploy/proxmox/ship.sh root@<vm>`. An account that is connected
+- Erste Connect (ADR-0077, 2026-12-26): the sandbox works (its credentials lie in `private/erste-connect-sandbox/`). Whether
+  an account other than the business account is delivered shows the first test in production (P5). Next in the portal: the check for the production environment (a description of the
+  purpose, approved by the bank), the contract, then credentials and certificate of the tab "Production". Then `pnpm db:migrate` (migration 0125), `pnpm web:build`, restart the server; the VM: `deploy/proxmox/ship.sh root@<vm>`. An account that is connected
   through YAXI: end that connection first. Read the sentences on "Bankabruf".
 
 - Transfers between own accounts (ADR-0076, 2026-12-26): `pnpm db:migrate` (migration 0124), `pnpm web:build`, restart the server; the VM:
