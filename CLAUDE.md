@@ -2029,7 +2029,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   holds; the quick buttons of the panel appear only once the suggestions have answered; dark mode, English and the result line of the button were not seen
   by eye; the sentences were not read by the owner.
 
+- Bank fetch through Erste Connect (ADR-0077, built 2026-12-26, migration 0125, limits in its "As built", facts in docs/spikes/0047): a second provider
+  beside YAXI, for business accounts at Erste Bank and Sparkassen. Never called at the bank, not the sandbox either (no credentials yet): the shape of
+  `/v1/identities`, the sign of amounts, `next` links and a stable `entryReference` come from the documentation. Whether a savings account is delivered is not
+  stated anywhere (P5). `pnpm erste:probe` prints structure only, sandbox only. The new-tab way was not tried in a real browser; the sentences were not
+  read by the owner. The adapter of an organization must stay the same object between `start` and `continue` (`ersteConnectionFactory`).
+
+
 ## Waiting for the owner
+
+- Erste Connect (ADR-0077, 2026-12-26): ask EAHSupport@erstegroup.com whether the savings account of a business customer is delivered and costs its own EUR 15
+  (P5). Register at developers.erstegroup.com, create an app at "Erste Group Bank" with account information and wallet only, generate the sandbox
+  credentials, and put them into `private/erste-connect-sandbox/` (`credentials.json` with `clientId`, `clientSecret`, `apiKey`; `certificate.pem`;
+  `private-key.pem`), never into the chat. Then `MARIE_ERSTE_PROBE_DIR=$PWD/private/erste-connect-sandbox pnpm erste:probe` from the main checkout. Only after that the
+  contract. Then `pnpm db:migrate` (migration 0125), `pnpm web:build`, restart the server; the VM: `deploy/proxmox/ship.sh root@<vm>`. An account that is connected
+  through YAXI: end that connection first. Read the sentences on "Bankabruf".
 
 - Transfers between own accounts (ADR-0076, 2026-12-26): `pnpm db:migrate` (migration 0124), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Bankkonten" add a second own account with its IBAN, its start date and its opening balance.

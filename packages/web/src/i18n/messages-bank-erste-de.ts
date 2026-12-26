@@ -4,7 +4,7 @@ export const bankErsteDe = {
   'bankErste.about.accounts': 'Erste Connect gilt nur für Geschäftskonten bei Erste Bank und Sparkassen.',
   'bankErste.about.direct': 'Die Daten kommen direkt von der Bank, ohne Anbieter dazwischen.',
   'bankErste.about.contract': 'Sie schließen den Vertrag selbst mit der Bank. Sie verlangt einen Preis je Konto und Monat, die Testumgebung ist kostenlos.',
-  'bankErste.about.interfaces': 'Fügen Sie im Portal der Bank nur die Schnittstellen für Kontoinformationen und die Wallet hinzu. MARIE zahlt nie.',
+  'bankErste.about.interfaces': 'Fügen Sie im Portal der Bank nur die Schnittstellen für Kontoinformationen und die Wallet hinzu. MARIE löst keine Zahlungen aus.',
   'bankErste.about.savings': 'Ob Sparkonten geliefert werden, sagt die Bank nicht. Fragen Sie dort nach.',
   'bankErste.about.ip': 'Wenn Sie selbst abrufen oder verbinden, erhält die Bank die IP-Adresse Ihrer Anfrage.',
   'bankErste.about.year': 'Das Zertifikat endet nach einem Jahr.',

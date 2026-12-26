@@ -1,6 +1,6 @@
 # ADR-0077: Erste Connect as a second provider of the bank fetch
 
-- Status: Accepted (2026-12-26)
+- Status: Accepted and built (2026-12-26), never used with the bank
 - Decided by: the project owner asked for the connection to be built and
   tested, for every kind of account if that is possible (2026-12-26). The
   rest is MARIE's choice.
@@ -133,3 +133,32 @@ the header is mandatory there.
   two banking groups needs both.
 - **Loading camt.053 through the API:** the description allows XML, but
   whether the Austrian bank delivers it is not stated.
+
+## As built (2026-12-26)
+
+Migration 0125. Adapter and probe `packages/bank-erste`, commands
+`bank_erste_connect.get | set | remove`, `provider` on
+`bank_connection.search_banks | start`, `providers` on
+`bank_connection.list`, `personReturns` on a step of connecting, the section
+"Erste Connect" on the page "Bankabruf". One error code per reason why
+credentials are refused, so that the page says it in the person's language.
+
+Tested against a pretend bank that answers as the documentation says
+(`packages/server/src/erste-connect-flow.db.test.ts`: credentials, two
+accounts of one sign-in, fetch, end of the consent, renewal, removal) and
+against a local TLS server for the client certificate. **Nothing was called
+at the bank, not the sandbox either**: that needs credentials of the portal.
+`MARIE_ERSTE_PROBE_DIR=<directory> pnpm erste:probe` does it for the sandbox
+and prints structure only. What it has to settle is listed in
+[the notes](../spikes/0047-erste-connect-notes.md).
+
+Limits:
+
+- A started connection lives in the memory of the server for 15 minutes; a
+  restart ends it.
+- A failed search does not say which provider failed.
+- An invalid `MARIE_YAXI_ENVIRONMENT` switches both providers off.
+- The way to the bank in a new tab was tested in component tests, not in a
+  real browser.
+- Nothing warns outside the page "Bankabruf" that the certificate ends; the
+  fetch then fails with `credentials_refused`.

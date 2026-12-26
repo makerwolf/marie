@@ -4,7 +4,7 @@ export const bankErsteEn = {
   'bankErste.about.accounts': 'Erste Connect is for business accounts at Erste Bank and Sparkassen only.',
   'bankErste.about.direct': 'The data comes straight from the bank, with no provider in between.',
   'bankErste.about.contract': 'You make your own contract with the bank. It charges a price per account and month; the test environment is free.',
-  'bankErste.about.interfaces': 'In the portal of the bank add only the interfaces for account information and the wallet. MARIE never pays.',
+  'bankErste.about.interfaces': 'In the portal of the bank add only the interfaces for account information and the wallet. MARIE makes no payments.',
   'bankErste.about.savings': 'The bank does not say whether savings accounts are delivered. Ask the bank.',
   'bankErste.about.ip': 'When you fetch or connect yourself, the bank gets the IP address of your request.',
   'bankErste.about.year': 'The certificate ends after a year.',

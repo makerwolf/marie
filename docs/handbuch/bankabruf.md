@@ -64,8 +64,8 @@ Vertrag nach. Ohne Lieferung hilft das Erkennen von Umbuchungen
 **Bei der Bank** (<https://developers.erstegroup.com>):
 
 1. Registrieren Sie sich und legen Sie mit **Create app** eine Anwendung bei der **Erste Group Bank** an.
-2. Fügen Sie nur die Schnittstellen für Kontoinformationen und die Wallet hinzu, keine für Zahlungen: MARIE zahlt
-   nichts.
+2. Fügen Sie nur die Schnittstellen für Kontoinformationen und die Wallet hinzu, keine für Zahlungen: MARIE löst
+   keine Zahlungen aus.
 3. Erzeugen Sie die Zugangsdaten (**Client-ID**, **Client-Secret**, **API-Key**) und laden Sie das Zertifikat und
    den privaten Schlüssel herunter (zwei Dateien mit der Endung `.pem`).
 4. Damit können Sie die Testumgebung (Sandbox) verwenden. Für echte Konten brauchen Sie den Vertrag mit der Bank
