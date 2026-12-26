@@ -143,7 +143,8 @@ Jeder Punkt führt zur passenden Seite im [Handbuch](docs/handbuch/README.md).
 - [Bank](docs/handbuch/bank.md): Auszüge als camt.053 oder CSV einlesen,
   Umsätze zuordnen, eine Zahlung über mehrere Teile verrechnen, Spesen und
   Fremdwährungsbeträge aus dem Buchungstext; eindeutige Zuordnungen auf
-  Wunsch automatisch gebucht; optional der [Bankabruf](docs/handbuch/bankabruf.md) über YAXI.
+  Wunsch automatisch gebucht; optional der [Bankabruf](docs/handbuch/bankabruf.md) über YAXI
+  oder Erste Connect.
 - [Journal und Kontenplan](docs/handbuch/journal.md): österreichischer
   Kontenplan und Steuercodes, Storno statt Ändern.
 - [Umsatzsteuer](docs/handbuch/umsatzsteuer.md): Voranmeldung (U 30) je
@@ -317,6 +318,7 @@ packages/
   extraction/      Belegfelder aus Regeln, Texterkennung und Modell
   isolate/         PDF-Lesen in einem Kindprozess mit Speicher- und Zeitgrenzen
   bank/            Auszüge (camt.053, CSV), Umsätze, Verrechnungen
+  bank-erste/      Bankabruf über Erste Connect
   bank-yaxi/       Bankabruf über YAXI
   files/           Dateiablage (Schnittstelle), Typerkennung, Dateinamen
   storage-disk/    Dateiablage auf der Festplatte: inhaltsadressiert, nur einmal schreibbar

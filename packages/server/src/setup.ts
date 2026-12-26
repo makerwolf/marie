@@ -6,7 +6,7 @@
  * Scopes of the items: `invoices:read` (company data, as `organization_profile.get`), `bank:read` (bank accounts, connections),
  * `bank_fetch_key:read` and `mail_settings:read` (both people only). The import and the tax profile are `ledger:read`.
  */
-import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_ERSTE_CONNECT_STORE, BANK_FETCH_KEY_STORE } from '@marie/bank';
 import { defineCommand, type CommandRegistry } from '@marie/core';
 import { MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
 import { BANK_ACCOUNT_STORE, IMPORT_STORE, ORGANIZATION_SETUP_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
@@ -46,7 +46,7 @@ export function registerSetupCommands(registry: CommandRegistry): void {
       description:
         'The guided start of the organization (ADR-0033): the answer to "move from sevdesk or start new" (origin, null until given), whether the set-up list is dismissed, whether a tax profile exists, ' +
         'and what exists for each item of the list: company data (invoices:read), a completed import run, the number of bank accounts and of bank connections that are not ended (bank:read), ' +
-        'whether a bank fetch key is entered (bank_fetch_key:read) and whether mail settings are stored (mail_settings:read). An item the caller lacks the scope for is null. Read-only.',
+        'whether a bank fetch key or credentials of Erste Connect are entered (bank_fetch_key:read) and whether mail settings are stored (mail_settings:read). An item the caller lacks the scope for is null. Read-only.',
       input: z.object({}),
       output: setupOutput,
       scope: 'ledger:read',
@@ -63,7 +63,7 @@ export function registerSetupCommands(registry: CommandRegistry): void {
           bankAccounts = (await context.tx.get(BANK_ACCOUNT_STORE).list()).length;
           bankConnections = ((await context.tx.tryGet?.(BANK_CONNECTION_STORE)?.list()) ?? []).filter((connection) => connection.status !== 'ended').length;
         }
-        const bankFetchKey = scopes.has('bank_fetch_key:read') ? (await context.tx.tryGet?.(BANK_FETCH_KEY_STORE)?.current()) !== undefined : null;
+        const bankFetchKey = scopes.has('bank_fetch_key:read') ? (await context.tx.tryGet?.(BANK_FETCH_KEY_STORE)?.current()) !== undefined || (await context.tx.tryGet?.(BANK_ERSTE_CONNECT_STORE)?.current()) !== undefined : null;
         const mail = scopes.has('mail_settings:read') ? (await context.tx.tryGet?.(MAIL_SETTINGS_STORE)?.current()) !== undefined : null;
         return { origin: state.origin, listDismissed: state.listDismissed, taxProfile, items: { company, importCompleted, bankAccounts, bankFetchKey, bankConnections, mail } };
       },

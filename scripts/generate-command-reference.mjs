@@ -21,6 +21,7 @@ const HANDBOOK_PAGE = {
   audit: ['journal.md', 'Journal und Kontenplan'],
   bank_account: ['bank.md', 'Bank'],
   bank_connection: ['bankabruf.md', 'Bankabruf'],
+  bank_erste_connect: ['bankabruf.md', 'Bankabruf'],
   bank_fetch_key: ['bankabruf.md', 'Bankabruf'],
   bank_statement: ['bank.md', 'Bank'],
   bank_transaction: ['bank.md', 'Bank'],

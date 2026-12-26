@@ -16,6 +16,9 @@ export type {
   FetchedEntry,
 } from './connection.js';
 export { isSafeRedirectUrl } from './connection.js';
+export type * from './erste-connect.js';
+export * from './erste-connect-repository.js';
+export * from './commands-erste-connect.js';
 export * from './commands.js';
 export * from './commands-connection.js';
 export * from './commands-fetch.js';

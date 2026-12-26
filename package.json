@@ -28,6 +28,7 @@
     "site:dev": "pnpm --filter @marie/site run dev",
     "site:build": "pnpm --filter @marie/site run build",
     "site:screenshots": "node site/scripts/screenshots.mjs",
+    "erste:probe": "tsc -b && node packages/bank-erste/dist/probe.js",
     "ocr:models": "node scripts/fetch-ocr-models.mjs",
     "server": "tsc -b && node --env-file-if-exists=.env packages/server/dist/serve.js",
     "auth:reset": "tsc -b && node --env-file-if-exists=.env packages/server/dist/admin-main.js reset",

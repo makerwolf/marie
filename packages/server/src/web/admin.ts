@@ -6,7 +6,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { PgAuthStore, createDatabase, type createPool } from '@marie/db';
-import { resealBackupKeys, resealInvitationEnrolments, resealBankConnections, resealBankFetchKeys, resealExtractionTokens, resealMailSettings, resealSigningKeys, sealTotpSecrets } from './keys.js';
+import { resealBackupKeys, resealInvitationEnrolments, resealBankConnections, resealBankFetchKeys, resealErsteConnects, resealExtractionTokens, resealMailSettings, resealSigningKeys, sealTotpSecrets } from './keys.js';
 import { DEFAULT_PASSWORD_PARAMETERS, hashPassword } from './password.js';
 import type { SecretBox } from './secret-box.js';
 import { base32Encode, generateTotpSecret, otpauthUri, timeStep } from './totp.js';
@@ -85,6 +85,8 @@ export interface ResealReport {
   readonly bankConnectionsResealed: number;
   /** Secrets of the YAXI keys sealed with another configured key and sealed with the current one now. */
   readonly bankFetchKeysResealed: number;
+  /** Credentials of Erste Connect sealed with another configured key and sealed with the current one now. */
+  readonly ersteConnectResealed: number;
   /** Provider tokens of the Belegerkennung sealed with another configured key and sealed with the current one now. */
   readonly extractionTokensResealed: number;
   /** Backup keys sealed with another configured key and sealed with the current one now. */
@@ -109,8 +111,9 @@ export async function resealSecrets(pool: ReturnType<typeof createPool>, box: Se
   const mail = await resealMailSettings(db, box);
   const bank = await resealBankConnections(db, box);
   const fetchKeys = await resealBankFetchKeys(db, box);
+  const ersteConnect = await resealErsteConnects(db, box);
   const extractionTokens = await resealExtractionTokens(db, box);
   const backupKeys = await resealBackupKeys(db, box);
   const signingKeys = await resealSigningKeys(db, box);
-  return { totpSealed: totp.sealed, totpResealed: totp.resealed, mailResealed: mail.resealed, bankConnectionsResealed: bank.resealed, bankFetchKeysResealed: fetchKeys.resealed, extractionTokensResealed: extractionTokens.resealed, backupKeysResealed: backupKeys.resealed, signingKeysResealed: signingKeys.resealed, invitationEnrolmentsResealed: enrolments.resealed };
+  return { totpSealed: totp.sealed, totpResealed: totp.resealed, mailResealed: mail.resealed, bankConnectionsResealed: bank.resealed, bankFetchKeysResealed: fetchKeys.resealed, ersteConnectResealed: ersteConnect.resealed, extractionTokensResealed: extractionTokens.resealed, backupKeysResealed: backupKeys.resealed, signingKeysResealed: signingKeys.resealed, invitationEnrolmentsResealed: enrolments.resealed };
 }

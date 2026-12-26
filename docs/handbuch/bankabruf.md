@@ -1,12 +1,21 @@
 # Bankabruf
 
 Der Bankabruf holt die gebuchten Bewegungen eines Bankkontos automatisch bei Ihrer Bank ab, statt dass Sie
-Kontoauszüge als Datei hochladen. Er läuft über den Anbieter YAXI und ist optional: Das Einlesen von Dateien
-funktioniert unverändert weiter ([bank.md](bank.md)). Ohne eingetragenen Schlüssel ist der Abruf ausgeschaltet.
+Kontoauszüge als Datei hochladen. Er ist optional: Das Einlesen von Dateien funktioniert unverändert weiter
+([bank.md](bank.md)). Solange nichts eingetragen ist, ist der Abruf ausgeschaltet.
 
-Die Bankdaten laufen dabei von Ihrer Bank durch die Server von YAXI zu MARIE. Sie brauchen dafür ein eigenes Konto
-bei YAXI; der Vertrag besteht zwischen Ihnen und YAXI, MARIE liefert keinen Schlüssel mit. Die Anmeldung bei der
-Bank geschieht auf der eigenen Seite Ihrer Bank; MARIE sieht Ihre Anmeldedaten nie.
+Es gibt zwei Wege. Sie können einen davon einrichten oder beide; jedes Bankkonto hängt an einem.
+
+| | YAXI | Erste Connect |
+|---|---|---|
+| Für wen | Konten bei vielen Banken | Geschäftskonten bei Erste Bank und Sparkassen in Österreich |
+| Weg der Daten | von der Bank durch die Server von YAXI | direkt von der Bank |
+| Vertrag | mit YAXI | mit der Bank |
+| Kosten | bis 1 000 Aufrufe im Monat kostenlos | EUR 15 im Monat je Konto (Auskunft der Bank, Dezember 2026); zum Ausprobieren kostenlos |
+| Was Sie eintragen | Schlüssel-ID und Geheimnis | Zugangsdaten und ein Zertifikat, das nach einem Jahr abläuft |
+
+MARIE liefert keine Zugangsdaten mit. Die Anmeldung bei der Bank geschieht auf der eigenen Seite Ihrer Bank; MARIE
+sieht Ihre Anmeldedaten nie.
 
 ## Wo Sie es finden
 
@@ -23,12 +32,14 @@ Bank geschieht auf der eigenen Seite Ihrer Bank; MARIE sieht Ihre Anmeldedaten n
   der Bestätigung der Bank landen Sie auf der Seite **Bank**.
 - Die Rückkehrseite von der Bank: `/bank/connection/return`.
 
-## Schlüssel eintragen
+## Schlüssel von YAXI eintragen
+
+Die Seite **Bankabruf** hat zwei Abschnitte, **YAXI** und **Erste Connect**.
 
 1. Legen Sie bei YAXI ein Konto an und erzeugen Sie dort einen Schlüssel. Beschränken Sie ihn im Portal von YAXI
    auf die Dienste Accounts, Balances und Transactions; MARIE verwendet keine anderen. Bis zu 1 000 Aufrufe im
    Monat sind bei YAXI kostenlos.
-2. Öffnen Sie **Bankabruf einrichten**. Die Seite sagt unter **Dem stimmen Sie damit zu**, was das bedeutet,
+2. Öffnen Sie **Bankabruf einrichten**. Der Abschnitt **YAXI** sagt unter **Dem stimmen Sie damit zu**, was das bedeutet,
    unter anderem, dass YAXI keine Datenschutzerklärung für Bankdaten und keinen Auftragsverarbeitungsvertrag
    anbietet.
 3. Tragen Sie **Schlüssel-ID** und **Geheimnis (Secret)** ein (der Text aus dem Portal von YAXI, Base64) und
@@ -38,10 +49,44 @@ Bank geschieht auf der eigenen Seite Ihrer Bank; MARIE sieht Ihre Anmeldedaten n
    **Geheimnis gespeichert**, die Schlüssel-ID und das Datum **Eingetragen am**.
 
 **Schlüssel ersetzen** tauscht ihn aus. **Schlüssel entfernen** löscht das Geheimnis (nicht wiederherstellbar);
-die Verbindungen zu den Banken bleiben bestehen, aber der Abruf, auch der zeitgesteuerte, pausiert, bis wieder
-ein Schlüssel eingetragen ist (auf der Bankseite steht **Der Abruf ist pausiert**). Ändern dürfen den Schlüssel
+die Verbindungen zu den Banken bleiben bestehen, aber der Abruf der YAXI-Verbindungen, auch der zeitgesteuerte,
+pausiert, bis wieder ein Schlüssel eingetragen ist (auf der Bankseite steht **Der Abruf ist pausiert**). Ändern dürfen den Schlüssel
 nur Personen mit Zugriff auf die Einstellungen. Eine Installation für Entwickler kann statt der echten die
 Integrationsumgebung von YAXI mit Demo-Banken ansprechen; die Seite weist dann darauf hin.
+
+## Erste Connect einrichten
+
+Erste Connect ist eine Schnittstelle der Erste Group für Geschäftskunden. Private Konten sind ausgeschlossen. Ob ein
+**Sparkonto** geliefert wird, sagt die Bank nirgends: Die Beschreibung nennt nur Girokonten. Fragen Sie vor dem
+Vertrag nach. Ohne Lieferung hilft das Erkennen von Umbuchungen
+([bank.md](bank.md#umbuchungen-zwischen-eigenen-konten)).
+
+**Bei der Bank** (<https://developers.erstegroup.com>):
+
+1. Registrieren Sie sich und legen Sie mit **Create app** eine Anwendung bei der **Erste Group Bank** an.
+2. Fügen Sie nur die Schnittstellen für Kontoinformationen und die Wallet hinzu, keine für Zahlungen: MARIE löst
+   keine Zahlungen aus.
+3. Erzeugen Sie die Zugangsdaten (**Client-ID**, **Client-Secret**, **API-Key**) und laden Sie das Zertifikat und
+   den privaten Schlüssel herunter (zwei Dateien mit der Endung `.pem`).
+4. Damit können Sie die Testumgebung (Sandbox) verwenden. Für echte Konten brauchen Sie den Vertrag mit der Bank
+   und eigene Zugangsdaten samt Zertifikat für den Echtbetrieb.
+
+**In MARIE**: Öffnen Sie **Einstellungen**, **Bankabruf**, Abschnitt **Erste Connect**, wählen Sie Testumgebung oder
+Echtbetrieb und tragen Sie **Client-ID**, **Client-Secret** und **API-Key** ein. Für **Zertifikat** und **Privater
+Schlüssel** wählen Sie jeweils die Datei (`.pem`, `.crt`, `.key`) oder fügen den Text in das Feld darunter ein; MARIE
+zeigt nur den Dateinamen oder **Text eingefügt**, nie den Inhalt. Klicken Sie auf **Zugangsdaten speichern**. Beim Speichern prüft MARIE das Zertifikat und meldet sich einmal bei der
+Bank an; klappt das nicht, wird nichts gespeichert und die Seite sagt, woran es liegt. Alles Geheime wird
+verschlüsselt gespeichert und nie wieder angezeigt. Die Seite zeigt danach Umgebung, Client-ID, **Zertifikat gültig
+bis** und **Eingetragen am**. Mit **Zugangsdaten ersetzen** tragen Sie alles neu ein (Umgebung und Client-ID sind
+vorausgefüllt, die Geheimnisse nicht), mit **Zugangsdaten entfernen** löschen Sie sie.
+
+Das Zertifikat gilt ein Jahr. Ab 30 Tagen vor dem Ende warnt die Seite; tragen Sie dann die Zugangsdaten mit dem
+neuen Zertifikat noch einmal ein. Mit derselben Client-ID bleiben die Verbindungen erhalten. Wenn Sie die Zugangsdaten
+**entfernen**, muss danach jede Verbindung einmal bei der Bank erneuert werden.
+
+Die Testumgebung liefert erfundene Bewegungen auf erfundenen Konten. Verwenden Sie sie nur mit einer
+Test-Installation, nie mit Ihrer echten Buchhaltung: Eingelesene Bewegungen lassen sich nur verwerfen, solange
+nichts daran hängt.
 
 ## Eine Bank verbinden
 
@@ -52,7 +97,7 @@ Seite das und verweist auf die Bankkonten.
 2. Im Dialog **Bank verbinden: …** suchen Sie die Bank (**Bank suchen**: Name, BIC oder Bankleitzahl, mindestens
    zwei Zeichen; jede Suche ist eine Anfrage an den Anbieter) und wählen sie mit **Diese Bank wählen**. Banken,
    bei denen die Anmeldedaten in der Anwendung verlangt werden, sind **Nicht verbindbar**; manche tragen den
-   Hinweis **Beta**.
+   Hinweis **Beta**. Sind beide Wege eingerichtet, steht bei jeder Bank, über welchen sie läuft.
 3. Stellen Sie **Abruf ab** ein: der erste Tag, für den der Abruf die Quelle ist. Vorgeschlagen wird der Tag nach
    dem Ende des zuletzt eingelesenen Kontoauszugs (oder das Nahtdatum, je nachdem, was später liegt), sonst heute.
    Kontoauszugsdateien gelten für die Tage davor, der Abruf für die Tage ab diesem Datum. Liegt das Datum mehr als
@@ -61,6 +106,14 @@ Seite das und verweist auf die Bankkonten.
    zurück. Die Rückkehrseite wartet auf das Ergebnis (**Die Bank wird abgefragt …**, höchstens drei Minuten) und
    meldet **Bank verbunden** mit dem Beginn des Abrufs, oder **Die Verbindung ist nicht zustande gekommen** mit der
    Meldung der Bank. Verlangt die Bank noch eine Bestätigung, steht **Zur Bank**.
+
+**Bei Erste Connect** führt die Bank Sie nicht zu MARIE zurück. Nach **Weiter zur Bank** steht deshalb der Link **Zur Bank
+(neuer Tab)** da (beim Erneuern unter dem Knopf **Verbindung erneuern**). Er öffnet die Bank in einem neuen Tab, und
+MARIE wartet im alten: **Melden Sie sich im neuen Tab bei der Bank an. MARIE wartet hier.** Wenn die Bank den Erfolg
+meldet, schließen Sie ihren Tab; MARIE fragt sofort nach, sobald Sie zurück sind, und wartet höchstens 15 Minuten.
+Danach steht **Die Zeit ist abgelaufen**: Verbinden oder erneuern Sie auf der Seite **Bank** noch einmal. Hat die Bank
+den Zugriff schon bestätigt, gelingt das meist ohne neue Anmeldung. Ein weiteres Konto, das Sie bei derselben Anmeldung schon freigegeben haben, wird ohne die Bank verbunden.
+Die Bank lässt höchstens zehn neue Konten in 30 Tagen zu.
 
 Eine begonnene Verbindung lebt 15 Minuten im Speicher des Servers und gehört der Person, die sie begonnen hat; ein
 Neustart des Servers bricht sie ab (**Die Verbindung war nicht mehr gültig …**, dann neu starten). Verbinden,
@@ -103,7 +156,8 @@ Tage Pause): Verbindung beenden, Dateien bis zu einem Tag einlesen, neu verbinde
 
 ## Zustimmung erneuern
 
-Die Zustimmung bei Ihrer Bank gilt höchstens 180 Tage (**Zustimmung bis**). Vierzehn Tage vorher warnt die Seite
+Die Zustimmung bei Ihrer Bank gilt höchstens 180 Tage, bei Erste Connect bis zu dem Tag, den die Bank nennt
+(**Zustimmung bis**). Vierzehn Tage vorher warnt die Seite
 (**Die Zustimmung bei Ihrer Bank endet in n Tagen**), danach steht **Die Zustimmung bei Ihrer Bank ist
 abgelaufen**. Verlangt die Bank vorher Ihre Bestätigung, steht **Die Verbindung muss erneuert werden**, und der
 Abruf pausiert. **Verbindung erneuern** führt wieder zur Seite der Bank; die Verbindung bleibt dieselbe.
@@ -118,8 +172,9 @@ Sie die Bank neu. Beenden geht auch ohne eingetragenen Schlüssel. Eine beendete
 
 ## Für Agenten
 
-Siehe [befehle/bank_connection.md](befehle/bank_connection.md) und
-[befehle/bank_fetch_key.md](befehle/bank_fetch_key.md).
+Siehe [befehle/bank_connection.md](befehle/bank_connection.md),
+[befehle/bank_fetch_key.md](befehle/bank_fetch_key.md) und
+[befehle/bank_erste_connect.md](befehle/bank_erste_connect.md).
 
 - `bank_connection.list`: Verbindung je Bankkonto (Stand, Bank, Zustimmung bis, letzter Abruf) und ob ein
   Schlüssel eingetragen ist.
@@ -129,9 +184,17 @@ Siehe [befehle/bank_connection.md](befehle/bank_connection.md) und
   `bank_connection.renew`, `bank_connection.end`: Bank suchen, verbinden, fortsetzen, erneuern, beenden; nur für
   Personen (`end` und `renew` sind nicht rückgängig zu machen).
 - `bank_fetch_key.get`, `bank_fetch_key.set`, `bank_fetch_key.remove`: Schlüssel lesen (ohne Geheimnis), eintragen,
-  entfernen; nur für Personen.
+  entfernen; nur für Personen. `bank_erste_connect.get`, `bank_erste_connect.set` und
+  `bank_erste_connect.remove` tun dasselbe für die Zugangsdaten von Erste Connect.
 
 ## Grenzen
+
+- Erste Connect wurde nach der Beschreibung der Bank gebaut und noch nie mit der Bank selbst verwendet, auch nicht mit
+  der Testumgebung.
+- Wechseln Sie ein Konto von YAXI zu Erste Connect: Verbindung beenden, neu verbinden, **Abruf ab** auf den Tag nach dem
+  letzten Tag stellen. Beide Wege geben derselben Bewegung verschiedene Kennungen.
+- Bei einem Abruf, den Sie selbst auslösen, und beim Verbinden erfährt Erste Connect die IP-Adresse, von der Ihre
+  Anfrage kam: Die Bank erkennt daran, dass Sie anwesend sind.
 
 - Nie mit einer echten Bank im laufenden Betrieb über Tage erprobt; die Anbindung wurde mit der
   Integrationsumgebung und im Versuch mit einem echten Konto geprüft. Österreichische Banken führt YAXI als
@@ -156,5 +219,7 @@ Siehe [befehle/bank_connection.md](befehle/bank_connection.md) und
 - [bank.md](bank.md), [einstellungen.md](einstellungen.md), [betrieb.md](betrieb.md) (Betrieb des Abrufs),
   [import-sevdesk.md](import-sevdesk.md).
 - [ADR-0032](../adr/0032-optional-fetch-of-bank-transactions-through-yaxi.md),
+  [ADR-0077](../adr/0077-erste-connect-as-a-second-bank-fetch.md),
+  [Notizen 0047](../spikes/0047-erste-connect-notes.md),
   [ADR-0031](../adr/0031-no-ebics-file-import-is-the-bank-connection.md),
   [Notizen 0040](../spikes/0040-yaxi-notes.md).

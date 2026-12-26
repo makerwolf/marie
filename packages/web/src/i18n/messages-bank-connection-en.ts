@@ -24,7 +24,7 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   // --- dialog: connect
   'bankConn.connect.title': 'Connect bank: {name}',
   'bankConn.search': 'Search for a bank',
-  'bankConn.search.hint': 'Name, BIC or bank code, at least 2 characters. Every search is a request to the provider.',
+  'bankConn.search.hint': 'Name, BIC or bank code, at least 2 characters. Each search asks every provider you have set up.',
   'bankConn.search.button': 'Search',
   'bankConn.search.searching': 'Searching …',
   'bankConn.search.none': 'No bank found.',
@@ -37,10 +37,19 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   'bankConn.fetchFrom': 'Fetch from',
   'bankConn.fetchFrom.farBack': 'This date is more than {days} days back. The days before it can come as a statement file only.',
   'bankConn.fetchFrom.hint': 'Statement files cover the days before this date, the fetch from the bank covers the days from it.',
-  'bankConn.privacy': 'Your bank\'\'s data passes through the provider YAXI. Afterwards you confirm the access on your bank\'\'s own page; MARIE never sees your sign-in details.',
+  'bankConn.privacy.yaxi': 'Your bank data passes through the provider YAXI. You then confirm the access at your bank’s own page; MARIE does not see your sign-in data.',
+  'bankConn.privacy.erste_connect': 'The data comes straight from your bank. You then confirm the access at your bank’s own page; MARIE does not see your sign-in data.',
+  'bankConn.privacy.both': 'With YAXI your bank data passes through that provider, with Erste Connect it comes straight from the bank. You then confirm the access at your bank’s own page; MARIE does not see your sign-in data.',
   'bankConn.confirm': 'Continue to the bank',
   'bankConn.starting': 'Starting …',
   'bankConn.pickFirst': 'Choose a bank first.',
+
+  'bankConn.newTab.note': 'The bank opens in a new tab and does not lead back to MARIE. MARIE waits in this tab.',
+  'bankConn.newTab.button': 'Go to the bank (new tab)',
+  'bankReturn.wait': 'Sign in at your bank in the new tab. MARIE waits here.',
+  'bankReturn.wait.hint': 'When the bank says it succeeded, close its tab and come back here. MARIE waits 15 minutes at most.',
+  'bankReturn.wait.timeout.title': 'The time is over',
+  'bankReturn.wait.timeout.body': 'After 15 minutes there is still no result. Go to the bank page and connect or renew there again. If the bank has confirmed the access already, this usually works without signing in again.',
 
   // --- dialog: end
   'bankConn.end.title': 'End connection: {bank}',
@@ -79,6 +88,8 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   'bankConn.failure.deadline': 'The provider did not answer in time. Try again.',
   'bankConn.failure.account_not_found': 'The bank knows no account with the IBAN and currency of this bank account. Nothing was saved.',
 
+  'bankConn.failure.credentials_refused': 'The bank or provider does not accept the stored credentials or the certificate. Enter them again under “Bank fetch”.',
+
   // --- fetch (ADR-0032, slice 3b)
   'bankFetch.now': 'Fetch now',
   'bankFetch.running': 'Fetching …',
@@ -101,6 +112,7 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   'bankConn.lastFetch.result.needs_person': 'failed, the bank asks for your consent',
   'bankConn.lastFetch.result.limit_reached': 'failed, the limit of the bank was reached',
   'bankConn.lastFetch.result.period_out_of_bounds': 'failed, the period lies too far back',
+  'bankConn.lastFetch.result.credentials_refused': 'failed, the credentials are not accepted',
   'bankConn.lastFetch.result.provider_error': 'failed, error at the provider',
   'bankConn.lastFetch.result.busy': 'not fetched, the provider was too busy',
   'bankConn.lastFetch.result.deadline': 'not fetched, the provider did not answer in time',
@@ -126,7 +138,7 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   'bankImport.done.allCovered.body': 'Every transaction of this file is dated on a day the fetch from the bank covers.',
 
   // --- command errors
-  'error.domain.bank_fetch_off': 'The automatic fetch from the bank is not set up for this organization. Enter the key of the YAXI account under settings, or import statements as files.',
+  'error.domain.bank_fetch_off': 'The automatic fetch from the bank is not set up for this organization. Set it up in the settings under “Bank fetch” or read statements from files.',
   'error.domain.bank_fetch_key_refused': 'YAXI did not accept the key. Check the key id and the secret in your YAXI account. Nothing was saved.',
   'error.domain.bank_connection_exists': 'This bank account has a connection already. End it before connecting again.',
   'error.domain.unknown_bank_connection': 'This bank account has no existing connection.',

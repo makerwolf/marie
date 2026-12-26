@@ -20,7 +20,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, BANK_SETTING_STORE, documentAvailableHook, InMemoryBankSettingRepository, registerBankAutoBookCommands, registerBankSettingsCommands, registerBankTransferCommands, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankReceiptSuggestCommands, registerBankEntrySuggestCommands, registerBankStrongProposalCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment, type LinkDocument, type LinkableDocument } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_ERSTE_CONNECT_STORE, BANK_FETCH_KEY_STORE, BANK_SETTING_STORE, documentAvailableHook, InMemoryBankSettingRepository, registerBankAutoBookCommands, registerBankSettingsCommands, registerBankTransferCommands, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryErsteConnectRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankReceiptSuggestCommands, registerBankEntrySuggestCommands, registerBankStrongProposalCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment, type LinkDocument, type LinkableDocument } from '@marie/bank';
 import { austria, vehicleCostBand } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
 import { ARCHIVED_INVOICE_STORE, isImportedDocument, CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, FONT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type InvoiceRenderer, type MailMessage, type MailSender, type PaymentState } from '@marie/invoicing';
@@ -202,6 +202,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   const members = new InMemoryMemberStore({ members: [OWNER_MEMBER], auditEvents: () => audit.events(ORG) });
   const inquiries = new InMemoryInquiryStore({ members: () => members.members });
   const fetchKeys = new InMemoryBankFetchKeyRepository();
+  const ersteConnect = new InMemoryErsteConnectRepository();
   const extractionSettings = new InMemoryExtractionSettingRepository();
   const extractionTokens = new InMemoryExtractionTokenRepository();
   if (options.extractionSetting === 'off') void extractionSettings.save({ state: 'off', url: null, model: null, trustedNetwork: false });
@@ -225,6 +226,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })],
     [ORGANIZATION_SETUP_STORE, new InMemoryOrganizationSetupRepository()],
     [BANK_FETCH_KEY_STORE, fetchKeys],
+    [BANK_ERSTE_CONNECT_STORE, ersteConnect],
     [BANK_SETTING_STORE, new InMemoryBankSettingRepository()],
     [DOCUMENT_AVAILABLE_HOOK, documentAvailableHook(countries)],
     [EXTRACTION_SETTING_STORE, extractionSettings],

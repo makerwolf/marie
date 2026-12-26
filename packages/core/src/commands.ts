@@ -49,6 +49,8 @@ export interface CommandContext {
   readonly channel: Channel;
   readonly organizationId: string;
   readonly now: Date;
+  /** The IPv4 address the request of a person came from, where the adapter knows it. For the bank fetch only (ADR-0077, section 5): never stored or logged. */
+  readonly personAddress?: string | undefined;
 }
 
 /** What a handler or preview receives: the caller's context plus its transaction-scoped stores. */

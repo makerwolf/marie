@@ -190,6 +190,15 @@ function main() {
     }
   }
 
+  // The Erste Connect adapter is composed by @marie/server and nobody else (ADR-0077), like the YAXI adapter.
+  for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === 'server' || entry.name === 'bank-erste') continue;
+    const manifest = JSON.parse(readFileSync(join(root, 'packages', entry.name, 'package.json'), 'utf8'));
+    if ('@marie/bank-erste' in { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.optionalDependencies }) {
+      problems.push(`packages/${entry.name}/package.json depends on @marie/bank-erste: only @marie/server composes the Erste Connect adapter`);
+    }
+  }
+
   // The composition root: only @marie/server wires the database package and a
   // country module to the ledger (production dependencies and non-test sources).
   // Tests of other packages may do so through devDependencies.

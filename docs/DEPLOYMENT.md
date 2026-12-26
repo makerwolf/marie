@@ -473,6 +473,20 @@ host, so the owner needs a data processing agreement with the provider. The toke
 key (`MARIE_SECRET_KEY`, see `pnpm secrets:reseal`) and is not part of the configuration file. Nothing is sent without the
 owner's consent for exactly that host.
 
+### Bank fetch through Erste Connect (optional)
+
+Business customers of Erste Bank and Sparkassen in Austria can fetch directly from the bank (ADR-0077) instead of, or
+beside, YAXI. There is no setting of the installation: a person enters the credentials and the client certificate of the
+organization's own contract under settings (bank fetch), for the bank's sandbox or for production. They are stored sealed
+with `MARIE_SECRET_KEY`, never shown again, never logged, and are part of the backups and of `pnpm secrets:reseal`.
+
+- The server needs outbound HTTPS (port 443) to `webapi.developers.erstegroup.com` and `idp.developers.erstegroup.com`.
+  A proxy that opens TLS breaks the client certificate.
+- The bank does not send the browser back, so `MARIE_PUBLIC_ORIGIN` plays no part in connecting.
+- When a person connects or fetches, the bank receives the IPv4 address their request came from. Behind a reverse proxy
+  that is right only with the trusted-proxy setting.
+- The schedule, the renewal and the rules of the fetch are those described for YAXI below.
+
 ### Bank fetch through YAXI (optional)
 
 By default a bank statement reaches MARIE as a file you upload. An installation can instead fetch booked transactions

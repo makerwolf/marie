@@ -12,7 +12,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Erste Schritte](../erste-sc
 
 ## setup.get
 
-The guided start of the organization (ADR-0033): the answer to "move from sevdesk or start new" (origin, null until given), whether the set-up list is dismissed, whether a tax profile exists, and what exists for each item of the list: company data (invoices:read), a completed import run, the number of bank accounts and of bank connections that are not ended (bank:read), whether a bank fetch key is entered (bank_fetch_key:read) and whether mail settings are stored (mail_settings:read). An item the caller lacks the scope for is null. Read-only.
+The guided start of the organization (ADR-0033): the answer to "move from sevdesk or start new" (origin, null until given), whether the set-up list is dismissed, whether a tax profile exists, and what exists for each item of the list: company data (invoices:read), a completed import run, the number of bank accounts and of bank connections that are not ended (bank:read), whether a bank fetch key or credentials of Erste Connect are entered (bank_fetch_key:read) and whether mail settings are stored (mail_settings:read). An item the caller lacks the scope for is null. Read-only.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|

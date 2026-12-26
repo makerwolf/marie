@@ -79,7 +79,7 @@ Sie laden PDFs, Scans und Fotos hoch. MARIE liest, was auf dem Beleg steht, und 
 
 Sie lesen Kontoauszüge ein oder holen die Bewegungen von der Bank. MARIE schlägt vor, welche Rechnung oder welcher Beleg zu einer Bewegung gehört, und sagt, warum.
 
-- camt.053 und CSV, auf Wunsch der Abruf über YAXI
+- camt.053 und CSV, auf Wunsch der Abruf über YAXI oder Erste Connect
 - eine Zahlung für mehrere Dokumente in einer Buchung
 - MARIE bucht nichts von selbst, außer Sie schalten es für eindeutige Fälle ein
 

@@ -22,7 +22,7 @@ export const bankConnectionDe = {
   // --- dialog: connect
   'bankConn.connect.title': 'Bank verbinden: {name}',
   'bankConn.search': 'Bank suchen',
-  'bankConn.search.hint': 'Name, BIC oder Bankleitzahl, mindestens 2 Zeichen. Jede Suche ist eine Anfrage an den Anbieter.',
+  'bankConn.search.hint': 'Name, BIC oder Bankleitzahl, mindestens 2 Zeichen. Jede Suche fragt bei jedem eingerichteten Anbieter an.',
   'bankConn.search.button': 'Suchen',
   'bankConn.search.searching': 'Es wird gesucht …',
   'bankConn.search.none': 'Keine Bank gefunden.',
@@ -35,10 +35,19 @@ export const bankConnectionDe = {
   'bankConn.fetchFrom': 'Abruf ab',
   'bankConn.fetchFrom.farBack': 'Dieses Datum liegt mehr als {days} Tage zurück. Die Tage davor können nur als Kontoauszugsdatei kommen.',
   'bankConn.fetchFrom.hint': 'Kontoauszugsdateien gelten für die Tage vor diesem Datum, der Abruf bei der Bank für die Tage ab diesem Datum.',
-  'bankConn.privacy': 'Die Daten Ihrer Bank laufen über den Anbieter YAXI. Sie bestätigen den Zugriff danach auf der eigenen Seite Ihrer Bank; Ihre Anmeldedaten sieht MARIE nicht.',
+  'bankConn.privacy.yaxi': 'Die Daten Ihrer Bank laufen über den Anbieter YAXI. Sie bestätigen den Zugriff danach auf der eigenen Seite Ihrer Bank; Ihre Anmeldedaten sieht MARIE nicht.',
+  'bankConn.privacy.erste_connect': 'Die Daten kommen direkt von Ihrer Bank. Sie bestätigen den Zugriff danach auf der eigenen Seite Ihrer Bank; Ihre Anmeldedaten sieht MARIE nicht.',
+  'bankConn.privacy.both': 'Bei YAXI laufen die Daten Ihrer Bank über diesen Anbieter, bei Erste Connect kommen sie direkt von der Bank. Sie bestätigen den Zugriff danach auf der eigenen Seite Ihrer Bank; Ihre Anmeldedaten sieht MARIE nicht.',
   'bankConn.confirm': 'Weiter zur Bank',
   'bankConn.starting': 'Wird gestartet …',
   'bankConn.pickFirst': 'Wählen Sie zuerst eine Bank.',
+
+  'bankConn.newTab.note': 'Die Bank öffnet sich in einem neuen Tab und führt nicht zu MARIE zurück. MARIE wartet in diesem Tab.',
+  'bankConn.newTab.button': 'Zur Bank (neuer Tab)',
+  'bankReturn.wait': 'Melden Sie sich im neuen Tab bei der Bank an. MARIE wartet hier.',
+  'bankReturn.wait.hint': 'Wenn die Bank den Erfolg meldet, schließen Sie ihren Tab und kehren hierher zurück. MARIE wartet höchstens 15 Minuten.',
+  'bankReturn.wait.timeout.title': 'Die Zeit ist abgelaufen',
+  'bankReturn.wait.timeout.body': 'Nach 15 Minuten gibt es noch kein Ergebnis. Gehen Sie zur Seite Bank und verbinden oder erneuern Sie dort noch einmal. Hat die Bank den Zugriff schon bestätigt, gelingt das meist ohne neue Anmeldung.',
 
   // --- dialog: end
   'bankConn.end.title': 'Verbindung beenden: {bank}',
@@ -77,6 +86,8 @@ export const bankConnectionDe = {
   'bankConn.failure.deadline': 'Der Anbieter hat nicht rechtzeitig geantwortet. Versuchen Sie es noch einmal.',
   'bankConn.failure.account_not_found': 'Die Bank kennt kein Konto mit der IBAN und der Währung dieses Bankkontos. Es wurde nichts gespeichert.',
 
+  'bankConn.failure.credentials_refused': 'Die Bank oder der Anbieter nimmt die gespeicherten Zugangsdaten oder das Zertifikat nicht an. Tragen Sie sie unter „Bankabruf“ neu ein.',
+
   // --- fetch (ADR-0032, slice 3b)
   'bankFetch.now': 'Jetzt abrufen',
   'bankFetch.running': 'Wird abgerufen …',
@@ -99,6 +110,7 @@ export const bankConnectionDe = {
   'bankConn.lastFetch.result.needs_person': 'fehlgeschlagen, die Bank verlangt Ihre Bestätigung',
   'bankConn.lastFetch.result.limit_reached': 'fehlgeschlagen, Abrufgrenze der Bank erreicht',
   'bankConn.lastFetch.result.period_out_of_bounds': 'fehlgeschlagen, Zeitraum zu weit zurück',
+  'bankConn.lastFetch.result.credentials_refused': 'fehlgeschlagen, die Zugangsdaten werden nicht angenommen',
   'bankConn.lastFetch.result.provider_error': 'fehlgeschlagen, Fehler des Anbieters',
   'bankConn.lastFetch.result.busy': 'nicht abgerufen, der Anbieter war überlastet',
   'bankConn.lastFetch.result.deadline': 'nicht abgerufen, der Anbieter hat nicht rechtzeitig geantwortet',
@@ -124,7 +136,7 @@ export const bankConnectionDe = {
   'bankImport.done.allCovered.body': 'Alle Bewegungen dieser Datei liegen an Tagen, die der Abruf bei der Bank abdeckt.',
 
   // --- command errors
-  'error.domain.bank_fetch_off': 'Der automatische Abruf von der Bank ist für diese Organisation nicht eingerichtet. Tragen Sie den Schlüssel des YAXI-Kontos in den Einstellungen ein oder lesen Sie Kontoauszüge als Datei ein.',
+  'error.domain.bank_fetch_off': 'Der automatische Abruf von der Bank ist für diese Organisation nicht eingerichtet. Richten Sie ihn in den Einstellungen unter „Bankabruf“ ein oder lesen Sie Kontoauszüge als Datei ein.',
   'error.domain.bank_fetch_key_refused': 'YAXI hat den Schlüssel nicht angenommen. Prüfen Sie Schlüssel-ID und Geheimnis in Ihrem YAXI-Konto. Es wurde nichts gespeichert.',
   'error.domain.bank_connection_exists': 'Dieses Bankkonto hat schon eine Verbindung. Beenden Sie sie, bevor Sie neu verbinden.',
   'error.domain.unknown_bank_connection': 'Dieses Bankkonto hat keine bestehende Verbindung.',

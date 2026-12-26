@@ -40,17 +40,22 @@ export type BankConnectionFailure =
   | 'limit_reached'
   /** The asked period lies outside what the bank allows. */
   | 'period_out_of_bounds'
+  /** The provider refuses the credentials of the organization themselves (key, client certificate): a person enters them again. */
+  | 'credentials_refused'
   /** Anything else, including an answer that could not be trusted or read. */
   | 'provider_error';
 
 /** One step of connecting a bank. The flow handle is chosen by the adapter and kept in its memory only. */
 export type ConnectStep =
-  /** Send the person to `url`; afterwards call `continueConnection(flow)`. */
-  | { kind: 'redirect'; flow: string; url: string }
+  /**
+   * Send the person to `url`; afterwards call `continueConnection(flow)`. `returns` false: the bank ends on a page of its own and does not send the
+   * person back (ADR-0077, section 3), so the caller keeps its own page open and asks until the flow is done. Absent: the person comes back.
+   */
+  | { kind: 'redirect'; flow: string; url: string; returns?: boolean }
   /** Call `continueConnection(flow)` again after `retryAfterSeconds`. */
   | { kind: 'waiting'; flow: string; retryAfterSeconds: number }
   /** Done. `connectionData` is opaque; keep it (sealed) and pass it to every later fetch. */
-  | { kind: 'connected'; accounts: AccountAtBank[]; connectionData: string }
+  | { kind: 'connected'; accounts: AccountAtBank[]; connectionData: string; /** ISO date the bank states as the end of the consent, where it states one. */ consentUntil?: string }
   | { kind: 'failed'; reason: BankConnectionFailure; /** Text of the bank or provider meant for the person, when there is one. */ message: string | null };
 
 /** An entry of a fetch with the provider's own reference for it. */
@@ -88,7 +93,16 @@ export interface BankConnection {
   /** Searches the provider's banks by name, BIC or bank code. */
   searchBanks(term: string, signal?: AbortSignal): Promise<BankListing[]>;
   /** Starts connecting a bank (redirect banks only). `returnUrl` is where the bank sends the person back to. */
-  startConnection(input: { bankId: string; returnUrl: string }): Promise<ConnectStep>;
+  startConnection(input: {
+    bankId: string;
+    returnUrl: string;
+    /** The account the caller wants to connect. A provider that has it already with a valid consent may answer `connected` at once. */
+    wanted?: { iban: string; currency: string };
+    /** Set when an existing connection is renewed: its connection data. */
+    renew?: { connectionData: string };
+    /** The IPv4 address the person's request came from, where it is known (see `fetchTransactions`). */
+    personAddress?: string | undefined;
+  }): Promise<ConnectStep>;
   /** Continues a flow after a redirect or a waiting step. An unknown or timed-out flow is `failed` with `expired`. */
   continueConnection(flow: string): Promise<ConnectStep>;
   /** Forgets a started flow that will not be continued (replaced by a new start). Optional: an adapter without memory per flow has nothing to do. */
@@ -104,6 +118,8 @@ export interface BankConnection {
     signal?: AbortSignal | undefined;
     /** A person triggered this fetch and is in session (the bank's limit for fetches without the person does not apply). */
     userPresent: boolean;
+    /** The IPv4 address the person's request came from; only with `userPresent`. Some banks take it as the sign that the person is there. */
+    personAddress?: string | undefined;
   }): Promise<FetchOutcome>;
   /** The booked balance at the time of the call. */
   fetchBalance(input: {
@@ -112,6 +128,7 @@ export interface BankConnection {
     account: { iban: string; currency: string };
     /** See `fetchTransactions`. */
     userPresent: boolean;
+    personAddress?: string | undefined;
     signal?: AbortSignal | undefined;
   }): Promise<BalanceOutcome>;
 }

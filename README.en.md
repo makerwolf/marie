@@ -141,7 +141,8 @@ Each item links to its page of the [handbook](docs/handbuch/README.md)
   one payment settled in several parts, charges and foreign amounts read
   from the bank's text; clear matches booked by themselves if you switch it
   on; optionally the
-  [bank fetch](docs/handbuch/bankabruf.md) through YAXI.
+  [bank fetch](docs/handbuch/bankabruf.md) through YAXI or
+  Erste Connect.
 - [Journal and chart of accounts](docs/handbuch/journal.md): Austrian chart
   and tax codes, reversal instead of edit.
 - [VAT](docs/handbuch/umsatzsteuer.md): the return (U 30) per period with
@@ -304,6 +305,7 @@ packages/
   extraction/      receipt fields from rules, text recognition and a model
   isolate/         PDF parsing in a single-use child process with memory and time limits
   bank/            statement parsers (camt.053, CSV), transactions, settlements
+  bank-erste/      bank fetch through Erste Connect
   bank-yaxi/       bank fetch through YAXI
   files/           file store port, type sniffing, name sanitising
   storage-disk/    file store on local disk: content-addressed, write-once

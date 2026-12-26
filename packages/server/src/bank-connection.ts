@@ -5,10 +5,11 @@
  * `external-calls.ts` and a deadline). `@marie/bank` holds the commands and knows none of this.
  */
 import { createHash } from 'node:crypto';
-import { PROVIDER_DEADLINE_MS, type BankConnection, type BankConnectionCommandOptions, type BankConnectionSealer, type BankFetchKey, type BankFetchKeySealer, type ExternalCallRunner } from '@marie/bank';
+import { PROVIDER_DEADLINE_MS, type BankConnection, type BankConnectionCommandOptions, type BankConnectionSealer, type BankFetchKey, type BankFetchKeySealer, type ErsteConnectOptions, type ErsteConnectSealer, type ExternalCallRunner, type StoredErsteConnect } from '@marie/bank';
+import { createErsteChecker, createErsteConnection } from '@marie/bank-erste';
 import { createYaxiConnection } from '@marie/bank-yaxi';
 import { externalCalls, type ExternalCallGate } from './external-calls.js';
-import { bankConnectionAad, bankFetchKeyAad, extractionTokenAad } from './web/keys.js';
+import { bankConnectionAad, bankFetchKeyAad, ersteConnectAad, extractionTokenAad } from './web/keys.js';
 import type { ExtractionTokenSealer } from '@marie/receipts';
 import type { BankFetchSetting } from './web/config.js';
 import type { SecretBox } from './web/secret-box.js';
@@ -26,6 +27,23 @@ export class SecretBoxBankFetchKeySealer implements BankFetchKeySealer {
 
   open(sealed: Uint8Array, organizationId: string): string {
     return this.#secrets.open(sealed, bankFetchKeyAad(organizationId)).toString('utf8');
+  }
+}
+
+/** Seals the credentials of Erste Connect (ADR-0077) with the key of the server; the organization is the associated data. */
+export class SecretBoxErsteConnectSealer implements ErsteConnectSealer {
+  readonly #secrets: SecretBox;
+
+  constructor(secrets: SecretBox) {
+    this.#secrets = secrets;
+  }
+
+  seal(secret: string, organizationId: string): Uint8Array {
+    return this.#secrets.seal(Buffer.from(secret, 'utf8'), ersteConnectAad(organizationId));
+  }
+
+  open(sealed: Uint8Array, organizationId: string): string {
+    return this.#secrets.open(sealed, ersteConnectAad(organizationId)).toString('utf8');
   }
 }
 
@@ -73,6 +91,8 @@ export interface BankFetchSetup {
   /** An adapter that is not kept, for checking a key before it is saved. */
   readonly checkConnectionFor?: (key: BankFetchKey) => BankConnection;
   readonly environment: 'production' | 'integration';
+  /** Erste Connect (ADR-0077): the check and the factory of the adapter (the environment comes with the credentials). Absent: the provider is off. */
+  readonly ersteConnect?: Pick<ErsteConnectOptions, 'check' | 'connectionFor'>;
 }
 
 /** Adapters kept at most (one per organization that has a key); only a key that was saved gets a slot. */
@@ -106,6 +126,25 @@ export function yaxiCheckFactory(environment: 'production' | 'integration', crea
   return (key) => create({ keyId: key.keyId, secret: key.secret, environment });
 }
 
+/** The adapter of Erste Connect for stored credentials: one slot per organization, kept as long as the credentials stay the same (see `yaxiConnectionFactory`). */
+export function ersteConnectionFactory(create: typeof createErsteConnection = createErsteConnection): (credentials: StoredErsteConnect, organizationId: string) => BankConnection {
+  const built = new Map<string, { readonly hash: string; readonly connection: BankConnection }>();
+  return (credentials, organizationId) => {
+    const { environment, clientId, clientSecret, apiKey, certificate, privateKey, walletId, walletSecret } = credentials;
+    const hash = createHash('sha256').update(JSON.stringify([environment, clientId, clientSecret, apiKey, certificate, privateKey, walletId, walletSecret])).digest('hex');
+    const known = built.get(organizationId);
+    if (known !== undefined && known.hash === hash) return known.connection;
+    const connection = create({ credentials });
+    built.delete(organizationId);
+    if (built.size >= CACHE_LIMIT) {
+      const oldest = built.keys().next().value;
+      if (oldest !== undefined) built.delete(oldest);
+    }
+    built.set(organizationId, { hash, connection });
+    return connection;
+  };
+}
+
 /** What `createCommandRegistry` needs of the fetch: the provider factory, the sealers, the gate and where this installation can be reached. */
 export function bankConnectionOptions(setup: BankFetchSetup, secrets: SecretBox, origin: () => string, gate?: ExternalCallGate): BankConnectionCommandOptions {
   return {
@@ -117,6 +156,7 @@ export function bankConnectionOptions(setup: BankFetchSetup, secrets: SecretBox,
     sealer: new SecretBoxBankConnectionSealer(secrets),
     external: gatedProviderCalls(gate),
     origin,
+    ...(setup.ersteConnect !== undefined && { ersteConnect: { ...setup.ersteConnect, sealer: new SecretBoxErsteConnectSealer(secrets) } }),
   };
 }
 
@@ -134,8 +174,8 @@ export interface BankFetchStart {
 export function startBankFetch(setting: BankFetchSetting): BankFetchStart {
   if (setting.state === 'invalid') return { setup: undefined, line: `Bank fetch: off. ${setting.reason}`, warning: true, ignoredVariables: setting.ignoredVariables };
   return {
-    setup: { connectionFor: yaxiConnectionFactory(setting.environment), checkConnectionFor: yaxiCheckFactory(setting.environment), environment: setting.environment },
-    line: `Bank fetch: YAXI key per organization (settings); environment ${setting.environment}`,
+    setup: { connectionFor: yaxiConnectionFactory(setting.environment), checkConnectionFor: yaxiCheckFactory(setting.environment), environment: setting.environment, ersteConnect: { check: createErsteChecker(), connectionFor: ersteConnectionFactory() } },
+    line: `Bank fetch: YAXI key or Erste Connect credentials per organization (settings); YAXI environment ${setting.environment}`,
     warning: false,
     ignoredVariables: setting.ignoredVariables,
   };

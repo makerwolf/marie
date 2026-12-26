@@ -104,7 +104,7 @@ Liste der Befehle dahinter, ihrer Stufe, und dem Hinweis, wie viele davon auf Ih
   herabgestuft oder Ihre Mitgliedschaft beendet, fallen seine Rechte sofort weg. Wer nur lesen darf, kann keine
   Schreibrechte vergeben.
 - Manche Berechtigungen gibt es nur für Menschen und werden nie angeboten: die verbundenen Agenten ansehen
-  und widerrufen, das Zugriffsprotokoll, die Einstellungen des E-Mail-Servers und der YAXI-Schlüssel.
+  und widerrufen, das Zugriffsprotokoll, die Einstellungen des E-Mail-Servers und die Zugangsdaten des Bankabrufs.
   Ein Agent kann also weder sich noch andere Agenten verwalten, keine Mail- oder Bankabruf-Zugangsdaten ändern und
   das Zugriffsprotokoll nicht lesen.
 - Die Seite hat deutsche und englische Texte; die Sprache folgt Ihrer Wahl auf der Seite, dann dem Browser.
