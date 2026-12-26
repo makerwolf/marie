@@ -1,0 +1,23 @@
+{
+  "name": "@marie/bank-erste",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "The Erste Connect adapter of the BankConnection interface (ADR-0077): fetches booked bank transactions and balances with the organization's own credentials",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@marie/bank": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}
