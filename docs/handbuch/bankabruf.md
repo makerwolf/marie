@@ -76,7 +76,7 @@ Vertrag nach. Ohne Lieferung hilft das Erkennen von Umbuchungen
    Speichern Sie.
 5. Klicken Sie im Reiter **Sandbox** auf **Generate Credentials**: Sie bekommen **Client-ID**, **Client-Secret** und
    **API-Key**. Weiter unten auf der Seite laden Sie das Zertifikat (`public-key-….pem`) und den privaten Schlüssel
-   (`private-key-….pem`) herunter.
+   (`private-key-….key`) herunter.
 6. Damit können Sie die Testumgebung (Sandbox) verwenden. Für echte Konten brauchen Sie den Vertrag mit der Bank
    und eigene Zugangsdaten samt Zertifikat für den Echtbetrieb.
 
@@ -198,8 +198,8 @@ Siehe [befehle/bank_connection.md](befehle/bank_connection.md),
 
 ## Grenzen
 
-- Erste Connect wurde nach der Beschreibung der Bank gebaut und noch nie mit der Bank selbst verwendet, auch nicht mit
-  der Testumgebung.
+- Erste Connect wurde mit der Testumgebung der Bank ausprobiert, noch nie mit einem echten Konto. Die Anmeldeseite der
+  Bank wurde dabei nicht durchlaufen.
 - Wechseln Sie ein Konto von YAXI zu Erste Connect: Verbindung beenden, neu verbinden, **Abruf ab** auf den Tag nach dem
   letzten Tag stellen. Beide Wege geben derselben Bewegung verschiedene Kennungen.
 - Bei einem Abruf, den Sie selbst auslösen, und beim Verbinden erfährt Erste Connect die IP-Adresse, von der Ihre

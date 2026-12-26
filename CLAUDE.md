@@ -2030,9 +2030,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   by eye; the sentences were not read by the owner.
 
 - Bank fetch through Erste Connect (ADR-0077, built 2026-12-26, migration 0125, limits in its "As built", facts in docs/spikes/0047): a second provider
-  beside YAXI, for business accounts at Erste Bank and Sparkassen. Never called at the bank, not the sandbox either (no credentials yet): the shape of
-  `/v1/identities`, the sign of amounts, `next` links and a stable `entryReference` come from the documentation. Whether a savings account is delivered is not
-  stated anywhere (P5). `pnpm erste:probe` prints structure only, sandbox only. The new-tab way was not tried in a real browser; the sentences were not
+  beside YAXI, for business accounts at Erste Bank and Sparkassen. Tried with the sandbox on 2026-12-26 (probe and commands: credentials,
+  an account the new wallet already held, two fetches, balance), never with a real account or production; the bank's login page was not walked through. The
+  sandbox gives no `entryReference`, so entries are recognised by their content; its `additionalInformation` is not shown. Whether a savings account is
+  delivered is not stated anywhere (P5). `pnpm erste:probe` prints structure only, sandbox only. The new-tab way was not tried in a real browser; the sentences were not
   read by the owner. The adapter of an organization must stay the same object between `start` and `continue` (`ersteConnectionFactory`).
   In the first full `pnpm test:db` of that day `receipt-files.db.test.ts` "lets one of two concurrent merges of the same source win" hit its 5 s limit and the
   clean-up its 10 s; PostgreSQL logged no deadlock, ten runs alone and the next full run passed: cause not found (receipt code, not changed here).
@@ -2041,10 +2042,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 ## Waiting for the owner
 
 - Erste Connect (ADR-0077, 2026-12-26): ask EAHSupport@erstegroup.com whether the savings account of a business customer is delivered and costs its own EUR 15
-  (P5). Register at developers.erstegroup.com, connect the app to "Erste Group" (not "Erste Bank und Sparkassen", which has the PSD2 APIs only; found by the
-  owner), add "ErsteConnect Account Information" and "ErsteConnect Wallet" only, generate the sandbox credentials, and put them into `private/erste-connect-sandbox/` (`credentials.json` with `clientId`, `clientSecret`, `apiKey`; the downloaded `public-key-….pem` as
-  `certificate.pem`, `private-key-….pem` as `private-key.pem`), never into the chat. Then `MARIE_ERSTE_PROBE_DIR=$PWD/private/erste-connect-sandbox pnpm erste:probe` from the main checkout. Only after that the
-  contract. Then `pnpm db:migrate` (migration 0125), `pnpm web:build`, restart the server; the VM: `deploy/proxmox/ship.sh root@<vm>`. An account that is connected
+  (P5). The sandbox works (2026-12-26; its credentials lie in `private/erste-connect-sandbox/`). Next the contract with the
+  bank and the credentials for production. Then `pnpm db:migrate` (migration 0125), `pnpm web:build`, restart the server; the VM: `deploy/proxmox/ship.sh root@<vm>`. An account that is connected
   through YAXI: end that connection first. Read the sentences on "Bankabruf".
 
 - Transfers between own accounts (ADR-0076, 2026-12-26): `pnpm db:migrate` (migration 0124), `pnpm web:build`, restart the server; the VM:
