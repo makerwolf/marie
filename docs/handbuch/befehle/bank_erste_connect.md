@@ -70,7 +70,7 @@ Record<string, unknown>
 
 ## bank_erste_connect.set
 
-Enter or replace the credentials of the organization for Erste Connect (people only): environment (sandbox or production), client id, client secret, API key, client certificate and its private key (both PEM, the key not encrypted). They are stored sealed and never returned or logged. Saving checks them at the bank and creates the wallet for the accounts (entering them again with the same client id and environment keeps the wallet); if that fails nothing is stored (bank_erste_connect_refused). Existing connections stay as they are when the client or the environment changes. Refused with bank_fetch_off where the installation does not offer Erste Connect.
+Enter or replace the credentials of the organization for Erste Connect (people only): environment (sandbox or production), client id, client secret, API key, client certificate and its private key (both PEM, the key not encrypted). They are stored sealed and never returned or logged. Saving checks them at the bank and creates the wallet for the accounts (entering them again with the same client id and environment keeps the wallet); if that fails nothing is stored (bank_erste_connect_refused, erste_connect_unreachable, erste_connect_certificate_unreadable, erste_connect_certificate_mismatch, erste_connect_certificate_expired). Existing connections stay as they are when the client or the environment changes. Refused with bank_fetch_off where the installation does not offer Erste Connect.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|

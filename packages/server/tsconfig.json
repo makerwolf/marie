@@ -57,6 +57,9 @@
       "path": "../bank"
     },
     {
+      "path": "../bank-erste"
+    },
+    {
       "path": "../bank-yaxi"
     }
   ]

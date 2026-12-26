@@ -143,16 +143,16 @@ describe('the credentials of Erste Connect (ADR-0077)', () => {
   });
 
   it('stores nothing after a refusal and says what is wrong', async () => {
-    for (const [check, words] of [
-      [{ kind: 'refused', reason: 'certificate_mismatch' }, 'do not belong together'],
-      [{ kind: 'refused', reason: 'certificate_expired' }, 'expired'],
-      [{ kind: 'refused', reason: 'refused' }, 'did not accept'],
-      [Object.assign(new Error('x'), { code: 'busy' }), 'Too many calls'],
-      [new Error('secret-client-value'), 'could not be reached'],
+    for (const [check, words, code] of [
+      [{ kind: 'refused', reason: 'certificate_mismatch' }, 'do not belong together', 'erste_connect_certificate_mismatch'],
+      [{ kind: 'refused', reason: 'certificate_expired' }, 'expired', 'erste_connect_certificate_expired'],
+      [{ kind: 'refused', reason: 'refused' }, 'did not accept', 'bank_erste_connect_refused'],
+      [Object.assign(new Error('x'), { code: 'busy' }), 'Too many calls', 'erste_connect_unreachable'],
+      [new Error('secret-client-value'), 'could not be reached', 'erste_connect_unreachable'],
     ] as const) {
       const env = setup({ check });
       const result = await env.execute('bank_erste_connect.set', CREDENTIALS);
-      expect(result).toMatchObject({ status: 'rejected', code: 'bank_erste_connect_refused' });
+      expect(result).toMatchObject({ status: 'rejected', code });
       expect(JSON.stringify(result)).toContain(words);
       expect(JSON.stringify(result)).not.toContain('secret-client-value');
       expect(await env.credentials.current()).toBeUndefined();

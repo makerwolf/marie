@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gatedProviderCalls, startBankFetch, yaxiCheckFactory, yaxiConnectionFactory } from './bank-connection.js';
+import { ersteConnectionFactory, gatedProviderCalls, startBankFetch, yaxiCheckFactory, yaxiConnectionFactory } from './bank-connection.js';
 import { ExternalCallGate } from './external-calls.js';
 
 describe('the bank fetch of the installation (ADR-0032)', () => {
@@ -7,9 +7,9 @@ describe('the bank fetch of the installation (ADR-0032)', () => {
     expect(startBankFetch({ state: 'ready', environment: 'production', ignoredVariables: [] })).toMatchObject({
       setup: { environment: 'production' },
       warning: false,
-      line: 'Bank fetch: YAXI key per organization (settings); environment production',
+      line: 'Bank fetch: YAXI key or Erste Connect credentials per organization (settings); YAXI environment production',
     });
-    expect(startBankFetch({ state: 'ready', environment: 'integration', ignoredVariables: [] }).line).toBe('Bank fetch: YAXI key per organization (settings); environment integration');
+    expect(startBankFetch({ state: 'ready', environment: 'integration', ignoredVariables: [] }).line).toBe('Bank fetch: YAXI key or Erste Connect credentials per organization (settings); YAXI environment integration');
   });
 
   it('warns for a setting that cannot be used, with its reason, and leaves the fetch off', () => {
@@ -56,6 +56,18 @@ describe('the bank fetch of the installation (ADR-0032)', () => {
     const second = factory({ keyId: 'key-2', secret, organizationId: 'org-1' });
     expect(second).not.toBe(first);
     expect(factory({ keyId: 'key-2', secret, organizationId: 'org-1' })).toBe(second);
+  });
+
+  it('offers Erste Connect and keeps one adapter per organization while its credentials stay the same (ADR-0077)', () => {
+    expect(startBankFetch({ state: 'ready', environment: 'production', ignoredVariables: [] }).setup?.ersteConnect).toBeDefined();
+    let made = 0;
+    const factory = ersteConnectionFactory((() => ({ id: ++made })) as never);
+    const credentials = { environment: 'sandbox', clientId: 'c', clientSecret: 's', apiKey: 'k', certificate: 'one', privateKey: 'p', walletId: 'w', walletSecret: 'ws' } as const;
+    const first = factory(credentials, 'org-1');
+    expect(factory({ ...credentials }, 'org-1')).toBe(first);
+    expect(factory(credentials, 'org-2')).not.toBe(first);
+    expect(factory({ ...credentials, certificate: 'two' }, 'org-1')).not.toBe(first);
+    expect(made).toBe(3);
   });
 
   it('passes the deadline signal of the gate to the call', async () => {

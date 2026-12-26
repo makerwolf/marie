@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4cc0b176aad01503";
+export const GENERATED_COMMANDS_VERSION = "bd10d39dfd0fc760";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1114,7 +1114,7 @@ export interface CommandTypes {
       setAt: string | null;
     };
   };
-  /** Enter or replace the credentials of the organization for Erste Connect (people only): environment (sandbox or production), client id, client secret, API key, client certificate and its private key (both PEM, the key not encrypted). They are stored sealed and never returned or logged. Saving checks them at the bank and creates the wallet for the accounts (entering them again with the same client id and environment keeps the wallet); if that fails nothing is stored (bank_erste_connect_refused). Existing connections stay as they are when the client or the environment changes. Refused with bank_fetch_off where the installation does not offer Erste Connect. */
+  /** Enter or replace the credentials of the organization for Erste Connect (people only): environment (sandbox or production), client id, client secret, API key, client certificate and its private key (both PEM, the key not encrypted). They are stored sealed and never returned or logged. Saving checks them at the bank and creates the wallet for the accounts (entering them again with the same client id and environment keeps the wallet); if that fails nothing is stored (bank_erste_connect_refused, erste_connect_unreachable, erste_connect_certificate_unreadable, erste_connect_certificate_mismatch, erste_connect_certificate_expired). Existing connections stay as they are when the client or the environment changes. Refused with bank_fetch_off where the installation does not offer Erste Connect. */
   "bank_erste_connect.set": {
     input: {
       environment: "sandbox" | "production";

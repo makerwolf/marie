@@ -597,6 +597,9 @@ importers:
       '@marie/bank':
         specifier: workspace:*
         version: link:../bank
+      '@marie/bank-erste':
+        specifier: workspace:*
+        version: link:../bank-erste
       '@marie/bank-yaxi':
         specifier: workspace:*
         version: link:../bank-yaxi

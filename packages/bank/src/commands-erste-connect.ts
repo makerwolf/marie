@@ -5,7 +5,7 @@
  * sealed as one value with the key of the server, never returned by a command, never written to the audit log (`auditInput`), never named in an error.
  *
  * Saving makes the check at the bank through the gate (it creates the wallet unless the stored one is kept and asks for a token) and stores nothing
- * if it fails: `bank_erste_connect_refused`. Removing keeps the connections; their fetch pauses (`bank_fetch_off`) until credentials are entered again.
+ * if it fails: `bank_erste_connect_refused` and the other codes of `REFUSAL_CODES`. Removing keeps the connections; their fetch pauses (`bank_fetch_off`) until credentials are entered again.
  */
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
@@ -56,6 +56,15 @@ const REFUSALS: Record<ErsteConnectRefusal, string> = {
   unreachable: `Erste Connect could not be reached or its answer could not be read. Try again later. ${NOTHING_SAVED}`,
 };
 
+/** One code per reason, so that the web app says it in the person's language. */
+const REFUSAL_CODES = {
+  certificate_unreadable: 'erste_connect_certificate_unreadable',
+  certificate_mismatch: 'erste_connect_certificate_mismatch',
+  certificate_expired: 'erste_connect_certificate_expired',
+  refused: 'bank_erste_connect_refused',
+  unreachable: 'erste_connect_unreachable',
+} as const satisfies Record<ErsteConnectRefusal, string>;
+
 const store = (context: HandlerContext): ErsteConnectRepository | undefined => context.tx.tryGet?.(BANK_ERSTE_CONNECT_STORE);
 
 export function registerErsteConnectCommands(registry: CommandRegistry, options?: BankConnectionCommandOptions): void {
@@ -79,7 +88,7 @@ export function registerErsteConnectCommands(registry: CommandRegistry, options?
       name: 'bank_erste_connect.set',
       description:
         'Enter or replace the credentials of the organization for Erste Connect (people only): environment (sandbox or production), client id, client secret, API key, client certificate and its private key (both PEM, the key not encrypted). ' +
-        'They are stored sealed and never returned or logged. Saving checks them at the bank and creates the wallet for the accounts (entering them again with the same client id and environment keeps the wallet); if that fails nothing is stored (bank_erste_connect_refused). ' +
+        'They are stored sealed and never returned or logged. Saving checks them at the bank and creates the wallet for the accounts (entering them again with the same client id and environment keeps the wallet); if that fails nothing is stored (bank_erste_connect_refused, erste_connect_unreachable, erste_connect_certificate_unreadable, erste_connect_certificate_mismatch, erste_connect_certificate_expired). ' +
         'Existing connections stay as they are when the client or the environment changes. Refused with bank_fetch_off where the installation does not offer Erste Connect.',
       input: setInput,
       output,
@@ -103,11 +112,11 @@ export function registerErsteConnectCommands(registry: CommandRegistry, options?
         } catch (error) {
           // The text of an error is not passed on: it may quote what was sent.
           if (isGateError(error)) {
-            throw new BankError('bank_erste_connect_refused', error.code === 'busy' ? `Too many calls to the bank provider are running at the moment. ${NOTHING_SAVED} Try again in a minute.` : `Erste Connect did not answer in time. ${NOTHING_SAVED} Try again.`);
+            throw new BankError(REFUSAL_CODES.unreachable, error.code === 'busy' ? `Too many calls to the bank provider are running at the moment. ${NOTHING_SAVED} Try again in a minute.` : `Erste Connect did not answer in time. ${NOTHING_SAVED} Try again.`);
           }
-          throw new BankError('bank_erste_connect_refused', REFUSALS.unreachable);
+          throw new BankError(REFUSAL_CODES.unreachable, REFUSALS.unreachable);
         }
-        if (check.kind === 'refused') throw new BankError('bank_erste_connect_refused', REFUSALS[check.reason]);
+        if (check.kind === 'refused') throw new BankError(REFUSAL_CODES[check.reason], REFUSALS[check.reason]);
         const secret = JSON.stringify({ ...credentials, walletId: check.wallet.walletId, walletSecret: check.wallet.walletSecret });
         const record = await credentialStore.save({ environment: input.environment, clientId: input.clientId, certificateUntil: check.certificateUntil, secretSealed: erste.sealer.seal(secret, context.organizationId) });
         return toOutput(record, options);

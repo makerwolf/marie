@@ -402,7 +402,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
         } catch {
           renew = undefined;
         }
-        const result = await callProvider(on, () => on.connection.startConnection({ bankId: open.providerBankId, returnUrl, ...(renew !== undefined && { renew }), personAddress: context.personAddress }));
+        const result = await callProvider(on, () => on.connection.startConnection({ bankId: open.providerBankId, returnUrl, wanted: { iban: normaliseIban(open.iban), currency: open.currency }, ...(renew !== undefined && { renew }), personAddress: context.personAddress }));
         if (!result.ok) return failed(result.reason, result.message);
         return handleStep(on, result.value, started, account, context);
       },
