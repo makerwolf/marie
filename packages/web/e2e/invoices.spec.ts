@@ -524,6 +524,19 @@ test('phone: the list, the editor with its two tabs, and the issued invoice fit 
   await page.goto(`/invoices/${ids['invoice']}`);
   await expect(page.getByTestId('issued-gross')).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
+  // The label of a tax rate and its amounts never lie over each other: they stand side by side or one below the other.
+  const rate = page.getByTestId('issued-gross').locator('xpath=ancestor::dl/div[dt[starts-with(normalize-space(), "Steuersatz")]]').first();
+  const overlap = await rate.evaluate((row) => {
+    const textBox = (element: Element): DOMRect => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect();
+    };
+    const label = textBox(row.querySelector('dt') as Element);
+    const amounts = textBox(row.querySelector('dd') as Element);
+    return label.right > amounts.left && label.bottom > amounts.top && amounts.bottom > label.top;
+  });
+  expect(overlap).toBe(false);
   await captureScreen(page, 'phone-77-invoice-issued');
   await page.goto('/settings/company');
   expect(await noOverflow(page)).toBe(true);
