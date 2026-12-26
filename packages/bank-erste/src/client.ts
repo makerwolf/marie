@@ -91,16 +91,13 @@ export const ipv4 = (address: string | undefined): string | undefined =>
 /** A token is renewed this long before its end. */
 const TOKEN_MARGIN_MS = 60_000;
 
-/**
- * The headers of the calls without a token. The notes list `web-api-key` under the API calls and say nothing about the wallet and token
- * calls; it is sent there too (the sandbox identity provider lies behind the same gateway). To be confirmed by the probe.
- */
-const baseHeaders = (apiKey: string): Record<string, string> => ({ accept: 'application/json', 'web-api-key': apiKey });
+/** The calls without a token carry no `web-api-key`: with one the sandbox refuses them (403, `KEY_UNAUTHORIZED`; tried on 2026-12-26). */
+const IDP_HEADERS = { accept: 'application/json', 'content-type': 'application/json' } as const;
 
-async function post(transport: Transport, url: string, apiKey: string, body: unknown, signal: AbortSignal | undefined): Promise<Json> {
+async function post(transport: Transport, url: string, body: unknown, signal: AbortSignal | undefined): Promise<Json> {
   let answer: TransportResponse;
   try {
-    answer = await transport({ method: 'POST', url, headers: { ...baseHeaders(apiKey), 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
+    answer = await transport({ method: 'POST', url, headers: IDP_HEADERS, body: JSON.stringify(body), signal });
   } catch (error) {
     throw transportFailure(error);
   }
@@ -115,7 +112,7 @@ async function post(transport: Transport, url: string, apiKey: string, body: unk
 }
 
 export async function createWallet(transport: Transport, credentials: ErsteConnectCredentials, signal?: AbortSignal): Promise<ErsteConnectWallet> {
-  const answer = await post(transport, IDP[credentials.environment], credentials.apiKey, { clientId: credentials.clientId, clientSecret: credentials.clientSecret }, signal);
+  const answer = await post(transport, IDP[credentials.environment], { clientId: credentials.clientId, clientSecret: credentials.clientSecret }, signal);
   const walletId = text(answer['walletId']);
   const walletSecret = text(answer['walletSecret']);
   if (walletId === null || walletSecret === null) throw new ErsteFailure('provider_error');
@@ -137,7 +134,7 @@ export function createClient(input: {
     const asked = now();
     const url = `${IDP[credentials.environment]}/${encodeURIComponent(credentials.walletId)}/tokens`;
     // No signal of a caller: the request is shared by everyone who waits for it (the transport has its own deadline).
-    const answer = await post(transport, url, credentials.apiKey, { clientId: credentials.clientId, clientSecret: credentials.clientSecret, walletSecret: credentials.walletSecret }, undefined);
+    const answer = await post(transport, url, { clientId: credentials.clientId, clientSecret: credentials.clientSecret, walletSecret: credentials.walletSecret }, undefined);
     const token = text(answer['accessToken']);
     const seconds = answer['expiresIn'];
     if (token === null || typeof seconds !== 'number' || !Number.isFinite(seconds)) throw new ErsteFailure('provider_error');
@@ -172,7 +169,8 @@ export function createClient(input: {
           method,
           url,
           headers: {
-            ...baseHeaders(credentials.apiKey),
+            accept: 'application/json',
+            'web-api-key': credentials.apiKey,
             authorization: `Bearer ${used}`,
             'x-request-id': requestId(),
             ...(body !== undefined && { 'content-type': 'application/json' }),

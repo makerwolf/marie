@@ -94,6 +94,15 @@ describe.skipIf(!openssl)('the HTTPS transport and the checker', () => {
     text: JSON.stringify(request.url.endsWith('/tokens') ? { accessToken: 't', expiresIn: 3600 } : { walletId: 'w', walletSecret: 'ws' }),
   });
 
+  it('sends no API key with the calls for the wallet and the token: the sandbox refuses them with one', async () => {
+    const headers: Array<Readonly<Record<string, string>>> = [];
+    const answer = bank();
+    const check = createErsteChecker({ transport: async (request) => (headers.push(request.headers), answer(request)) });
+    expect(await check(credentials(), undefined)).toMatchObject({ kind: 'ok' });
+    expect(headers).toHaveLength(2);
+    expect(headers.every((sent) => sent['web-api-key'] === undefined)).toBe(true);
+  });
+
   it('checks the credentials', async () => {
     const check = createErsteChecker({ transport: bank() });
     expect(await check(credentials(), undefined)).toEqual({ kind: 'ok', wallet: { walletId: 'w', walletSecret: 'ws' }, certificateUntil: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });

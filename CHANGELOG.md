@@ -10,8 +10,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   accounts at Erste Bank and Sparkassen in Austria, beside YAXI: credentials
   and client certificate per organization under "Einstellungen, Bankabruf",
   for the sandbox or production. The bank does not send the person back, so
-  its page opens in a new tab and MARIE waits. Built from the bank's
-  documentation, not yet used with the bank. Commands
+  its page opens in a new tab and MARIE waits. Tried with the bank's
+  sandbox, not yet with a real account. Commands
   `bank_erste_connect.get`, `bank_erste_connect.set`,
   `bank_erste_connect.remove`; `bank_connection.search_banks` and
   `bank_connection.start` name the provider. Migration 0125.

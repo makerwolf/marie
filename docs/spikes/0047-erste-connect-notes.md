@@ -83,5 +83,33 @@ transactions a month.
 
 ## Tried
 
-Nothing yet: it needs an application in the portal, which only a person can
-register.
+With the sandbox on 2026-12-26 (the owner's application, usage "Final API
+Consumer"), through the probe and once through the commands of MARIE on a
+throw-away database:
+
+- **No `web-api-key` on the wallet and token calls.** With it the sandbox
+  answers 403 `KEY_UNAUTHORIZED`; the bank's own Postman collection sends
+  none there. The other calls need it.
+- The portal gives the certificate as `public-key-….pem` and the key as
+  `private-key-….key`.
+- A new wallet holds accounts already, so connecting one of them ends at
+  once. For an account that is not in it, `POST /v1/banks` gives a login
+  address (https) and asking again says "waiting". The login itself was not
+  walked through.
+- `/v1/identities` has the shape the adapter expects, and more
+  (`syncStatus`, `tokenCreationDate`, `consent.consentId`).
+- 9 booked entries, of the last three months only, also when asked from
+  2015. Debits negative with `creditorAccount`, credits not negative with
+  `debtorAccount`; the names of the other side are empty strings. No `next`
+  link, no pending entry.
+- **`entryReference` is missing in every entry**; `transactionId` is filled
+  and the same in two fetches a moment apart, which says little for fixed
+  data. MARIE therefore recognises an entry by its content, and the second
+  fetch stored nothing twice.
+- `additionalInformation` is filled in every entry with a text of its own,
+  shorter than the remittance text. MARIE reads it only where there is no
+  remittance text.
+
+Still open: the login page, `next` links, pending entries, whether
+`transactionId` stays over days, a consent that ends, a savings account,
+everything in production.

@@ -1,6 +1,7 @@
 # ADR-0077: Erste Connect as a second provider of the bank fetch
 
-- Status: Accepted and built (2026-12-26), never used with the bank
+- Status: Accepted and built (2026-12-26), tried with the sandbox, not with a
+  real account
 - Decided by: the project owner asked for the connection to be built and
   tested, for every kind of account if that is possible (2026-12-26). The
   rest is MARIE's choice.
@@ -121,8 +122,8 @@ the header is mandatory there.
 - The certificate ends after a year; a person enters the new one.
 - Removing the credentials loses the wallet. The connections stay, and after
   new credentials each account is renewed at the bank once.
-- Whether `entryReference` or `transactionId` is stable across fetches at
-  the real bank is not known; the notice about possible duplicates of
+- The sandbox gives no `entryReference`, and whether `transactionId` is stable
+  at the real bank is not known, so an entry is recognised by its content; the notice about possible duplicates of
   ADR-0032 is the safety net.
 
 ## Alternatives considered
@@ -146,11 +147,14 @@ credentials are refused, so that the page says it in the person's language.
 Tested against a pretend bank that answers as the documentation says
 (`packages/server/src/erste-connect-flow.db.test.ts`: credentials, two
 accounts of one sign-in, fetch, end of the consent, renewal, removal) and
-against a local TLS server for the client certificate. **Nothing was called
-at the bank, not the sandbox either**: that needs credentials of the portal.
-`MARIE_ERSTE_PROBE_DIR=<directory> pnpm erste:probe` does it for the sandbox
-and prints structure only. What it has to settle is listed in
+against a local TLS server for the client certificate. With the sandbox of
+the bank on 2026-12-26: credentials, connecting an account the wallet already
+held, two fetches and the balance, through the commands too. It corrected one
+thing (no API key on the wallet and token calls). The login page of the bank
+and production were not tried; what was found and what is open stands in
 [the notes](../spikes/0047-erste-connect-notes.md).
+`MARIE_ERSTE_PROBE_DIR=<directory> pnpm erste:probe` repeats it and prints
+structure only.
 
 Limits:
 
