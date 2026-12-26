@@ -118,9 +118,9 @@ export function AssetDetail({ assetId }: { assetId: string }) {
                   <dt>{t('asset.disposal.kind')}</dt>
                   <dd>{t(`asset.disposal.kind.${asset.disposal.kind}`)}</dd>
                 </div>
-                {asset.disposal.kind === 'sold' && (
+                {(asset.disposal.kind === 'sold' || asset.disposal.kind === 'returned') && (
                   <div>
-                    <dt>{t('asset.disposal.proceeds')}</dt>
+                    <dt>{t(asset.disposal.kind === 'returned' ? 'asset.disposal.refund' : 'asset.disposal.proceeds')}</dt>
                     <dd className="num">{money(asset.disposal.proceeds, baseCurrency)}</dd>
                   </div>
                 )}

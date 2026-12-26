@@ -42,11 +42,15 @@ export interface ReceiptPart {
   readonly amountText: string;
 }
 
-/** A movement without a document, booked to a category (a fee). `direction` is the way the money moves on the bank account. */
+/**
+ * A movement without a document, booked to a category (a fee). `direction` is the way the money moves on the bank account. `refund`: the money
+ * comes back, so money in takes back an expense and money out takes back income.
+ */
 export interface MovementPart {
   readonly key: string;
   readonly kind: 'movement';
   readonly direction: 'out' | 'in';
+  readonly refund: boolean;
   readonly accountId: string | null;
   readonly taxCodeKey: string | null;
   /** The gross amount as typed, without sign. */
@@ -86,7 +90,7 @@ export function receiptPart(row: ReceiptRow, baseCurrency: string): ReceiptPart 
 
 /** A fee goes against the direction of the transaction: money out of a payout, money in beside a payment made. */
 export function movementPart(transactionAmount: number): MovementPart {
-  return { key: newKey(), kind: 'movement', direction: transactionAmount > 0 ? 'out' : 'in', accountId: null, taxCodeKey: null, amountText: '', description: '' };
+  return { key: newKey(), kind: 'movement', direction: transactionAmount > 0 ? 'out' : 'in', refund: false, accountId: null, taxCodeKey: null, amountText: '', description: '' };
 }
 
 export type SettleProposal = CommandOutput<'bank_transaction.suggest_settlement'>['proposals'][number];
@@ -232,9 +236,10 @@ export function requestOf(parts: readonly DraftPart[], derived: ReadonlyMap<stri
     } else {
       const line = derived.get(part.key) as DerivedLine;
       const gross = line.gross as number;
+      const sign = part.refund ? -1 : 1;
       const text = part.description.trim();
       sent.push({
-        booking: { kind: 'category', lines: [{ accountId: part.accountId as string, taxCodeKey: part.taxCodeKey as string, net: line.net as number, tax: line.tax as number }], ...(text === '' ? {} : { description: text }) },
+        booking: { kind: 'category', lines: [{ accountId: part.accountId as string, taxCodeKey: part.taxCodeKey as string, net: sign * (line.net as number), tax: line.tax === 0 ? 0 : sign * (line.tax as number) }], ...(text === '' ? {} : { description: text }) },
         amount: part.direction === 'out' ? -gross : gross,
       });
     }

@@ -98,6 +98,15 @@ describe('requestOf', () => {
     expect(request.keys).toEqual(parts.map((part) => part.key));
   });
 
+  it('money that comes back keeps the direction of the bank account and has negative lines, without a negative zero', () => {
+    const back = { ...movementPart(-100_00), refund: true, accountId: 'acc', taxCodeKey: 'code', amountText: '6,00' };
+    expect(requestOf([back], derivedByKey([back.key], derivedOf(derivedLine(600, { net: 500, tax: 100 }))), true).parts).toEqual([
+      { booking: { kind: 'category', lines: [{ accountId: 'acc', taxCodeKey: 'code', net: -500, tax: -100 }] }, amount: 600 },
+    ]);
+    const untaxed = requestOf([{ ...back, direction: 'out' }], derivedByKey([back.key], derivedOf(derivedLine(600, { net: 600, tax: 0 }))), true);
+    expect(untaxed.parts).toEqual([{ booking: { kind: 'category', lines: [{ accountId: 'acc', taxCodeKey: 'code', net: -600, tax: 0 }] }, amount: -600 }]);
+  });
+
   it('a fee in the other direction is positive', () => {
     const fee = { ...movementPart(-100_00), accountId: 'acc', taxCodeKey: 'AT:vat.standard', amountText: '6,00' };
     const request = requestOf([fee], derivedByKey([fee.key], derivedOf(derivedLine(600))), true);

@@ -21,7 +21,7 @@ export async function invalidateAfterDisposal(client: ReturnType<typeof useQuery
 }
 
 /**
- * Disposing of an asset (ADR-0028, section 4): date, sold or scrapped, the net proceeds of a sale. Before the person confirms,
+ * Disposing of an asset (ADR-0028, section 4): date, sold, scrapped or returned to the supplier, the net proceeds of a sale or the net refund. Before the person confirms,
  * the figures of what would be posted come from `asset.dispose_preview` on the server (including carried-over assets).
  * Afterwards the result with links to the entries. A withdrawal into private assets is not built (Q-56) and says so.
  */
@@ -31,16 +31,19 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
   const client = useQueryClient();
   const { baseCurrency } = useSession().organization;
   const [dateText, setDateText] = useState(isoToInput(todayIso()));
-  const [kind, setKind] = useState<'sold' | 'scrapped'>('sold');
+  const [kind, setKind] = useState<'sold' | 'scrapped' | 'returned'>('sold');
   const [proceedsText, setProceedsText] = useState('');
   const [tried, setTried] = useState(false);
   const dispose = useCommandMutation('asset.dispose', { onSuccess: () => invalidateAfterDisposal(client) });
 
   const parsedDate = parseDateText(dateText);
   const isoDate = parsedDate.ok ? parsedDate.iso : undefined;
-  const dateBeforeService = isoDate !== undefined && isoDate < asset.inServiceDate;
+  // goods can go back before they were ever used
+  const returned = kind === 'returned';
+  const dateBeforeService = isoDate !== undefined && isoDate < (returned ? asset.acquisitionDate : asset.inServiceDate);
+  const withProceeds = kind !== 'scrapped';
   const proceeds = proceedsText.trim() === '' ? undefined : parseMoneyText(proceedsText);
-  const proceedsBad = kind === 'sold' && proceeds !== undefined && !proceeds.ok;
+  const proceedsBad = withProceeds && proceeds !== undefined && !proceeds.ok;
   const previewValid = isoDate !== undefined && !dateBeforeService;
   const previewQuery = useCommandQuery(
     'asset.dispose_preview',
@@ -54,7 +57,7 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
   const submit = (): void => {
     setTried(true);
     if (isoDate === undefined || dateBeforeService || proceedsBad) return;
-    const minor = kind === 'sold' && proceeds?.ok === true ? proceeds.minor : undefined;
+    const minor = withProceeds && proceeds?.ok === true ? proceeds.minor : undefined;
     dispose.mutate({ id: asset.id, date: isoDate, kind, ...(minor !== undefined && { proceeds: minor }) });
   };
 
@@ -97,12 +100,12 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
               text={dateText}
               onTextChange={setDateText}
               required
-              error={tried && dateBeforeService ? t('asset.dispose.date.error') : tried && !parsedDate.ok ? t('form.required') : undefined}
+              error={tried && dateBeforeService ? t(returned ? 'asset.dispose.date.error.returned' : 'asset.dispose.date.error') : tried && !parsedDate.ok ? t('form.required') : undefined}
             />
             <fieldset>
               <legend>{t('asset.dispose.kind')}</legend>
               <div className="stack-sm">
-                {(['sold', 'scrapped'] as const).map((value) => (
+                {(['sold', 'scrapped', 'returned'] as const).map((value) => (
                   <label key={value} className="choice">
                     <input type="radio" name="disposal-kind" value={value} checked={kind === value} onChange={() => setKind(value)} />
                     <span>
@@ -112,9 +115,9 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
                 ))}
               </div>
             </fieldset>
-            {kind === 'sold' && (
+            {withProceeds && (
               <div className="field">
-                <label htmlFor="dispose-proceeds">{t('asset.dispose.proceeds')}</label>
+                <label htmlFor="dispose-proceeds">{t(returned ? 'asset.dispose.proceeds.returned' : 'asset.dispose.proceeds')}</label>
                 <input
                   id="dispose-proceeds"
                   className="input"
@@ -133,7 +136,7 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
               </div>
             )}
             <p className="hint">{t('asset.dispose.withdrawal')}</p>
-            <p className="hint">{t('asset.dispose.income')}</p>
+            <p className="hint">{t(returned ? 'asset.dispose.refund' : 'asset.dispose.income')}</p>
             {preview !== null && isoDate !== undefined && (
               <section className="stack-sm" aria-labelledby="dispose-preview" data-testid="dispose-preview">
                 <h3 id="dispose-preview" className="h3">
@@ -153,7 +156,7 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
                     </dd>
                   </div>
                 </dl>
-                <p className="hint">{t('asset.dispose.preview.assumption')}</p>
+                <p className="hint">{t(returned ? 'asset.dispose.preview.assumption.returned' : 'asset.dispose.preview.assumption')}</p>
               </section>
             )}
             {activeError !== null && (

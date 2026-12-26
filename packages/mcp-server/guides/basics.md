@@ -36,7 +36,7 @@ Installed by the guided start (`chart.install_country_template`). Accounts are n
 
 - Income: `revenue_services` 9040 [20 %], `revenue_services_109a` 9050 (fees the client reports under § 109a EStG), `asset_sale_proceeds` 9060, `revenue_other` 9090.
 - Goods and staff: `goods_materials` 9100, `external_services` 9110 (subcontractors), `wages` 9120 [none].
-- Assets: `depreciation` 9130 (posted by the asset register only), `low_value_assets` 9130 (low-value assets written off at once), `asset_book_value_disposed` 9210.
+- Assets: `depreciation` 9130 (posted by the asset register only), `low_value_assets` 9130 (low-value assets written off at once), `asset_book_value_disposed` 9210 (also takes the refund of an asset that went back to the supplier, as a negative expense).
 - Premises and travel: `building_maintenance` 9150, `travel` 9160, `rent_leasing` 9180, `home_office` 9275 (work room, conditions not checked by MARIE).
 - Vehicles: `vehicle_costs` 9170 [input tax not deductible], `vehicle_costs_zero_emission` 9170 [20 %, deductible].
 - Third parties: `commissions` 9190, `license_fees` 9190, `advertising` 9200, `hospitality` 9200 (50 % deductible, § 20 Abs 1 Z 3 EStG).

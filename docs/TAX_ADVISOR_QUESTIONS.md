@@ -1036,6 +1036,9 @@ The first user is the project owner, a sole proprietor in Austria:
   note's date and the refund (reverse charge and acquisitions: the credit
   note's date), no longer its supply date; the supply date still selects the
   rate. Amounts of a credit note are entered positive.
+- **Also (2026-12-26).** A refund without a document is booked the same way, as a negative expense in the period of the refund. EStR 2000
+  Rz 1058 says that an expense paid back "führt zu Einnahmen": is a negative expense in its own line of the E 1a accepted, or must it stand
+  among the income lines? The profit is the same.
 - **Relies on.** Nothing; no legal fact is encoded.
 - **Where from.** `docs/spikes/0016-receipts-files-notes.md` Q3 and "Booking
   details"; `docs/spikes/0012-cash-basis-posting-notes.md` section 5 point 11.
@@ -2202,3 +2205,17 @@ Sources and quotes: [spike notes 0043](spikes/0043-year-end-notes.md).
 - **Read 2026-12-26.** § 12 Abs 1 Z 1 lit a UStG 1994 at RIS: input tax from supplies "im Inland" only. UStR 2000 (version December 2025):
   Rz 1824 (VAT shown wrongly is not deductible), Rz 3583 and 3591 (the acquisition from a business of another member state). Not reviewed by a
   tax advisor.
+
+### Q-85 An asset that is returned to the supplier
+
+- **Case.** A camera is bought, capitalised and sent back; the supplier pays the price back, in the same year or in a later one, after
+  depreciation was posted.
+- **Question.** (a) Is there no depreciation for the year of the return, or half or all of it as for a sale (Q-62 a)? The profit of the year is
+  the same, the lines 9130 and 9210 differ. (b) Is depreciation of earlier years made good in the year of the return, by the refund that is
+  higher than the remaining value, and are the earlier returns left as they were? (c) Does the refund belong in line 9210 as a
+  negative amount, or in the income lines? (d) What happens to an investment allowance or an investment-based profit allowance
+  claimed for the asset?
+- **MARIE assumes.** (a) none; (b) yes; (c) a negative expense on 9210; (d) nothing, it does not know them. `[uncertain]`
+- **Read 2026-12-26.** EStR 2000 Rz 1058 (an expense that is undone or paid back leads to income), Rz 2190 f. (price reductions lower the
+  acquisition cost), § 16 UStG 1994 and UStR 2000 Rz 2382 and 2387b (a supply that is undone: input tax corrected). No statement
+  on the depreciation of a returned asset was found; (d) was not read.

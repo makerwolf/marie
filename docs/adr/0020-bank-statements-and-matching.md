@@ -699,3 +699,22 @@ know for the date shows as its key); keyboard shortcuts of the viewer do not wor
 window only, not for its own scroll area, so a card loads when it becomes visible; a settlement and an entry were seen in component tests
 only, not in a browser; after a quick booking the block takes the next match into its three, without saying which; nothing was seen on a
 real phone or with a screen reader; the sentences were not read by the owner.
+
+## As built (2026-12-26): money that comes back without a document
+
+An agent could not book a levy paid twice and paid back once, nor goods sent back: `bank_transaction.book` took the direction of the category from
+the sign of the movement, so a credit went to income categories only, and a negative line was refused with `wrong_category_kind`. The way with a
+credit note as a receipt worked before. No migration.
+
+- **The category decides, the sign must fit.** When every line stands on the side opposite to the movement (an expense category on a credit, an
+  income category on a debit), the lines are booked as that kind (`categoryBookingKind` in `packages/bank/src/matching.ts`) and must be negative, so
+  that they add up to the movement; otherwise `amount_mismatch`. A mixture stays refused; a settlement takes the two as two parts. The same holds
+  for a `booking` part of `bank_transaction.settle`.
+- **Why a negative expense and not income.** EStR 2000 Rz 1058 speaks of income ("führt zu Einnahmen") when an expense is paid back; the profit is
+  the same, and which line of the E 1a it belongs in is Q-37. A negative expense keeps the input tax right: § 16 Abs 1 and 3 UStG 1994 correct it in
+  the period of the change, which is what a negative net does to the tax point (ADR-0021). It is also what a credit note does.
+- **The page** ("Ohne Beleg buchen" and "Richtung" of a settlement part) asks "Einnahme oder Ausgabe?" and takes the amount without a minus. The other
+  choice clears category and tax code.
+
+Limits: nothing links the refund to the payment it takes back, so nothing checks category, tax code or that no more comes back than was paid;
+MARIE does not propose that a credit is a refund; the sentences were not read by the owner.

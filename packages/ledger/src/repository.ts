@@ -381,6 +381,7 @@ export type LedgerErrorCode =
   | 'asset_already_disposed'
   | 'asset_not_disposed'
   | 'disposal_before_in_service'
+  | 'disposal_before_acquisition'
   | 'disposal_proceeds_invalid'
   | 'depreciation_after_disposal'
   | 'disposal_account_missing'

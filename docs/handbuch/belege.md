@@ -614,7 +614,8 @@ Auszahlungsabrechnung einer Plattform, eine Gutschrift, mit der Ihr Kunde statt 
 ([rechnungen.md](rechnungen.md)); sie bekommen dort ihre Nummer und werden dort versendet. Ein Einnahmebeleg nimmt
 nie eine Nummer aus einer Rechnungsnummern-Reihe und wird nie versendet. Ebenso wenig gehört ein Beleg hierher,
 der Geld zurückgibt, das Sie ausgegeben haben (die Gutschrift eines Lieferanten): Sie laden ihn als **Ausgabe**
-mit der Art **Gutschrift** hoch.
+mit der Art **Gutschrift** hoch. Kam das Geld ohne Dokument zurück, buchen Sie es bei der Bankbewegung ([bank.md](bank.md),
+„Geld kommt zurück“).
 
 **Hochladen.** Wählen Sie vor dem Hochladen **Einnahme** (siehe oben). Der Beleg trägt die Marke **Einnahme**.
 

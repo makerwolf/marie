@@ -213,10 +213,11 @@ export function disposalYearDepreciation(
 
 /**
  * The plan of an asset as the register shows it: the straight-line plan; for a disposed asset it ends with the year of the disposal,
- * whose amount is the depreciation of that year (`disposalYearDepreciation`, from what the plan leaves before it) and which leaves nothing.
+ * whose amount is the depreciation of that year (`disposalYearDepreciation`, from what the plan leaves before it; none for an asset that
+ * was returned, see `planDisposal`) and which leaves nothing.
  */
 export function assetPlan(
-  asset: PlanInput & { readonly disposal?: { readonly date: string } | null | undefined; readonly carriedOver?: CarriedOverInput | null | undefined },
+  asset: PlanInput & { readonly disposal?: { readonly date: string; readonly kind?: string | undefined } | null | undefined; readonly carriedOver?: CarriedOverInput | null | undefined },
   rules: { readonly halfYear: Pick<HalfYearRule, 'fullYearUpToMonth' | 'fullYearUpToDay'> },
 ): readonly DepreciationYear[] {
   const plan = planOf(asset, rules);
@@ -225,6 +226,7 @@ export function assetPlan(
   const before = plan.filter((row) => row.year < year);
   const remaining = before.at(-1)?.remainingValue ?? startingValue(asset);
   const amounts = asset.carriedOver === null || asset.carriedOver === undefined ? undefined : takenOverYearlyAmounts({ ...asset, carriedOver: asset.carriedOver }, rules);
+  if (asset.disposal.kind === 'returned') return [...before, { year, amount: 0, remainingValue: 0 }];
   return [...before, { year, amount: disposalYearDepreciation(asset, asset.disposal.date, remaining, rules, amounts), remainingValue: 0 }];
 }
 

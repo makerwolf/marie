@@ -20,7 +20,7 @@ export interface RegisterRow {
   readonly posted: { readonly amount: number } | null;
   readonly remainingValue: number;
   readonly state: 'draft' | 'active' | 'void';
-  readonly disposal: { readonly date: string; readonly kind: 'sold' | 'scrapped' | 'withdrawn'; readonly bookValue: number } | null;
+  readonly disposal: { readonly date: string; readonly kind: 'sold' | 'scrapped' | 'returned' | 'withdrawn'; readonly bookValue: number } | null;
   readonly carriedOver: { readonly on: string; readonly value: number } | null;
 }
 
@@ -84,6 +84,7 @@ const TEXTS = {
     totals: 'Summe',
     sold: 'verkauft',
     scrapped: 'verschrottet',
+    returned: 'zurückgegeben',
     withdrawn: 'entnommen',
     notPosted: 'Geplante AfA ist noch nicht gebucht.',
     basis: 'Lineare Abschreibung; Restwerte aus dem Plan der Anschaffungskosten.',
@@ -122,6 +123,7 @@ const TEXTS = {
     totals: 'Total',
     sold: 'sold',
     scrapped: 'scrapped',
+    returned: 'returned',
     withdrawn: 'withdrawn',
     notPosted: 'Planned depreciation is not posted yet.',
     basis: 'Straight-line depreciation; remaining values come from the plan of the cost.',

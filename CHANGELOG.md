@@ -6,6 +6,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- Money that comes back can be booked without a document: on an incoming
+  payment "Eine Ausgabe kommt zurück" (goods sent back, a levy paid twice), on
+  an outgoing one "Eine Einnahme wird zurückgezahlt", in "Ohne Beleg buchen"
+  and in a settlement. Agents book it with negative lines
+  (`bank_transaction.book`, `bank_transaction.settle`).
+- An asset can be returned to the supplier: `asset.dispose` and "Ausscheiden"
+  know the kind "Zurückgegeben". Migration 0126.
+
 - Bank fetch through Erste Connect (ADR-0077), the bank's own API for business
   accounts at Erste Bank and Sparkassen in Austria, beside YAXI: credentials
   and client certificate per organization under "Einstellungen, Bankabruf",

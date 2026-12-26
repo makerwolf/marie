@@ -19,14 +19,15 @@ export interface AssetChoice {
   readonly supplierAddress?: string | null | undefined;
 }
 
-export const DISPOSAL_KINDS = ['sold', 'scrapped', 'withdrawn'] as const;
+/** `returned`: the purchase was undone, the asset went back to the supplier, who pays the price back. */
+export const DISPOSAL_KINDS = ['sold', 'scrapped', 'returned', 'withdrawn'] as const;
 export type DisposalKind = (typeof DISPOSAL_KINDS)[number];
 
 /** The disposal of an asset (ADR-0028 section 4). */
 export interface AssetDisposal {
   readonly date: string;
   readonly kind: DisposalKind;
-  /** Recorded for the register only: the income is booked by an invoice or a bank movement on the sale proceeds category. */
+  /** Recorded for the register only: the income of a sale is booked by an invoice or a bank movement on the sale proceeds category, the refund of a returned asset as a negative expense on the category of the book value. */
   readonly proceeds: number;
   /** What was left of the cost on the disposal date, after the depreciation of the disposal year; it went to the expense category for disposed assets (`AssetRules.bookValueDisposedCategoryKey`). */
   readonly bookValue: number;

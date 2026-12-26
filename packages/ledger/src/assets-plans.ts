@@ -139,7 +139,7 @@ export async function checkYearOpen(context: HandlerContext, year: number): Prom
 /** What a disposal would do, with every refusal of it; reads only. */
 export async function planDisposal(context: HandlerContext, rules: AssetRules, input: DisposalInput): Promise<DisposalPlan> {
   if (input.kind === 'withdrawn') {
-    throw new LedgerError('disposal_kind_not_supported', 'A withdrawal into private use at the going value is not supported yet (open question Q-56); record a sale or a scrapping.');
+    throw new LedgerError('disposal_kind_not_supported', 'A withdrawal into private use at the going value is not supported yet (open question Q-56); record a sale, a scrapping or a return to the supplier.');
   }
   const repository = context.tx.get(ASSET_STORE);
   const asset = await repository.get(input.id);
@@ -147,7 +147,12 @@ export async function planDisposal(context: HandlerContext, rules: AssetRules, i
   if (asset.state !== 'active') throw new LedgerError('asset_not_active', `The asset "${asset.designation}" is ${asset.state}; only an active asset can be disposed of.`);
   if (asset.disposal !== null) throw new LedgerError('asset_already_disposed', `The asset "${asset.designation}" was disposed of on ${asset.disposal.date}; take that back first (asset.undo_disposal).`);
   if (input.kind === 'scrapped' && input.proceeds > 0) throw new LedgerError('disposal_proceeds_invalid', 'A scrapped asset has no proceeds; record a sale.');
-  if (input.date < asset.inServiceDate) {
+  // goods can go back before they were ever used; a sale or a scrapping comes after putting into service
+  const returned = input.kind === 'returned';
+  if (returned && input.date < asset.acquisitionDate) {
+    throw new LedgerError('disposal_before_acquisition', `The asset was acquired on ${asset.acquisitionDate}; it cannot be returned on ${input.date}.`);
+  }
+  if (!returned && input.date < asset.inServiceDate) {
     throw new LedgerError('disposal_before_in_service', `The asset was put into service on ${asset.inServiceDate}; it cannot be disposed of on ${input.date}.`);
   }
   if (asset.carriedOver !== null && input.date < asset.carriedOver.on) {
@@ -169,7 +174,9 @@ export async function planDisposal(context: HandlerContext, rules: AssetRules, i
   const bookBefore = startingValue(asset) - own.reduce((sum, entry) => sum + entry.amount, 0);
   const amounts = asset.carriedOver === null ? undefined : takenOverYearlyAmounts({ ...asset, carriedOver: asset.carriedOver }, rules);
   const depreciationPosted = postedIn(own, asset.id, year) !== null;
-  const depreciation = depreciationPosted ? 0 : disposalYearDepreciation(asset, input.date, Math.max(0, bookBefore), rules, amounts);
+  // A return undoes the purchase: no depreciation of its year, all that is left meets the refund on the category of the book value. The profit is the
+  // same either way (Q-85), only the line of the form differs.
+  const depreciation = depreciationPosted || returned ? 0 : disposalYearDepreciation(asset, input.date, Math.max(0, bookBefore), rules, amounts);
   return { asset, year, depreciation, depreciationPosted, bookValue: Math.max(0, bookBefore - depreciation) };
 }
 

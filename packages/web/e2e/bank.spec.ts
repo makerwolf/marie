@@ -721,3 +721,25 @@ test('the page keeps its place: opening, choosing another, closing a transaction
   near(await rowTop(rows.nth(last)), narrowBefore);
   await page.setViewportSize({ width: 1280, height: 800 });
 });
+
+test('money that comes back without a document: an expense category on a credit, the amount typed without a minus; posted', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/bank');
+  await page.getByTestId('statement-input').setInputFiles({ name: 'erstattung.csv', mimeType: 'text/csv', buffer: Buffer.from('Buchungsdatum;Betrag;Name;Verwendungszweck\n12.05.2026;3,00;Muster Bank AG;Rueckzahlung Entgelt\n') });
+  await expect(page.getByTestId('csv-preview')).toBeVisible();
+  await page.getByTestId('import-run').click();
+  await page.getByTestId('import-result').getByRole('button', { name: 'Schließen' }).click();
+  await page.locator('[data-bank-row]').filter({ hasText: 'Rueckzahlung Entgelt' }).click();
+  const panel = page.getByTestId('tx-panel');
+  await panel.getByTestId('book-without-toggle').click();
+  const form = panel.getByTestId('book-without-form');
+  await form.getByRole('radio', { name: /Eine Ausgabe kommt zurück/u }).check();
+  await form.getByRole('combobox', { name: 'Kategorie' }).fill('Bank');
+  await page.getByRole('listbox', { name: 'Kategorie' }).getByRole('option').first().click();
+  await form.getByRole('combobox', { name: 'Steuercode' }).selectOption('AT:vat.input.none');
+  await expect(form.getByTestId('total-gross')).toContainText('3,00');
+  await captureScreen(page, '120-bank-refund', { fullPage: false });
+  await form.getByTestId('book-submit').click();
+  await panel.getByTestId('draft-entry').getByTestId('post-entry').click();
+  await expect(page.getByTestId('transaction-detail')).toHaveAttribute('data-state', 'matched');
+});

@@ -21,28 +21,46 @@ type TransferTarget = 'transaction' | 'account' | 'cash';
 const KIND_LABEL = { category: 'bankBook.kind.category', private: 'bankBook.kind.private', transfer: 'bankBook.kind.transfer', tax_office: 'bankBook.kind.tax_office' } as const;
 const KIND_HINT = { category: 'bankBook.kind.category.hint', private: 'bankBook.kind.private.hint', transfer: 'bankBook.kind.transfer.hint', tax_office: 'bankBook.kind.tax_office.hint' } as const;
 
-/** What is booked in the category way: the lines the server calculated, for an amount that must equal what is still open. */
-function CategoryLines({ transaction, lines, onLines, derived, pending }: { transaction: Transaction; lines: readonly LineForm[]; onLines: (lines: readonly LineForm[]) => void; derived: CommandOutput<'receipt.derive_amounts'> | undefined; pending: boolean }) {
+/**
+ * What is booked in the category way: the lines the server calculated, for an amount that must equal what is still open. `back`: the
+ * money comes back, so a credit goes to an expense category and a debit to an income category.
+ */
+function CategoryLines({ transaction, back, onBack, lines, onLines, derived, pending }: { transaction: Transaction; back: boolean; onBack: (back: boolean) => void; lines: readonly LineForm[]; onLines: (lines: readonly LineForm[]) => void; derived: CommandOutput<'receipt.derive_amounts'> | undefined; pending: boolean }) {
   const i18n = useI18n();
   const { t } = i18n;
   const credit = transaction.amount > 0;
+  const income = credit !== back;
   const wanted = Math.abs(transaction.openAmount);
   const on = transaction.bookingDate;
   const accountsQuery = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
   const accounts = useMemo(
     () =>
       (accountsQuery.data?.accounts ?? [])
-        .filter((account) => account.kind === (credit ? 'income' : 'expense'))
+        .filter((account) => account.kind === (income ? 'income' : 'expense'))
         .map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode })),
-    [accountsQuery.data, credit],
+    [accountsQuery.data, income],
   );
   const codesQuery = useQuery({ ...commandQuery('tax_code.list', { on }, 10 * 60_000), placeholderData: keepPreviousData });
-  const taxCodes: readonly TaxCodeInfo[] = (codesQuery.data?.codes ?? []).filter((code) => code.direction === 'both' || code.direction === (credit ? 'output' : 'input'));
+  const taxCodes: readonly TaxCodeInfo[] = (codesQuery.data?.codes ?? []).filter((code) => code.direction === 'both' || code.direction === (income ? 'output' : 'input'));
   const owed = useOwedContext();
 
   const sum = derived?.sums?.gross;
   return (
     <div className="stack">
+      <fieldset>
+        <legend>{t('bankBook.back')}</legend>
+        <div className="stack-sm">
+          {[false, true].map((value) => (
+            <label key={String(value)} className="choice">
+              <input type="radio" name="bank-book-back" checked={back === value} onChange={() => onBack(value)} />
+              <span className="stack-sm">
+                <strong>{t(value ? (credit ? 'bankBook.back.expense' : 'bankBook.back.income') : credit ? 'bankBook.back.no.income' : 'bankBook.back.no.expense')}</strong>
+                {value && <span className="hint">{t(credit ? 'bankBook.back.expense.hint' : 'bankBook.back.income.hint')}</span>}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <AmountBlock
         lines={lines}
         onLines={onLines}
@@ -67,15 +85,15 @@ function CategoryLines({ transaction, lines, onLines, derived, pending }: { tran
   );
 }
 
-/** The lines as the commands take them, or undefined while a line is unfinished or the sum is not what is open. */
-export function categoryBooking(derived: CommandOutput<'receipt.derive_amounts'> | undefined, lines: readonly LineForm[], wanted: number): { accountId: string; taxCodeKey: string; net: number; tax: number }[] | undefined {
+/** The lines as the commands take them (negative for money that comes back), or undefined while a line is unfinished or the sum is not what is open. */
+export function categoryBooking(derived: CommandOutput<'receipt.derive_amounts'> | undefined, lines: readonly LineForm[], wanted: number, back = false): { accountId: string; taxCodeKey: string; net: number; tax: number }[] | undefined {
   if (derived === undefined || derived.sums === null || derived.sums.gross !== wanted) return undefined;
   const result: { accountId: string; taxCodeKey: string; net: number; tax: number }[] = [];
   for (const [index, line] of lines.entries()) {
     const calculated = derived.lines[index];
     if (calculated === undefined || calculated.blank) continue;
     if (!calculated.complete || calculated.net === null || calculated.tax === null || line.accountId === null || line.taxCodeKey === null) return undefined;
-    result.push({ accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: calculated.net, tax: calculated.tax });
+    result.push({ accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: back ? -calculated.net : calculated.net, tax: back && calculated.tax !== 0 ? -calculated.tax : calculated.tax });
   }
   return result.length === 0 ? undefined : result;
 }
@@ -107,6 +125,12 @@ export function BookWithoutDocument({
   const [description, setDescription] = useState('');
   const wanted = Math.abs(transaction.openAmount);
   const [lines, setLines] = useState<readonly LineForm[]>(() => [emptyLine({ amount: i18n.amount(wanted, transaction.currency), mode: 'gross' })]);
+  const [back, setBack] = useState(false);
+  const chooseBack = (next: boolean): void => {
+    setBack(next);
+    // the categories and the tax codes are those of the other side now
+    setLines((current) => current.map((line) => ({ ...line, accountId: null, taxCodeKey: null })));
+  };
   const [target, setTarget] = useState<TransferTarget>('transaction');
   const [otherTransactionId, setOtherTransactionId] = useState<string | undefined>(undefined);
   const [otherAccountId, setOtherAccountId] = useState('');
@@ -131,7 +155,7 @@ export function BookWithoutDocument({
     enabled: open && kind === 'category',
   });
   const calculating = debounced !== deriveText || derived.isFetching;
-  const categoryLines = kind === 'category' && !calculating ? categoryBooking(derived.data, lines, wanted) : undefined;
+  const categoryLines = kind === 'category' && !calculating ? categoryBooking(derived.data, lines, wanted, back) : undefined;
 
   const transferTo = target === 'cash' ? ('cash' as const) : target === 'account' ? (otherAccountId === '' ? undefined : { bankAccountId: otherAccountId }) : otherTransactionId === undefined ? undefined : { transactionId: otherTransactionId };
   const ready = kind === 'private' || (kind === 'tax_office' && taxParts !== undefined) || (kind === 'category' && categoryLines !== undefined) || (kind === 'transfer' && transferTo !== undefined);
@@ -184,7 +208,7 @@ export function BookWithoutDocument({
             </div>
           </fieldset>
 
-          {kind === 'category' && <CategoryLines transaction={transaction} lines={lines} onLines={setLines} derived={derived.data} pending={calculating} />}
+          {kind === 'category' && <CategoryLines transaction={transaction} back={back} onBack={chooseBack} lines={lines} onLines={setLines} derived={derived.data} pending={calculating} />}
 
           {kind === 'tax_office' && <TaxOfficeParts transaction={transaction} onParts={setTaxParts} />}
 

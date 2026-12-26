@@ -34,6 +34,8 @@ export const settleDe = {
   'settle.move.direction': 'Richtung',
   'settle.move.out': 'Geld geht ab (Gebühr, Einbehalt)',
   'settle.move.in': 'Geld kommt dazu',
+  'settle.move.inRefund': 'Eine Ausgabe kommt zurück (Geld kommt dazu)',
+  'settle.move.outRefund': 'Eine Einnahme wird zurückgezahlt (Geld geht ab)',
   'settle.move.category': 'Kategorie',
   'settle.move.category.placeholder': 'Kategorie wählen',
   'settle.move.tax': 'Steuercode',

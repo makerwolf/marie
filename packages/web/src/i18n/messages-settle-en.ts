@@ -34,6 +34,8 @@ export const settleEn: Record<keyof typeof settleDe, string> = {
   'settle.move.direction': 'Direction',
   'settle.move.out': 'Money goes out (fee, amount kept back)',
   'settle.move.in': 'Money comes in',
+  'settle.move.inRefund': 'An expense comes back (money comes in)',
+  'settle.move.outRefund': 'Income is paid back (money goes out)',
   'settle.move.category': 'Category',
   'settle.move.category.placeholder': 'Choose a category',
   'settle.move.tax': 'Tax code',

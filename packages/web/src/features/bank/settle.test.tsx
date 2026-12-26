@@ -213,6 +213,18 @@ describe('the settlement editor on the bank page', () => {
     });
   });
 
+  it('an expense that comes back is a part of its own direction: expense categories, money in', async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    const editor = await openEditor(user);
+    await user.click(within(editor).getByTestId('settle-add-movement'));
+    const part = (await within(editor).findAllByTestId('settle-part'))[0]!;
+    await user.selectOptions(within(part).getByLabelText('Richtung'), 'Eine Ausgabe kommt zurück (Geld kommt dazu)');
+    expect(within(part).getByLabelText('Richtung')).toHaveValue('in-refund');
+    expect(within(within(part).getByLabelText('Kategorie')).queryByRole('option', { name: 'Erlöse' })).toBeNull();
+    expect(within(within(part).getByLabelText('Kategorie')).getByRole('option', { name: 'Bankspesen' })).toBeInTheDocument();
+  });
+
   it('shows the problem of a part at its row and a problem of the whole at the summary', async () => {
     mockApi(
       routes({

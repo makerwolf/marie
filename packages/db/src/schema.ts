@@ -605,7 +605,7 @@ export interface FixedAssetTable {
   /** Set by the insert from the status of the entry. */
   state: 'draft' | 'active' | 'void';
   disposal_date: string | null;
-  disposal_kind: 'sold' | 'scrapped' | 'withdrawn' | null;
+  disposal_kind: 'sold' | 'scrapped' | 'returned' | 'withdrawn' | null;
   disposal_proceeds: number | null;
   disposal_book_value: number | null;
   disposal_depreciation_entry_id: string | null;
