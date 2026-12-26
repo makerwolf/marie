@@ -151,7 +151,7 @@ Terms are in [CONTEXT.md](../../CONTEXT.md), section "Private money".
 
 ## As built (2026-12-07)
 
-Four slices; their limits are in the Backlog of CLAUDE.md.
+Four slices; their limits are in `docs/BACKLOG.md`.
 
 - Slice 1 (import, open years): a revenue voucher (deposit, refund of
   income tax) reaches the mapping only on the built-in accounts or an
