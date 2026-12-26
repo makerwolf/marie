@@ -63,12 +63,21 @@ Vertrag nach. Ohne Lieferung hilft das Erkennen von Umbuchungen
 
 **Bei der Bank** (<https://developers.erstegroup.com>):
 
-1. Registrieren Sie sich und legen Sie mit **Create app** eine Anwendung bei der **Erste Group Bank** an.
-2. Fügen Sie nur die Schnittstellen für Kontoinformationen und die Wallet hinzu, keine für Zahlungen: MARIE löst
-   keine Zahlungen aus.
-3. Erzeugen Sie die Zugangsdaten (**Client-ID**, **Client-Secret**, **API-Key**) und laden Sie das Zertifikat und
-   den privaten Schlüssel herunter (zwei Dateien mit der Endung `.pem`).
-4. Damit können Sie die Testumgebung (Sandbox) verwenden. Für echte Konten brauchen Sie den Vertrag mit der Bank
+1. Registrieren Sie sich und legen Sie mit **Create app** eine Anwendung an. Typ, Plattform und Sprache sind für MARIE
+   ohne Bedeutung.
+2. Öffnen Sie die Anwendung, klicken Sie auf **Connect to a Bank** und wählen Sie **Erste Group** (auch „Erste Group
+   Bank“ genannt), **nicht** „Erste Bank und Sparkassen“. Unter „Erste Bank und Sparkassen“ gibt es nur die
+   PSD2-Schnittstellen für lizenzierte Anbieter; Erste Connect gehört zur Erste Group, auch wenn Ihr Konto bei einer
+   Sparkasse liegt.
+3. Fügen Sie mit **Add APIs** nur **ErsteConnect Account Information** und **ErsteConnect Wallet** hinzu, nicht
+   **ErsteConnect Payment Initiation**: MARIE löst keine Zahlungen aus.
+4. Stellen Sie im Reiter **Scopes** jeden Eintrag auf **Optional**. Schalten Sie unter **Application Settings** OAuth2 ein
+   und tragen Sie als Redirect-URL für Sandbox und Production `http://localhost` ein (MARIE verwendet sie nicht).
+   Speichern Sie.
+5. Klicken Sie im Reiter **Sandbox** auf **Generate Credentials**: Sie bekommen **Client-ID**, **Client-Secret** und
+   **API-Key**. Weiter unten auf der Seite laden Sie das Zertifikat (`public-key-….pem`) und den privaten Schlüssel
+   (`private-key-….pem`) herunter.
+6. Damit können Sie die Testumgebung (Sandbox) verwenden. Für echte Konten brauchen Sie den Vertrag mit der Bank
    und eigene Zugangsdaten samt Zertifikat für den Echtbetrieb.
 
 **In MARIE**: Öffnen Sie **Einstellungen**, **Bankabruf**, Abschnitt **Erste Connect**, wählen Sie Testumgebung oder
