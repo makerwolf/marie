@@ -503,6 +503,7 @@ export const de = {
   'error.domain.series_waits_for_document': 'Der Beleg dieses Zeitraums wartet noch auf seine Datei. Laden Sie sie zuerst im Beleg hoch.',
   'error.domain.no_series_proposal': 'Für diese Bankbewegung gibt es keinen passenden Beleg einer Serie (mehr).',
   'error.domain.transaction_not_private': 'Diese Bewegung gehört zu keiner privaten IBAN aus den Firmendaten. Es wurde nichts gebucht.',
+  'error.domain.transaction_not_transfer': 'Diese Bewegung ist nicht als Umbuchung zwischen eigenen Konten erkannt.',
   'error.domain.duplicate_transaction': 'Eine Bewegung wurde doppelt angegeben.',
   'error.domain.file_not_supported': 'Diese Datei ist kein Kontoauszug, den MARIE lesen kann (erwartet: camt.053 oder CSV).',
   'error.domain.iban_mismatch': 'Der Kontoauszug gehört zu einer anderen IBAN als das gewählte Bankkonto. Es wurde nichts eingelesen.',

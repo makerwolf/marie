@@ -9,6 +9,7 @@ import { RECEIPT_STORE } from '@marie/receipts';
 import { z } from 'zod';
 import { chargesOf } from './charges.js';
 import { forwardSuggestion, loadCandidatePool, receiptIsCredit, receiptToCandidate, requireScopes, reasonOutput, settleProposalDocumentOutput, settleProposalView, settlementProposals, type CandidatePool } from './matching.js';
+import { transferProposalOf } from './transfer-proposals.js';
 import { isStrongForReceipt, rankMovementsForReceipt, type MovementForRanking } from './receipt-suggest-rank.js';
 import { BankError, type BankTransactionRecord } from './repository.js';
 import { deriveState } from './state.js';
@@ -184,10 +185,11 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
             const settlePool = await poolOf();
             for (const movement of named) {
               const result = await settlementProposals(context, movement.record, movement.openAmount, settlePool);
+              const transfer = (await transferProposalOf(context, movement.record)) !== null;
               for (const proposal of result.proposals) {
                 if (proposal.difference !== 0 || !proposal.documents.some((document) => document.kind === 'receipt' && document.id === receipt.id)) continue;
                 const view = settleProposalView(proposal);
-                collective.push({ transaction: viewOfMovement(movement), rule: view.rule, documents: view.documents, sum: view.sum, ambiguous: view.ambiguous, strong: view.strong, reasons: view.reasons });
+                collective.push({ transaction: viewOfMovement(movement), rule: view.rule, documents: view.documents, sum: view.sum, ambiguous: view.ambiguous, strong: view.strong && !transfer, reasons: view.reasons });
               }
             }
             collective.sort((a, b) => Number(b.strong) - Number(a.strong));

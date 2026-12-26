@@ -708,6 +708,10 @@ export class PgBankStatementRepository implements BankStatementRepository {
       .filter((entry) => entry.free * query.sign > 0);
   }
 
+  async lockTransfers(): Promise<void> {
+    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`bank-transfers:${this.#organizationId}`}, 0))`.execute(this.#db);
+  }
+
   async contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>> {
     const rows = (
       await sql<{ contact_id: string }>`

@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { BankTransactionRecord } from './repository.js';
 import { deriveState } from './state.js';
 import { linksOf, repo, startDatesOf } from './transactions.js';
+import { transferBasisOf, transferProposalOf } from './transfer-proposals.js';
 
 const id = z.uuid();
 const isoDate = z.iso.date();
@@ -155,9 +156,11 @@ export async function proposalsOf(context: HandlerContext, options: { bankAccoun
   }
   if (options.include !== undefined) found.set(options.include.id, options.include);
   const open: { transaction: BankTransactionRecord; openAmount: number }[] = [];
+  const basis = await transferBasisOf(context);
   for (const transaction of found.values()) {
     const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
-    if (derived.state === 'open' && derived.openAmount < 0) open.push({ transaction, openAmount: derived.openAmount });
+    // a transfer between own accounts competes for no receipt (ADR-0076)
+    if (derived.state === 'open' && derived.openAmount < 0 && (await transferProposalOf(context, transaction, basis)) === null) open.push({ transaction, openAmount: derived.openAmount });
   }
   const all = assign(candidates, open);
   return options.bankAccountId === undefined ? all : all.filter((item) => item.transaction.bankAccountId === options.bankAccountId);

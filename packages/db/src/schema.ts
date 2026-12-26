@@ -864,6 +864,7 @@ export interface BankMatchTable {
 export interface BankSettingTable {
   organization_id: string;
   auto_book_clear: boolean;
+  auto_book_transfers: boolean;
   updated_at: Derived<Date>;
   updated_by_actor_type: Derived<string>;
   updated_by_actor_id: Derived<string>;

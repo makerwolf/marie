@@ -43,6 +43,7 @@ export type BankErrorCode =
   | 'link_not_found'
   | 'transfer_invalid'
   | 'transaction_not_private'
+  | 'transaction_not_transfer'
   | 'duplicate_transaction'
   | 'duplicate_document'
   | 'settlement_dates_differ'
@@ -413,6 +414,8 @@ export interface BankStatementRepository {
    * entry whose lines carry an invoice. Derived by a query, nothing is stored.
    */
   contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>>;
+  /** Waits until no other transaction of the organization books transfers, and holds the others off until this one ends (ADR-0076). */
+  lockTransfers(): Promise<void>;
 }
 
 export const BANK_STATEMENT_STORE = storeKey<BankStatementRepository>('bank-statement');
