@@ -6,6 +6,15 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- Bank fetch through Erste Connect (ADR-0077), the bank's own API for business
+  accounts at Erste Bank and Sparkassen in Austria, beside YAXI: credentials
+  and client certificate per organization under "Einstellungen, Bankabruf",
+  for the sandbox or production. The bank does not send the person back, so
+  its page opens in a new tab and MARIE waits. Built from the bank's
+  documentation, not yet used with the bank. Commands
+  `bank_erste_connect.get`, `bank_erste_connect.set`,
+  `bank_erste_connect.remove`; `bank_connection.search_banks` and
+  `bank_connection.start` name the provider. Migration 0125.
 - Transfers between your own bank accounts are recognised by the IBAN of the
   other side (ADR-0076), also to a savings account without statements. The
   bank list names the other account, one click books the transfer or links the

@@ -49,7 +49,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 | Seite | Inhalt |
 |---|---|
 | [Bank](bank.md) | Bankkonten, Auszüge einlesen, Umsätze zuordnen, Verrechnungen |
-| [Bankabruf](bankabruf.md) | Umsätze über YAXI von der Bank holen |
+| [Bankabruf](bankabruf.md) | Umsätze über YAXI oder Erste Connect von der Bank holen |
 | [Journal und Kontenplan](journal.md) | Buchungen, Kategorien, Storno statt Ändern, Geschäftsjahre |
 | [Umsatzsteuer](umsatzsteuer.md) | Voranmeldung (U 30), Meldungen, Sperre, Korrektur, Datei für FinanzOnline |
 | [Steuerkonto](steuerkonto.md) | Zahlungen an das und vom Finanzamt |

@@ -360,6 +360,11 @@ Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
   ([ADR-0032](adr/0032-optional-fetch-of-bank-transactions-through-yaxi.md),
   [notes](spikes/0040-yaxi-notes.md)). In use with a real account since
   December 2026
+- The same fetch through Erste Connect, the bank's own API for business
+  accounts at Erste Bank and Sparkassen, beside YAXI
+  ([ADR-0077](adr/0077-erste-connect-as-a-second-bank-fetch.md),
+  [notes](spikes/0047-erste-connect-notes.md)). Never used with the bank yet,
+  not even its sandbox
 
 Open:
 - The account information of the tax account from FinanzOnline (field

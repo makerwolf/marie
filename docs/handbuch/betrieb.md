@@ -298,7 +298,7 @@ steht (zum Beispiel `MARIE_FX_FETCH`), gilt nur bei einem Start ohne Docker.
 | `MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES` | `1` erlaubt SMTP-Ziele in privaten Netzen | aus |
 | `MARIE_MAIL_CAPTURE_DIR` | nur für Tests: Mails als `.eml` in diesen Ordner schreiben statt senden. Nie in der Produktion setzen | nicht gesetzt |
 
-Die Schlüssel für YAXI trägt eine Person im Programm ein, nicht hier (siehe [bankabruf.md](bankabruf.md)).
+Die Zugangsdaten für YAXI und Erste Connect trägt eine Person im Programm ein, nicht hier (siehe [bankabruf.md](bankabruf.md)).
 Die Belegerkennung (Auslesen durch ein lokales Modell oder einen externen Dienst) richtet die Inhaberin oder der Inhaber im Programm ein, unter
 **Einstellungen, Belegerkennung** ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)). Die früheren Variablen
 `MARIE_EXTRACTION`, `MARIE_OLLAMA_MODEL` und `MARIE_OLLAMA_URL` werden nicht mehr gelesen; der Start sagt es einmal,
