@@ -44,6 +44,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       'estimate.preview': ['estimates:read', 'read'],
       'estimate.issue': ['estimates:issue', 'irreversible'],
       'estimate.mark': ['estimates:write', 'draft'],
+      'estimate.set_note': ['estimates:write', 'draft'],
       'estimate.convert': ['invoices:write', 'draft'],
       'estimate.duplicate': ['estimates:write', 'draft'],
       'estimate.import_issued': ['import:write', 'irreversible'],
