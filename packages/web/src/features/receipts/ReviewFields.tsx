@@ -15,6 +15,7 @@ import { AmountBlock, privateShareAfterCategoryOf } from './AmountBlock';
 import { historyAgreementOf, lineMarksOf, marksOf, type FieldName, type LineMark, type LineState, type MarkName, type Marks } from './extractionModel';
 import { FieldMark, fieldInfo } from './FieldMark';
 import styles from './Review.module.css';
+import { keepNote } from '../notes/noteCache';
 import { KINDS_BY_DIRECTION, frozenReason, type ReceiptDetail } from './receiptModel';
 import {
   checksByField,
@@ -358,7 +359,7 @@ export function ReviewFields({
       setSaved(true);
       void client.invalidateQueries({ queryKey: ['command', 'receipt.line_proposals'] });
       void client.invalidateQueries({ queryKey: ['command', 'bank_transaction.suggest_for_receipt'] });
-      client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
+      keepNote(client, 'receipt.get', receipt.id, updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
     },
     onError: (error) => {
@@ -389,7 +390,7 @@ export function ReviewFields({
     },
     onSuccess: (updated, andBook) => {
       remember('receipt', receipt.id, updated.autoBooked);
-      client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
+      keepNote(client, 'receipt.get', receipt.id, updated);
       if (andBook !== false && (updated.autoBooked?.booked.length ?? 0) === 0) onBook(andBook === 'form' ? { autoDraft: false } : undefined);
     },
     onError: () => void reload(),
@@ -641,7 +642,7 @@ function DirectionBlock({ receipt, canChange, dirty }: { receipt: ReceiptDetail;
   const change = useMutation({
     mutationFn: () => callCommand('receipt.update', { id: receipt.id, direction: target }),
     onSuccess: async (updated) => {
-      client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
+      keepNote(client, 'receipt.get', receipt.id, updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
       setOpen(false);
     },
@@ -690,7 +691,7 @@ function RejectDialog({ open, onClose, receiptId }: { open: boolean; onClose: ()
   const mutation = useMutation({
     mutationFn: () => callCommand('receipt.reject', { id: receiptId, reason: reason.trim() }),
     onSuccess: async (updated) => {
-      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      keepNote(client, 'receipt.get', receiptId, updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
       onClose();
     },

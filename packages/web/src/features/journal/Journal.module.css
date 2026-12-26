@@ -130,6 +130,17 @@
   margin: 0;
 }
 
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.notes:empty {
+  display: none;
+}
+
 .paymentFacts {
   margin: 0;
 }

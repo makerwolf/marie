@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
+import { RecordNote, type NoteApi } from '../notes/RecordNote';
 import { PageHeader } from '../../ui/PageHeader';
 import { AssignSeries } from './AssignSeries';
 import { BookDialog } from './BookDialog';
@@ -23,6 +24,7 @@ import { SeveralDocumentsNotice } from './SeveralDocumentsNotice';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, hasBookingDraft, tabOfReceipt, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
+import { keepNote } from '../notes/noteCache';
 import { SeriesNote } from './SeriesParts';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
 import { EntryLockNote } from '../journal/lock';
@@ -96,6 +98,12 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const api = useRef<ReviewApi | undefined>(undefined);
+  // The note saves by itself; the page only asks about it on leaving, in its one dialog.
+  const noteDirty = useRef(false);
+  const noteApi = useRef<NoteApi | null>(null);
+  const onNoteDirty = useCallback((value: boolean) => {
+    noteDirty.current = value;
+  }, []);
   const [pane, setPane] = useState<'document' | 'fields'>('fields');
   const [bookOpen, setBookOpen] = useState(false);
   // What the booking refused about a field of the form (the private share of a line, ADR-0051), by the code of the refusal: shown in words at that field.
@@ -108,7 +116,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
   const rulesCanRead = firstMime === 'application/pdf' || (isPicture && recognition.data?.textRecognition === true);
 
   // Only leaving the page asks: a change of the address on the same page (`?paid=` taken away) keeps the form.
-  const blocker = useBlocker({ shouldBlockFn: ({ current, next: target }) => dirtyRef.current && current.pathname !== target.pathname, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
+  const blocker = useBlocker({ shouldBlockFn: ({ current, next: target }) => (dirtyRef.current || noteDirty.current) && current.pathname !== target.pathname, enableBeforeUnload: () => dirtyRef.current || noteDirty.current, withResolver: true });
 
   // The form is made from the receipt once. A run that arrives later (a job ended) puts new values into the receipt: the form is made
   // again, unless the person has typed meanwhile (their text is not dropped; the marks then stay away from the fields they changed).
@@ -176,7 +184,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
   const reopen = useMutation({
     mutationFn: () => callCommand('receipt.reopen', { id: receiptId }),
     onSuccess: async (updated) => {
-      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      keepNote(client, 'receipt.get', receiptId, updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
     },
   });
@@ -340,6 +348,7 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
           )}
           <UnreadPagesNote receipt={data} canWrite={canWrite} rulesCanRead={rulesCanRead} unsaved={dirty} />
           <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} unsaved={dirty} rulesCanRead={rulesCanRead} againElsewhere={showsUnreadPages(data)} />
+          <RecordNote kind="receipt" id={data.id} note={data.note ?? null} noteVersion={data.noteVersion ?? 0} guard={false} onDirtyChange={onNoteDirty} apiRef={noteApi} />
           <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} paidFromAddress={paid} onPaidTaken={paidTaken} />
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>
@@ -356,7 +365,11 @@ export function ReviewPage({ receiptId, paid }: { receiptId: string; paid?: numb
               type="button"
               className="btn btn-primary"
               onClick={async () => {
-                if (await api.current?.save()) blocker.proceed?.();
+                // Read both before saving: a save clears its own flag.
+                const [form, note] = [dirtyRef.current, noteDirty.current];
+                const noteSaved = !note || (await noteApi.current?.save()) === true;
+                const formSaved = !form || (await api.current?.save()) === true;
+                if (noteSaved && formSaved) blocker.proceed?.();
                 else blocker.reset?.();
               }}
             >

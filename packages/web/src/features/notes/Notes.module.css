@@ -1,0 +1,21 @@
+/* The note of a person (ADR-0075): plain text with its line breaks. */
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A name and its mark on one line: a long name is cut, the mark stays. */
+.named {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-2);
+  color: var(--accent);
+  vertical-align: middle;
+}

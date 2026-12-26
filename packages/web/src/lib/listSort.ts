@@ -43,9 +43,10 @@ export function listSort<K extends string>({ keys, ascendingFirst, defaultKey }:
 
 /**
  * For `placeholderData` of a list whose query key ends with the sort: while only the sort changes, the rows of before stay (and with them the
- * clicked button and the focus); any other change shows "loading".
+ * clicked button and the focus); any other change shows "loading". `changing` counts the last parts of the key that keep the rows (a search text
+ * before the sort).
  */
-export function keepWhileSorting(queryKey: readonly unknown[]) {
+export function keepWhileSorting(queryKey: readonly unknown[], changing = 1) {
   return <T>(previous: T | undefined, previousQuery: { readonly queryKey: readonly unknown[] } | undefined): T | undefined =>
-    previousQuery !== undefined && hashKey(previousQuery.queryKey.slice(0, -1)) === hashKey(queryKey.slice(0, -1)) ? previous : undefined;
+    previousQuery !== undefined && hashKey(previousQuery.queryKey.slice(0, -changing)) === hashKey(queryKey.slice(0, -changing)) ? previous : undefined;
 }

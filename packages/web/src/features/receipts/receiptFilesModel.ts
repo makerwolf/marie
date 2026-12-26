@@ -4,6 +4,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query';
 import type { CommandOutput } from '../../api/client';
+import { keepNote } from '../notes/noteCache';
 import type { ReceiptDetail } from './receiptModel';
 import { frozenReason } from './receiptModel';
 
@@ -98,8 +99,9 @@ export function detachReason(receipt: Pick<ReceiptDetail, 'files' | 'extraction'
 }
 
 /** What follows a change of the files: the receipt itself, the lists and the overview ask again; another receipt that was involved too. */
-export async function refreshAfterFiles(client: QueryClient, receiptId: string, updated?: CommandOutput<'receipt.get'>, alsoReceiptIds: readonly string[] = []): Promise<void> {
-  if (updated !== undefined) client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+export async function refreshAfterFiles(client: QueryClient, receiptId: string, updated?: Omit<CommandOutput<'receipt.get'>, 'note' | 'noteVersion'>, alsoReceiptIds: readonly string[] = []): Promise<void> {
+  // With another receipt involved, its note may have come along: read it again.
+  if (updated !== undefined) keepNote(client, 'receipt.get', receiptId, updated, { noteChanged: alsoReceiptIds.length > 0 });
   const keys = [
     ['command', 'receipt.list'],
     ['command', 'overview.get'],

@@ -78,7 +78,7 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
   const sendFiles = useMutation({
     mutationFn: async () => {
       const done: string[] = [];
-      let last: CommandOutput<'receipt.get'> | undefined;
+      let last: Parameters<typeof refreshAfterFiles>[2];
       for (const [index, file] of picked.entries()) {
         setProgress({ current: index + 1, total: picked.length });
         try {

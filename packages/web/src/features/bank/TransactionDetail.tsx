@@ -25,6 +25,8 @@ import { StrongMatch } from './StrongMatch';
 import { StrongSettlement } from './StrongSettlement';
 import { SettleSection, type SettleResult } from './SettleEditor';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
+import { keepNote, keepTransactionNote } from '../notes/noteCache';
+import { RecordNote } from '../notes/RecordNote';
 import styles from './Bank.module.css';
 
 /** The draft an entry is while it is not posted: its lines as the receipts show a booking preview, and the two ways on. */
@@ -288,8 +290,8 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
 
   const onCreated = async (result: MatchResult | BookResult | SettleResult, linked = false, refusal?: unknown): Promise<void> => {
     // The draft is known now: show it, and put the keyboard on "Buchen".
-    client.setQueryData(['command', 'bank_transaction.get', { id: transactionId }], { transaction: result.transaction });
-    client.setQueryData(['command', 'journal.get', { id: result.entry.id }], result.entry);
+    keepTransactionNote(client, transactionId, result.transaction);
+    keepNote(client, 'journal.get', result.entry.id, result.entry);
     setJustCreated({ entryId: result.entry.id, warnings: result.warnings, linked: linked ? { status: result.entry.status, sequenceNo: result.entry.sequenceNo ?? null } : undefined, ...(refusal !== undefined && { refusal }) });
     await refresh();
   };
@@ -299,7 +301,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
       await onCreated(outcome.made, false, outcome.refusal);
       return;
     }
-    client.setQueryData(['command', 'journal.get', { id: outcome.posted.id }], outcome.posted);
+    keepNote(client, 'journal.get', outcome.posted.id, outcome.posted);
     // The lists first: the answer of the booking still says "draft", the refreshed one is the posted state.
     await refresh();
     setJustCreated({ entryId: outcome.posted.id, warnings: outcome.made.warnings, linked: undefined, posted: { sequenceNo: outcome.posted.sequenceNo ?? null } });
@@ -390,6 +392,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
             {account !== undefined && <Fact label={t('bankTx.account')}>{account.name}</Fact>}
           </dl>
         </details>
+        <RecordNote kind="bank_transaction" id={transaction.id} note={transaction.note ?? null} noteVersion={transaction.noteVersion ?? 0} headingLevel="h3" />
         <BatchDetails transaction={transaction} />
       </section>
     </Fragment>,

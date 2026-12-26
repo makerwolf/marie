@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import type { SeriesDetail } from './seriesModel';
+import { keepNote } from '../notes/noteCache';
 
 type Period = SeriesDetail['periods'][number];
 
@@ -52,7 +53,7 @@ export function AssignSeries({ receiptId }: { receiptId: string }) {
   const assign = useMutation({
     mutationFn: () => callCommand('receipt_series.assign_receipt', { seriesId, period, receiptId }),
     onSuccess: async (result) => {
-      client.setQueryData(['command', 'receipt.get', { id: receiptId }], result.receipt);
+      keepNote(client, 'receipt.get', receiptId, result.receipt);
       for (const name of ['receipt_series.get', 'receipt_series.list', 'receipt_series.hints', 'overview.get', 'receipt.list']) await client.invalidateQueries({ queryKey: ['command', name] });
       close();
     },

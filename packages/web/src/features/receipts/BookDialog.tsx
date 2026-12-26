@@ -27,8 +27,10 @@ import { BOOKING_TEXT_MAX, bookingTextToSend, defaultBookingText } from './bookT
 import { differenceAllowed } from './paymentDifferenceModel';
 import { privateShareFieldOf } from './reviewForm';
 import type { ReceiptDetail } from './receiptModel';
+import { keepNote } from '../notes/noteCache';
 
 type Entry = CommandOutput<'journal.get'>;
+type EntryFacts = Omit<Entry, 'note' | 'noteVersion'>;
 type Warning = CommandOutput<'receipt.book'>['warnings'][number];
 
 /**
@@ -217,7 +219,7 @@ export function BookDialog({
   // The bank's charges of the chosen movement, when the person books them with the receipt.
   const charges = selected.kind === 'movement' ? chargesToSend(selected.movement, receipt, foreign, paymentData.charges, choice.withCharges) : undefined;
   const book = useMutation({
-    mutationFn: async (): Promise<{ entry: Entry; warnings: readonly Warning[] }> => {
+    mutationFn: async (): Promise<{ entry: EntryFacts; warnings: readonly Warning[] }> => {
       if (selected.kind === 'movement') {
         const result = await callCommand('bank_transaction.match', {
           id: selected.movement.id,
@@ -263,7 +265,7 @@ export function BookDialog({
       }
       if (own) selfMadeId.current = result.entry.id;
       setSelfMade(own);
-      setEntry(result.entry);
+      setEntry(keepNote(client, 'journal.get', result.entry.id, result.entry));
       setWarnings(result.warnings);
       setStep('preview');
       await refresh();
@@ -275,7 +277,7 @@ export function BookDialog({
     onSuccess: async (posted, { andNext }) => {
       selfMadeId.current = undefined;
       setSelfMade(false);
-      setEntry(posted);
+      setEntry(keepNote(client, 'journal.get', posted.id, posted));
       setStep('done');
       if (andNext) {
         onNext({ id: posted.id, sequenceNo: posted.sequenceNo ?? null });

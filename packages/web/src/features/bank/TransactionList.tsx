@@ -9,6 +9,7 @@ import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
 import { FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
 import { MarkOf, useOpenInquiryExtra, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
+import { NamedWithNote } from '../notes/NoteMark';
 import { useDebounced } from '../receipts/useDebounced';
 import { AutoBookNote, AutomaticMark, useAutomaticExtra } from './AutoBook';
 import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
@@ -274,7 +275,7 @@ export function TransactionList({
                   >
                     <span className={styles['txDate']}>{date(transaction.bookingDate)}</span>
                     <span className={styles['txMain']}>
-                      <strong>{name ?? t('bankTx.noCounterparty')}</strong>
+                      <NamedWithNote name={name ?? t('bankTx.noCounterparty')} text={transaction.note?.text} />
                       <MarkOf marks={marks} id={transaction.id} />
                       <span className={`muted ${styles['txText']}`} data-testid="tx-row-text">
                         {transaction.remittance ?? ''}
