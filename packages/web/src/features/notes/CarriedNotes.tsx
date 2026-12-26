@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
+import { RecordBlock } from '../../ui/RecordBlock';
 import styles from './Notes.module.css';
 
 /** A note of a receipt or invoice that a booking carries. */
@@ -49,10 +50,7 @@ export function CarriedNotes({ notes }: { notes: readonly CarriedNote[] }) {
     const title = receipt ? (of > 1 && name ? t('note.receiptOf', { name }) : t('note.receipt')) : of > 1 && name ? t('note.invoiceOf', { name }) : t('note.invoice');
     const link = receipt ? t(canWriteReceipts ? 'note.receipt.change' : 'note.receipt.open') : t(canWriteInvoices ? 'note.invoice.change' : 'note.invoice.open');
     return (
-      <section key={id} className="stack-sm" aria-labelledby={`${titleId}-${id}`} data-testid={receipt ? 'receipt-note' : 'invoice-note'}>
-        <h2 id={`${titleId}-${id}`} className="h3" tabIndex={-1} data-note-heading>
-          {title}
-        </h2>
+      <RecordBlock key={id} icon="note" title={title} titleId={`${titleId}-${id}`} noteHeading testId={receipt ? 'receipt-note' : 'invoice-note'}>
         <p className={styles['text']}>{text}</p>
         <p>
           {receipt ? (
@@ -69,7 +67,7 @@ export function CarriedNotes({ notes }: { notes: readonly CarriedNote[] }) {
             </Link>
           )}
         </p>
-      </section>
+      </RecordBlock>
     );
   });
 }

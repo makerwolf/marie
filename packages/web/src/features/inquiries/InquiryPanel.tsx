@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
+import { RecordBlock } from '../../ui/RecordBlock';
 import { AskDialog, NoAdvisorNote, type AskSubject } from './AskDialog';
 import { InquiryRow } from './InquiryRow';
 import styles from './Inquiries.module.css';
@@ -32,17 +33,20 @@ function Panel({ subject }: { subject: AskSubject }) {
   const rows = list.data?.inquiries ?? [];
 
   return (
-    <section className="stack-sm" aria-labelledby={titleId} data-testid="inquiry-panel">
-      <div className="cluster-between">
-        <h2 id={titleId} className="h3">
-          {t('inq.panel.title')}
-        </h2>
-        {canWrite && !noAdvisor && (
+    <RecordBlock
+      icon="inquiry"
+      title={t('inq.panel.title')}
+      titleId={titleId}
+      testId="inquiry-panel"
+      action={
+        canWrite &&
+        !noAdvisor && (
           <button type="button" className="btn btn-sm" onClick={() => { setSent(false); setAsking(true); }} data-testid="inquiry-ask">
             {t(`inq.panel.ask.${side}`)}
           </button>
-        )}
-      </div>
+        )
+      }
+    >
       {sent && (
         <Alert kind="ok">
           <span>{t('inq.ask.sent')}</span>
@@ -56,15 +60,16 @@ function Panel({ subject }: { subject: AskSubject }) {
           {t('common.loading')}
         </p>
       ) : rows.length === 0 ? (
-        <p className="muted">{t('inq.panel.none')}</p>
+        // Without a tax advisor the sentence above says it all.
+        !noAdvisor && <p className="muted">{t('inq.panel.none')}</p>
       ) : (
-        <ul className={styles['list']} aria-label={t('inq.panel.list')}>
+        <ul className={`${styles['list']} ${styles['inBlock']}`} aria-label={t('inq.panel.list')}>
           {rows.map((inquiry) => (
             <InquiryRow key={inquiry.id} inquiry={inquiry} />
           ))}
         </ul>
       )}
       <AskDialog open={asking} onClose={() => setAsking(false)} subject={subject} onSent={() => setSent(true)} />
-    </section>
+    </RecordBlock>
   );
 }
