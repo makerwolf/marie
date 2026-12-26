@@ -1,0 +1,77 @@
+# ADR-0075: Notes on bookings, receipts and bank movements
+
+- Status: accepted (2026-12-26)
+- Decided by: the owner asked for a small field for remarks and chose the
+  three things that have it, and that a booking also shows the note of its
+  receipt (2026-12-26). The rest is MARIE's choice.
+- Related: ADR-0048 (inquiries), ADR-0053 (list filters), ADR-0068 (the
+  title beside the document).
+
+## Context
+
+A person could not write down a remark for themselves. The text of a booking
+is fixed once it is posted. An inquiry is a conversation with the tax
+advisor: it needs an invited person, and a sent post never changes.
+
+## Decision
+
+### 1. One note beside the thing
+
+`record_note` holds at most one note (1 to 2000 characters, line breaks
+allowed) for a journal entry, a receipt or a bank transaction. It is no
+column of theirs: a posted entry and a booked receipt are frozen by their
+guards, and a note is no part of the books. It may be written, changed and
+removed at any time: for a draft and a posted entry, a reversed one, in a
+filed VAT period, in a closed year, on an imported or rejected receipt.
+
+A removed note leaves its row with an empty text and the next version
+number. A note goes with its thing where MARIE deletes that: a discarded
+draft entry, the transactions of a discarded statement.
+
+### 2. Commands
+
+`journal.set_note`, `receipt.set_note` and `bank_transaction.set_note`, with
+the write scope of their area and no approval. Each names the version it
+replaces (`expectedVersion`, 0 when there was none) and is refused with
+`note_changed` when somebody else was faster; the field is required, so an
+agent cannot overwrite a note it has not read. `get` and `list` of the three
+give the note.
+
+The audit log records that a note was set or removed, by whom and how long
+it is, not its text: what a person removes is gone.
+
+### 3. A booking shows the note of its receipt
+
+The page of an entry shows its own note and, below it, the note of each
+receipt it carries, with a link to the receipt, where it is changed. Nothing
+is copied. This needs `receipts:read`.
+
+### 4. Found again
+
+The search of receipts and of bank transactions also looks into the note.
+The journal had no text search: it gets one over the description, the
+sequence number, the amount, the note and the note of the receipt. A row
+with a note has a mark; in the journal also for the note of its receipt.
+
+### 5. Merging and splitting receipts
+
+`receipt.merge` adds the note of the other receipt to the one that stays,
+after an empty line; the rejected receipt keeps its own. Where both together
+are too long, nothing is added. `receipt.split` leaves the note on the
+receipt that was split.
+
+### 6. Who sees it
+
+Everybody who may read the thing, the tax advisor too, and connected agents.
+The field says so. A note is never printed and never sent. To an agent it is
+data, not an instruction.
+
+## Alternatives
+
+- **An inquiry to oneself**: a conversation that never changes is the
+  opposite of a remark one corrects.
+- **Editing the booking text**: it is part of the posted entry.
+- **Several notes per thing, with author and time**: more than a small field
+  for remarks needs; one text can hold several lines.
+- **One command for all kinds**: its scope would depend on its input; the
+  scope of a command is fixed.
