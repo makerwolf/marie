@@ -9,7 +9,7 @@ import type { KeyBackTarget } from './connectionModel';
 
 /**
  * "Connect to the bank" for one bank account with an IBAN (ADR-0033, sections 3 and 4): the state of the connection, or the
- * button that opens the connect dialog of ADR-0032; without the key of the YAXI account it says so and leads to the page
+ * button that opens the connect dialog of ADR-0032; where no provider is set up it says so and leads to the page
  * "Bankabruf", which leads back to `back`. Connecting stays optional; nothing here calls the bank by itself.
  */
 export function BankConnectEntry({ account, back }: { account: BankAccount; back: KeyBackTarget }) {

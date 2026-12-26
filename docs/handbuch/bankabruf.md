@@ -34,10 +34,12 @@ sieht Ihre Anmeldedaten nie.
 
 ## Schlüssel von YAXI eintragen
 
+Die Seite **Bankabruf** hat zwei Abschnitte, **YAXI** und **Erste Connect**.
+
 1. Legen Sie bei YAXI ein Konto an und erzeugen Sie dort einen Schlüssel. Beschränken Sie ihn im Portal von YAXI
    auf die Dienste Accounts, Balances und Transactions; MARIE verwendet keine anderen. Bis zu 1 000 Aufrufe im
    Monat sind bei YAXI kostenlos.
-2. Öffnen Sie **Bankabruf einrichten**. Die Seite sagt unter **Dem stimmen Sie damit zu**, was das bedeutet,
+2. Öffnen Sie **Bankabruf einrichten**. Der Abschnitt **YAXI** sagt unter **Dem stimmen Sie damit zu**, was das bedeutet,
    unter anderem, dass YAXI keine Datenschutzerklärung für Bankdaten und keinen Auftragsverarbeitungsvertrag
    anbietet.
 3. Tragen Sie **Schlüssel-ID** und **Geheimnis (Secret)** ein (der Text aus dem Portal von YAXI, Base64) und
@@ -47,8 +49,8 @@ sieht Ihre Anmeldedaten nie.
    **Geheimnis gespeichert**, die Schlüssel-ID und das Datum **Eingetragen am**.
 
 **Schlüssel ersetzen** tauscht ihn aus. **Schlüssel entfernen** löscht das Geheimnis (nicht wiederherstellbar);
-die Verbindungen zu den Banken bleiben bestehen, aber der Abruf, auch der zeitgesteuerte, pausiert, bis wieder
-ein Schlüssel eingetragen ist (auf der Bankseite steht **Der Abruf ist pausiert**). Ändern dürfen den Schlüssel
+die Verbindungen zu den Banken bleiben bestehen, aber der Abruf der YAXI-Verbindungen, auch der zeitgesteuerte,
+pausiert, bis wieder ein Schlüssel eingetragen ist (auf der Bankseite steht **Der Abruf ist pausiert**). Ändern dürfen den Schlüssel
 nur Personen mit Zugriff auf die Einstellungen. Eine Installation für Entwickler kann statt der echten die
 Integrationsumgebung von YAXI mit Demo-Banken ansprechen; die Seite weist dann darauf hin.
 
@@ -70,9 +72,13 @@ Vertrag nach. Ohne Lieferung hilft das Erkennen von Umbuchungen
    und eigene Zugangsdaten samt Zertifikat für den Echtbetrieb.
 
 **In MARIE**: Öffnen Sie **Einstellungen**, **Bankabruf**, Abschnitt **Erste Connect**, wählen Sie Testumgebung oder
-Echtbetrieb und tragen Sie die Angaben ein. Beim Speichern prüft MARIE das Zertifikat und meldet sich einmal bei der
+Echtbetrieb und tragen Sie **Client-ID**, **Client-Secret** und **API-Key** ein. Für **Zertifikat** und **Privater
+Schlüssel** wählen Sie jeweils die Datei (`.pem`, `.crt`, `.key`) oder fügen den Text in das Feld darunter ein; MARIE
+zeigt nur den Dateinamen oder **Text eingefügt**, nie den Inhalt. Klicken Sie auf **Zugangsdaten speichern**. Beim Speichern prüft MARIE das Zertifikat und meldet sich einmal bei der
 Bank an; klappt das nicht, wird nichts gespeichert und die Seite sagt, woran es liegt. Alles Geheime wird
-verschlüsselt gespeichert und nie wieder angezeigt.
+verschlüsselt gespeichert und nie wieder angezeigt. Die Seite zeigt danach Umgebung, Client-ID, **Zertifikat gültig
+bis** und **Eingetragen am**. Mit **Zugangsdaten ersetzen** tragen Sie alles neu ein (Umgebung und Client-ID sind
+vorausgefüllt, die Geheimnisse nicht), mit **Zugangsdaten entfernen** löschen Sie sie.
 
 Das Zertifikat gilt ein Jahr. Ab 30 Tagen vor dem Ende warnt die Seite; tragen Sie dann die Zugangsdaten mit dem
 neuen Zertifikat noch einmal ein. Mit derselben Client-ID bleiben die Verbindungen erhalten. Wenn Sie die Zugangsdaten
@@ -101,9 +107,12 @@ Seite das und verweist auf die Bankkonten.
    meldet **Bank verbunden** mit dem Beginn des Abrufs, oder **Die Verbindung ist nicht zustande gekommen** mit der
    Meldung der Bank. Verlangt die Bank noch eine Bestätigung, steht **Zur Bank**.
 
-**Bei Erste Connect** führt die Bank Sie nicht zu MARIE zurück. Ihre Seite öffnet sich deshalb in einem neuen Tab, und
-MARIE wartet im alten. Wenn die Bank den Erfolg meldet, schließen Sie ihren Tab; MARIE erkennt die Verbindung von
-selbst. Ein weiteres Konto, das Sie bei derselben Anmeldung schon freigegeben haben, wird ohne die Bank verbunden.
+**Bei Erste Connect** führt die Bank Sie nicht zu MARIE zurück. Nach **Weiter zur Bank** steht deshalb der Link **Zur Bank
+(neuer Tab)** da (beim Erneuern unter dem Knopf **Verbindung erneuern**). Er öffnet die Bank in einem neuen Tab, und
+MARIE wartet im alten: **Melden Sie sich im neuen Tab bei der Bank an. MARIE wartet hier.** Wenn die Bank den Erfolg
+meldet, schließen Sie ihren Tab; MARIE fragt sofort nach, sobald Sie zurück sind, und wartet höchstens 15 Minuten.
+Danach steht **Die Zeit ist abgelaufen**: Verbinden oder erneuern Sie auf der Seite **Bank** noch einmal. Hat die Bank
+den Zugriff schon bestätigt, gelingt das meist ohne neue Anmeldung. Ein weiteres Konto, das Sie bei derselben Anmeldung schon freigegeben haben, wird ohne die Bank verbunden.
 Die Bank lässt höchstens zehn neue Konten in 30 Tagen zu.
 
 Eine begonnene Verbindung lebt 15 Minuten im Speicher des Servers und gehört der Person, die sie begonnen hat; ein

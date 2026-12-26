@@ -7,7 +7,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { useRefreshBank } from './bankQueries';
 import { ConnectedNote, FailureNotice, RenewedNote } from './BankConnection';
-import { RETURN_POLL_LIMIT_MS, type BankConnectionInfo, type ConnectFailure } from './connectionModel';
+import { RETURN_POLL_LIMIT_MS, WAIT_POLL_LIMIT_MS, type BankConnectionInfo, type ConnectFailure } from './connectionModel';
 
 type FlowState =
   | { readonly kind: 'waiting' }
@@ -21,8 +21,11 @@ type FlowState =
  * Finishes a connection after the bank sent the person back: asks the server (`bank_connection.continue`) and, while the
  * bank is still answering, again after the time the server names, for three minutes at most. Never two calls at once
  * (a re-render or React's strict mode must not start a second one), and nothing more once the page is left.
+ *
+ * `wait`: the person does not come back from the bank, they confirm there in another tab (ADR-0077, section 3). Then the
+ * limit is the life of the flow, and the page asks at once when the person looks at this tab again.
  */
-function useFinishConnection(bankAccountId: string): FlowState {
+function useFinishConnection(bankAccountId: string, wait: boolean): FlowState {
   const refresh = useRefreshBank();
   const [state, setState] = useState<FlowState>({ kind: 'waiting' });
   const mounted = useRef(false);
@@ -34,6 +37,7 @@ function useFinishConnection(bankAccountId: string): FlowState {
   const attempt = useCallback(async (): Promise<void> => {
     if (inFlight.current || finished.current) return;
     inFlight.current = true;
+    clearTimeout(timer.current);
     startedAt.current ??= Date.now();
     const first = startedAt.current;
     let next: FlowState | undefined;
@@ -42,7 +46,7 @@ function useFinishConnection(bankAccountId: string): FlowState {
       const step = await callCommand('bank_connection.continue', { bankAccountId });
       if (step.status === 'waiting') {
         retryMs = Math.max(1, step.retryAfterSeconds ?? 2) * 1000;
-        next = Date.now() - first + retryMs > RETURN_POLL_LIMIT_MS ? { kind: 'timeout' } : undefined;
+        next = Date.now() - first + retryMs > (wait ? WAIT_POLL_LIMIT_MS : RETURN_POLL_LIMIT_MS) ? { kind: 'timeout' } : undefined;
       } else if (step.status === 'redirect' && step.redirectUrl !== null)
         next = isSafeRedirect(step.redirectUrl) ? { kind: 'redirect', url: step.redirectUrl } : { kind: 'failed', failure: { reason: 'provider_error', message: null } };
       else if (step.status === 'connected' && step.connection !== null) next = { kind: 'connected', connection: step.connection, renewed: step.renewed };
@@ -59,7 +63,7 @@ function useFinishConnection(bankAccountId: string): FlowState {
     finished.current = true;
     setState(next);
     if (next.kind === 'connected') await refresh();
-  }, [bankAccountId, refresh]);
+  }, [bankAccountId, refresh, wait]);
 
   useEffect(() => {
     mounted.current = true;
@@ -70,12 +74,25 @@ function useFinishConnection(bankAccountId: string): FlowState {
     };
   }, [attempt]);
 
+  useEffect(() => {
+    if (!wait) return;
+    const look = (): void => {
+      if (document.visibilityState !== 'hidden') void attempt();
+    };
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [wait, attempt]);
+
   return state;
 }
 
-function ReturnBody({ bankAccountId }: { bankAccountId: string }) {
+function ReturnBody({ bankAccountId, wait }: { bankAccountId: string; wait: boolean }) {
   const { t } = useI18n();
-  const state = useFinishConnection(bankAccountId);
+  const state = useFinishConnection(bankAccountId, wait);
   const back = (
     <p>
       <Link to="/bank" search={{ account: bankAccountId }} data-testid="return-back">
@@ -89,8 +106,8 @@ function ReturnBody({ bankAccountId }: { bankAccountId: string }) {
       <div role="status" aria-live="polite" className="stack-sm">
         {state.kind === 'waiting' && (
           <>
-            <p data-testid="return-waiting">{t('bankReturn.waiting')}</p>
-            <p className="hint">{t('bankReturn.waiting.hint')}</p>
+            <p data-testid="return-waiting">{t(wait ? 'bankReturn.wait' : 'bankReturn.waiting')}</p>
+            <p className="hint">{t(wait ? 'bankReturn.wait.hint' : 'bankReturn.waiting.hint')}</p>
           </>
         )}
         {state.kind === 'connected' && (
@@ -119,8 +136,8 @@ function ReturnBody({ bankAccountId }: { bankAccountId: string }) {
         </div>
       )}
       {state.kind === 'timeout' && (
-        <Alert kind="warn" title={t('bankReturn.timeout.title')}>
-          <span data-testid="return-timeout">{t('bankReturn.timeout.body')}</span>
+        <Alert kind="warn" title={t(wait ? 'bankReturn.wait.timeout.title' : 'bankReturn.timeout.title')}>
+          <span data-testid="return-timeout">{t(wait ? 'bankReturn.wait.timeout.body' : 'bankReturn.timeout.body')}</span>
         </Alert>
       )}
       {state.kind === 'error' && <ErrorNotice error={state.error} />}
@@ -129,8 +146,8 @@ function ReturnBody({ bankAccountId }: { bankAccountId: string }) {
   );
 }
 
-/** The page the bank sends the person back to (`/bank/connection/return?account=…`). */
-export function BankConnectionReturn({ bankAccountId }: { bankAccountId: string | undefined }) {
+/** The page the bank sends the person back to (`/bank/connection/return?account=…`), or waits on for them (`&wait=true`). */
+export function BankConnectionReturn({ bankAccountId, wait = false }: { bankAccountId: string | undefined; wait?: boolean }) {
   const { t } = useI18n();
   return (
     <>
@@ -145,7 +162,7 @@ export function BankConnectionReturn({ bankAccountId }: { bankAccountId: string 
           </p>
         </div>
       ) : (
-        <ReturnBody key={bankAccountId} bankAccountId={bankAccountId} />
+        <ReturnBody key={bankAccountId} bankAccountId={bankAccountId} wait={wait} />
       )}
     </>
   );

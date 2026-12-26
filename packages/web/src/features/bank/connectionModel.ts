@@ -10,11 +10,31 @@ export type ConnectFailure = NonNullable<ConnectStepResult['failure']>;
 export type FetchResult = CommandOutput<'bank_connection.fetch'>;
 export type FetchFailureReason = NonNullable<FetchResult['failure']>['reason'];
 export type BankListing = CommandOutput<'bank_connection.search_banks'>['banks'][number];
+export type BankProvider = BankListing['provider'];
+export type ErsteConnectState = CommandOutput<'bank_erste_connect.get'>;
+
+/** Names of companies, the same in every language. */
+export const PROVIDER_NAMES: Record<BankProvider, string> = { yaxi: 'YAXI', erste_connect: 'Erste Connect' };
+
+/** From this many days before the certificate of Erste Connect ends the page says so (ADR-0077). */
+export const CERTIFICATE_WARNING_DAYS = 30;
+
+export function certificateState(certificateUntil: string, today: string): ConsentState {
+  const days = daysBetweenIso(today, certificateUntil);
+  if (days < 0) return { kind: 'over' };
+  return days <= CERTIFICATE_WARNING_DAYS ? { kind: 'soon', days } : { kind: 'ok' };
+}
+
+/** A certificate or a private key is at most this long (the limit of the server). */
+export const PEM_MAX_CHARACTERS = 20_000;
+export const PEM_KINDS = { certificate: /-----BEGIN [A-Z0-9 ]*CERTIFICATE-----/u, privateKey: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/u } as const;
 
 /** From this many days before the consent ends the page says so (ADR-0032, section 5). */
 export const CONSENT_WARNING_DAYS = 14;
 /** The return page asks the server this long at most (milliseconds). */
 export const RETURN_POLL_LIMIT_MS = 3 * 60_000;
+/** As long as a started flow lives on the server: the limit where the bank does not send the person back (ADR-0077, section 3). */
+export const WAIT_POLL_LIMIT_MS = 15 * 60_000;
 export const MIN_SEARCH_CHARACTERS = 2;
 
 /** Today as a local calendar day (`YYYY-MM-DD`). */
