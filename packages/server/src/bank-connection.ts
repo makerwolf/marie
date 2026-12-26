@@ -5,10 +5,10 @@
  * `external-calls.ts` and a deadline). `@marie/bank` holds the commands and knows none of this.
  */
 import { createHash } from 'node:crypto';
-import { PROVIDER_DEADLINE_MS, type BankConnection, type BankConnectionCommandOptions, type BankConnectionSealer, type BankFetchKey, type BankFetchKeySealer, type ExternalCallRunner } from '@marie/bank';
+import { PROVIDER_DEADLINE_MS, type BankConnection, type BankConnectionCommandOptions, type BankConnectionSealer, type BankFetchKey, type BankFetchKeySealer, type ErsteConnectOptions, type ErsteConnectSealer, type ExternalCallRunner } from '@marie/bank';
 import { createYaxiConnection } from '@marie/bank-yaxi';
 import { externalCalls, type ExternalCallGate } from './external-calls.js';
-import { bankConnectionAad, bankFetchKeyAad, extractionTokenAad } from './web/keys.js';
+import { bankConnectionAad, bankFetchKeyAad, ersteConnectAad, extractionTokenAad } from './web/keys.js';
 import type { ExtractionTokenSealer } from '@marie/receipts';
 import type { BankFetchSetting } from './web/config.js';
 import type { SecretBox } from './web/secret-box.js';
@@ -26,6 +26,23 @@ export class SecretBoxBankFetchKeySealer implements BankFetchKeySealer {
 
   open(sealed: Uint8Array, organizationId: string): string {
     return this.#secrets.open(sealed, bankFetchKeyAad(organizationId)).toString('utf8');
+  }
+}
+
+/** Seals the credentials of Erste Connect (ADR-0077) with the key of the server; the organization is the associated data. */
+export class SecretBoxErsteConnectSealer implements ErsteConnectSealer {
+  readonly #secrets: SecretBox;
+
+  constructor(secrets: SecretBox) {
+    this.#secrets = secrets;
+  }
+
+  seal(secret: string, organizationId: string): Uint8Array {
+    return this.#secrets.seal(Buffer.from(secret, 'utf8'), ersteConnectAad(organizationId));
+  }
+
+  open(sealed: Uint8Array, organizationId: string): string {
+    return this.#secrets.open(sealed, ersteConnectAad(organizationId)).toString('utf8');
   }
 }
 
@@ -73,6 +90,8 @@ export interface BankFetchSetup {
   /** An adapter that is not kept, for checking a key before it is saved. */
   readonly checkConnectionFor?: (key: BankFetchKey) => BankConnection;
   readonly environment: 'production' | 'integration';
+  /** Erste Connect (ADR-0077): the check and the factory of the adapter (the environment comes with the credentials). Absent: the provider is off. */
+  readonly ersteConnect?: Pick<ErsteConnectOptions, 'check' | 'connectionFor'>;
 }
 
 /** Adapters kept at most (one per organization that has a key); only a key that was saved gets a slot. */
@@ -117,6 +136,7 @@ export function bankConnectionOptions(setup: BankFetchSetup, secrets: SecretBox,
     sealer: new SecretBoxBankConnectionSealer(secrets),
     external: gatedProviderCalls(gate),
     origin,
+    ...(setup.ersteConnect !== undefined && { ersteConnect: { ...setup.ersteConnect, sealer: new SecretBoxErsteConnectSealer(secrets) } }),
   };
 }
 

@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 323 Befehle in 53 Gruppen.
+Stand: 326 Befehle in 54 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -33,6 +33,7 @@ Stand: 323 Befehle in 53 Gruppen.
 | [`audit.*`](audit.md) | 1 | [Journal und Kontenplan](../journal.md) |
 | [`bank_account.*`](bank_account.md) | 3 | [Bank](../bank.md) |
 | [`bank_connection.*`](bank_connection.md) | 7 | [Bankabruf](../bankabruf.md) |
+| [`bank_erste_connect.*`](bank_erste_connect.md) | 3 | [Bankabruf](../bankabruf.md) |
 | [`bank_fetch_key.*`](bank_fetch_key.md) | 3 | [Bankabruf](../bankabruf.md) |
 | [`bank_settings.*`](bank_settings.md) | 2 | – |
 | [`bank_statement.*`](bank_statement.md) | 5 | [Bank](../bank.md) |
@@ -91,8 +92,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `bank:read` | 18 | ja | ja | ja | ja |
 | `bank:write` | 18 | ja | ja | – | ja |
 | `bank_connections:write` | 6 | ja | ja | – | – |
-| `bank_fetch_key:read` | 1 | ja | – | – | – |
-| `bank_fetch_key:write` | 2 | ja | – | – | – |
+| `bank_fetch_key:read` | 2 | ja | – | – | – |
+| `bank_fetch_key:write` | 4 | ja | – | – | – |
 | `contacts:read` | 5 | ja | ja | ja | ja |
 | `contacts:write` | 8 | ja | ja | – | ja |
 | `documents:send` | 1 | ja | ja | – | – |
@@ -170,6 +171,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_connection.renew`](bank_connection.md#bank_connectionrenew) | `bank_connections:write` | `irreversible` |
 | [`bank_connection.search_banks`](bank_connection.md#bank_connectionsearch_banks) | `bank_connections:write` | `read` |
 | [`bank_connection.start`](bank_connection.md#bank_connectionstart) | `bank_connections:write` | `draft` |
+| [`bank_erste_connect.get`](bank_erste_connect.md#bank_erste_connectget) | `bank_fetch_key:read` | `read` |
+| [`bank_erste_connect.remove`](bank_erste_connect.md#bank_erste_connectremove) | `bank_fetch_key:write` | `irreversible` |
+| [`bank_erste_connect.set`](bank_erste_connect.md#bank_erste_connectset) | `bank_fetch_key:write` | `irreversible` |
 | [`bank_fetch_key.get`](bank_fetch_key.md#bank_fetch_keyget) | `bank_fetch_key:read` | `read` |
 | [`bank_fetch_key.remove`](bank_fetch_key.md#bank_fetch_keyremove) | `bank_fetch_key:write` | `irreversible` |
 | [`bank_fetch_key.set`](bank_fetch_key.md#bank_fetch_keyset) | `bank_fetch_key:write` | `irreversible` |

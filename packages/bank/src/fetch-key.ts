@@ -6,6 +6,8 @@
 import { storeKey, type HandlerContext } from '@marie/core';
 import type { BankConnectionCommandOptions } from './commands-connection.js';
 import type { BankConnection } from './connection.js';
+import type { BankProvider } from './connection-repository.js';
+import { BANK_ERSTE_CONNECT_STORE, openStoredErsteConnect } from './erste-connect-repository.js';
 import { BankError, type ActorRef } from './repository.js';
 
 export interface BankFetchKeyRecord {
@@ -72,17 +74,40 @@ export class InMemoryBankFetchKeyRepository implements BankFetchKeyRepository {
   }
 }
 
-/** The options with the provider of this organization's key. */
-export type ResolvedBankFetch = BankConnectionCommandOptions & { readonly connection: BankConnection };
+/** The options with the provider of one organization, and which one it is. */
+export type ResolvedBankFetch = Omit<BankConnectionCommandOptions, 'provider'> & { readonly provider: BankProvider; readonly connection: BankConnection };
 
 export const BANK_FETCH_OFF_MESSAGE =
   'The automatic fetch of bank transactions is not set up for this organization. A person enters the key of the YAXI account under settings (bank fetch); until then import statement files instead.';
 
+const NOTHING_SET_UP_MESSAGE =
+  'The automatic fetch of bank transactions is not set up for this organization. A person enters the key of a YAXI account or the credentials of Erste Connect under settings (bank fetch); until then import statement files instead.';
+
+export const ERSTE_CONNECT_OFF_MESSAGE =
+  'Erste Connect is not set up for this organization. A person enters its credentials under settings (bank fetch); until then import statement files instead.';
+
+/** The providers the organization of this command has set up (entered a key or credentials for, in an installation that offers them). */
+export async function bankFetchProviders(options: BankConnectionCommandOptions | undefined, context: HandlerContext): Promise<BankProvider[]> {
+  if (options === undefined) return [];
+  const providers: BankProvider[] = [];
+  if ((await context.tx.tryGet?.(BANK_FETCH_KEY_STORE)?.current()) !== undefined) providers.push('yaxi');
+  if (options.ersteConnect !== undefined && (await context.tx.tryGet?.(BANK_ERSTE_CONNECT_STORE)?.current()) !== undefined) providers.push('erste_connect');
+  return providers;
+}
+
+/** Like `bankFetchProviders`, but none at all is `bank_fetch_off`. */
+export async function requireBankFetchProviders(options: BankConnectionCommandOptions | undefined, context: HandlerContext): Promise<[BankProvider, ...BankProvider[]]> {
+  const [first, ...rest] = await bankFetchProviders(options, context);
+  if (first === undefined) throw new BankError('bank_fetch_off', options?.ersteConnect === undefined ? BANK_FETCH_OFF_MESSAGE : NOTHING_SET_UP_MESSAGE);
+  return [first, ...rest];
+}
+
 /**
- * The provider of the organization of this command: no options (no fetch in this installation) or no key of the organization is `bank_fetch_off`.
- * Resolved inside the handler, per organization; the secret is opened here and handed to the factory only.
+ * One provider of the organization of this command: no options (no fetch in this installation) or nothing entered for it is `bank_fetch_off`.
+ * Resolved inside the handler, per organization; the secrets are opened here and handed to the factory only.
  */
-export async function resolveBankFetch(options: BankConnectionCommandOptions | undefined, context: HandlerContext): Promise<ResolvedBankFetch> {
+export async function resolveBankFetch(options: BankConnectionCommandOptions | undefined, context: HandlerContext, provider: BankProvider): Promise<ResolvedBankFetch> {
+  if (provider === 'erste_connect') return resolveErsteConnect(options, context);
   if (options === undefined) throw new BankError('bank_fetch_off', BANK_FETCH_OFF_MESSAGE);
   const key = await context.tx.tryGet?.(BANK_FETCH_KEY_STORE)?.current();
   if (key === undefined) throw new BankError('bank_fetch_off', BANK_FETCH_OFF_MESSAGE);
@@ -93,5 +118,16 @@ export async function resolveBankFetch(options: BankConnectionCommandOptions | u
     // The key was sealed with another MARIE_SECRET_KEY: the person enters it again. Nothing of it is named.
     throw new BankError('bank_fetch_off', 'The stored key of the YAXI account cannot be opened any more (the secret key of the server changed). Enter the key again under settings (bank fetch).');
   }
-  return { ...options, connection: options.connectionFor({ keyId: key.keyId, secret, organizationId: context.organizationId }) };
+  return { ...options, provider, connection: options.connectionFor({ keyId: key.keyId, secret, organizationId: context.organizationId }) };
+}
+
+async function resolveErsteConnect(options: BankConnectionCommandOptions | undefined, context: HandlerContext): Promise<ResolvedBankFetch> {
+  const erste = options?.ersteConnect;
+  const record = erste === undefined ? undefined : await context.tx.tryGet?.(BANK_ERSTE_CONNECT_STORE)?.current();
+  if (options === undefined || erste === undefined || record === undefined) throw new BankError('bank_fetch_off', ERSTE_CONNECT_OFF_MESSAGE);
+  const stored = openStoredErsteConnect(erste.sealer, record.secretSealed, context.organizationId);
+  if (stored === undefined) {
+    throw new BankError('bank_fetch_off', 'The stored credentials of Erste Connect cannot be opened any more (the secret key of the server changed). Enter them again under settings (bank fetch).');
+  }
+  return { ...options, provider: 'erste_connect', connection: erste.connectionFor(stored, context.organizationId) };
 }

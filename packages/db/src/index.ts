@@ -10,6 +10,7 @@ export * from './backup-key-store.js';
 export * from './update-setting-store.js';
 export * from './bank-account-repository.js';
 export * from './bank-connection-repository.js';
+export * from './bank-erste-connect-repository.js';
 export * from './bank-fetch-key-repository.js';
 export * from './organization-setup-repository.js';
 export * from './bank-statement-repository.js';

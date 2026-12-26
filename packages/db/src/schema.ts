@@ -734,6 +734,17 @@ export interface BankFetchKeyTable {
   set_by_actor_id: Derived<string>;
 }
 
+export interface BankErsteConnectTable {
+  organization_id: string;
+  environment: 'sandbox' | 'production';
+  client_id: string;
+  certificate_until: string;
+  secret_sealed: Buffer;
+  set_at: Derived<Date>;
+  set_by_actor_type: Derived<string>;
+  set_by_actor_id: Derived<string>;
+}
+
 export interface ExtractionSettingTable {
   organization_id: string;
   state: 'off' | 'ollama' | 'openai_compatible';
@@ -771,7 +782,7 @@ export interface BankConnectionTable {
   id: Generated<string>;
   organization_id: string;
   bank_account_id: string;
-  provider: 'yaxi';
+  provider: 'yaxi' | 'erste_connect';
   provider_bank_id: string;
   bank_name: string;
   iban: string;
@@ -1502,6 +1513,7 @@ export interface Database {
   bank_account: BankAccountTable;
   bank_connection: BankConnectionTable;
   bank_fetch_key: BankFetchKeyTable;
+  bank_erste_connect: BankErsteConnectTable;
   organization_setup: OrganizationSetupTable;
   extraction_setting: ExtractionSettingTable;
   extraction_token: ExtractionTokenTable;

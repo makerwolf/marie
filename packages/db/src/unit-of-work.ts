@@ -12,10 +12,11 @@ import { PgHandoverReader } from './handover-repository.js';
 import { PgInquiryRepository } from './inquiry-repository.js';
 import { PgMemberRepository } from './member-repository.js';
 import { PgAuditLog } from './audit-log.js';
-import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, BANK_SETTING_STORE, BANK_STATEMENT_STORE, SAVEPOINTS, type Savepoints } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_ERSTE_CONNECT_STORE, BANK_FETCH_KEY_STORE, BANK_SETTING_STORE, BANK_STATEMENT_STORE, SAVEPOINTS, type Savepoints } from '@marie/bank';
 import { PgBankAccountRepository } from './bank-account-repository.js';
 import { PgBankConnectionRepository } from './bank-connection-repository.js';
 import { PgBankFetchKeyRepository } from './bank-fetch-key-repository.js';
+import { PgErsteConnectRepository } from './bank-erste-connect-repository.js';
 import { PgExtractionSettingRepository } from './extraction-setting-repository.js';
 import { PgExtractionTokenRepository } from './extraction-token-repository.js';
 import { PgOrganizationSetupRepository } from './organization-setup-repository.js';
@@ -118,6 +119,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [BANK_STATEMENT_STORE, new PgBankStatementRepository(trx, context.organizationId)],
           [BANK_CONNECTION_STORE, new PgBankConnectionRepository(trx, context.organizationId)],
           [BANK_FETCH_KEY_STORE, new PgBankFetchKeyRepository(trx, context.organizationId)],
+          [BANK_ERSTE_CONNECT_STORE, new PgErsteConnectRepository(trx, context.organizationId)],
           [BANK_SETTING_STORE, new PgBankSettingRepository(trx, context.organizationId)],
           [ORGANIZATION_STORE, new PgOrganizationRepository(trx, context.organizationId)],
           [EXTRACTION_SETTING_STORE, new PgExtractionSettingRepository(trx, context.organizationId)],

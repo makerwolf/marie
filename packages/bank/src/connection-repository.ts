@@ -9,7 +9,7 @@ import { BankError, type ActorRef } from './repository.js';
 /** active: fetches run; needs_person: the consent ended or the bank asks again; ended: a person ended it (final). */
 export type BankConnectionStatus = 'active' | 'needs_person' | 'ended';
 
-export type BankProvider = 'yaxi';
+export type BankProvider = 'yaxi' | 'erste_connect';
 
 export interface BankConnectionRecord {
   readonly id: string;
