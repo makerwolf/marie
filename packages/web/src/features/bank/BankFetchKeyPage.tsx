@@ -10,6 +10,7 @@ import { PasswordField, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { useRefreshBank } from './bankQueries';
+import { ErsteConnectSection } from './ErsteConnectSection';
 import type { KeyBackTarget } from './connectionModel';
 import styles from './Bank.module.css';
 
@@ -38,7 +39,7 @@ function KeyForm({ replacing, onDone, onCancel }: { replacing: boolean; onDone: 
   };
   return (
     <form className="stack" onSubmit={submit} noValidate data-testid="bank-key-form">
-      <h3 className="h3">{replacing ? t('bankKey.form.title.replace') : t('bankKey.form.title.new')}</h3>
+      <h4 className="h3">{replacing ? t('bankKey.form.title.replace') : t('bankKey.form.title.new')}</h4>
       <TextField label={t('bankKey.form.keyId')} value={keyId} onChange={(event) => setKeyId(event.target.value)} error={showMissing && keyId.trim() === '' ? t('form.required') : undefined} required autoComplete="off" spellCheck={false} name="bank-key-id" />
       <PasswordField
         label={t('bankKey.form.secret')}
@@ -101,9 +102,9 @@ function About() {
   const { t } = useI18n();
   return (
     <section className="card stack-sm" aria-labelledby="bank-key-about">
-      <h2 id="bank-key-about" className="h3">
+      <h3 id="bank-key-about" className="h3">
         {t('bankKey.about.title')}
-      </h2>
+      </h3>
       <ul className="stack-sm">
         <li>{t('bankKey.about.passes')}</li>
         <li>{t('bankKey.about.account')}</li>
@@ -122,9 +123,9 @@ function KeyCard({ state, canWrite }: { state: KeyState; canWrite: boolean }) {
   const [saved, setSaved] = useState(false);
   return (
     <section className="card stack" aria-labelledby="bank-key-status" data-testid="bank-key-card">
-      <h2 id="bank-key-status" className="h3">
+      <h3 id="bank-key-status" className="h3">
         {t('bankKey.status.title')}
-      </h2>
+      </h3>
       {state.configured ? (
         <>
           <dl className={styles['facts']}data-testid="bank-key-facts">
@@ -176,7 +177,10 @@ function KeyCard({ state, canWrite }: { state: KeyState; canWrite: boolean }) {
   );
 }
 
-/** "Bankabruf": the key of the organization's own YAXI account (ADR-0032, section 1). People only; the secret is never shown. */
+/**
+ * "Bankabruf": the two ways to fetch from the bank, one or both (ADR-0077): the key of the organization's own YAXI account
+ * (ADR-0032, section 1) and its credentials of Erste Connect. People only; no secret is ever shown.
+ */
 export function BankFetchKeyPage({ back }: { back?: KeyBackTarget | undefined }) {
   const { t } = useI18n();
   const canWrite = useCan('bank_fetch_key:write');
@@ -208,17 +212,21 @@ export function BankFetchKeyPage({ back }: { back?: KeyBackTarget | undefined })
           {t('common.loading')}
         </p>
       )}
-      {state.data !== undefined && (
-        <div className="stack-lg">
-          {state.data.environment === 'integration' && (
-            <Alert kind="warn" live={false}>
-              <span data-testid="bank-key-integration">{t('bankKey.env.integration')}</span>
-            </Alert>
-          )}
-          <About />
-          <KeyCard state={state.data} canWrite={canWrite} />
-        </div>
-      )}
+      <div className="stack-lg">
+        {state.data !== undefined && (
+          <section className="stack" aria-labelledby="bank-yaxi" data-testid="bank-yaxi-section">
+            <h2 id="bank-yaxi">YAXI</h2>
+            {state.data.environment === 'integration' && (
+              <Alert kind="warn" live={false}>
+                <span data-testid="bank-key-integration">{t('bankKey.env.integration')}</span>
+              </Alert>
+            )}
+            <About />
+            <KeyCard state={state.data} canWrite={canWrite} />
+          </section>
+        )}
+        <ErsteConnectSection canWrite={canWrite} />
+      </div>
     </>
   );
 }

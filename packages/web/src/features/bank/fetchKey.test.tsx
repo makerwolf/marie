@@ -13,7 +13,7 @@ const NONE = { configured: false, provider: null, keyId: null, setAt: null, envi
 const SET = { configured: true, provider: 'yaxi', keyId: 'key-123', setAt: '2026-12-05T08:00:00.000Z', environment: 'production' };
 
 const routes = (state: Record<string, unknown>, extra: Record<string, Handler> = {}, scopes = SCOPES) =>
-  signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes })), 'POST /api/commands/bank_fetch_key.get': () => ok(state), ...extra });
+  signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes })), 'POST /api/commands/bank_fetch_key.get': () => ok(state), 'POST /api/commands/bank_erste_connect.get': () => ok({ available: false, configured: false, environment: null, clientId: null, certificateUntil: null, setAt: null }), ...extra });
 
 describe('the bank fetch key page', () => {
   it('is linked from the settings only with bank_fetch_key:read', async () => {

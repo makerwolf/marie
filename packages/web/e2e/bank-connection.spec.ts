@@ -7,7 +7,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import type { WebServerOptions } from '@marie/server';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { expect, expectAccessible, expectNoForeignRequests, openApp, saveScreenshot, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -65,7 +65,11 @@ const fakeBank: ReturnType<NonNullable<WebServerOptions['bankFetch']>['connectio
 };
 
 test.beforeAll(async ({ browser }: { browser: Browser }) => {
-  harness = await startHarness({ bankFetch: { connectionFor: () => fakeBank, environment: 'integration' } });
+  const ersteConnect = {
+    check: async () => ({ kind: 'ok' as const, wallet: { walletId: 'e2e-wallet', walletSecret: 'e2e-wallet-secret' }, certificateUntil: daysAgo(-20) }),
+    connectionFor: () => fakeBank,
+  };
+  harness = await startHarness({ bankFetch: { connectionFor: () => fakeBank, environment: 'integration', ersteConnect } });
   owner = await bootstrapOwner(harness);
   ({ context, page, requests } = await openApp(browser, harness));
   await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
@@ -245,4 +249,38 @@ test('end: the last day, the confirmation, a quiet line and "Bank verbinden" aga
   await dialog.getByTestId('end-confirm').click();
   await expect(page.getByTestId('connection-ended')).toContainText('Verbindung beendet, Abruf bis');
   await expect(page.getByRole('button', { name: 'Bank verbinden' })).toBeVisible();
+});
+
+test('Erste Connect: the form of the second provider, filled from files and pasted text, keeps no secret on the page', async () => {
+  await page.goto('/settings/bank-fetch');
+  const form = page.getByTestId('erste-form');
+  await expect(form).toBeVisible();
+  await expectAccessible(page, 'bank fetch page with the form of Erste Connect');
+  await saveScreenshot(page, 'de-AT-light', 'bank-fetch-erste-form');
+
+  await form.getByRole('radio', { name: 'Testumgebung' }).check();
+  await form.getByLabel('Client-ID').fill('e2e-client');
+  await form.locator('input[name="erste-client-secret"]').fill('e2e-client-secret');
+  await form.locator('input[name="erste-api-key"]').fill('e2e-api-key');
+  const certificate = '-----BEGIN CERTIFICATE-----\nZTJlLWNlcnQ\n-----END CERTIFICATE-----\n';
+  await form.getByLabel(/^Zertifikat: Datei/u).setInputFiles({ name: 'client.pem', mimeType: 'application/x-pem-file', buffer: Buffer.from(certificate) });
+  await form.getByLabel(/^Privater Schlüssel: oder den Text/u).fill('-----BEGIN PRIVATE KEY-----\nZTJlLXByaXZhdGU\n-----END PRIVATE KEY-----\n');
+  await expect(form.getByText('Datei „client.pem“ gewählt.')).toBeVisible();
+  await expect(form.getByTestId('erste-privateKey-taken')).toHaveText('Text eingefügt.');
+  expect(await page.content()).not.toContain('ZTJlLXByaXZhdGU');
+  await expectAccessible(page, 'filled form of Erste Connect');
+  await saveScreenshot(page, 'de-AT-light', 'bank-fetch-erste-filled');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expectAccessible(page, 'filled form of Erste Connect on a phone');
+  await saveScreenshot(page, 'de-AT-light', 'bank-fetch-erste-filled-phone');
+
+  await form.getByTestId('erste-save').click();
+  await expect(page.getByTestId('erste-facts')).toContainText('e2e-client');
+  await expect(page.getByTestId('erste-certificate-soon')).toBeVisible();
+  await expect(page.getByTestId('erste-form')).toHaveCount(0);
+  expect(await page.content()).not.toContain('e2e-client-secret');
+  await saveScreenshot(page, 'de-AT-light', 'bank-fetch-erste-saved-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expectAccessible(page, 'bank fetch page with both providers');
+  await saveScreenshot(page, 'de-AT-light', 'bank-fetch-erste-saved');
 });

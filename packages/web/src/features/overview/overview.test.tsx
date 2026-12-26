@@ -242,7 +242,7 @@ describe('the set-up list', () => {
     expect(item('import').getByRole('link', { name: 'Import öffnen' })).toHaveAttribute('href', '/settings/import');
     expect(item('bankAccount').getByRole('link', { name: 'Bankkonto anlegen' })).toHaveAttribute('href', '/settings/bank-accounts');
     expect(within(list).getByText('Bankabruf (freiwillig)')).toBeInTheDocument();
-    expect(item('bankFetch').getByRole('link', { name: 'Schlüssel hinterlegen' })).toHaveAttribute('href', '/settings/bank-fetch');
+    expect(item('bankFetch').getByRole('link', { name: 'Bankabruf einrichten' })).toHaveAttribute('href', '/settings/bank-fetch');
     expect(item('mail').getByRole('link', { name: 'E-Mail einrichten' })).toHaveAttribute('href', '/settings/mail');
   });
 
@@ -250,7 +250,7 @@ describe('the set-up list', () => {
     mockApi(withSetup(SETUP({}, { bankFetchKey: true })));
     const view = renderApp('/');
     const item = within(await screen.findByTestId('setup-item-bankFetch'));
-    expect(item.getByText('Schlüssel hinterlegt, noch keine Verbindung')).toBeInTheDocument();
+    expect(item.getByText('Anbieter eingerichtet, noch keine Verbindung')).toBeInTheDocument();
     expect(item.getByRole('link', { name: 'Bank verbinden' })).toHaveAttribute('href', '/settings/bank-accounts');
     view.unmount();
     mockApi(withSetup(SETUP({}, { bankFetchKey: true, bankConnections: 1 })));

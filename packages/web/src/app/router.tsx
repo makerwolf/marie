@@ -420,10 +420,14 @@ const bankAccountsRoute =createRoute({ getParentRoute: () => appRoute, path: 'se
 const bankConnectionReturnRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'bank/connection/return',
-  validateSearch: (search: Record<string, unknown>): { account?: string } => (typeof search['account'] === 'string' && search['account'] !== '' ? { account: search['account'] } : {}),
+  // `wait`: the bank does not send the person back (ADR-0077, section 3).
+  validateSearch: (search: Record<string, unknown>): { account?: string; wait?: boolean } => ({
+    ...(typeof search['account'] === 'string' && search['account'] !== '' && { account: search['account'] }),
+    ...(search['wait'] === true && { wait: true }),
+  }),
   component: function BankConnectionReturnRoute() {
-    const { account } = bankConnectionReturnRoute.useSearch();
-    return <BankConnectionReturn bankAccountId={account} />;
+    const { account, wait } = bankConnectionReturnRoute.useSearch();
+    return <BankConnectionReturn bankAccountId={account} wait={wait === true} />;
   },
 });
 const ImportPage = lazyRouteComponent(() => import('../features/import/ImportPage'), 'ImportPage');

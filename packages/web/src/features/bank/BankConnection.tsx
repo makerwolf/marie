@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -12,7 +12,7 @@ import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import type { BankAccount } from './bankModel';
 import { useRefreshBank } from './bankQueries';
-import { consentState, failureKey, fetchFromTooFarBack, FETCH_HISTORY_DAYS, MIN_SEARCH_CHARACTERS, OWN_MESSAGE_REASONS, proposeFetchFrom, todayIso, fetchParts, type BankConnectionInfo, type BankListing, type ConnectFailure, type FetchResult } from './connectionModel';
+import { consentState, failureKey, fetchFromTooFarBack, FETCH_HISTORY_DAYS, MIN_SEARCH_CHARACTERS, OWN_MESSAGE_REASONS, proposeFetchFrom, todayIso, fetchParts, PROVIDER_NAMES, type BankConnectionInfo, type BankListing, type BankProvider, type ConnectFailure, type FetchResult } from './connectionModel';
 import styles from './Bank.module.css';
 
 /** What went wrong in a step of connecting: MARIE's sentence, and the bank's own words below it where there are some. */
@@ -28,6 +28,41 @@ export function FailureNotice({ failure }: { failure: { reason: Parameters<typeo
         </small>
       )}
     </Alert>
+  );
+}
+
+/**
+ * The bank of a flow that does not lead back (ADR-0077, section 3): a real link that opens it in a new tab, while this tab
+ * goes to the return page, which waits. The address stays in this link: it goes neither into MARIE's address nor into storage.
+ */
+function NewTabBank({ url, accountId, focus = false }: { url: string; accountId: string; focus?: boolean }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const link = useRef<HTMLAnchorElement>(null);
+  const noteId = useId();
+  useEffect(() => {
+    if (focus) link.current?.focus();
+  }, [focus]);
+  return (
+    <div className="stack-sm" data-testid="bank-new-tab">
+      <p id={noteId} role="status">
+        {t('bankConn.newTab.note')}
+      </p>
+      <div className="cluster">
+        <a
+          ref={link}
+          className="btn btn-primary"
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-describedby={noteId}
+          onClick={() => void navigate({ to: '/bank/connection/return', search: { account: accountId, wait: true } })}
+          data-testid="bank-new-tab-link"
+        >
+          {t('bankConn.newTab.button')}
+        </a>
+      </div>
+    </div>
   );
 }
 
@@ -51,6 +86,9 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
   const [showMissing, setShowMissing] = useState(false);
   const [failure, setFailure] = useState<ConnectFailure | undefined>(undefined);
   const [done, setDone] = useState<BankConnectionInfo | undefined>(undefined);
+  const [bankPage, setBankPage] = useState<string | undefined>(undefined);
+  const list = useQuery(commandQuery('bank_connection.list', {}, 10_000));
+  const providers: readonly BankProvider[] = list.data?.providers ?? [];
   const from = parseDateText(fromText);
   const legend = useId();
 
@@ -59,15 +97,16 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
     onSuccess: () => setChosen(undefined),
   });
   const start = useMutation({
-    mutationFn: (input: { bank: BankListing; fetchedFrom: string }) => callCommand('bank_connection.start', { bankAccountId: account.id, bankId: input.bank.id, fetchedFrom: input.fetchedFrom }),
+    mutationFn: (input: { bank: BankListing; fetchedFrom: string }) => callCommand('bank_connection.start', { bankAccountId: account.id, provider: input.bank.provider, bankId: input.bank.id, fetchedFrom: input.fetchedFrom }),
     onSuccess: async (step) => {
       if (step.status === 'redirect' && step.redirectUrl !== null) {
-        if (isSafeRedirect(step.redirectUrl)) hardNavigation.go(step.redirectUrl);
-        else setFailure({ reason: 'provider_error', message: null });
+        if (!isSafeRedirect(step.redirectUrl)) setFailure({ reason: 'provider_error', message: null });
+        else if (step.personReturns) hardNavigation.go(step.redirectUrl);
+        else setBankPage(step.redirectUrl);
         return;
       }
       if (step.status === 'waiting') {
-        await navigate({ to: '/bank/connection/return', search: { account: account.id } });
+        await navigate({ to: '/bank/connection/return', search: { account: account.id, ...(!step.personReturns && { wait: true }) } });
         return;
       }
       if (step.status === 'connected' && step.connection !== null) {
@@ -107,11 +146,26 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
     );
   }
 
+  if (bankPage !== undefined) {
+    return (
+      <div className="stack" data-testid="connect-new-tab">
+        <h2 id={titleId}>{t('bankConn.connect.title', { name: account.name })}</h2>
+        <NewTabBank url={bankPage} accountId={account.id} focus />
+        <div className="cluster">
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const banks = search.data?.banks ?? [];
+  const provider = chosen?.provider ?? (providers.length === 1 ? providers[0] : undefined);
   return (
     <div className="stack" data-testid="connect-dialog">
       <h2 id={titleId}>{t('bankConn.connect.title', { name: account.name })}</h2>
-      <p>{t('bankConn.privacy')}</p>
+      <p data-testid="bank-privacy">{t(`bankConn.privacy.${provider ?? 'both'}`)}</p>
       <form className="stack" onSubmit={runSearch} noValidate>
         <TextField
           label={t('bankConn.search')}
@@ -130,7 +184,7 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
       </form>
       <div role="status" aria-live="polite" className="stack-sm">
         {search.isPending && <p className="muted">{t('bankConn.search.searching')}</p>}
-        {search.data !== undefined && search.data.failure === null && <p className={banks.length === 0 ? undefined : 'muted'}>{banks.length === 0 ? t('bankConn.search.none') : t('bankConn.search.count', { count: banks.length })}</p>}
+        {search.data !== undefined && (search.data.failure === null || banks.length > 0) && <p className={banks.length === 0 ? undefined : 'muted'}>{banks.length === 0 ? t('bankConn.search.none') : t('bankConn.search.count', { count: banks.length })}</p>}
       </div>
       {search.error !== null && <ErrorNotice error={search.error} />}
       {search.data?.failure != null && <FailureNotice failure={search.data.failure} />}
@@ -139,14 +193,15 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
           <legend id={legend}>{t('bankConn.results')}</legend>
           <ul className={styles['bankResults']} aria-labelledby={legend} data-testid="bank-results">
             {banks.map((bank) => {
-              const noteId = `${legend}-${bank.id}-note`;
+              const key = `${bank.provider}:${bank.id}`;
+              const noteId = `${legend}-${key}-note`;
               return (
-                <li key={bank.id} className={styles['bankResult']}>
+                <li key={key} className={styles['bankResult']}>
                   <label className="check">
                     <input
                       type="radio"
                       name="bank"
-                      checked={chosen?.id === bank.id}
+                      checked={chosen?.id === bank.id && chosen.provider === bank.provider}
                       disabled={!bank.redirect}
                       onChange={() => setChosen(bank)}
                       {...(!bank.redirect && { 'aria-describedby': noteId })}
@@ -154,6 +209,7 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
                     <span>
                       <strong>{bank.name}</strong>
                       {bank.country !== null && <span className="muted"> · {bank.country}</span>}
+                      {providers.length > 1 && <span className="muted"> · {PROVIDER_NAMES[bank.provider]}</span>}
                       {bank.beta && <span className={styles['betaMark']}>{t('bankConn.beta')}</span>}
                     </span>
                   </label>
@@ -198,23 +254,26 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
 
 /**
  * "Verbindung erneuern": goes to the bank like connecting does, for the connection that exists (ADR-0032, section 5). The bank sends the person
- * back to the return page, which finishes it. A refusal or a failed start is shown next to the button.
+ * back to the return page, which finishes it (with Erste Connect they do not: the link to a new tab stands next to the button).
+ * A refusal or a failed start is shown next to the button.
  */
 function RenewAction({ account }: { account: BankAccount }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const refresh = useRefreshBank();
   const [failure, setFailure] = useState<ConnectFailure | undefined>(undefined);
+  const [bankPage, setBankPage] = useState<string | undefined>(undefined);
   const renew = useMutation({
     mutationFn: () => callCommand('bank_connection.renew', { bankAccountId: account.id }),
     onSuccess: async (step) => {
       if (step.status === 'redirect' && step.redirectUrl !== null) {
-        if (isSafeRedirect(step.redirectUrl)) hardNavigation.go(step.redirectUrl);
-        else setFailure({ reason: 'provider_error', message: null });
+        if (!isSafeRedirect(step.redirectUrl)) setFailure({ reason: 'provider_error', message: null });
+        else if (step.personReturns) hardNavigation.go(step.redirectUrl);
+        else setBankPage(step.redirectUrl);
         return;
       }
       if (step.status === 'waiting') {
-        await navigate({ to: '/bank/connection/return', search: { account: account.id } });
+        await navigate({ to: '/bank/connection/return', search: { account: account.id, ...(!step.personReturns && { wait: true }) } });
         return;
       }
       if (step.status === 'connected') {
@@ -235,6 +294,7 @@ function RenewAction({ account }: { account: BankAccount }) {
           onClick={() => {
             if (renew.isPending) return;
             setFailure(undefined);
+            setBankPage(undefined);
             renew.mutate();
           }}
           data-testid="connection-renew"
@@ -242,6 +302,7 @@ function RenewAction({ account }: { account: BankAccount }) {
           {renew.isPending ? t('bankConn.renewing') : t('bankConn.renew')}
         </button>
       </div>
+      {bankPage !== undefined && <NewTabBank url={bankPage} accountId={account.id} />}
       {renew.error !== null && <ErrorNotice error={renew.error} />}
       {failure !== undefined && <FailureNotice failure={failure} />}
     </div>
@@ -362,8 +423,8 @@ export function useBankConnection(bankAccountId: string | undefined) {
   const available = list.data.available;
   const open = connection !== null && connection.status !== 'ended';
   const consent = connection !== null && connection.status === 'active' ? consentState(connection, todayIso()) : ({ kind: 'ok' } as const);
-  // Without the key of the YAXI account the fetch is paused (ADR-0032, section 1): fetching and renewing would be refused.
-  const paused = !available && open;
+  // Without the credentials of ITS provider the fetch is paused (ADR-0032, section 1; ADR-0077): fetching and renewing would be refused.
+  const paused = connection !== null && connection.status !== 'ended' && !(list.data.providers ?? []).includes(connection.provider);
   const attention = connection?.status === 'needs_person' || consent.kind !== 'ok' || paused;
   return { connection, available, open, consent, paused, attention };
 }
@@ -389,7 +450,7 @@ export function useBankFetch(bankAccountId: string | undefined) {
   const own = bankAccountId !== undefined && fetchNow.variables === bankAccountId;
   const pending = own && fetchNow.isPending;
   return {
-    shown: canWrite && state !== undefined && state.available && state.connection?.status === 'active',
+    shown: canWrite && state !== undefined && !state.paused && state.connection?.status === 'active',
     pending,
     run: () => {
       if (bankAccountId !== undefined && !pending) fetchNow.mutate(bankAccountId);
@@ -446,7 +507,7 @@ export function BankConnectionPanel({ id, hidden, account, statements }: { id: s
   // Said again here, not taken from the state: TypeScript narrows `connection` through this constant.
   const open = connection !== null && connection.status !== 'ended';
   const canConnect = available && canWrite && !open;
-  const canAct = canWrite && available;
+  const canAct = canWrite && !paused;
 
   return (
     <section id={id} hidden={hidden} className="card stack" aria-labelledby={headingId} data-testid="bank-connection">
@@ -473,7 +534,7 @@ export function BankConnectionPanel({ id, hidden, account, statements }: { id: s
       {paused && (
         <Alert kind="warn" live={false}>
           <span data-testid="connection-paused">
-            {t('bankConn.paused')} {canReadKey && <Link to="/settings/bank-fetch">{t('bankConn.keyLink')}</Link>}
+            {t(`bankConn.paused.${connection?.provider ?? 'yaxi'}`)} {canReadKey && <Link to="/settings/bank-fetch">{t('bankConn.keyLink')}</Link>}
           </span>
         </Alert>
       )}

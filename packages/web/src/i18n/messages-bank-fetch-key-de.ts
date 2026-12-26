@@ -1,7 +1,7 @@
 /** The key of the organization's own YAXI account (ADR-0032, section 1). German first, formal "Sie". */
 export const bankFetchKeyDe = {
   'bankKey.title': 'Bankabruf',
-  'bankKey.lead': 'Der automatische Abruf von Kontobewegungen über YAXI. Er ist optional; Kontoauszüge als Datei einlesen funktioniert weiter wie bisher.',
+  'bankKey.lead': 'Der automatische Abruf von Kontobewegungen bei Ihrer Bank. Er ist optional; Kontoauszüge als Datei einlesen funktioniert weiter wie bisher. Es gibt zwei Wege: Sie können einen davon einrichten oder beide.',
   'bankKey.env.integration': 'Entwicklungshinweis: Diese Installation spricht mit der Integrationsumgebung von YAXI (Demo-Banken). Der Schlüssel muss aus der Integrationsumgebung stammen.',
   'bankKey.about.title': 'Dem stimmen Sie damit zu',
   'bankKey.about.passes': 'Die Bankdaten verbundener Konten (Kontonamen, IBAN, Umsätze, Salden) laufen auf dem Weg von Ihrer Bank zu MARIE durch die Server von YAXI.',
@@ -31,8 +31,9 @@ export const bankFetchKeyDe = {
   'bankKey.remove.confirm': 'Schlüssel entfernen',
   'bankKey.removed': 'Der Schlüssel wurde entfernt. Der Abruf pausiert.',
   'bankKey.noPermission': 'Nur Personen mit Zugriff auf die Einstellungen können den Schlüssel ändern.',
-  'bankConn.unavailable': 'Der automatische Abruf von der Bank ist nicht eingerichtet. Dafür tragen Sie den Schlüssel Ihres YAXI-Kontos ein.',
-  'bankConn.paused': 'Der Abruf ist pausiert, weil kein Schlüssel eingetragen ist. Die Verbindung bleibt bestehen.',
+  'bankConn.unavailable': 'Der automatische Abruf von der Bank ist nicht eingerichtet. Dafür richten Sie YAXI oder Erste Connect ein.',
+  'bankConn.paused.yaxi': 'Der Abruf ist pausiert, weil kein Schlüssel für YAXI eingetragen ist. Die Verbindung bleibt bestehen.',
+  'bankConn.paused.erste_connect': 'Der Abruf ist pausiert, weil keine Zugangsdaten für Erste Connect eingetragen sind. Die Verbindung bleibt bestehen.',
   'bankConn.keyLink': 'Bankabruf einrichten',
   'bankKey.backTo.import': 'Zurück zum Import',
   'bankKey.backTo.bank-accounts': 'Zurück zu den Bankkonten',

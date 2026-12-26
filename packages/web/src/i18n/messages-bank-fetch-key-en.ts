@@ -1,7 +1,7 @@
 /** The key of the organization's own YAXI account (ADR-0032, section 1). */
 export const bankFetchKeyEn = {
   'bankKey.title': 'Bank fetch',
-  'bankKey.lead': 'The automatic fetch of account movements through YAXI. It is optional; reading statements from files keeps working as before.',
+  'bankKey.lead': 'The automatic fetch of account movements from your bank. It is optional; reading statements from files keeps working as before. There are two ways: you can set up one of them or both.',
   'bankKey.env.integration': 'Development note: this installation talks to the integration environment of YAXI (demo banks). The key must come from the integration environment.',
   'bankKey.about.title': 'What you agree to',
   'bankKey.about.passes': 'The bank data of connected accounts (account names, IBANs, movements, balances) passes through the servers of YAXI on its way from your bank to MARIE.',
@@ -31,8 +31,9 @@ export const bankFetchKeyEn = {
   'bankKey.remove.confirm': 'Remove key',
   'bankKey.removed': 'The key was removed. The fetch is paused.',
   'bankKey.noPermission': 'Only people with access to the settings can change the key.',
-  'bankConn.unavailable': 'The automatic fetch from the bank is not set up. Enter the key of your YAXI account to use it.',
-  'bankConn.paused': 'The fetch is paused because no key is entered. The connection stays.',
+  'bankConn.unavailable': 'The automatic fetch from the bank is not set up. Set up YAXI or Erste Connect to use it.',
+  'bankConn.paused.yaxi': 'The fetch is paused because no key for YAXI is entered. The connection stays.',
+  'bankConn.paused.erste_connect': 'The fetch is paused because no credentials for Erste Connect are entered. The connection stays.',
   'bankConn.keyLink': 'Set up bank fetch',
   'bankKey.backTo.import': 'Back to the import',
   'bankKey.backTo.bank-accounts': 'Back to the bank accounts',

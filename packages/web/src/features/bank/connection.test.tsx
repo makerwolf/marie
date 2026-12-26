@@ -26,7 +26,7 @@ function connection(overrides: Record<string, unknown> = {}) {
   return { id: 'bc-1', bankAccountId: 'ba-1', provider: 'yaxi', bankName: 'Muster Bank', status: 'active', fetchedFrom: '2026-04-01', consentUntil: '2027-05-30', lastDay: null, lastFetchAt: null, lastFetchResult: null, lastBookingDate: null, ...overrides };
 }
 
-const step = (overrides: Record<string, unknown>) => ({ status: 'failed', renewed: false, redirectUrl: null, retryAfterSeconds: null, connection: null, failure: null, ...overrides });
+const step = (overrides: Record<string, unknown>) => ({ status: 'failed', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: null, failure: null, ...overrides });
 
 function routes(list: { available: boolean; connection?: Record<string, unknown> | null }, overrides: Record<string, Handler> = {}): Record<string, Handler> {
   return signedInRoutes({
@@ -34,7 +34,7 @@ function routes(list: { available: boolean; connection?: Record<string, unknown>
     'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [ACCOUNT] }),
     'POST /api/commands/bank_statement.list': () => ok({ statements: [STATEMENT] }),
     'POST /api/commands/bank_transaction.list': () => ok({ transactions: [], nextAfterId: null, accounts: [SUMMARY] }),
-    'POST /api/commands/bank_connection.list': () => ok({ available: list.available, accounts: [{ bankAccountId: 'ba-1', connection: list.connection ?? null }] }),
+    'POST /api/commands/bank_connection.list': () => ok({ available: list.available, providers: list.available ? ['yaxi'] : [], accounts: [{ bankAccountId: 'ba-1', connection: list.connection ?? null }] }),
     ...overrides,
   });
 }
@@ -76,11 +76,11 @@ describe('connection model', () => {
   });
 
   it('has a sentence in both languages for every reason and command error', () => {
-    const reasons: (ConnectFailure['reason'] | FetchFailureReason)[] = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'account_not_found', 'store_failed', 'connection_unreadable'];
+    const reasons: (ConnectFailure['reason'] | FetchFailureReason)[] = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'account_not_found', 'credentials_refused', 'store_failed', 'connection_unreadable'];
     for (const locale of ['de-AT', 'en'] as const) {
       const translator = createTranslator(locale);
       for (const reason of reasons) expect(translator.has(failureKey(reason)), `${locale} ${reason}`).toBe(true);
-      for (const code of ['bank_fetch_off', 'bank_fetch_key_refused', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing', 'bank_connection_needs_person', 'bank_fetch_running', 'bank_statement_fetch_followed']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
+      for (const code of ['bank_fetch_off', 'bank_fetch_key_refused', 'bank_connection_exists', 'unknown_bank_connection', 'bank_account_iban_missing', 'bank_connection_needs_person', 'bank_fetch_running', 'bank_statement_fetch_followed', 'bank_erste_connect_refused', 'erste_connect_unreachable', 'erste_connect_certificate_unreadable', 'erste_connect_certificate_mismatch', 'erste_connect_certificate_expired']) expect(translator.has(`error.domain.${code}`), `${locale} ${code}`).toBe(true);
     }
   });
 });
@@ -312,9 +312,9 @@ describe('the connection on the bank page', () => {
 
 describe('the dialog "Bank verbinden"', () => {
   const banks = [
-    { id: 'b-1', name: 'Muster Bank', country: 'AT', redirect: true, beta: false },
-    { id: 'b-2', name: 'Beta Bank', country: 'DE', redirect: true, beta: true },
-    { id: 'b-3', name: 'Passwort Bank', country: 'AT', redirect: false, beta: false },
+    { provider: 'yaxi', id: 'b-1', name: 'Muster Bank', country: 'AT', redirect: true, beta: false },
+    { provider: 'yaxi', id: 'b-2', name: 'Beta Bank', country: 'DE', redirect: true, beta: true },
+    { provider: 'yaxi', id: 'b-3', name: 'Passwort Bank', country: 'AT', redirect: false, beta: false },
   ];
 
   async function openDialog(extra: Record<string, Handler> = {}) {
@@ -397,7 +397,7 @@ describe('the dialog "Bank verbinden"', () => {
     await user.click(await within(dialog).findByRole('radio', { name: /Muster Bank/u }));
     await user.click(within(dialog).getByTestId('connect-confirm'));
     await waitFor(() => expect(go).toHaveBeenCalledWith('https://bank.example/consent?s=1'));
-    expect(api.callsTo('POST /api/commands/bank_connection.start')[0]?.body).toEqual({ bankAccountId: 'ba-1', bankId: 'b-1', fetchedFrom: '2026-04-01' });
+    expect(api.callsTo('POST /api/commands/bank_connection.start')[0]?.body).toEqual({ bankAccountId: 'ba-1', provider: 'yaxi', bankId: 'b-1', fetchedFrom: '2026-04-01' });
   });
 
   it('goes to the return page when the provider says waiting', async () => {
@@ -447,7 +447,7 @@ describe('ending a connection', () => {
     let ended = false;
     const api = mockApi(
       routes({ available: true, connection: connection({ consentUntil: '2099-01-01' }) }, {
-        'POST /api/commands/bank_connection.list': () => ok({ available: true, accounts: [{ bankAccountId: 'ba-1', connection: ended ? connection({ status: 'ended', lastDay: todayIso() }) : connection({ consentUntil: '2099-01-01' }) }] }),
+        'POST /api/commands/bank_connection.list': () => ok({ available: true, providers: ['yaxi'], accounts: [{ bankAccountId: 'ba-1', connection: ended ? connection({ status: 'ended', lastDay: todayIso() }) : connection({ consentUntil: '2099-01-01' }) }] }),
         'POST /api/commands/bank_connection.end': () => {
           ended = true;
           return ok({ connection: connection({ status: 'ended', lastDay: todayIso() }) });
