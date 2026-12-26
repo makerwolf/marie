@@ -41,7 +41,7 @@ export type FetchFailureReason = BankConnectionFailure | 'busy' | 'deadline' | '
 /** Only one fetch of a connection runs at a time in this process (the schedule, a person, an agent). */
 const FETCH_RUNNING_MESSAGE = 'A fetch of this bank account is running already. Try again in a minute.';
 
-const fetchFailureReasons = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'store_failed', 'connection_unreadable'] as const satisfies readonly FetchFailureReason[];
+const fetchFailureReasons = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'credentials_refused', 'provider_error', 'busy', 'deadline', 'store_failed', 'connection_unreadable'] as const satisfies readonly FetchFailureReason[];
 
 const failureOutput = z.object({ reason: z.enum(fetchFailureReasons), /** Text of the bank or the provider meant for the person, or of MARIE. */ message: z.string().nullable() });
 const warningOutput = z.object({ code: z.enum(['statement_gap', 'nothing_new', 'covered_by_fetch', 'possible_duplicate', 'balance_differs']), message: z.string() });

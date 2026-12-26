@@ -70,7 +70,7 @@ export interface BankConnectionCommandOptions {
 /** Why a step of connecting failed: the provider's reasons, and what the server adds. */
 export type ConnectFailureReason = BankConnectionFailure | 'busy' | 'deadline' | 'account_not_found';
 
-const failureReasons = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'provider_error', 'busy', 'deadline', 'account_not_found'] as const satisfies readonly ConnectFailureReason[];
+const failureReasons = ['canceled', 'unsupported_bank', 'expired', 'needs_person', 'limit_reached', 'period_out_of_bounds', 'credentials_refused', 'provider_error', 'busy', 'deadline', 'account_not_found'] as const satisfies readonly ConnectFailureReason[];
 
 export const failureOutput = z.object({ reason: z.enum(failureReasons), /** Text of the bank or the provider meant for the person, or of MARIE. */ message: z.string().nullable() });
 
