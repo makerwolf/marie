@@ -36,7 +36,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'receipts.tab.rejected': 'Rejected',
   'receipts.tab.all': 'All',
   'receipts.search': 'Search',
-  'receipts.search.placeholder': 'Supplier, number, text or amount',
+  'receipts.search.placeholder': 'Supplier, number, text, amount, note',
   'receipts.search.none': 'No receipts found.',
   'receipts.search.noneInTab': 'Nothing found under “{tab}”.',
   'receipts.search.all': 'Search all receipts',

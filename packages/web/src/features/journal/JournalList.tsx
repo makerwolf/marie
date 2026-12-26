@@ -107,7 +107,7 @@ export function JournalList({
   onFilters = () => undefined,
   sort = journalSort.defaultSort,
   onSort = () => undefined,
-}: { initialStatus?: StatusFilter; search?: string; filters?: ListFilters; onFilters?: (next: ListFilters) => void; sort?: JournalSort; onSort?: (next: JournalSort) => void } = {}) {
+}: { initialStatus?: StatusFilter; search?: string; filters?: ListFilters; onFilters?: (next: ListFilters, extra?: Record<string, unknown>) => void; sort?: JournalSort; onSort?: (next: JournalSort) => void } = {}) {
   const { t } = useI18n();
   const barOptions: ListFilterBarOptions = { ...JOURNAL_FILTER_OPTIONS, dateLabel: t('journal.filter.entryDate') };
   const filtered = activeFilterCount(filters, barOptions) > 0;
@@ -210,9 +210,7 @@ export function JournalList({
           onClear={() => {
             written.current = '';
             setTyped('');
-            // One navigation: two would each start from the address before.
-            if (searched !== '') writeAddress({ q: '' });
-            onFilters(emptyListFilters());
+            onFilters(emptyListFilters(), { q: undefined });
           }}
         />
       )}

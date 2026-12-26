@@ -215,7 +215,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankTx.state.ignored': 'Set aside',
   'bankTx.state.before_start': 'Before start date',
   'bankTx.search': 'Search',
-  'bankTx.search.placeholder': 'Name, remittance text or IBAN',
+  'bankTx.search.placeholder': 'Name, remittance text, IBAN, note',
   'bankTx.empty.search': 'No transaction matches the search.',
   'bankTx.empty.open.title': 'Nothing open',
   'bankTx.empty.open.body': 'Every imported transaction is matched, prepared or set aside.',

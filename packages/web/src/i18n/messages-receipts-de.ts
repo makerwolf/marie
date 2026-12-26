@@ -36,7 +36,7 @@ export const receiptsDe = {
   'receipts.tab.rejected': 'Abgelehnt',
   'receipts.tab.all': 'Alle',
   'receipts.search': 'Suchen',
-  'receipts.search.placeholder': 'Lieferant, Nummer, Text oder Betrag',
+  'receipts.search.placeholder': 'Lieferant, Nummer, Text, Betrag, Notiz',
   'receipts.search.none': 'Keine Belege gefunden.',
   'receipts.search.noneInTab': 'Nichts gefunden unter „{tab}“.',
   'receipts.search.all': 'In allen Belegen suchen',

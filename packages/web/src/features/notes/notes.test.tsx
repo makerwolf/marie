@@ -324,6 +324,17 @@ describe('the search of the journal', () => {
     expect(await screen.findByText('Büromaterial März')).toBeInTheDocument();
   });
 
+  it('clears the search and the filters together', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(signedInRoutes({ 'POST /api/commands/journal.list': (call) => ok({ entries: call.body.text === undefined ? [{ ...listItem(), ...noted(null, 0), hasReceiptNote: false }] : [], nextAfterId: null }) }));
+    const view = renderApp('/journal?status=posted&period=last-year&min=100&q=Garantie');
+    await user.click(within(await screen.findByTestId('filtered-empty')).getByRole('button', { name: 'Alle Filter entfernen' }));
+    await screen.findByText('Büromaterial März');
+    expect(view.history.location.search).toBe('?status=posted');
+    expect(calls(api).at(-1)).not.toHaveProperty('text');
+    expect(calls(api).at(-1)).not.toHaveProperty('amountFrom');
+  });
+
   it('takes the text from the address', async () => {
     const api = mockApi(signedInRoutes());
     renderApp('/journal?q=49%2C90');
