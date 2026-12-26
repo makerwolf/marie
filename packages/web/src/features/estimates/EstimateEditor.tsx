@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n, type Locale } from '../../i18n';
@@ -18,12 +19,14 @@ import { ContactPicker } from '../contacts/ContactPicker';
 import { addressLines, localized } from '../contacts/model';
 import { TaxSuggestionNote } from '../invoices/InvoiceEditor';
 import { useItemChoices } from '../items/model';
+import { NoteJump } from '../notes/NoteJump';
+import { RecordNote, type NoteApi } from '../notes/RecordNote';
 import { LineEditor } from '../invoices/LineEditor';
 import { SplitView } from '../invoices/SplitView';
 import { useDraftEditor, type DraftInput, type DraftSave } from '../invoices/useDraftEditor';
 import { ValidationPanel } from '../invoices/ValidationPanel';
 import { DiscountTotalsRows, DocumentDiscountField } from '../invoices/DocumentDiscount';
-import { blankRow, discountFieldOf, readDocumentDiscount, readRow, restoreRows, rowFromLine, type DiscountMode, type Doc, type DocLine, type IssueTarget, type Row, type Validation } from '../invoices/model';
+import { blankRow, discountFieldOf, readDocumentDiscount, readRow, restoreRows, rowFromLine, type DiscountMode, type Doc, type DocLine, type IssueTarget, type NotedDoc, type Row, type Validation } from '../invoices/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { LayoutChoice } from '../layouts/LayoutChoice';
 import { EstimateIssueDialog } from './EstimateIssueDialog';
@@ -97,7 +100,7 @@ const orNull = (text: string): string | null => (text.trim() === '' ? null : tex
  * on the right, every change saved by itself, all arithmetic the server's. An estimate has no service period and no due date,
  * but a validity ("Gültig bis") that may be empty.
  */
-export function EstimateEditor({ doc: initial }: { doc: Doc }) {
+export function EstimateEditor({ doc: initial }: { doc: NotedDoc }) {
   const i18n = useI18n();
   const { t, money, locale, percentBp } = i18n;
   const client = useQueryClient();
@@ -203,6 +206,9 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   const recipientQuery = useQuery({ ...commandQuery('contact.get', { id: header.contactId }, 30_000), enabled: header.contactId !== '' });
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
   const [issueOpen, setIssueOpen] = useState(false);
+  // The note saves with its own button, not with the draft: it is read from the record (`initial`), never from the answer of a save.
+  const noteId = useId();
+  const noteApi = useRef<NoteApi | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | undefined>(undefined);
 
@@ -327,6 +333,15 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
   });
 
   const stateText = saveState === 'saved' ? t('invoice.save.saved') : saveState === 'saving' ? t('invoice.save.saving') : saveState === 'error' ? t('invoice.save.error') : saveState === 'invalid' ? t('invoice.save.invalid') : t('invoice.save.dirty');
+  /** Issuing replaces this page: a note that is still open is saved first; where that fails, the person stays at it. */
+  const openIssue = async (): Promise<void> => {
+    if ((await noteApi.current?.save()) === false) {
+      setPane('form');
+      focusAfterRender(() => document.getElementById(noteId)?.scrollIntoView?.({ block: 'center' }));
+      return;
+    }
+    setIssueOpen(true);
+  };
   const ratesCode = new Map((suggestion.data?.allowedCodes ?? []).map((code) => [code.key, localized(code.labels, locale) || code.key]));
   const gotoPanel = (): void => {
     const panel = document.getElementById('estimate-validation');
@@ -584,6 +599,11 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
         />
         {check.isError && <ErrorNotice error={check.error} />}
       </div>
+
+      <div id={noteId} hidden={!canWrite && initial.note === null}>
+        {/* The draft is discarded with its note: nothing to ask then. */}
+        <RecordNote kind="estimate" id={id} note={initial.note ?? null} noteVersion={initial.noteVersion ?? 0} guard={!discard.isPending} apiRef={noteApi} />
+      </div>
     </div>
   );
 
@@ -609,7 +629,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
       <button type="button" className="btn btn-sm" aria-pressed={previewOn} aria-keyshortcuts="p" onClick={() => setPreviewOn(!previewOn)} data-testid="toggle-preview">
         {previewOn ? t('invoice.preview.hide') : t('invoice.preview.show')}
       </button>
-      <button type="button" className="btn btn-primary" disabled={!canOpenIssue} onClick={() => setIssueOpen(true)} data-testid="open-issue" aria-describedby={reasonDisabled === undefined ? undefined : 'issue-reason'}>
+      <button type="button" className="btn btn-primary" disabled={!canOpenIssue} onClick={() => void openIssue()} data-testid="open-issue" aria-describedby={reasonDisabled === undefined ? undefined : 'issue-reason'}>
         {t('estimate.issue.button')}
       </button>
     </div>
@@ -626,6 +646,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
           </>
         }
         actions={<Link to="/estimates" className="btn btn-sm">{t('estimate.back')}</Link>}
+        mark={<NoteJump text={initial.note?.text} target={noteId} onBefore={() => flushSync(() => setPane('form'))} />}
         compact
       />
       <SplitView

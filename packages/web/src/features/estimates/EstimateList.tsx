@@ -6,6 +6,7 @@ import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { NoteMark } from '../notes/NoteMark';
 import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
 import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
@@ -40,7 +41,7 @@ export function EstimateList({ tab, search, filters, sort = estimateSort.default
   const canWrite = useCan('estimates:write');
   const [query, setQuery] = useState(search);
   const body = useRef<HTMLTableSectionElement>(null);
-  // The server searches the number, the contact name, the title and the text of the lines; the request follows the typing after a short pause.
+  // The server searches the number, the contact name, the title, the text of the lines and the note; the request follows the typing after a short pause.
   const [searched, setSearched] = useState(query.trim());
   useEffect(() => {
     const timer = setTimeout(() => setSearched(query.trim()), 250);
@@ -168,6 +169,7 @@ export function EstimateList({ tab, search, filters, sort = estimateSort.default
                           {row.number ?? t('estimates.draft')}
                         </Link>
                         <MarkOf marks={marks} id={row.id} />
+                        <NoteMark text={row.note?.text} />
                         {row.expired && (
                           <span className="status status-r-rejected" data-testid="expired-marker">
                             {' '}

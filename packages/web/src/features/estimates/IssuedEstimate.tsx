@@ -12,8 +12,10 @@ import { PageHeader } from '../../ui/PageHeader';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { addressLines } from '../contacts/model';
 import { DiscountTotalsRows } from '../invoices/DocumentDiscount';
-import type { Doc } from '../invoices/model';
+import type { Doc, NotedDoc } from '../invoices/model';
 import { Deliveries } from '../mail/Deliveries';
+import { NoteJump } from '../notes/NoteJump';
+import { RecordNote } from '../notes/RecordNote';
 import { SendAction } from '../mail/SendDialog';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { IssuedLines } from '../invoices/IssuedLines';
@@ -33,7 +35,7 @@ function StatusWord({ doc }: { doc: Doc }) {
 }
 
 /** An estimate that has a number: its facts, positions, the invoices made from it, and the stored PDF. */
-export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: CommandOutput<'estimate.get'>['deliveries'] }) {
+export function IssuedEstimate({ doc, deliveries }: { doc: NotedDoc; deliveries?: CommandOutput<'estimate.get'>['deliveries'] }) {
   const { t, money, date, dateTime, percentBp } = useI18n();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -42,6 +44,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
   const [downloading, setDownloading] = useState(false);
   const [pdfShown, setPdfShown] = useIssuedPdfShown();
   const pdfRegionId = useId();
+  const noteId = useId();
   const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
   const refresh = async (): Promise<void> => {
     await client.invalidateQueries({ queryKey: ['command', 'estimate.get'] });
@@ -91,6 +94,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
     <>
       <PageHeader
         title={doc.number ?? t('estimate.view.title')}
+        mark={<NoteJump text={doc.note?.text} target={noteId} />}
         below={<TitleEditor id={doc.id} kind="estimate" title={doc.title} {...(doc.origin !== 'import' && { printedTitle: doc.printedTitle })} />}
         lead={<StatusWord doc={doc} />}
         actions={
@@ -227,6 +231,11 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
           </section>
 
           <Deliveries deliveries={deliveries} showRevision={false} />
+
+          {/* An empty block takes no room in the stack. */}
+          <div id={noteId} hidden={!canWrite && doc.note === null}>
+            <RecordNote kind="estimate" id={doc.id} note={doc.note ?? null} noteVersion={doc.noteVersion ?? 0} />
+          </div>
 
           <InquiryPanel subject={{ kind: 'estimate', id: doc.id }} />
         </div>

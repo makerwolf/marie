@@ -1,6 +1,6 @@
 /**
  * Notes beside a receipt, a booking and a bank movement (ADR-0075) in a real browser: a note on a receipt, booked, seen on the booking page, a note
- * there, found again through the journal search, a note on a bank movement and on invoices; the sign beside the title that leads to the note. Invented data.
+ * there, found again through the journal search, a note on a bank movement, on invoices and on estimates; the sign beside the title that leads to the note. Invented data.
  * Its own server and database.
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
@@ -292,4 +292,50 @@ test('notes on invoices: a draft keeps its note through issuing, the archive tak
   await page.setViewportSize(DESKTOP);
   await page.goto('/invoices?tab=archive');
   await expect(page.getByTestId('note-mark')).toHaveCount(1);
+});
+
+test('notes on estimates: a draft keeps its note through issuing, the list marks it', async () => {
+  const contact = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name: 'Muster Messebau GmbH', addressLine1: 'Musterstraße 3', postalCode: '4020', city: 'Linz', country: 'AT', isCustomer: true });
+  const draft = await owner.command<{ id: string }>('estimate.draft.create', { contactId: contact.contact.id, lines: [{ name: 'Standplanung', unitPrice: 45_000 }] });
+
+  await page.goto(`/estimates/${draft.id}`);
+  await expect(page.getByTestId('open-issue')).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId('note-jump')).toHaveCount(0);
+  await captureScreen(page, '228-estimate-draft-without-note');
+  await page.getByRole('button', { name: 'Notiz hinzufügen' }).click();
+  await page.getByRole('textbox', { name: 'Notiz' }).fill('Hallenplan noch nicht da.');
+  await page.getByTestId('note-save').click();
+  await expect(page.getByTestId('note-jump')).toBeVisible();
+  await followSign('Notiz');
+  await captureScreen(page, '229-estimate-draft-note');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await followSign('Notiz');
+  await captureScreen(page, '230-estimate-draft-note-phone', { fullPage: false });
+  await page.setViewportSize(DESKTOP);
+
+  // Text still open when the estimate is issued: saved first, and on the issued estimate.
+  await page.getByTestId('note-change').click();
+  await page.getByRole('textbox', { name: 'Notiz' }).fill('Hallenplan noch nicht da. Nächste Woche nachfragen.');
+  await page.getByTestId('open-issue').click();
+  await page.getByTestId('confirm-issue').click();
+  await expect(page.getByTestId('download-pdf')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('note-text')).toContainText('Nächste Woche');
+  await expectAboveInquiries('record-note');
+  await expect(page.getByTestId('note-jump')).toBeVisible();
+  await captureScreen(page, '231-estimate-issued-note');
+  await followSign('Notiz');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await followSign('Notiz');
+  await captureScreen(page, '232-estimate-issued-note-phone');
+  await page.setViewportSize(DESKTOP);
+
+  await page.goto('/estimates');
+  await expect(page.getByTestId('note-mark')).toHaveAttribute('title', /^Notiz: Hallenplan/u);
+  await captureScreen(page, '233-estimate-list-mark');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await captureScreen(page, '234-estimate-list-mark-phone');
+  await page.setViewportSize(DESKTOP);
 });

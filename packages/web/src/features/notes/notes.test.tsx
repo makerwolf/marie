@@ -469,3 +469,76 @@ describe('the note beside an invoice', () => {
     expect(screen.getByTestId('note-jump')).toHaveAttribute('title', 'Notiz: Skonto vereinbart');
   });
 });
+
+const ESTIMATE = {
+  ...INVOICE, id: 'est-1', type: 'estimate', validUntil: '2026-12-26', dueDate: null, expired: false,
+  totals: { discountNet: 0, net: 10_000, tax: 2000, gross: 12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }] },
+  lines: [{ ...INVOICE.lines[0], position: 1, quantityMilli: 1000, discountBp: null, unitPriceNet: 10_000, discountNet: 0 }],
+};
+
+/** An estimate whose `get` answers the note of the store; the list row carries it too. */
+function estimatePage(store: ReturnType<typeof noteStore>, extra: Record<string, Handler> = {}, document: Record<string, unknown> = {}) {
+  const scopes = ['contacts:read', 'estimates:read', 'estimates:write', 'estimates:issue', 'invoices:write', 'invoices:read', 'ledger:read'];
+  return mockApi(
+    signedInRoutes({
+      'GET /api/auth/session': () => ok(sessionView({ scopes })),
+      'POST /api/commands/estimate.get': () => ok({ document: { ...ESTIMATE, ...document, ...store.get() }, issues: [], numberToBe: 'AN-2026-0001', deliveries: [] }),
+      'POST /api/commands/estimate.set_note': store.set,
+      'POST /api/commands/estimate.list': () => ok({ documents: [{ ...ESTIMATE, status: 'issued', number: 'AN-2026-0001', ...store.get() }], nextAfterId: null }),
+      'POST /api/commands/invoice.tax_suggestion': () => ok({ suggestions: [{ taxCodeKey: 'AT:vat.standard', reason: { 'de-AT': 'Inland.', en: 'Domestic.' }, noteKeys: [], isDefault: true, source: { citation: 'UStG § 10', url: 'https://example.test', checkedOn: '2026-11-26', reviewedByTaxAdvisor: false } }], noSuggestionReason: null, allowedCodes: [{ key: 'AT:vat.standard', rateBp: 2000, category: 'taxable', labels: { 'de-AT': '20 %', en: '20%' } }] }),
+      'POST /api/commands/contact.list': () => ok({ contacts: [], next: null }),
+      'GET /api/estimates/est-1/preview.pdf': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no pdf in tests' } } }),
+      ...extra,
+    }),
+  );
+}
+
+describe('the note beside an estimate', () => {
+  const write = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+    await user.click(await screen.findByRole('button', { name: 'Notiz hinzufügen' }));
+    await user.type(screen.getByRole('textbox', { name: 'Notiz' }), text);
+    await waitFor(() => expect(screen.getByTestId('open-issue')).toBeEnabled());
+    await user.click(screen.getByTestId('open-issue'));
+  };
+
+  it('saves a note that is still open before the issue dialog opens', async () => {
+    const user = userEvent.setup();
+    const api = estimatePage(noteStore());
+    renderApp('/estimates/est-1');
+    await write(user, 'Lieferzeit klären');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('AN-2026-0001');
+    expect(api.callsTo('POST /api/commands/estimate.set_note')[0]?.body).toEqual({ id: 'est-1', note: 'Lieferzeit klären', expectedVersion: 0 });
+    expect(screen.getByTestId('note-text')).toHaveTextContent('Lieferzeit klären');
+  });
+
+  it('stays at the note where saving it fails, and does not offer to issue', async () => {
+    const user = userEvent.setup();
+    estimatePage(noteStore(), { 'POST /api/commands/estimate.set_note': () => fail(500, 'internal_error', 'nope') });
+    renderApp('/estimates/est-1');
+    await write(user, 'geht nicht');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Notiz' })).toHaveValue('geht nicht');
+  });
+
+  it('is on the issued page, where the sign beside the title leads to it, and can be changed', async () => {
+    const user = userEvent.setup();
+    const api = estimatePage(noteStore('alt'), {}, { status: 'issued', number: 'AN-2026-0001' });
+    renderApp('/estimates/est-1');
+    await user.click(await screen.findByTestId('note-jump'));
+    expect(screen.getByRole('heading', { name: 'Notiz' })).toHaveFocus();
+    await user.click(screen.getByTestId('note-change'));
+    await user.clear(screen.getByRole('textbox', { name: 'Notiz' }));
+    await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'neu');
+    await user.click(screen.getByTestId('note-save'));
+    await waitFor(() => expect(screen.getByTestId('note-text')).toHaveTextContent('neu'));
+    expect(api.callsTo('POST /api/commands/estimate.set_note')[0]?.body).toEqual({ id: 'est-1', note: 'neu', expectedVersion: 1 });
+  });
+
+  it('marks its row in the list', async () => {
+    estimatePage(noteStore('beim Kunden nachfragen'));
+    renderApp('/estimates');
+    const mark = await screen.findByTestId('note-mark');
+    expect(mark).toHaveAttribute('title', 'Notiz: beim Kunden nachfragen');
+  });
+});

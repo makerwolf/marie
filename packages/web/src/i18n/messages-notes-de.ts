@@ -20,6 +20,7 @@ export const notesDe = {
   'note.invoice.open': 'Rechnung öffnen',
   'note.mark.invoice': 'Notiz an der Rechnung',
   'members.activity.do.invoice.set_note': 'Notiz an einer Rechnung geändert',
+  'members.activity.do.estimate.set_note': 'Notiz an einem Angebot geändert',
   'members.activity.do.archived_invoice.set_note': 'Notiz an einer Rechnung im Archiv geändert',
   'note.mark': 'Notiz: {text}',
   'note.mark.receipt': 'Notiz am Beleg',
