@@ -120,6 +120,27 @@ describe('connecting', () => {
     expect(done.kind === 'connected' && done.accounts.map((account) => account.iban)).toEqual([OTHER_IBAN]);
   });
 
+  it('goes to the bank although the wallet cannot be read yet, and then takes only the wanted account', async () => {
+    let empty = true;
+    const { state, connection } = setup((_request, path) => (empty && path.startsWith('aisp/') ? tpp(403, 'CONSENT_UNKNOWN') : undefined));
+    const step = await start(connection);
+    expect(step).toMatchObject({ kind: 'redirect' });
+    empty = false;
+    state.identities = [identity('user-old', ['r1'])];
+    state.accounts = [walletAccount('r1', OTHER_IBAN)];
+    expect(await connection.continueConnection(flowOf(step))).toMatchObject({ kind: 'waiting' });
+    state.identities = [identity('user-old', ['r1']), identity('user-two', ['r2'])];
+    state.accounts = [walletAccount('r1', OTHER_IBAN), walletAccount('r2', IBAN)];
+    expect(await connection.continueConnection(flowOf(step))).toMatchObject({ kind: 'connected' });
+  });
+
+  it('renews after the consent has ended, when the bank refuses the account details', async () => {
+    const { state, connection, paths } = setup((_request, path) => (path === 'aisp/v1/account-details' ? tpp(401, 'CONSENT_EXPIRED') : undefined));
+    state.identities = [identity('user-one', ['r1'], { authorized: '2026-01-02T08:00:00Z', expiredAt: '2026-03-01T08:00:00Z' }, false)];
+    expect(await start(connection, { renew: { connectionData: CONNECTION } })).toMatchObject({ kind: 'redirect' });
+    expect(paths()).toContain('wallet/v1/reconnect');
+  });
+
   it('lets a flow expire after 15 minutes', async () => {
     const { state, connection } = setup();
     const step = await start(connection);

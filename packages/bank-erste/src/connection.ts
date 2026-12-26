@@ -59,6 +59,8 @@ interface Flow {
   /** The identity that is renewed; undefined: a bank is added. */
   renewed: string | undefined;
   snapshot: ReadonlyMap<string, Identity>;
+  /** False when the identities could not be read before the start: then every identity looks new, and only the wanted account finishes the flow. */
+  snapshotKnown: boolean;
   personAddress: string | undefined;
 }
 
@@ -68,6 +70,9 @@ const failure = (reason: BankConnectionFailure, message: string | null = null): 
 
 /** What any error of a call means. Errors other than the adapter's own carry nothing to pass on. */
 const failureOf = (error: unknown): Failed => (error instanceof ErsteFailure ? failure(error.reason, error.bankMessage) : failure('provider_error'));
+
+/** Asking again, or asking for something else, does not help. */
+const isFinal = (error: unknown): boolean => error instanceof ErsteFailure && (error.reason === 'limit_reached' || error.reason === 'credentials_refused');
 
 function readConnectionData(connectionData: string): { idp: string; user: string } | undefined {
   try {
@@ -160,7 +165,7 @@ export function createErsteConnection(options: ErsteConnectionOptions): BankConn
     const done =
       (wanted !== undefined ? found.find(({ own }) => own.some((account) => isAccount(account, wanted))) : undefined) ??
       // Signed in, but the wanted account is not among what the bank put into the wallet: the caller says so.
-      found.find(({ own }) => own.length > 0);
+      (flow.snapshotKnown || wanted === undefined ? found.find(({ own }) => own.length > 0) : undefined);
     return done === undefined ? undefined : connected(done.identity, done.own, wanted);
   }
 
@@ -187,13 +192,24 @@ export function createErsteConnection(options: ErsteConnectionOptions): BankConn
       if (renew !== undefined && connection === undefined) return failure('needs_person');
       const address = ipv4(personAddress);
       try {
-        const before = await identities(address);
-        const accounts = await details(address);
+        // Neither may keep the person from the bank: how an empty wallet answers is not documented, and the details come from the bank, which refuses
+        // them once the consent has ended, the very case a renewal is for.
+        let snapshotKnown = true;
+        const before = await identities(address).catch((error: unknown): Identity[] => {
+          if (isFinal(error)) throw error;
+          snapshotKnown = false;
+          return [];
+        });
+        const accounts = await details(address).catch((error: unknown): WalletAccount[] => {
+          if (isFinal(error)) throw error;
+          return [];
+        });
         const flow: Flow = {
           startedAt: now(),
           wanted,
           renewed: undefined,
           snapshot: new Map(before.map((identity) => [identityKey(identity), identity])),
+          snapshotKnown,
           personAddress: address,
         };
         if (connection === undefined) {
@@ -233,11 +249,10 @@ export function createErsteConnection(options: ErsteConnectionOptions): BankConn
         flows.delete(handle);
         return step;
       } catch (error) {
-        const failed = failureOf(error);
         // The person may be at the bank right now: a call that did not work is tried again until the flow is over.
-        if (failed.reason !== 'limit_reached' && failed.reason !== 'credentials_refused') return waiting;
+        if (!isFinal(error)) return waiting;
         flows.delete(handle);
-        return failed;
+        return failureOf(error);
       }
     },
 
