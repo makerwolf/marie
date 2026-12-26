@@ -2034,6 +2034,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `/v1/identities`, the sign of amounts, `next` links and a stable `entryReference` come from the documentation. Whether a savings account is delivered is not
   stated anywhere (P5). `pnpm erste:probe` prints structure only, sandbox only. The new-tab way was not tried in a real browser; the sentences were not
   read by the owner. The adapter of an organization must stay the same object between `start` and `continue` (`ersteConnectionFactory`).
+  In the first full `pnpm test:db` of that day `receipt-files.db.test.ts` "lets one of two concurrent merges of the same source win" hit its 5 s limit and the
+  clean-up its 10 s; PostgreSQL logged no deadlock, ten runs alone and the next full run passed: cause not found (receipt code, not changed here).
 
 
 ## Waiting for the owner
