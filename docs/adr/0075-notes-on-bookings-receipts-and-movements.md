@@ -159,3 +159,12 @@ The note is not taken along by `estimate.convert` or `estimate.duplicate`:
 what was remarked on an offer is not a remark on the invoice made from it,
 and the invoice links to its estimate. The invoice does not show the note of
 its estimate.
+
+### 5. Each block in a box of its own (2026-12-26)
+
+Note and inquiries first stood on the page as plain headings and text, and
+the owner found them hard to tell apart. Each is a box now, with a head (sign, title, button) set
+off from its content: `packages/web/src/ui/RecordBlock.tsx`, for the note,
+the notes a booking carries and the inquiries, on every page that has them.
+Without a note the box is its head alone. While the business has no tax
+advisor, the inquiries say only that, no longer also that there are none.

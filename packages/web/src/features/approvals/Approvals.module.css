@@ -16,6 +16,11 @@
   min-height: var(--tap);
 }
 
+/* The strip cuts what stands out of it: the focus ring lies inside. */
+.tab:focus-visible {
+  outline-offset: -3px;
+}
+
 .tab:hover {
   color: var(--text);
 }

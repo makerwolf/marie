@@ -2013,9 +2013,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   through `keepNote` (`features/notes/noteCache.ts`), or the note is lost on the page; `Doc` of an invoice has no note, `NotedDoc` (from `invoice.get`) has.
   The note stands above "Rückfragen", the sign beside the title (`NoteJump.tsx`) leads to it: a new page with a note does the same. Assets have
   none; the invoice made from an estimate does not show the estimate's note. The journal has a text search since then. The conflict of two writers and read-only roles were seen in component tests only; not on a real phone; the
-  sentences were not read by the owner.
+  sentences were not read by the owner. Note and inquiries are boxes (`ui/RecordBlock.tsx`) since the same day: what else people add beside a record takes it.
+
+- The focus ring stands 5 px outside a control, and every ancestor with an `overflow` other than `visible` cuts it (2026-12-26, web only): give such a
+  container padding (`--ring` in `Review.module.css`) or the control `outline-offset: -3px`. `record-notes.spec.ts` checks the receipt form only; the
+  other places were found by measuring every captured page once, and their rings inside were not looked at one by one.
+  In a full e2e run of that day next to a waiting unit run `year-close.spec.ts` did not find the link "Jahr 2026 abschließen" on the overview within 90 s, and
+  `appearance.test.tsx` read the accent colour before it was applied; both passed alone and in the next full runs: not looked into.
 
 ## Waiting for the owner
+
+- Boxes for note and inquiries, focus ring (2026-12-26): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
+  Open a receipt with a note, scroll down, then click into the fields on the left. Say whether the two boxes are told apart well enough.
 
 - Notes (ADR-0075, 2026-12-26): `pnpm db:migrate` (migrations 0122 and 0123), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Write a note on an invoice and on its draft, look at the sign beside the title (point at it, press it) on a receipt, an

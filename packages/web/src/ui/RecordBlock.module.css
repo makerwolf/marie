@@ -1,0 +1,50 @@
+/* What people add beside a record: a box with a head, each apart from its neighbour. */
+.block {
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3.25rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+  background: var(--surface-sunken);
+}
+
+.head:has(+ .body:empty) {
+  border-radius: calc(var(--radius-lg) - 1px);
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.head > :global(.btn) {
+  flex: none;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.body:empty {
+  display: none;
+}

@@ -23,6 +23,11 @@
   padding: var(--space-5);
 }
 
+/* The dialog cuts what stands out of it: the focus ring lies inside. */
+.body:focus-visible {
+  outline-offset: -3px;
+}
+
 .footer {
   flex: none;
   padding: var(--space-3) var(--space-5);
