@@ -134,6 +134,11 @@
   overflow-wrap: break-word;
 }
 
+/* The bar scrolls and cuts what stands out of it: the focus ring lies inside. */
+.link:focus-visible {
+  outline-offset: -3px;
+}
+
 .link:hover {
   color: var(--text);
   text-decoration: none;

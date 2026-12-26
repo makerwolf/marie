@@ -10,6 +10,24 @@
   background: var(--surface);
 }
 
+/* Inside the block of a record: its box is enough, the rows reach its edges. */
+.inBlock {
+  margin: calc(-1 * var(--space-4));
+  border: 0;
+  background: transparent;
+}
+
+.inBlock:not(:first-child) {
+  margin-top: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+/* The bar of an unread one follows the round corner of the box. */
+.inBlock > .row:last-child {
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+}
+
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -72,6 +90,11 @@
   border-bottom: 3px solid transparent;
   margin-bottom: -1px;
   min-height: var(--tap);
+}
+
+/* The strip cuts what stands out of it: the focus ring lies inside. */
+.tab:focus-visible {
+  outline-offset: -3px;
 }
 
 .tab:hover {

@@ -50,6 +50,11 @@
   padding: var(--space-2);
 }
 
+/* The viewer cuts what stands out of it: the focus ring lies inside. */
+.stage:focus-visible {
+  outline-offset: -3px;
+}
+
 .page {
   /* Centred sideways, from the top down: a page that is shorter than the pane sits at its top, not in the middle of it. */
   margin: 0 auto auto;

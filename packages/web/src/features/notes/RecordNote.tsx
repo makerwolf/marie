@@ -5,6 +5,7 @@ import { ApiError } from '../../api/errors';
 import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
+import { RecordBlock } from '../../ui/RecordBlock';
 import { UnsavedGuard } from '../import/UnsavedGuard';
 import { refreshNoteLists, writeNote, type NoteFields, type NoteKind } from './noteCache';
 import styles from './Notes.module.css';
@@ -157,78 +158,83 @@ function Note({ kind, id, note, noteVersion, guard = true, onDirtyChange, apiRef
   const titleId = `${fieldId}-title`;
 
   return (
-    <section className="stack-sm" aria-labelledby={titleId} data-testid="record-note">
+    <>
       {guard && <UnsavedGuard dirty={dirty} blocks={leaves} />}
-      {/* The same head as the inquiries below it: the two belong together. */}
-      <div className="cluster-between">
-        <h2 id={titleId} className="h3" tabIndex={-1} {...(shown.note !== null && { 'data-note-heading': true })}>
-          {t('note.title')}
-        </h2>
-        {!editing && canWrite && (
-          <button ref={button} type="button" className="btn btn-sm" onClick={open} data-testid={shown.note === null ? 'note-add' : 'note-change'}>
-            {t(shown.note === null ? 'note.add' : 'note.change')}
-          </button>
-        )}
-      </div>
-      {editing ? (
-        <form
-          className="stack-sm"
-          noValidate
-          onKeyDown={onKey}
-          onSubmit={(event: FormEvent) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <div className="field">
-            <label htmlFor={fieldId} className="visually-hidden">
-              {t('note.title')}
-            </label>
-            <textarea ref={field} id={fieldId} className="input" rows={3} maxLength={MAX} value={text} readOnly={save.isPending} onChange={(event) => setText(event.target.value)} aria-describedby={`${fieldId}-hint`} />
-            <div id={`${fieldId}-hint`} className="hint">
-              {t('note.hint')}
-            </div>
-          </div>
-          {save.error !== null && <ErrorNotice error={save.error} />}
-          {newer !== undefined && (
-            <div className="stack-sm" data-testid="note-newer">
-              {newer === null ? (
-                <p>{t('note.removedMeanwhile')}</p>
-              ) : (
-                <>
-                  <p>
-                    <strong>{t('note.newer')}</strong>
-                  </p>
-                  <p className={styles['text']}>{newer.text}</p>
-                </>
-              )}
-              <p className="hint">{t('note.replaceHint')}</p>
-            </div>
-          )}
-          <div className="cluster">
-            <button type="submit" className="btn btn-primary btn-sm" disabled={save.isPending} data-testid="note-save">
-              {t('common.save')}
+      <RecordBlock
+        icon="note"
+        title={t('note.title')}
+        titleId={titleId}
+        noteHeading={shown.note !== null}
+        testId="record-note"
+        action={
+          !editing &&
+          canWrite && (
+            <button ref={button} type="button" className="btn btn-sm" onClick={open} data-testid={shown.note === null ? 'note-add' : 'note-change'}>
+              {t(shown.note === null ? 'note.add' : 'note.change')}
             </button>
-            <button type="button" className="btn btn-sm" disabled={save.isPending} onClick={close}>
-              {t('common.cancel')}
-            </button>
-            {base.text !== '' && (
-              <button type="button" className="btn btn-quiet btn-sm" disabled={save.isPending} onClick={() => save.mutate(null)} data-testid="note-remove">
-                {t('note.remove')}
-              </button>
+          )
+        }
+      >
+        {editing ? (
+          <form
+            className="stack-sm"
+            noValidate
+            onKeyDown={onKey}
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <div className="field">
+              <label htmlFor={fieldId} className="visually-hidden">
+                {t('note.title')}
+              </label>
+              <textarea ref={field} id={fieldId} className="input" rows={3} maxLength={MAX} value={text} readOnly={save.isPending} onChange={(event) => setText(event.target.value)} aria-describedby={`${fieldId}-hint`} />
+              <div id={`${fieldId}-hint`} className="hint">
+                {t('note.hint')}
+              </div>
+            </div>
+            {save.error !== null && <ErrorNotice error={save.error} />}
+            {newer !== undefined && (
+              <div className="stack-sm" data-testid="note-newer">
+                {newer === null ? (
+                  <p>{t('note.removedMeanwhile')}</p>
+                ) : (
+                  <>
+                    <p>
+                      <strong>{t('note.newer')}</strong>
+                    </p>
+                    <p className={styles['text']}>{newer.text}</p>
+                  </>
+                )}
+                <p className="hint">{t('note.replaceHint')}</p>
+              </div>
             )}
-          </div>
-        </form>
-      ) : (
-        shown.note !== null && (
-          <>
-            <p className={styles['text']} data-testid="note-text">
-              {shown.note.text}
-            </p>
-            <p className="hint">{t('note.updated', { date: dateTime(shown.note.updatedAt) })}</p>
-          </>
-        )
-      )}
-    </section>
+            <div className="cluster">
+              <button type="submit" className="btn btn-primary btn-sm" disabled={save.isPending} data-testid="note-save">
+                {t('common.save')}
+              </button>
+              <button type="button" className="btn btn-sm" disabled={save.isPending} onClick={close}>
+                {t('common.cancel')}
+              </button>
+              {base.text !== '' && (
+                <button type="button" className="btn btn-quiet btn-sm" disabled={save.isPending} onClick={() => save.mutate(null)} data-testid="note-remove">
+                  {t('note.remove')}
+                </button>
+              )}
+            </div>
+          </form>
+        ) : (
+          shown.note !== null && (
+            <>
+              <p className={styles['text']} data-testid="note-text">
+                {shown.note.text}
+              </p>
+              <p className="hint">{t('note.updated', { date: dateTime(shown.note.updatedAt) })}</p>
+            </>
+          )
+        )}
+      </RecordBlock>
+    </>
   );
 }

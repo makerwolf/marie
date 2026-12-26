@@ -226,6 +226,11 @@
   cursor: pointer;
 }
 
+/* The panel scrolls and cuts what stands out of it: the focus ring lies inside. */
+.sectionButton:focus-visible {
+  outline-offset: -3px;
+}
+
 .sectionButton:hover {
   background: var(--surface-sunken);
 }

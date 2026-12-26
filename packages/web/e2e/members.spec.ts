@@ -8,7 +8,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { makePng } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
@@ -201,6 +201,7 @@ test('the owner asks about the receipt; the advisor sees the counter, opens the 
   // The owner sees "beantwortet" at the receipt and in the view, and sets it done.
   await ownerPage.reload();
   await expect(ownerPanel.getByTestId('inquiry-row')).toContainText('beantwortet');
+  await captureScreen(ownerPage, '235-receipt-inquiry', { settle: () => ownerPanel.evaluate((panel) => panel.scrollIntoView({ block: 'center' })) });
   await expect(ownerPage.getByTestId('inquiries-badge')).toContainText('1');
 
   // While the inquiry is not done, the receipt list marks the row and the filter finds it by id.

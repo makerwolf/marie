@@ -69,6 +69,24 @@ const expectAboveInquiries = async (note: string): Promise<void> => {
   expect((noteBox?.y ?? 0) + (noteBox?.height ?? 0)).toBeLessThanOrEqual(inquiries?.y ?? 0);
 };
 
+/** The pane of the fields scrolls and cuts what stands out of it: every control in it has room for the focus ring (5 px) at its sides. */
+const expectRoomForFocusRing = async (): Promise<void> => {
+  const cut = await page.getByTestId('record-note').evaluate((note) => {
+    let pane = note.parentElement;
+    while (pane !== null && getComputedStyle(pane).overflowY !== 'auto') pane = pane.parentElement;
+    if (pane === null) return ['no scrolling pane'];
+    const box = pane.getBoundingClientRect();
+    const left = box.left + pane.clientLeft;
+    const controls = [...pane.querySelectorAll<HTMLElement>('input, select, textarea, button, a[href]')].filter((control) => control.checkVisibility() && control.getBoundingClientRect().width > 3);
+    if (controls.length < 10) return [`only ${controls.length} controls`];
+    return controls
+      .map((control) => ({ control, rect: control.getBoundingClientRect() }))
+      .filter(({ rect }) => rect.left - left < 5 || left + pane.clientWidth - rect.right < 5)
+      .map(({ control }) => control.outerHTML.slice(0, 120));
+  });
+  expect(cut, 'the focus ring of these controls is cut').toEqual([]);
+};
+
 /** The sign leads to the heading of the note: focused, and with nothing lying over it. */
 const followSign = async (heading: string): Promise<void> => {
   await page.getByTestId('note-jump').click();
@@ -94,9 +112,11 @@ test('a note on a receipt: added with the keyboard, shown, in the list, kept whi
   await expect(page.getByTestId('inquiry-panel')).toBeVisible();
   await expect(page.getByTestId('note-jump')).toHaveCount(0);
   await expectAboveInquiries('record-note');
+  await expectRoomForFocusRing();
   await captureScreen(page, '212-receipt-without-note');
   await page.setViewportSize(PHONE);
   await noSideways();
+  await expectRoomForFocusRing();
   await captureScreen(page, '213-receipt-without-note-phone');
   await page.setViewportSize(DESKTOP);
   await page.getByRole('button', { name: 'Notiz hinzufügen' }).click();

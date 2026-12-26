@@ -50,6 +50,11 @@
   color: inherit;
 }
 
+/* The list scrolls and cuts what stands out of it: the focus ring lies inside. */
+.stepLink:focus-visible {
+  outline-offset: -3px;
+}
+
 .stepLink:hover {
   background: var(--surface-sunken);
 }

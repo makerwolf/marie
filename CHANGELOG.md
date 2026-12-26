@@ -83,6 +83,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 - On a phone the label of a tax rate and its amounts lay over each other in
   the totals of an invoice and an estimate; the amounts now take the next line.
+- The inquiries about a record stand in a box of their own, as the note above
+  them, so that the two are told apart.
+- The focus ring was cut at the left edge of the receipt form, on a phone at both
+  sides, and in the tabs of the lists, the bar at the bottom of a phone, the
+  steps of the import, the layout editor, the document view and dialogs.
 - The totals under the lines of a receipt are one area that says whether what is
   recorded fits the document: it fits, an amount is missing or too much (with
   a button for the missing line and one for a misread document), or the VAT of
