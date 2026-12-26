@@ -3,6 +3,7 @@
  * implements these interfaces inside a transaction; `memory.ts` implements
  * them for fast tests. Amounts are integer minor units.
  */
+import type { RecordNotes } from '@marie/core';
 import type { DuplicateCandidate, DuplicateSubject } from './duplicates.js';
 import { DomainError, storeKey } from '@marie/core';
 import type { AssetChoice } from '@marie/ledger';
@@ -763,6 +764,8 @@ export interface WaitingReceipt {
 }
 
 export interface ReceiptRepository {
+  /** The notes of receipts (ADR-0075). */
+  readonly notes: RecordNotes;
   /** Keeps the posted entry of the tax of the unpaid purchase on a ready receipt without a booking (ADR-0070). */
   setOwedTaxEntry(id: string, entryId: string): Promise<void>;
   /** Expense receipts in needs_review or ready without any booking that have a line with one of these tax codes. */

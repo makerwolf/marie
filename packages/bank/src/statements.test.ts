@@ -137,6 +137,7 @@ describe('bank statement commands (in memory)', () => {
     expect(env.registry.problems()).toEqual([]);
     const byName = Object.fromEntries(env.registry.list().map((command) => [command.name, [command.scope, command.risk, command.inverse ?? null]]));
     expect(byName).toEqual({
+      'bank_transaction.set_note': ['bank:write', 'draft', 'bank_transaction.set_note'],
       'bank_statement.upload': ['bank:write', 'draft', 'bank_statement.discard'],
       'bank_statement.preview': ['bank:read', 'read', null],
       'bank_statement.import': ['bank:write', 'draft', 'bank_statement.discard'],

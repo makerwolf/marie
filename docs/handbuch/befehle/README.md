@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 315 Befehle in 53 Gruppen.
+Stand: 318 Befehle in 53 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -36,7 +36,7 @@ Stand: 315 Befehle in 53 Gruppen.
 | [`bank_fetch_key.*`](bank_fetch_key.md) | 3 | [Bankabruf](../bankabruf.md) |
 | [`bank_settings.*`](bank_settings.md) | 2 | – |
 | [`bank_statement.*`](bank_statement.md) | 5 | [Bank](../bank.md) |
-| [`bank_transaction.*`](bank_transaction.md) | 19 | [Bank](../bank.md) |
+| [`bank_transaction.*`](bank_transaction.md) | 20 | [Bank](../bank.md) |
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
@@ -58,7 +58,7 @@ Stand: 315 Befehle in 53 Gruppen.
 | [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
-| [`journal.*`](journal.md) | 8 | [Journal und Kontenplan](../journal.md) |
+| [`journal.*`](journal.md) | 9 | [Journal und Kontenplan](../journal.md) |
 | [`layout.*`](layout.md) | 12 | – |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`member.*`](member.md) | 7 | – |
@@ -70,7 +70,7 @@ Stand: 315 Befehle in 53 Gruppen.
 | [`overview.*`](overview.md) | 2 | [Übersicht](../uebersicht.md) |
 | [`private.*`](private.md) | 1 | [Privat](../privat.md) |
 | [`recapitulative_statement.*`](recapitulative_statement.md) | 3 | – |
-| [`receipt.*`](receipt.md) | 24 | [Belege](../belege.md) |
+| [`receipt.*`](receipt.md) | 25 | [Belege](../belege.md) |
 | [`receipt_series.*`](receipt_series.md) | 12 | [Wiederkehrende Belege](../wiederkehrende-belege.md) |
 | [`setup.*`](setup.md) | 3 | [Erste Schritte](../erste-schritte.md) |
 | [`tax_account.*`](tax_account.md) | 1 | [Steuerkonto](../steuerkonto.md) |
@@ -89,7 +89,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `agents:write` | 1 | ja | ja | ja | ja |
 | `audit:read` | 1 | ja | ja | ja | ja |
 | `bank:read` | 17 | ja | ja | ja | ja |
-| `bank:write` | 16 | ja | ja | – | ja |
+| `bank:write` | 17 | ja | ja | – | ja |
 | `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 1 | ja | – | – | – |
 | `bank_fetch_key:write` | 2 | ja | – | – | – |
@@ -116,13 +116,13 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 13 | ja | ja | – | ja |
 | `ledger:read` | 41 | ja | ja | ja | ja |
-| `ledger:write` | 16 | ja | ja | – | ja |
+| `ledger:write` | 17 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
 | `members:read` | 2 | ja | – | – | – |
 | `members:write` | 5 | ja | – | – | – |
 | `receipts:read` | 10 | ja | ja | ja | ja |
-| `receipts:write` | 20 | ja | ja | – | ja |
+| `receipts:write` | 21 | ja | ja | – | ja |
 | `setup:write` | 2 | ja | ja | – | – |
 
 ## Alle Befehle
@@ -189,6 +189,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_transaction.match`](bank_transaction.md#bank_transactionmatch) | `bank:write` | `draft` |
 | [`bank_transaction.private_proposals`](bank_transaction.md#bank_transactionprivate_proposals) | `bank:read` | `read` |
 | [`bank_transaction.series_proposals`](bank_transaction.md#bank_transactionseries_proposals) | `bank:read` | `read` |
+| [`bank_transaction.set_note`](bank_transaction.md#bank_transactionset_note) | `bank:write` | `draft` |
 | [`bank_transaction.settle`](bank_transaction.md#bank_transactionsettle) | `bank:write` | `draft` |
 | [`bank_transaction.settle_preview`](bank_transaction.md#bank_transactionsettle_preview) | `bank:read` | `read` |
 | [`bank_transaction.strong_proposals`](bank_transaction.md#bank_transactionstrong_proposals) | `bank:read` | `read` |
@@ -346,6 +347,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`journal.post`](journal.md#journalpost) | `ledger:post` | `book` |
 | [`journal.reverse`](journal.md#journalreverse) | `ledger:post` | `book` |
 | [`journal.reverse_preview`](journal.md#journalreverse_preview) | `ledger:read` | `read` |
+| [`journal.set_note`](journal.md#journalset_note) | `ledger:write` | `draft` |
 | [`layout.create`](layout.md#layoutcreate) | `invoices:write` | `draft` |
 | [`layout.delete`](layout.md#layoutdelete) | `invoices:write` | `draft` |
 | [`layout.export`](layout.md#layoutexport) | `invoices:read` | `read` |
@@ -418,6 +420,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`receipt.owed_tax_open`](receipt.md#receiptowed_tax_open) | `receipts:read` | `read` |
 | [`receipt.reject`](receipt.md#receiptreject) | `receipts:write` | `draft` |
 | [`receipt.reopen`](receipt.md#receiptreopen) | `receipts:write` | `draft` |
+| [`receipt.set_note`](receipt.md#receiptset_note) | `receipts:write` | `draft` |
 | [`receipt.split`](receipt.md#receiptsplit) | `receipts:write` | `draft` |
 | [`receipt.update`](receipt.md#receiptupdate) | `receipts:write` | `draft` |
 | [`setup.get`](setup.md#setupget) | `ledger:read` | `read` |

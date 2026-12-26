@@ -421,6 +421,7 @@ export const de = {
   'error.domain.not_found': 'Das wurde nicht gefunden.',
   'error.domain.unknown_account': 'Dieses Konto gibt es nicht.',
   'error.domain.inactive_account': 'Dieses Konto ist stillgelegt.',
+  'error.domain.note_changed': 'Die Notiz wurde inzwischen geändert. Bitte neu laden.',
   'error.domain.not_a_draft': 'Nur ein Entwurf kann noch geändert werden.',
   'error.domain.not_posted': 'Nur eine gebuchte Buchung kann storniert werden.',
   'error.domain.already_reversed': 'Diese Buchung ist bereits storniert.',

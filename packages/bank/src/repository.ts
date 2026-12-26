@@ -2,6 +2,7 @@
  * The persistence port of bank statements and the transactions they added (ADR-0020, sections 2, 3 and 6). Country-neutral
  * and free of storage: the PostgreSQL adapter lives in `@marie/db`, an in-memory one in `memory.ts`.
  */
+import type { RecordNotes } from '@marie/core';
 import { DomainError, storeKey } from '@marie/core';
 import type { ParsedEntryDetail, StatementFormat } from './types.js';
 
@@ -337,6 +338,8 @@ export interface BankStatementFilter {
 
 /** Transaction-scoped; implicitly scoped to the organization of the unit of work. */
 export interface BankStatementRepository {
+  /** The notes of bank transactions (ADR-0075). */
+  readonly notes: RecordNotes;
   /** The stored file with these bytes (any owner), if there is one. */
   findFileBySha256(sha256: string): Promise<{ readonly id: string; readonly storageKey: string; readonly isStatementFile: boolean } | undefined>;
   /** Records a file whose bytes are in the store. Never called for bytes that `findFileBySha256` knows. */

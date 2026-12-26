@@ -179,6 +179,7 @@ describe('receipt commands (in memory, toy country)', () => {
     expect(byName).toEqual({
       'receipt.capture': ['receipts:write', 'draft'],
       'receipt.update': ['receipts:write', 'draft'],
+      'receipt.set_note': ['receipts:write', 'draft'],
       'receipt.mark_ready': ['receipts:write', 'draft'],
       'receipt.reject': ['receipts:write', 'draft'],
       'receipt.reopen': ['receipts:write', 'draft'],

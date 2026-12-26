@@ -57,6 +57,7 @@ import {
   type SupplierKey,
   pickHistory,
 } from '@marie/receipts';
+import { noteMatches, PgRecordNotes } from './record-note.js';
 import { parseSafeInteger } from './connection.js';
 import { sql, type Kysely, type RawBuilder, type Selectable, type Updateable } from 'kysely';
 import type { Database, FileTable, ReceiptLineTable, ReceiptSeriesTable, ReceiptSeriesVersionLineTable, ReceiptSeriesVersionTable, ReceiptTable } from './schema.js';
@@ -236,12 +237,14 @@ const COLUMN: Record<keyof Omit<ReceiptPatch, 'paymentHints'>, keyof Updateable<
  * of a receipt follows its entry by triggers (0007_receipts.sql), not by this class.
  */
 export class PgReceiptRepository implements ReceiptRepository {
+  readonly notes: PgRecordNotes;
   readonly #db: Kysely<Database>;
   readonly #organizationId: string;
 
   constructor(db: Kysely<Database>, organizationId: string) {
     this.#db = db;
     this.#organizationId = organizationId;
+    this.notes = new PgRecordNotes(db, organizationId, 'receipt_id');
   }
 
   async findByContent(sha256: string): Promise<ReceiptDetail | undefined> {
@@ -715,7 +718,8 @@ export class PgReceiptRepository implements ReceiptRepository {
         return sql<boolean>`(${amount === undefined ? sql`false` : sql`abs(receipt.gross_total) = ${amount}`}
           OR unaccent(receipt.supplier_name) ILIKE unaccent(${pattern})
           OR unaccent(receipt.document_number) ILIKE unaccent(${pattern})
-          OR EXISTS (SELECT 1 FROM receipt_line l WHERE l.organization_id = receipt.organization_id AND l.receipt_id = receipt.id AND unaccent(l.description) ILIKE unaccent(${pattern})))`;
+          OR EXISTS (SELECT 1 FROM receipt_line l WHERE l.organization_id = receipt.organization_id AND l.receipt_id = receipt.id AND unaccent(l.description) ILIKE unaccent(${pattern}))
+          OR ${noteMatches('receipt_id', 'receipt.organization_id', 'receipt.id', pattern)})`;
       });
   }
 

@@ -420,6 +420,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.not_found': 'That was not found.',
   'error.domain.unknown_account': 'There is no such account.',
   'error.domain.inactive_account': 'This account is deactivated.',
+  'error.domain.note_changed': 'The note was changed meanwhile. Please reload.',
   'error.domain.not_a_draft': 'Only a draft can still be changed.',
   'error.domain.not_posted': 'Only a posted booking can be reversed.',
   'error.domain.already_reversed': 'This booking has already been reversed.',
