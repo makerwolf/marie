@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 321 Befehle in 53 Gruppen.
+Stand: 323 Befehle in 53 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -36,7 +36,7 @@ Stand: 321 Befehle in 53 Gruppen.
 | [`bank_fetch_key.*`](bank_fetch_key.md) | 3 | [Bankabruf](../bankabruf.md) |
 | [`bank_settings.*`](bank_settings.md) | 2 | – |
 | [`bank_statement.*`](bank_statement.md) | 5 | [Bank](../bank.md) |
-| [`bank_transaction.*`](bank_transaction.md) | 20 | [Bank](../bank.md) |
+| [`bank_transaction.*`](bank_transaction.md) | 22 | [Bank](../bank.md) |
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
@@ -88,8 +88,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `agents:read` | 2 | ja | ja | ja | ja |
 | `agents:write` | 1 | ja | ja | ja | ja |
 | `audit:read` | 1 | ja | ja | ja | ja |
-| `bank:read` | 17 | ja | ja | ja | ja |
-| `bank:write` | 17 | ja | ja | – | ja |
+| `bank:read` | 18 | ja | ja | ja | ja |
+| `bank:write` | 18 | ja | ja | – | ja |
 | `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 1 | ja | – | – | – |
 | `bank_fetch_key:write` | 2 | ja | – | – | – |
@@ -184,6 +184,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_transaction.book_clear_proposals`](bank_transaction.md#bank_transactionbook_clear_proposals) | `bank:write` | `irreversible` |
 | [`bank_transaction.book_private_proposals`](bank_transaction.md#bank_transactionbook_private_proposals) | `bank:write` | `draft` |
 | [`bank_transaction.book_series_proposals`](bank_transaction.md#bank_transactionbook_series_proposals) | `bank:write` | `irreversible` |
+| [`bank_transaction.book_transfer_proposals`](bank_transaction.md#bank_transactionbook_transfer_proposals) | `bank:write` | `irreversible` |
 | [`bank_transaction.get`](bank_transaction.md#bank_transactionget) | `bank:read` | `read` |
 | [`bank_transaction.ignore`](bank_transaction.md#bank_transactionignore) | `bank:write` | `draft` |
 | [`bank_transaction.list`](bank_transaction.md#bank_transactionlist) | `bank:read` | `read` |
@@ -198,6 +199,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_transaction.suggest_entries`](bank_transaction.md#bank_transactionsuggest_entries) | `bank:read` | `read` |
 | [`bank_transaction.suggest_for_receipt`](bank_transaction.md#bank_transactionsuggest_for_receipt) | `bank:read` | `read` |
 | [`bank_transaction.suggest_settlement`](bank_transaction.md#bank_transactionsuggest_settlement) | `bank:read` | `read` |
+| [`bank_transaction.transfer_proposals`](bank_transaction.md#bank_transactiontransfer_proposals) | `bank:read` | `read` |
 | [`bank_transaction.unignore`](bank_transaction.md#bank_transactionunignore) | `bank:write` | `draft` |
 | [`bank_transaction.unmatch`](bank_transaction.md#bank_transactionunmatch) | `bank:write` | `draft` |
 | [`booking.record_expense`](booking.md#bookingrecord_expense) | `ledger:write` | `draft` |

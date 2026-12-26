@@ -7,12 +7,14 @@
  * Never for an agent: a booking made by an agent needs a person's approval, and a rule that runs inside the import of an agent would make
  * none. The explicit command `bank_transaction.book_clear_proposals` is different: an agent's call of it waits for a person (risk irreversible).
  * Only kinds the actor holds the scopes for are looked at; the others are skipped silently.
+ * The clear transfers between own accounts (ADR-0076, a switch of their own) run first, in the import and the fetch only.
  */
 import { DomainError, defineCommand, type CommandRegistry, type DocumentAvailableHook, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { LEDGER_STORE } from '@marie/ledger';
 import { z } from 'zod';
 import { BANK_SETTING_STORE } from './bank-setting.js';
 import { matchTransaction } from './matching.js';
+import { autoRefusalOutput, bookTransfers, refusalOf, transferBookingOutput, type AutoRefusal, type TransferBooking } from './transfer-commands.js';
 import { BankError } from './repository.js';
 import { SAVEPOINTS } from './savepoint.js';
 import { computeStrongProposals } from './strong-proposals.js';
@@ -27,24 +29,24 @@ export const autoBookingOutput = z.object({
   documentId: id,
   documentNumber: z.string().nullable(),
 });
-export const autoRefusalOutput = z.object({ transactionId: id, code: z.string(), message: z.string() });
 
 /** What an import or a fetch adds to its output: counts and the bookings (the audit log keeps them, so each booking made by the rule shows there). */
 export const autoBookFields = {
   autoBooked: z.int().describe('Transactions booked by themselves by the rule of clear proposals (ADR-0020), 0 unless the organization switched it on.'),
-  autoRefused: z.int().describe('Clear proposals whose posting was refused (a filed period, a closed year); the movement stays open.'),
+  autoRefused: z.int().describe('Clear proposals and transfers whose booking was refused (a filed period, a closed year); the movement stays open.'),
   autoBookings: z.array(autoBookingOutput),
+  autoTransfers: z.int().describe('Transfers between own bank accounts booked by themselves (ADR-0076), 0 unless the organization switched it on.'),
+  autoTransferBookings: z.array(transferBookingOutput),
 };
 
 export type AutoBooking = z.output<typeof autoBookingOutput>;
-export type AutoRefusal = z.output<typeof autoRefusalOutput>;
 export interface AutoBookResult {
   readonly booked: AutoBooking[];
   readonly refused: AutoRefusal[];
 }
-export type AutoBookFields = { autoBooked: number; autoRefused: number; autoBookings: AutoBooking[] };
+export type AutoBookFields = { autoBooked: number; autoRefused: number; autoBookings: AutoBooking[]; autoTransfers: number; autoTransferBookings: TransferBooking[] };
 
-export const NO_AUTO: AutoBookFields = { autoBooked: 0, autoRefused: 0, autoBookings: [] };
+export const NO_AUTO: AutoBookFields = { autoBooked: 0, autoRefused: 0, autoBookings: [], autoTransfers: 0, autoTransferBookings: [] };
 const MAX_PER_RUN = 200;
 /** A run for one document looks at more open movements (its text filter keeps the work small). */
 const MAX_FOR_ONE = 1000;
@@ -52,11 +54,6 @@ const MAX_FOR_ONE = 1000;
 /** Whether the organization switched the rule on. */
 export async function autoBookingOn(context: HandlerContext): Promise<boolean> {
   return (await context.tx.tryGet?.(BANK_SETTING_STORE)?.current())?.autoBookClear === true;
-}
-
-function refusalOf(transactionId: string, error: unknown): AutoRefusal {
-  if (error instanceof DomainError) return { transactionId, code: error.code, message: error.message };
-  return { transactionId, code: 'auto_book_failed', message: 'The booking failed for a reason that is not a rule of the books; the movement stays open.' };
 }
 
 /**
@@ -101,20 +98,40 @@ export async function runAutoBook(context: HandlerContext, countries: CountryReg
   return result;
 }
 
-/**
- * The step of `bank_statement.import` and `bank_connection.fetch`: runs the rule for the bank account and says what it did. Never throws: a failure of the
- * rule must not fail the import or the fetch, so the booking of the transactions stays as it is and the count is 0.
- */
-export async function autoBookAfter(context: HandlerContext, countries: CountryRegistry, bankAccountId: string): Promise<AutoBookFields> {
+/** The clear transfers of one bank account, when switched on; same actor rules as `runAutoBook`. */
+async function runAutoTransfers(context: HandlerContext, countries: CountryRegistry, bankAccountId: string): Promise<{ booked: TransferBooking[]; refused: AutoRefusal[] }> {
+  const nothing = { booked: [], refused: [] };
+  if ((await context.tx.tryGet?.(BANK_SETTING_STORE)?.current())?.autoBookTransfers !== true) return nothing;
+  const { type, scopes } = context.actor;
+  if (type === 'agent' || !scopes.has('bank:write') || !scopes.has('ledger:post') || !scopes.has('ledger:write')) return nothing;
+  return bookTransfers(context, countries, { bankAccountId }, true);
+}
+
+/** One step of the rule in a savepoint of its own; undefined when it failed. */
+async function attempted<T>(context: HandlerContext, step: () => Promise<T>): Promise<T | undefined> {
   try {
     const savepoints = context.tx.tryGet?.(SAVEPOINTS);
-    const run = (): Promise<AutoBookResult> => runAutoBook(context, countries, { bankAccountId, explicit: false });
-    const result = await (savepoints === undefined ? run() : savepoints.attempt(run));
-    return { autoBooked: result.booked.length, autoRefused: result.refused.length, autoBookings: result.booked };
+    return await (savepoints === undefined ? step() : savepoints.attempt(step));
   } catch (error) {
     console.error(`[bank-auto-book] the rule failed and was skipped (${error instanceof DomainError ? error.code : 'unexpected error'})`);
-    return { ...NO_AUTO };
+    return undefined;
   }
+}
+
+/**
+ * The step of `bank_statement.import` and `bank_connection.fetch`: runs the rules for the bank account, transfers before documents, and says what
+ * they did. Never throws: a failure of a rule must not fail the import or the fetch, so the transactions stay as they are and its count is 0.
+ */
+export async function autoBookAfter(context: HandlerContext, countries: CountryRegistry, bankAccountId: string): Promise<AutoBookFields> {
+  const transfers = (await attempted(context, () => runAutoTransfers(context, countries, bankAccountId))) ?? { booked: [], refused: [] };
+  const documents = (await attempted(context, () => runAutoBook(context, countries, { bankAccountId, explicit: false }))) ?? { booked: [], refused: [] };
+  return {
+    autoBooked: documents.booked.length,
+    autoRefused: documents.refused.length + transfers.refused.length,
+    autoBookings: documents.booked,
+    autoTransfers: transfers.booked.length,
+    autoTransferBookings: transfers.booked,
+  };
 }
 
 export function registerBankAutoBookCommands(registry: CommandRegistry, countries: CountryRegistry): void {

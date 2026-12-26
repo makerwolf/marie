@@ -115,6 +115,7 @@ export const membersDe = {
   'members.activity.do.bank_statement.discard': 'Kontoauszug verworfen',
   'members.activity.do.bank_transaction.book': 'Bankbuchung ohne Beleg gebucht',
   'members.activity.do.bank_transaction.book_private_proposals': 'Privatvorschläge der Bank gebucht',
+  'members.activity.do.bank_transaction.book_transfer_proposals': 'Umbuchungen zwischen eigenen Konten gebucht',
   'members.activity.do.bank_transaction.book_series_proposals': 'Vorschläge für wiederkehrende Belege gebucht',
   'members.activity.do.bank_transaction.match': 'Bankbuchung einem Beleg oder einer Rechnung zugeordnet',
   'members.activity.do.bank_transaction.unmatch': 'Zuordnung einer Bankbuchung gelöst',

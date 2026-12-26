@@ -17,6 +17,7 @@ import { counterpartyOf, type BankAccount, type Transaction, type TransactionLin
 import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
 import { MoreWays } from './MoreWays';
+import type { TransferOutcome } from './OwnTransfers';
 import { QuickActions, type FormKind, type PrivateOutcome } from './QuickActions';
 import { BankText, BatchDetails, SignedAmount, StateBadge } from './parts';
 import { SeriesProposalDetail } from './SeriesProposals';
@@ -309,6 +310,13 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
     setJustCreated({ entryId: outcome.posted.id, warnings: outcome.made.warnings, linked: undefined, posted: { sequenceNo: outcome.posted.sequenceNo ?? null } });
   };
 
+  const onTransfer = async (outcome: TransferOutcome): Promise<void> => {
+    await refresh();
+    const linked = { status: outcome.posted ? 'posted' : 'draft', sequenceNo: outcome.sequenceNo };
+    const made = { entryId: outcome.entryId, warnings: [] };
+    setJustCreated(outcome.posted && !outcome.linkedOnly ? { ...made, linked: undefined, posted: { sequenceNo: outcome.sequenceNo } } : { ...made, linked });
+  };
+
   /** A quick button: the form opens with its kind, and the keyboard goes to the chosen kind. */
   const openForm = (kind: FormKind): void => {
     setBookKind(kind);
@@ -340,7 +348,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
       </Fragment>,
     );
   }
-  if (canMatch) blocks.push(<QuickActions key={`quick-${transaction.id}`} transaction={transaction} onPrivate={onPrivate} onForm={openForm} />);
+  if (canMatch) blocks.push(<QuickActions key={`quick-${transaction.id}`} transaction={transaction} onPrivate={onPrivate} onTransfer={onTransfer} onForm={openForm} />);
   // The card of an entry booked already, else the card of a collective payment, else the card of a single match (strongView.ts decides which;
   // all render nothing otherwise).
   if (canMatch) {

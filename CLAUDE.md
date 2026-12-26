@@ -2021,7 +2021,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   In a full e2e run of that day next to a waiting unit run `year-close.spec.ts` did not find the link "Jahr 2026 abschließen" on the overview within 90 s, and
   `appearance.test.tsx` read the accent colour before it was applied; both passed alone and in the next full runs: not looked into.
 
+- Transfers between own bank accounts (ADR-0076, built 2026-12-26, migration 0124): an open movement whose counterparty IBAN is another own bank account's
+  is linked to the entry or movement of the other side, else booked against that account; the switch `autoBookTransfers` is off at first. Never run with a
+  real fetch or statement; the bank gives the IBAN for a part of the movements only, one without it gets a proposal only when an entry waits for it; interest
+  and the tax withheld on a savings account without statements are booked nowhere (their tax treatment is not looked into); a rule-booked transfer that is
+  unlinked without a reversal is linked again at the next run; 7 and 30 days are constants; the panel names all reasons for "bitte prüfen", not the one that
+  holds; the quick buttons of the panel appear only once the suggestions have answered; dark mode, English and the result line of the button were not seen
+  by eye; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Transfers between own accounts (ADR-0076, 2026-12-26): `pnpm db:migrate` (migration 0124), `pnpm web:build`, restart the server; the VM:
+  `deploy/proxmox/ship.sh root@<vm>`. Under "Einstellungen, Bankkonten" add a second own account with its IBAN, its start date and its opening balance.
+  On "Bank" the open transfers of the first one should say "Umbuchung auf …": book one from the panel, then the rest above the list, then switch on
+  "Umbuchungen zwischen eigenen Konten automatisch buchen". Say whether interest on an account without statements should be bookable there without a statement.
 
 - Boxes for note and inquiries, focus ring (2026-12-26): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`.
   Open a receipt with a note, scroll down, then click into the fields on the left. Say whether the two boxes are told apart well enough.

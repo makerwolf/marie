@@ -11,6 +11,7 @@ import { FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, period
 import { MarkOf, useOpenInquiryExtra, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { NamedWithNote } from '../notes/NoteMark';
 import { useDebounced } from '../receipts/useDebounced';
+import { OwnTransferBulk, TransferRowText, useTransferProposals } from './OwnTransfers';
 import { AutoBookNote, AutomaticMark, useAutomaticExtra } from './AutoBook';
 import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
 import type { RowAnchor } from './rowAnchor';
@@ -174,6 +175,10 @@ export function TransactionList({
     },
   });
 
+  // Transfers between own bank accounts (ADR-0076).
+  const transfers = useTransferProposals(bankAccountId);
+  const transferOf = new Map(transfers.map((proposal) => [proposal.transactionId, proposal]));
+
   // Very likely matches (ADR-0020, 2026-12-20): in the row of an open transaction, and in the bulk block above the list.
   const strong = useStrongProposals(bankAccountId, filter === 'open' || filter === 'all');
   const strongOf = new Map(strong.map((row) => [row.transactionId, row]));
@@ -231,6 +236,7 @@ export function TransactionList({
           <p className="hint">{t('bankTx.private.bulk.hint')}</p>
         </div>
       )}
+      <OwnTransferBulk key={bankAccountId} proposals={transfers} />
       <StrongBulk key={`${bankAccountId}-${filter}`} rows={strong} canBook={canBookStrong} bookOne={bookOne} wide={wide} />
       <AutoBookNote rows={strong} />
       <SeriesProposalsBlock bankAccountId={bankAccountId} />
@@ -255,6 +261,7 @@ export function TransactionList({
             {transactions.map((transaction) => {
               const name = counterpartyOf(transaction);
               const proposal = strongOf.get(transaction.id);
+              const transfer = transferOf.get(transaction.id);
               const failure = bookOne.failures.get(transaction.id);
               const withProposal = proposal !== undefined || failure !== undefined;
               return (
@@ -280,6 +287,7 @@ export function TransactionList({
                       <span className={`muted ${styles['txText']}`} data-testid="tx-row-text">
                         {transaction.remittance ?? ''}
                       </span>
+                      {transfer !== undefined && <TransferRowText proposal={transfer} />}
                       {proposalOf.has(transaction.id) && (
                         <span data-testid="bank-private-proposal">{t(proposalOf.get(transaction.id) === 'withdrawal' ? 'bankTx.private.withdrawal' : 'bankTx.private.deposit')}</span>
                       )}

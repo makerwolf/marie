@@ -93,7 +93,7 @@ export async function computeStrongProposals(
     if (derived.state !== 'open' || derived.openAmount === 0) continue;
     const openAmount = derived.openAmount;
     const forward = await forwardSuggestion(context, countries, transaction, openAmount, pool);
-    if (forward.taxOffice !== null || forward.privateProposal !== null || (await seriesProposalFor(context, transaction)) !== null) continue;
+    if (forward.taxOffice !== null || forward.privateProposal !== null || forward.transferProposal !== null || (await seriesProposalFor(context, transaction)) !== null) continue;
 
     const first = forward.strongIndex === null ? undefined : forward.ranked[forward.strongIndex];
     const credit = openAmount > 0;
@@ -172,7 +172,7 @@ export function registerBankStrongProposalCommands(registry: CommandRegistry, co
         'settlement (the `strong` proposal of bank_transaction.suggest_settlement, a collective payment: `settlement`) or entry (the `strong` entry of bank_transaction.suggest_entries, booked already: `entry`). ' +
         'Each proposal also holds the movement: `bookingDate`, `valueDate`, `amount`, `openAmount`, `currency`, `counterpartyName`, `counterpartyIban`, `remittance`, `endToEndId`, `bankReference`. ' +
         'The same rules as those three commands; the entry beats the others when it fits at least as well, then the collective payment beats the single document. ' +
-        'Left out: a transaction with a `taxOffice`, `privateProposal` or `seriesProposal` (they have their own commands), and every transaction whose document or entry is also the proposal of another transaction (ambiguous). ' +
+        'Left out: a transaction with a `taxOffice`, `privateProposal`, `transferProposal` or `seriesProposal` (they have their own commands), and every transaction whose document or entry is also the proposal of another transaction (ambiguous). ' +
         'A kind of proposal is left out silently when the caller lacks its scope: invoices need invoices:read, receipts receipts:read, entries ledger:read. ' +
         'A suggestion with `charges` (the bank\'s own, named in the text) is confirmed with bank_transaction.match {…, charges: {amount}}, and is never clear. ' +
         'The `clear` flag marks the clearest case (a document whose number stands in the text of the movement, the same amount, no other candidate, base currency, the movement untouched): an organization may let those be booked by themselves (bank_settings.set). Nothing is matched or booked here: confirm with bank_transaction.match {invoiceId | receiptId | entryId} or bank_transaction.settle, then post the draft with journal.post. ' +

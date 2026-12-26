@@ -19,7 +19,7 @@ const proposal = (clear: boolean) => ({
   bankAccountId: 'ba-1', bookingDate: '2026-03-05', currency: 'EUR', transactionId: 'tx-1', openAmount: 12_000, counterpartyName: 'Erika Beispiel', clear, kind: 'document',
   suggestion: { kind: 'invoice', id: 'inv-1', number: 'RE-2026-0001', name: 'Erika Beispiel', openAmount: 12_000, currency: 'EUR', date: '2026-03-01', step: 1, reasons: [{ code: 'number_in_remittance', number: 'RE-2026-0001' }], strong: true },
 });
-const setting = (on: boolean) => ({ autoBookClear: on, changedAt: null, changedBy: null });
+const setting = (on: boolean, transfers = false) => ({ autoBookClear: on, autoBookTransfers: transfers, changedAt: null, changedBy: null });
 
 function routes(overrides: Record<string, Handler> = {}, scopes = SCOPES) {
   return signedInRoutes({
@@ -49,7 +49,7 @@ describe('the setting "Eindeutige Zuordnungen automatisch buchen"', () => {
     const user = userEvent.setup();
     renderApp('/settings/bank-accounts');
     const section = await screen.findByTestId('auto-book-setting');
-    const toggle = within(section).getByRole('checkbox', { name: /Eindeutige Zuordnungen automatisch buchen/u });
+    const toggle = within(section).getByRole('checkbox', { name: /^Eindeutige Zuordnungen automatisch buchen/u });
     expect(toggle).not.toBeChecked();
     expect(section).toHaveTextContent('Die Nummer des Belegs oder der Rechnung steht im Text der Bewegung');
     expect(section).toHaveTextContent('„bereit“ markiert');
@@ -57,14 +57,36 @@ describe('the setting "Eindeutige Zuordnungen automatisch buchen"', () => {
     expect(section).toHaveTextContent('Der Schalter ist aus, bis Sie ihn einschalten.');
     await user.click(toggle);
     await waitFor(() => expect(api.callsTo('POST /api/commands/bank_settings.set')[0]?.body).toEqual({ autoBookClear: true }));
-    await waitFor(() => expect(within(screen.getByTestId('auto-book-setting')).getByRole('checkbox')).toBeChecked());
+    await waitFor(() => expect(within(screen.getByTestId('auto-book-setting')).getByTestId('auto-book-switch')).toBeChecked());
+  });
+
+  it('has a second switch for transfers that sends only its own field (ADR-0076)', async () => {
+    let transfers = false;
+    const api = mockApi(
+      routes({
+        'POST /api/commands/bank_settings.get': () => ok(setting(false, transfers)),
+        'POST /api/commands/bank_settings.set': (call) => {
+          transfers = (call.body as { autoBookTransfers: boolean }).autoBookTransfers;
+          return ok({ ...setting(false, transfers), previous: false });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/bank-accounts');
+    const toggle = await screen.findByRole('checkbox', { name: /^Umbuchungen zwischen eigenen Konten automatisch buchen/u });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByTestId('auto-book-setting')).toHaveTextContent('Beim ersten Mal werden auch ältere offene Umbuchungen gebucht.');
+    await user.click(toggle);
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_settings.set')[0]?.body).toEqual({ autoBookTransfers: true }));
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(screen.getByTestId('auto-book-switch')).not.toBeChecked();
   });
 
   it('is shown but not changeable without the right to write bank bookings', async () => {
     mockApi(routes({}, SCOPES.filter((scope) => scope !== 'bank:write')));
     renderApp('/settings/bank-accounts');
     const section = await screen.findByTestId('auto-book-setting');
-    expect(within(section).getByRole('checkbox')).toBeDisabled();
+    for (const box of within(section).getAllByRole('checkbox')) expect(box).toBeDisabled();
   });
 });
 

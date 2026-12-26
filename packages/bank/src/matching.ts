@@ -21,6 +21,7 @@ import { SAVEPOINTS } from './savepoint.js';
 import { deriveState } from './state.js';
 import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
 import { seriesProposalFor, seriesProposalOutput } from './series-proposals-core.js';
+import { transferProposalOf, transferProposalOutput } from './transfer-proposals.js';
 import { proposeSettlements, type SettleCandidate, type SettleProposal } from './settle-proposals.js';
 import { rankCandidates, strongMatchIndex, type SuggestCandidate, type SuggestReason } from './suggest.js';
 import { proposeTaxOffice, type FilingPayable } from './tax-office-suggest.js';
@@ -339,14 +340,16 @@ export async function forwardSuggestion(context: HandlerContext, countries: Coun
     candidates,
     { contactsPaidFromIban: paidFrom },
   );
-  const privateProposal = privateProposalOf(await privateIbansOf(context), transaction, openAmount);
-  const strongIndex = strongMatchIndex(ranked, { hasOtherProposal: taxOffice !== null || privateProposal !== null });
-  return { ranked, strongIndex, taxOffice, privateProposal, charges };
+  // a transfer between own accounts wins over a private IBAN (ADR-0076)
+  const transferProposal = await transferProposalOf(context, transaction);
+  const privateProposal = transferProposal !== null ? null : privateProposalOf(await privateIbansOf(context), transaction, openAmount);
+  const strongIndex = strongMatchIndex(ranked, { hasOtherProposal: taxOffice !== null || privateProposal !== null || transferProposal !== null });
+  return { ranked, strongIndex, taxOffice, privateProposal, transferProposal, charges };
 }
 
-/** Whether the transaction has a proposal that is not a document (tax office, private IBAN): then no suggestion is called strong. */
+/** Whether the transaction has a proposal that is not a document (tax office, private IBAN, own transfer): then no suggestion is called strong. */
 export async function hasOtherProposal(context: HandlerContext, countries: CountryRegistry, transaction: BankTransactionRecord, openAmount: number): Promise<boolean> {
-  return (await proposeTaxOfficeBooking(context, countries, transaction, openAmount)) !== null || privateProposalOf(await privateIbansOf(context), transaction, openAmount) !== null;
+  return (await proposeTaxOfficeBooking(context, countries, transaction, openAmount)) !== null || privateProposalOf(await privateIbansOf(context), transaction, openAmount) !== null || (await transferProposalOf(context, transaction)) !== null;
 }
 
 /** The proposals of a combination of documents for one transaction (`bank_transaction.suggest_settlement`); the pool holds the candidates of the direction. */
@@ -609,6 +612,52 @@ async function planMovement(
     ],
     warnings: [],
   };
+}
+
+/**
+ * The work of `bank_transaction.book`, shared with the transfers between own accounts (ADR-0076): makes the DRAFT entry over all that is left of the
+ * transaction and links it, and for a transfer to another transaction that one too (`other`).
+ */
+export async function bookOnTransaction(context: HandlerContext, countries: CountryRegistry, open: OpenTransaction, booking: BookingSpec, paymentDate: string, automatic = false) {
+  const { transaction, bankAccount, remaining } = open;
+  assertActive(bankAccount);
+  const ledger = context.tx.get(LEDGER_STORE);
+  const link = (transactionId: string, entryId: string, amount: number) => repo(context).insertMatch({ transactionId, entryId, amount, ...(automatic && { automatic: true }) });
+  const draft = (planned: PlannedMovement): Promise<JournalEntry> => ledger.createDraft({ entryDate: planned.entryDate, description: planned.description, sourceType: 'manual', lines: planned.lines });
+
+  if (booking.kind !== 'transfer' || typeof booking.to !== 'object' || !('transactionId' in booking.to)) {
+    const planned = await planMovement(context, countries, open, booking, remaining, paymentDate);
+    await periodOpen(context, countries, planned.entryDate, planned.lines);
+    const entry = await draft(planned);
+    await link(transaction.id, entry.id, remaining);
+    return { entry, other: null, warnings: planned.warnings };
+  }
+
+  // A transfer to another transaction: both are linked to the one entry.
+  if (transaction.amount !== remaining) {
+    throw new BankError('transfer_invalid', 'Part of this transaction is already booked; a transfer takes both transactions in full.');
+  }
+  const other = await openTransactionOf(context, booking.to.transactionId);
+  if (other.transaction.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'The other transaction is on the same bank account; a transfer is between two different ones.');
+  if (other.transaction.currency !== transaction.currency || other.bankAccount.currency !== bankAccount.currency) {
+    throw new BankError('currency_mismatch', `The two transactions are in different currencies (${transaction.currency} and ${other.transaction.currency}).`);
+  }
+  if (other.remaining !== -remaining) {
+    throw new BankError(
+      'transfer_invalid',
+      `The other transaction has ${formatMinor(other.remaining, other.transaction.currency)} still open, which is not the opposite of the ${formatMinor(remaining, transaction.currency)} of this one.`,
+    );
+  }
+  if (other.transaction.amount !== other.remaining) {
+    throw new BankError('transfer_invalid', 'The other transaction is partly linked already; a transfer takes both transactions in full.');
+  }
+  assertActive(other.bankAccount);
+  const planned = await planMovement(context, countries, open, booking, remaining, paymentDate, other.bankAccount.ledgerAccountId);
+  await periodOpen(context, countries, planned.entryDate, planned.lines);
+  const entry = await draft(planned);
+  await link(transaction.id, entry.id, remaining);
+  await link(other.transaction.id, entry.id, other.remaining);
+  return { entry, other, warnings: [] };
 }
 
 const chargesTarget = z
@@ -1150,44 +1199,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       handler: async (input, context) => {
         requireScopes(context, ['ledger:write'], 'booking a transaction');
         const open = await openTransactionOf(context, input.id);
-        const { transaction, bankAccount, remaining } = open;
-        const booking = input.booking;
-        const paymentDate = input.paymentDate ?? transaction.bookingDate;
-        assertActive(bankAccount);
-        const ledger = context.tx.get(LEDGER_STORE);
-
-        if (booking.kind !== 'transfer' || typeof booking.to !== 'object' || !('transactionId' in booking.to)) {
-          const planned = await planMovement(context, countries, open, booking, remaining, paymentDate);
-          await periodOpen(context, countries, planned.entryDate, planned.lines);
-          const entry: JournalEntry = await ledger.createDraft({ entryDate: planned.entryDate, description: planned.description, sourceType: 'manual', lines: planned.lines });
-          return { transaction: await linkAndShow(context, transaction, entry.id, remaining), entry: entryOutput.parse(entry), otherTransaction: null, warnings: planned.warnings };
-        }
-
-        // A transfer to another transaction: both are linked to the one entry.
-        if (transaction.amount !== remaining) {
-          throw new BankError('transfer_invalid', 'Part of this transaction is already booked; a transfer takes both transactions in full.');
-        }
-        const other = await openTransactionOf(context, booking.to.transactionId);
-        if (other.transaction.bankAccountId === bankAccount.id) throw new BankError('transfer_invalid', 'The other transaction is on the same bank account; a transfer is between two different ones.');
-        if (other.transaction.currency !== transaction.currency || other.bankAccount.currency !== bankAccount.currency) {
-          throw new BankError('currency_mismatch', `The two transactions are in different currencies (${transaction.currency} and ${other.transaction.currency}).`);
-        }
-        if (other.remaining !== -remaining) {
-          throw new BankError(
-            'transfer_invalid',
-            `The other transaction has ${formatMinor(other.remaining, other.transaction.currency)} still open, which is not the opposite of the ${formatMinor(remaining, transaction.currency)} of this one.`,
-          );
-        }
-        if (other.transaction.amount !== other.remaining) {
-          throw new BankError('transfer_invalid', 'The other transaction is partly linked already; a transfer takes both transactions in full.');
-        }
-        assertActive(other.bankAccount);
-        const planned = await planMovement(context, countries, open, booking, remaining, paymentDate, other.bankAccount.ledgerAccountId);
-        await periodOpen(context, countries, planned.entryDate, planned.lines);
-        const entry: JournalEntry = await ledger.createDraft({ entryDate: planned.entryDate, description: planned.description, sourceType: 'manual', lines: planned.lines });
-        await repo(context).insertMatch({ transactionId: transaction.id, entryId: entry.id, amount: remaining });
-        await repo(context).insertMatch({ transactionId: other.transaction.id, entryId: entry.id, amount: other.remaining });
-        return { transaction: await viewOf(context, transaction), entry: entryOutput.parse(entry), otherTransaction: await viewOf(context, other.transaction), warnings: [] };
+        const { entry, other, warnings } = await bookOnTransaction(context, countries, open, input.booking, input.paymentDate ?? open.transaction.bookingDate);
+        return { transaction: await viewOf(context, open.transaction), entry: entryOutput.parse(entry), otherTransaction: other === null ? null : await viewOf(context, other.transaction), warnings };
       },
     }),
   );
@@ -1218,7 +1231,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         for (const transaction of [...found.values()].sort((a, b) => a.bookingDate.localeCompare(b.bookingDate) || a.id.localeCompare(b.id))) {
           const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
           const proposal = derived.state === 'open' ? privateProposalOf(ibans, transaction, derived.openAmount) : null;
-          if (proposal === null) continue;
+          if (proposal === null || (await transferProposalOf(context, transaction)) !== null) continue;
           proposals.push({ transactionId: transaction.id, bankAccountId: transaction.bankAccountId, bookingDate: transaction.bookingDate, direction: proposal.direction, iban: proposal.iban, openAmount: derived.openAmount, currency: transaction.currency });
           if (proposals.length === input.limit) break;
         }
@@ -1248,7 +1261,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         const opens: OpenTransaction[] = [];
         for (const transactionId of input.ids) {
           const open = await openTransactionOf(context, transactionId);
-          if (privateProposalOf(ibans, open.transaction, open.remaining) === null) {
+          if (privateProposalOf(ibans, open.transaction, open.remaining) === null || (await transferProposalOf(context, open.transaction)) !== null) {
             throw new BankError('transaction_not_private', `The counterparty of transaction ${transactionId} is none of the private IBANs of the organization profile. Nothing was booked.`);
           }
           assertActive(open.bankAccount);
@@ -1385,23 +1398,27 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'and the part vat with the amount when a submitted VAT return of the period shows exactly that amount payable. The proposal is never booked by itself: confirm it with bank_transaction.book (kind tax_office, parts). ' +
         '`privateProposal` is null unless the counterparty IBAN is one of the owner\'s private IBANs (organization_profile.set, privateIbans): then {kind: "private", direction: withdrawal (money out) or deposit (money in), iban}; ' +
         'confirm it with bank_transaction.book (kind private) or several at once with bank_transaction.book_private_proposals. ' +
+        '`transferProposal` is null unless the movement is recognised as a transfer between two bank accounts of the organization (ADR-0076, as bank_transaction.transfer_proposals gives it: kind, otherBankAccountId, otherBankAccountName, entryId, otherTransactionId, clear); ' +
+        'then `privateProposal` and `seriesProposal` are null and nothing is strong: confirm it with bank_transaction.book_transfer_proposals. ' +
         '`seriesProposal` is null unless the counterparty IBAN is the payment hint of an unbooked receipt a receipt series made (ADR-0044): then the receipt proposed (receiptId, seriesId, period, state exact / differs / waits_for_document, receiptGross, difference); ' +
         'it is the proposal bank_transaction.series_proposals lists, confirmed with bank_transaction.book_series_proposals (exact only). ' + THIRD_PARTY,
       input: z.object({ id, limit: z.int().min(1).max(50).default(10) }),
-      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput), taxOffice: taxOfficeProposalOutput, privateProposal: privateProposalOutput, seriesProposal: seriesProposalOutput.nullable() }),
+      output: z.object({ remaining: minor, suggestions: z.array(suggestionOutput), taxOffice: taxOfficeProposalOutput, privateProposal: privateProposalOutput, transferProposal: transferProposalOutput.nullable(), seriesProposal: seriesProposalOutput.nullable() }),
       scope: 'bank:read',
       risk: 'read',
       handler: async (input, context) => {
         const transaction = await requireTransaction(context, input.id);
         const { startDates } = await startDatesOf(context);
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
-        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null, privateProposal: null, seriesProposal: null };
+        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null, privateProposal: null, transferProposal: null, seriesProposal: null };
         const pool = await loadCandidatePool(context, { invoices: derived.openAmount > 0, receipts: true });
-        const { ranked, strongIndex, taxOffice, privateProposal, charges } = await forwardSuggestion(context, countries, transaction, derived.openAmount, pool);
+        const { ranked, strongIndex, taxOffice, privateProposal, transferProposal, charges } = await forwardSuggestion(context, countries, transaction, derived.openAmount, pool);
         return {
           remaining: derived.openAmount,
           taxOffice,
           privateProposal,
+          // an entry of the ledger is named only to who may read it
+          transferProposal: transferProposal?.kind === 'entry' && !context.actor.scopes.has('ledger:read') ? null : transferProposal,
           seriesProposal: await seriesProposalFor(context, transaction),
           suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }, index) => ({
             kind: candidate.kind,
@@ -1453,7 +1470,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { proposals: [], searchCut: false };
         const pool = await loadCandidatePool(context, { invoices: credit, receipts: !credit || context.actor.scopes.has('receipts:read') });
         const result = await settlementProposals(context, transaction, derived.openAmount, pool);
-        return { searchCut: result.searchCut, proposals: result.proposals.map(settleProposalView) };
+        const transfer = result.proposals.some((proposal) => proposal.strong) && (await transferProposalOf(context, transaction)) !== null;
+        return { searchCut: result.searchCut, proposals: result.proposals.map((proposal) => settleProposalView(transfer ? { ...proposal, strong: false } : proposal)) };
       },
     }),
   );

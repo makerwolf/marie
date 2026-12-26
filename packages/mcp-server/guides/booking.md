@@ -46,6 +46,7 @@ A payout statement, a credit note a customer issues in place of an invoice (`kin
 3. Pick one:
    - an invoice paid or a ready receipt: `bank_transaction.match` (pass the `charges` of the suggestion on; without them they stay open);
    - no document (bank fees, private withdrawal, transfer between own accounts, payment to the tax office): `bank_transaction.book` with the matching `kind`;
+   - a transfer between own accounts that is recognised (`transferProposal` of the suggestion): `bank_transaction.book_transfer_proposals`, which also posts;
    - several things in one amount (fee kept back, set-off, several invoices): `bank_transaction.settle`;
    - not business or a duplicate: `bank_transaction.ignore` with a reason.
 4. `journal.post` the drafts.

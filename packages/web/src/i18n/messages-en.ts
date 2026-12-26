@@ -502,6 +502,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.series_waits_for_document': 'The receipt of this period still waits for its file. Upload it in the receipt first.',
   'error.domain.no_series_proposal': 'No receipt of a series fits this bank transaction (any more).',
   'error.domain.transaction_not_private': 'This transaction belongs to none of the private IBANs in the company data. Nothing was booked.',
+  'error.domain.transaction_not_transfer': 'This movement is not recognised as a transfer between your own accounts.',
   'error.domain.duplicate_transaction': 'A transaction was given twice.',
   'error.domain.file_not_supported': 'This file is not a bank statement MARIE can read (expected: camt.053 or CSV).',
   'error.domain.iban_mismatch': 'The statement is for another IBAN than the chosen bank account. Nothing was imported.',

@@ -30,12 +30,13 @@ export function AutoBookSwitch() {
   const query = useQuery(commandQuery('bank_settings.get', {}, 30_000));
   const refresh = useRefreshBank();
   const save = useMutation({
-    mutationFn: (autoBookClear: boolean) => callCommand('bank_settings.set', { autoBookClear }),
+    mutationFn: (change: { autoBookClear: boolean } | { autoBookTransfers: boolean }) => callCommand('bank_settings.set', change),
     onSuccess: () => refresh(),
   });
   if (query.isError) return <ErrorNotice error={query.error} />;
   if (query.data === undefined) return null;
-  const on = save.isPending ? (save.variables ?? query.data.autoBookClear) : query.data.autoBookClear;
+  // While a change is on its way its own box shows the new value.
+  const shown = { ...query.data, ...(save.isPending && save.variables) };
   return (
     <section className="card stack" aria-labelledby={`${id}-title`} id="auto-book" data-testid="auto-book-setting">
       <h2 id={`${id}-title`} className="h3">
@@ -43,7 +44,7 @@ export function AutoBookSwitch() {
       </h2>
       {save.error !== null && <ErrorNotice error={save.error} />}
       <label className="check">
-        <input type="checkbox" checked={on} disabled={!canWrite || save.isPending} onChange={(event) => save.mutate(event.target.checked)} aria-describedby={`${id}-hint`} data-testid="auto-book-switch" />
+        <input type="checkbox" checked={shown.autoBookClear} disabled={!canWrite || save.isPending} onChange={(event) => save.mutate({ autoBookClear: event.target.checked })} aria-describedby={`${id}-hint`} data-testid="auto-book-switch" />
         <span className="stack-sm">
           <strong>{t('bankAuto.switch')}</strong>
           <span className="hint" id={`${id}-hint`}>
@@ -57,6 +58,15 @@ export function AutoBookSwitch() {
         <li>{t('bankAuto.rule.reverse')}</li>
         <li>{t('bankAuto.rule.off')}</li>
       </ul>
+      <label className={`check ${styles['autoSecond']}`}>
+        <input type="checkbox" checked={shown.autoBookTransfers} disabled={!canWrite || save.isPending} onChange={(event) => save.mutate({ autoBookTransfers: event.target.checked })} aria-describedby={`${id}-transfers`} data-testid="auto-transfer-switch" />
+        <span className="stack-sm">
+          <strong>{t('bankTransfer.switch')}</strong>
+          <span className="hint" id={`${id}-transfers`}>
+            {t('bankTransfer.explain')}
+          </span>
+        </span>
+      </label>
       {!canWrite && <p className="hint">{t('bankAuto.readOnly')}</p>}
     </section>
   );

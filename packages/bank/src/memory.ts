@@ -480,6 +480,10 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
     return found.slice(0, query.limit).map(({ distance: _distance, ...entry }) => entry);
   }
 
+  async lockTransfers(): Promise<void> {
+    // In-memory store runs sequentially within a single event-loop turn.
+  }
+
   async contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>> {
     await this.#pruneGone();
     const contacts = new Set<string>();

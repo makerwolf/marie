@@ -11,7 +11,7 @@ Zurück zur [Übersicht aller Befehle](README.md).
 
 ## bank_settings.get
 
-The settings of the bank page of the organization: autoBookClear, whether a clear proposal (a document whose number stands in the text of the movement, the same amount, no other candidate, the books' currency, the movement untouched) is matched and posted by itself after an import or a fetch (ADR-0020). Off by default.
+The settings of the bank page of the organization: autoBookClear, whether a clear proposal (a document whose number stands in the text of the movement, the same amount, no other candidate, the books' currency, the movement untouched) is matched and posted by itself after an import or a fetch (ADR-0020); autoBookTransfers, whether a clear transfer between own bank accounts is (ADR-0076, bank_transaction.transfer_proposals). Both off by default.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -29,6 +29,8 @@ Record<string, unknown>
 {
   /** Clear proposals are matched and posted by themselves after an import or a fetch. */
   autoBookClear: boolean;
+  /** Clear transfers between own bank accounts are booked and posted by themselves after an import or a fetch. */
+  autoBookTransfers: boolean;
   changedAt: string | null;
   changedBy: {
     type: string;
@@ -41,7 +43,7 @@ Record<string, unknown>
 
 ## bank_settings.set
 
-Switch the automatic booking of clear proposals on or off for the organization (ADR-0020, amendment of 2026-12-20). On: after bank_statement.import and bank_connection.fetch, and by bank_transaction.book_clear_proposals, every clear proposal is matched with its ready receipt or issued invoice and the entry is posted, marked `automatic` on the link; a refused posting leaves the movement open. Never for an agent's own import or fetch. An agent's change of the setting waits for a person to confirm. The change is in the audit log.
+Switch the automatic booking of clear proposals (autoBookClear) and of clear transfers between own bank accounts (autoBookTransfers, ADR-0076) on or off for the organization; give one or both, the other keeps its value. autoBookClear on: after bank_statement.import and bank_connection.fetch, and by bank_transaction.book_clear_proposals, every clear proposal is matched with its ready receipt or issued invoice and the entry is posted, marked `automatic` on the link; a refused posting leaves the movement open. With autoBookTransfers on, the clear transfers are booked and posted before that. Never for an agent's own import or fetch. An agent's change of the setting waits for a person to confirm. The change is in the audit log.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -51,7 +53,8 @@ Eingabe:
 
 ```ts
 {
-  autoBookClear: boolean;
+  autoBookClear?: boolean;
+  autoBookTransfers?: boolean;
 }
 ```
 
@@ -61,12 +64,17 @@ Eingabe:
 {
   /** Clear proposals are matched and posted by themselves after an import or a fetch. */
   autoBookClear: boolean;
+  /** Clear transfers between own bank accounts are booked and posted by themselves after an import or a fetch. */
+  autoBookTransfers: boolean;
   changedAt: string | null;
   changedBy: {
     type: string;
     id: string;
   } | null;
+  /** autoBookClear before the change. */
   previous: boolean;
+  /** autoBookTransfers before the change. */
+  previousTransfers: boolean;
 }
 ```
 

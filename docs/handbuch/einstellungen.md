@@ -224,6 +224,11 @@ Bewegungen aus dem bisherigen System) und **In Verwendung**. Ein stillgelegtes K
 mehr bei neuen Buchungen; was darauf gebucht ist, bleibt. Wie Kontoauszüge eingelesen und zugeordnet
 werden, steht in [bank.md](bank.md), der Bankabruf in [bankabruf.md](bankabruf.md).
 
+Die Karte **Automatisch buchen** hat zwei Schalter, beide anfangs aus:
+[eindeutige Zuordnungen](bank.md#eindeutige-zuordnungen-automatisch-buchen) und
+[Umbuchungen zwischen eigenen Konten](bank.md#umbuchungen-zwischen-eigenen-konten). Für die Umbuchungen braucht das
+andere Konto eine **IBAN**; das geht auch bei einem Sparkonto, für das Sie keine Kontoauszüge einlesen.
+
 ## Zugriffsprotokoll
 
 Das **Zugriffsprotokoll** zeigt, wer wann den Inhalt einer Datei gelesen hat: eine Rechnung, einen

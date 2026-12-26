@@ -115,6 +115,7 @@ export const membersEn = {
   'members.activity.do.bank_statement.discard': 'Discarded a bank statement',
   'members.activity.do.bank_transaction.book': 'Booked a bank transaction without a receipt',
   'members.activity.do.bank_transaction.book_private_proposals': 'Booked the private proposals of the bank',
+  'members.activity.do.bank_transaction.book_transfer_proposals': 'Booked transfers between own bank accounts',
   'members.activity.do.bank_transaction.book_series_proposals': 'Booked proposals for recurring receipts',
   'members.activity.do.bank_transaction.match': 'Matched a bank transaction to a receipt or an invoice',
   'members.activity.do.bank_transaction.unmatch': 'Undid the match of a bank transaction',

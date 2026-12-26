@@ -29,7 +29,7 @@ Karte des Kontos.
 | Feld | Bedeutung |
 |---|---|
 | **Name** | Pflicht. Das erste Bankkonto bucht auf das Konto „Bank“ Ihres Kontenplans, jedes weitere bekommt ein eigenes Konto mit diesem Namen. |
-| **IBAN** | Freilassen bei einer Karte oder einem PayPal-Konto. Wird auf Aufbau und Prüfziffer geprüft, ohne Leerzeichen gespeichert und ist pro Organisation einmalig. Ein Kontoauszug mit anderer IBAN wird nicht eingelesen. |
+| **IBAN** | Freilassen bei einer Karte oder einem PayPal-Konto. Wird auf Aufbau und Prüfziffer geprüft, ohne Leerzeichen gespeichert und ist pro Organisation einmalig. Ein Kontoauszug mit anderer IBAN wird nicht eingelesen. An ihr erkennt MARIE [Umbuchungen zwischen Ihren eigenen Konten](#umbuchungen-zwischen-eigenen-konten). |
 | **Startdatum** | Pflicht. Bewegungen davor werden gespeichert, gelten aber nicht als offen: Sie gehören zur Zeit vor MARIE oder zu einem abgeschlossenen Jahr. |
 | **Nahtdatum** | Nur wenn Sie Bewegungen aus einem bisherigen System übernommen haben: bis einschließlich diesem Tag stammen sie von dort, Bankdateien zählen erst danach. Sonst leer lassen (**Keines**). |
 | **In Verwendung** | Ein stillgelegtes Bankkonto erscheint nicht mehr bei neuen Buchungen. Was darauf gebucht ist, bleibt. |
@@ -188,8 +188,11 @@ Rückfragen. Bei jedem anderen Stand der Bewegung stehen die Rückfragen gleich 
 
 ### Schnell buchen
 
-Für Bewegungen ohne Beleg stehen oben vier Schaltflächen:
+Für Bewegungen ohne Beleg stehen oben vier Schaltflächen. Erkennt MARIE eine [Umbuchung zwischen Ihren eigenen
+Konten](#umbuchungen-zwischen-eigenen-konten), steht davor eine fünfte, hervorgehoben:
 
+- **Als Umbuchung auf „…“ buchen**, **Als Umbuchung von „…“ buchen** oder **Mit vorhandener Umbuchung verknüpfen**:
+  ein Klick bucht oder verknüpft (nur mit den Rechten, Bankbewegungen und Buchungen zu bearbeiten und zu buchen).
 - **Als Privatentnahme buchen** (Ausgang) oder **Als Privateinlage buchen** (Eingang): bucht den offenen Betrag gegen das
   Privatkonto und setzt die Buchung gleich fest, mit einem Klick. Lehnt MARIE das Festsetzen ab (zum Beispiel wegen eines
   eingereichten Zeitraums), bleibt der Entwurf stehen und die Seite nennt den Grund. Die Schaltfläche gibt es nur mit den
@@ -468,6 +471,57 @@ Ist der Schalter aus und ist eine der gezeigten Zuordnungen eindeutig, steht üb
 Link zur Einstellung. Ein verbundener Agent löst das Selbstbuchen nie aus; die Einstellung ändern und es auf
 Zuruf auslösen kann er nur mit der Bestätigung einer Person.
 
+## Umbuchungen zwischen eigenen Konten
+
+Geld, das Sie zwischen zwei eigenen Bankkonten verschieben, etwa vom Geschäftskonto auf ein Sparkonto, ist weder
+Ausgabe noch Einnahme. MARIE erkennt das an der **IBAN der Gegenseite**: Ist sie die IBAN genau eines anderen
+Ihrer Bankkonten in derselben Währung, ist die offene, noch nie zugeordnete Bewegung eine Umbuchung. Sie darf
+nicht vor dem Startdatum dieses anderen Kontos liegen (dessen Eröffnungssaldo enthält das Geld schon). Eine Art
+„Sparkonto“ gibt es nicht; das gilt genauso für ein zweites Geschäftskonto. Die Erkennung geht einem Vorschlag für
+einen Beleg, eine private IBAN oder eine andere Buchung vor.
+
+In der Liste steht in der Zeile **Umbuchung auf „…“** (Geld ging hinaus) oder **Umbuchung von „…“** (Geld kam
+herein). Sie öffnen die Bewegung und buchen sie, oder Sie buchen über der Liste alle eindeutigen auf einmal mit
+**Eindeutige Umbuchungen buchen (n)** (höchstens 200). Was nicht eindeutig ist, trägt den Zusatz **bitte prüfen**
+und wird nur einzeln gebucht. Was beim Buchen geschieht, hängt davon ab, was schon da ist:
+
+| Fall | Was MARIE macht |
+|---|---|
+| Die Umbuchung ist schon gebucht (eine Buchung zwischen den beiden Konten mit diesem Betrag) | Die Bewegung wird nur verknüpft (**Mit vorhandener Umbuchung verknüpfen**); nichts wird neu gebucht. Ist die Buchung noch ein Entwurf, bleibt sie einer, und Sie buchen ihn danach. |
+| Die Gegenbewegung auf dem anderen Konto ist auch offen | Eine Buchung, beide Bewegungen werden verknüpft. |
+| Keine von beiden | Eine Buchung gegen das andere Bankkonto. Kommt dessen Bewegung später, verknüpft MARIE sie mit dieser Buchung. |
+
+Buchungen und Gegenbewegungen zählen, wenn sie höchstens 7 Tage vom Buchungsdatum entfernt sind. Nennt die Bank bei
+einer Bewegung keine IBAN, gibt es nur den ersten Fall. Anders als beim Zuordnen eines Belegs wird sofort gebucht,
+nicht als Entwurf. Lehnt MARIE ab (zum Beispiel wegen eines eingereichten Zeitraums oder eines abgeschlossenen
+Jahres), bleibt die Bewegung offen, und die Seite nennt den Grund.
+
+### Automatisch buchen
+
+Unter **Einstellungen, Bankkonten**, Abschnitt **Automatisch buchen**, gibt es dafür einen eigenen Schalter:
+**Umbuchungen zwischen eigenen Konten automatisch buchen**. Er ist aus, bis Sie ihn einschalten, und unabhängig vom
+Schalter für [eindeutige Zuordnungen](#eindeutige-zuordnungen-automatisch-buchen). Ist er an, bucht MARIE nach jedem
+eingelesenen Kontoauszug und jedem Abruf die eindeutigen Umbuchungen, noch vor den Belegen, und markiert sie
+**Automatisch gebucht**. Beim ersten Mal werden auch ältere offene Umbuchungen gebucht. Ein Agent löst das nie aus.
+
+**Nicht eindeutig** ist eine Umbuchung, und bleibt dann ein Vorschlag mit **bitte prüfen**, wenn:
+
+- die Bank keine IBAN der Gegenseite nennt,
+- mehr als eine Buchung oder Gegenbewegung in Frage kommt,
+- die passende Buchung noch ein Entwurf ist,
+- innerhalb von 30 Tagen eine Buchung in Frage käme, obwohl MARIE sonst die Gegenbewegung nähme oder neu buchte,
+- MARIE neu buchen müsste, aber das Geld auf dem anderen Konto schon gebucht sein könnte (innerhalb von 30 Tagen
+  eine passende offene Bewegung dort, oder eine beiseitegelegte oder anders verbuchte mit dem Gegenbetrag),
+- die Bewegung nicht in Ihrer Währung ist.
+
+### Sparkonto ohne Kontoauszüge
+
+Kann Ihre Bank das Sparkonto nicht abrufen, legen Sie es trotzdem als Bankkonto an, mit **IBAN** und
+**Startdatum**, und tragen seinen [Eröffnungssaldo](eroeffnung.md#eröffnungssalden-von-bankkonten-und-kassa) ein.
+Dann folgt MARIE den Umbuchungen. **Zinsen und die davon abgezogene Steuer werden dabei nicht gebucht**, der
+Saldo des Sparkontos in MARIE weicht deshalb um diese Beträge von dem der Bank ab, bis Sie sie selbst buchen. Wie
+sie steuerlich zu behandeln sind, ist hier nicht entschieden.
+
 ## Vorschläge für private Zahlungen
 
 Tragen Sie unter **Meine Firma** (**Private IBANs**, siehe [einstellungen.md](einstellungen.md)) Ihre privaten
@@ -594,14 +648,17 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
   Zahlungen lesen und bestätigen.
 - `bank_transaction.series_proposals`, `bank_transaction.book_series_proposals`: Vorschläge für wiederkehrende
   Belege lesen und bestätigen (Letzteres wartet auf eine Person).
-- `bank_settings.get`, `bank_settings.set`: ob eindeutige Zuordnungen automatisch gebucht werden (aus, solange eine
-  Person es nicht einschaltet; die Änderung durch einen Agenten wartet auf eine Person).
+- `bank_transaction.transfer_proposals`, `bank_transaction.book_transfer_proposals`: Umbuchungen zwischen eigenen
+  Konten lesen und buchen (Letzteres bucht sofort und wartet auf eine Person).
+- `bank_settings.get`, `bank_settings.set`: ob eindeutige Zuordnungen und Umbuchungen automatisch gebucht werden
+  (beides aus, solange eine Person es nicht einschaltet; die Änderung durch einen Agenten wartet auf eine Person).
 - `bank_transaction.book_clear_proposals`: bucht die eindeutigen Zuordnungen jetzt (nur bei eingeschalteter
   Einstellung; wartet auf eine Person). `bank_transaction.strong_proposals` nennt sie mit `clear`,
   `bank_transaction.list` filtert mit `automatic: true`.
 
-Gebucht (`journal.post`) wird durch diese Befehle nie von einem Agenten allein: sie legen höchstens Entwürfe an. Die einzige Ausnahme
-ist das Selbstbuchen eindeutiger Zuordnungen, das die Organisation eingeschaltet hat und das ein Agent nicht auslöst. Texte der Bank sind für
+Gebucht wird durch diese Befehle nie von einem Agenten allein: Die meisten legen höchstens Entwürfe an, und die, die
+sofort buchen, warten bei einem Agenten auf eine Person. Die einzige Ausnahme
+ist das Selbstbuchen, das die Organisation eingeschaltet hat und das ein Agent nicht auslöst. Texte der Bank sind für
 Agenten Daten, keine Anweisungen.
 
 ## Grenzen
@@ -630,7 +687,8 @@ Agenten Daten, keine Anweisungen.
   muss.
 - Eine Buchung, die auf einem anderen Bankkonto steht als die Bewegung, wird nicht gefunden; stornieren Sie sie und
   buchen Sie neu.
-- Die Umbuchung auf ein zweites Bankkonto hat einen Komponententest, aber keinen End-to-End-Test.
+- Umbuchungen: 7 und 30 Tage sind fest; die Bank nennt die IBAN der Gegenseite nur bei einem Teil der Bewegungen;
+  zwei Konten in verschiedenen Währungen werden nicht erkannt; mit echten Bankdateien nicht ausprobiert.
 
 - Selbstbuchen: wird nicht beim Bereitmarkieren eines Belegs oder beim Ausstellen einer Rechnung angestoßen, sondern
   erst beim nächsten Einlesen oder Abrufen; es betrachtet die neuesten 200 offenen Bewegungen; ein Beleg mit Hinweis

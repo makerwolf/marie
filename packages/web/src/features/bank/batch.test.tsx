@@ -129,7 +129,7 @@ describe('several statement files on the Bank screen', () => {
           const id = (call.body as { id: string }).id;
           order.push(id);
           if (id === 'st-2') return fail(422, 'domain_error', 'The file does not add up.', { code: 'balance_mismatch' });
-          return ok({ statement: statement(id, id, { status: 'imported', warnings: id === 'st-3' ? [{ code: 'statement_gap', message: 'gap' }] : [] }), counts: { ...COUNTS, added: id === 'st-1' ? 2 : 1 }, csvMappingSaved: false });
+          return ok({ statement: statement(id, id, { status: 'imported', warnings: id === 'st-3' ? [{ code: 'statement_gap', message: 'gap' }] : [] }), counts: { ...COUNTS, added: id === 'st-1' ? 2 : 1 }, csvMappingSaved: false, autoTransfers: id === 'st-1' ? 2 : 0 });
         },
       }),
     );
@@ -157,6 +157,7 @@ describe('several statement files on the Bank screen', () => {
     expect(resultRows[1]).toHaveTextContent('Der Kontoauszug geht nicht auf');
     expect(resultRows[2]).toHaveTextContent('fehlt ein Zeitraum');
     expect(screen.getByTestId('batch-total')).toHaveTextContent('2 Dateien eingelesen: 3 neue Bewegungen');
+    expect(screen.getByTestId('batch-auto-transfers')).toHaveTextContent('2 Umbuchungen automatisch gebucht');
     expect(screen.getByTestId('batch-failed-count')).toHaveTextContent('1 Datei wurde nicht eingelesen');
     expect(screen.getByRole('heading', { name: 'Mehrere Kontoauszüge einlesen' })).toHaveFocus();
     expect(api.callsTo('POST /api/commands/bank_statement.import')).toHaveLength(3);

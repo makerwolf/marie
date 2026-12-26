@@ -25,6 +25,7 @@ export const WORDED_COMMANDS = [
   'bank_statement.discard',
   'bank_transaction.book',
   'bank_transaction.book_private_proposals',
+  'bank_transaction.book_transfer_proposals',
   'bank_transaction.book_series_proposals',
   'bank_transaction.match',
   'bank_transaction.unmatch',

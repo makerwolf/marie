@@ -1099,7 +1099,7 @@ describe('importing a statement', () => {
         'POST /api/commands/bank_statement.list': () => ok({ statements: [statement({ id: 'st-up', fileName: 'umsaetze.csv', format: 'csv', status: 'uploaded', addedCount: null, entryCount: null })] }),
         'POST /api/commands/bank_statement.preview': () => ok({ statement: statement({ id: 'st-up', fileName: 'umsaetze.csv', format: 'csv', status: 'uploaded' }), preview: CSV_PREVIEW }),
         'POST /api/commands/bank_statement.import': () =>
-          ok({ statement: statement({ id: 'st-up', format: 'csv', warnings: [{ code: 'statement_gap', message: 'gap' }] }), counts: { added: 2, duplicates: 1, skippedPending: 0, skippedZero: 0, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, unreadable: {} }, csvMappingSaved: true }),
+          ok({ statement: statement({ id: 'st-up', format: 'csv', warnings: [{ code: 'statement_gap', message: 'gap' }] }), counts: { added: 2, duplicates: 1, skippedPending: 0, skippedZero: 0, beforeStartDate: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, unreadable: {} }, csvMappingSaved: true, autoBooked: 0, autoRefused: 0, autoTransfers: 1 }),
       }),
     );
     const user = userEvent.setup();
@@ -1122,6 +1122,7 @@ describe('importing a statement', () => {
     expect(within(result).getByTestId('count-added')).toHaveTextContent('2');
     expect(within(result).getByTestId('count-duplicates')).toHaveTextContent('1');
     expect(within(result).getByTestId('mapping-saved')).toHaveTextContent('Girokonto');
+    expect(within(result).getByTestId('count-auto-transfers')).toHaveTextContent('1 Umbuchung automatisch gebucht');
     expect(within(result).getByTestId('import-warnings')).toHaveTextContent('fehlt ein Zeitraum');
     expect(api.callsTo('POST /api/commands/bank_statement.import')[0]?.body).toEqual({
       id: 'st-up',
