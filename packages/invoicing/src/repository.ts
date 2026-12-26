@@ -3,7 +3,7 @@
  * transaction (migration 0011); `memory.ts` implements them for fast tests. Amounts are integer minor units.
  */
 import type { EInvoiceAddressScheme } from './schemas.js';
-import { storeKey } from '@marie/core';
+import { storeKey, type RecordNotes } from '@marie/core';
 import type { RichText } from '@marie/richtext';
 import type { InvoiceNote, IsoDate, LocalizedText, TaxCategory } from '@marie/country-api';
 import type { DocumentDiscountInput, PriceMode, RateTotal } from './totals.js';
@@ -865,6 +865,8 @@ export interface DocumentRepository {
    * one removed. Returns whether it was written.
    */
   setTitle(documentId: string, title: string | null, options?: { readonly onlyIfNone?: boolean }): Promise<boolean>;
+  /** The notes of invoices (ADR-0075). */
+  readonly notes: RecordNotes;
   /** Those of `ids` that have a title or had one removed: the import leaves them alone. */
   titledIds(ids: readonly string[]): Promise<ReadonlySet<string>>;
 

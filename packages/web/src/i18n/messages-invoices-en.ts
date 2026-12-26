@@ -195,7 +195,7 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'invoices.tab.archive': 'Archive',
   'invoices.filter.dateLabel': 'Invoice date',
   'invoices.search': 'Search',
-  'invoices.search.placeholder': 'Number, customer, title or amount',
+  'invoices.search.placeholder': 'Number, customer, title, amount, note',
   'invoices.col.number': 'Number',
   'invoices.col.customer': 'Customer',
   'invoices.col.date': 'Date',

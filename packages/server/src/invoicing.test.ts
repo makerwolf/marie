@@ -110,6 +110,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       'invoice.draft.create': ['invoices:write', 'draft'],
       'invoice.draft.update': ['invoices:write', 'draft'],
       'invoice.draft.discard': ['invoices:write', 'draft'],
+      'invoice.set_note': ['invoices:write', 'draft'],
       'invoice.get': ['invoices:read', 'read'],
       'invoice.list': ['invoices:read', 'read'],
       'invoice.validate': ['invoices:read', 'read'],

@@ -41,7 +41,7 @@ describe('the title in the lists', () => {
     expect(titles).toHaveLength(1);
     expect(titles[0]).toHaveTextContent('Sommerfest');
     expect(titles[0]?.closest('td')).toHaveTextContent('Muster GmbH');
-    expect(screen.getByRole('searchbox', { name: 'Suchen' })).toHaveAttribute('placeholder', 'Nummer, Kunde, Titel oder Betrag');
+    expect(screen.getByRole('searchbox', { name: 'Suchen' })).toHaveAttribute('placeholder', 'Nummer, Kunde, Titel, Betrag, Notiz');
   });
 
   it('stands below the customer of an estimate', async () => {

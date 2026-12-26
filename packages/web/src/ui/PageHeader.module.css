@@ -12,6 +12,17 @@
   flex-direction: column;
   gap: var(--space-1);
   max-width: var(--measure);
+  min-width: 0;
+}
+
+.title h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A long title wraps in itself and leaves the sign of a note its place beside it. */
+.title h1:has(+ [data-note-jump]) {
+  max-width: calc(100% - 2rem - var(--space-3));
 }
 
 .compact {

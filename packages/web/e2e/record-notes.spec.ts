@@ -1,6 +1,7 @@
 /**
  * Notes beside a receipt, a booking and a bank movement (ADR-0075) in a real browser: a note on a receipt, booked, seen on the booking page, a note
- * there, found again through the journal search, a note on a bank movement. Invented data. Its own server and database.
+ * there, found again through the journal search, a note on a bank movement and on invoices; the sign beside the title that leads to the note. Invented data.
+ * Its own server and database.
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
@@ -21,6 +22,9 @@ let page: Page;
 let requests: string[] = [];
 let receiptId = '';
 let entryUrl = '';
+let plainEntryId = '';
+let bankLedgerId = '';
+let expenseAccountId = '';
 
 /** A small camt.053.001.02 with one card payment. */
 const statement = Buffer.from(
@@ -37,7 +41,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   owner = await bootstrapOwner(harness);
   ({ context, page, requests } = await openApp(browser, harness));
   await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
-  const account = await owner.command<{ bankAccount: { id: string } }>('bank_account.create', { name: 'Girokonto', iban: OWN_IBAN, startDate: '2026-01-01' });
+  const account = await owner.command<{ bankAccount: { id: string; ledgerAccountId: string } }>('bank_account.create', { name: 'Girokonto', iban: OWN_IBAN, startDate: '2026-01-01' });
   const uploaded = await owner.command<{ statement: { id: string } }>('bank_statement.upload', { bankAccountId: account.bankAccount.id, fileName: 'maerz.xml', contentBase64: statement.toString('base64') });
   await owner.command('bank_statement.import', { id: uploaded.statement.id });
   const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
@@ -49,6 +53,8 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     netTotal: 2000, taxTotal: 400, grossTotal: 2400, lines: [{ description: 'Ordner', accountId: expenseId, taxCodeKey: 'AT:vat.standard', net: 2000, tax: 400 }],
   });
   await owner.command('receipt.mark_ready', { id: receiptId });
+  bankLedgerId = account.bankAccount.ledgerAccountId;
+  expenseAccountId = expenseId;
 });
 
 test.afterAll(async () => {
@@ -57,12 +63,42 @@ test.afterAll(async () => {
   await harness.stop();
 });
 
+/** The note stands right above the inquiries: below what a person works on. */
+const expectAboveInquiries = async (note: string): Promise<void> => {
+  const [noteBox, inquiries] = [await page.getByTestId(note).boundingBox(), await page.getByTestId('inquiry-panel').boundingBox()];
+  expect((noteBox?.y ?? 0) + (noteBox?.height ?? 0)).toBeLessThanOrEqual(inquiries?.y ?? 0);
+};
+
+/** The sign leads to the heading of the note: focused, and with nothing lying over it. */
+const followSign = async (heading: string): Promise<void> => {
+  await page.getByTestId('note-jump').click();
+  const target = page.getByRole('heading', { name: heading, exact: true });
+  await expect(target).toBeFocused();
+  await expect
+    .poll(async () =>
+      target.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const at = document.elementFromPoint(box.left + 4, box.top + box.height / 2);
+        return box.top >= 0 && box.bottom <= window.innerHeight && element.contains(at);
+      }),
+    )
+    .toBe(true);
+};
+
 const noSideways = async (): Promise<void> => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page scrolls sideways').toBeLessThanOrEqual(0);
 };
 
 test('a note on a receipt: added with the keyboard, shown, in the list, kept while the receipt is booked', async () => {
   await page.goto(`/receipts/${receiptId}`);
+  await expect(page.getByTestId('inquiry-panel')).toBeVisible();
+  await expect(page.getByTestId('note-jump')).toHaveCount(0);
+  await expectAboveInquiries('record-note');
+  await captureScreen(page, '212-receipt-without-note');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await captureScreen(page, '213-receipt-without-note-phone');
+  await page.setViewportSize(DESKTOP);
   await page.getByRole('button', { name: 'Notiz hinzufügen' }).click();
   const field = page.getByRole('textbox', { name: 'Notiz' });
   await expect(field).toBeFocused();
@@ -73,10 +109,21 @@ test('a note on a receipt: added with the keyboard, shown, in the list, kept whi
   await expect(page.getByTestId('note-text')).toContainText('Rechnung kam per Post.');
   await expect(page.getByRole('button', { name: 'Ändern', exact: true })).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectAboveInquiries('record-note');
   await captureScreen(page, '201-receipt-note');
+  // Loaded anew the fields start at the top: the sign stands beside the title and leads down.
+  await page.reload();
+  await expect(page.getByTestId('note-jump')).toHaveAttribute('title', /^Notiz: Ordner/u);
+  await captureScreen(page, '214-receipt-sign');
+  await followSign('Notiz');
+  await captureScreen(page, '202-receipt-note-followed', { accessibility: false, fullPage: false });
   await page.setViewportSize(PHONE);
   await noSideways();
-  await captureScreen(page, '202-receipt-note-phone');
+  await page.getByRole('tab', { name: 'Dokument' }).click();
+  await captureScreen(page, '215-receipt-sign-phone');
+  await followSign('Notiz');
+  await expect(page.getByRole('tab', { name: 'Felder' })).toHaveAttribute('aria-selected', 'true');
+  await captureScreen(page, '216-receipt-note-phone', { fullPage: false });
   await page.setViewportSize(DESKTOP);
 
   await page.goto('/receipts?status=ready');
@@ -106,11 +153,29 @@ test('the booking shows the note of its receipt and takes one of its own, and th
   await page.getByRole('textbox', { name: 'Notiz' }).fill('Mit der Steuerberatung besprechen: Kostenstelle Projekt Nordlicht.');
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('note-text')).toContainText('Projekt Nordlicht');
+  await expectAboveInquiries('receipt-note');
   await captureScreen(page, '204-entry-notes');
+  await followSign('Notiz');
   await page.setViewportSize(PHONE);
   await noSideways();
   await captureScreen(page, '205-entry-notes-phone');
   await page.setViewportSize(DESKTOP);
+
+  // A booking with nothing noted: no sign, and the two sections stand clear of the lines.
+  const draft = await owner.command<{ id: string }>('journal.draft.create', {
+    entryDate: '2026-03-21', description: 'Kontogebühr', lines: [{ accountId: expenseAccountId, amount: 500, currency: 'EUR' }, { accountId: bankLedgerId, amount: -500, currency: 'EUR' }],
+  });
+  plainEntryId = draft.id;
+  await page.goto(`/journal/${plainEntryId}`);
+  await expect(page.getByTestId('inquiry-panel')).toBeVisible();
+  await expect(page.getByTestId('note-jump')).toHaveCount(0);
+  await expectAboveInquiries('record-note');
+  await captureScreen(page, '217-entry-without-note');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await captureScreen(page, '218-entry-without-note-phone');
+  await page.setViewportSize(DESKTOP);
+  await owner.command('journal.draft.discard', { id: plainEntryId });
 
   await page.goto('/journal');
   await expect(page.getByTestId('note-mark')).toHaveCount(1);
@@ -146,9 +211,12 @@ test('a note on a bank movement, asked about before it is lost, marked in the li
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByTestId('note-text')).toContainText('Fahrschein');
   await expect(page.locator('[data-bank-row]').getByTestId('note-mark')).toHaveAttribute('title', 'Notiz: Fahrschein, Beleg liegt im Auto.');
+  await expectAboveInquiries('record-note');
+  await followSign('Notiz');
   await captureScreen(page, '208-bank-note');
   await page.setViewportSize(PHONE);
   await noSideways();
+  await followSign('Notiz');
   await captureScreen(page, '209-bank-note-phone');
   await page.getByTestId('note-change').click();
   await captureScreen(page, '210-bank-note-editing-phone');
@@ -157,4 +225,71 @@ test('a note on a bank movement, asked about before it is lost, marked in the li
   await expect(page.getByTestId('note-mark')).toBeVisible();
   await captureScreen(page, '211-bank-list-mark-phone');
   await page.setViewportSize(DESKTOP);
+});
+
+test('notes on invoices: a draft keeps its note through issuing, the archive takes one, the lists mark them', async () => {
+  await owner.command('organization_profile.set', {
+    legalName: 'Muster Beratung', addressLine1: 'Hauptstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678', iban: OWN_IBAN, email: 'office@muster.example', defaultPaymentDays: 14,
+  });
+  const contact = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name: 'Kundin Beispiel GmbH', addressLine1: 'Dorfplatz 1', postalCode: '5020', city: 'Salzburg', country: 'AT', isCustomer: true });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: contact.contact.id, lines: [{ name: 'Beratung', unitPrice: 10_000 }] });
+
+  await page.goto(`/invoices/${draft.id}`);
+  await expect(page.getByTestId('open-issue')).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId('note-jump')).toHaveCount(0);
+  await captureScreen(page, '219-invoice-draft-without-note');
+  await page.getByRole('button', { name: 'Notiz hinzufügen' }).click();
+  await page.getByRole('textbox', { name: 'Notiz' }).fill('Zahlungsziel mündlich auf vier Wochen verlängert.');
+  await page.getByTestId('note-save').click();
+  await expect(page.getByTestId('note-jump')).toBeVisible();
+  await followSign('Notiz');
+  await captureScreen(page, '220-invoice-draft-note');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await followSign('Notiz');
+  await captureScreen(page, '221-invoice-draft-note-phone', { fullPage: false });
+  await page.setViewportSize(DESKTOP);
+
+  // Text still open when the invoice is issued: saved first, and on the issued invoice.
+  await page.getByTestId('note-change').click();
+  await page.getByRole('textbox', { name: 'Notiz' }).fill('Zahlungsziel mündlich auf vier Wochen verlängert. Ansprechen beim nächsten Termin.');
+  await page.getByTestId('open-issue').click();
+  await page.getByTestId('confirm-issue').click();
+  await expect(page.getByTestId('download-pdf')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('note-text')).toContainText('beim nächsten Termin');
+  await expectAboveInquiries('record-note');
+  await expect(page.getByTestId('note-jump')).toBeVisible();
+  await captureScreen(page, '222-invoice-issued-note');
+  await followSign('Notiz');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await captureScreen(page, '223-invoice-issued-note-phone');
+  await page.setViewportSize(DESKTOP);
+
+  await page.goto('/invoices');
+  await expect(page.getByTestId('note-mark')).toHaveAttribute('title', /^Notiz: Zahlungsziel/u);
+  await captureScreen(page, '224-invoice-list-mark');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await captureScreen(page, '225-invoice-list-mark-phone');
+  await page.setViewportSize(DESKTOP);
+
+  await owner.command('archived_invoice.import', {
+    sourceSystem: 'sevdesk', sourceId: 'x1', number: 'RE-9', sourceType: 'RE', contactId: null, customerName: 'Amsel KG', buyerAddress: null, issueDate: '2019-05-02', serviceFrom: null, serviceTo: null, dueDate: null,
+    currency: 'EUR', netTotal: 12_000, taxTotal: 0, grossTotal: 12_000, headerText: null, footerText: null, lines: [], entryIds: [], relatesTo: '2019-05-02',
+  });
+  await page.goto('/invoices?tab=archive');
+  await page.getByRole('link', { name: 'RE-9' }).click();
+  await page.getByRole('button', { name: 'Notiz hinzufügen' }).click();
+  await page.getByRole('textbox', { name: 'Notiz' }).fill('Papierbeleg im Ordner 2019.');
+  await page.getByTestId('note-save').click();
+  await expect(page.getByTestId('note-jump')).toBeVisible();
+  await captureScreen(page, '226-archive-note');
+  await page.setViewportSize(PHONE);
+  await noSideways();
+  await followSign('Notiz');
+  await captureScreen(page, '227-archive-note-phone');
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/invoices?tab=archive');
+  await expect(page.getByTestId('note-mark')).toHaveCount(1);
 });

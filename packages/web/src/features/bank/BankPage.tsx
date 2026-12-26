@@ -17,6 +17,7 @@ import { StatementImport, WarningList, type ImportSource } from './StatementImpo
 import { StatementList } from './StatementList';
 import { TaxAccountTransferButton } from './TaxAccountTransfer';
 import { TransactionDetail } from './TransactionDetail';
+import { NoteJump } from '../notes/NoteJump';
 import { TransactionList } from './TransactionList';
 import { useRowAnchor } from './rowAnchor';
 import { useArrival } from './useArrival';
@@ -296,14 +297,14 @@ export function BankPage({ search }: { search: BankSearch }) {
   if (search.tx !== undefined && !wide) {
     return (
       <>
-        <PageHeader title={t('bankTx.page')} />
+        <PageHeader title={t('bankTx.page')} mark={<PageNoteJump transactionId={search.tx} />} />
         <div className="stack">
           <p>
             <Link to="/bank" resetScroll={false} search={(previous: BankSearch) => omitKey(previous, 'tx')} data-testid="tx-back">
               ‹ {t('bankTx.back')}
             </Link>
           </p>
-          <TransactionDetail key={search.tx} transactionId={search.tx} bankAccounts={accounts} showHeader={false} onClose={() => void update({ tx: null })} />
+          <TransactionDetail key={search.tx} transactionId={search.tx} bankAccounts={accounts} showHeader={false} noteTarget={PAGE_NOTE} onClose={() => void update({ tx: null })} />
         </div>
       </>
     );
@@ -479,6 +480,14 @@ export function BankPage({ search }: { search: BankSearch }) {
       </div>
     </>
   );
+}
+
+const PAGE_NOTE = 'bank-page-note';
+
+/** The sign of the note where one movement is the whole page: it reads what the movement below reads. */
+function PageNoteJump({ transactionId }: { transactionId: string }) {
+  const query = useQuery(commandQuery('bank_transaction.get', { id: transactionId }, 0));
+  return <NoteJump text={query.data?.transaction.note?.text} target={PAGE_NOTE} />;
 }
 
 function omitKey(search: BankSearch, key: keyof BankSearch): BankSearch {

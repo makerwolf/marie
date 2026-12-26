@@ -20,7 +20,7 @@ schließen Sie auf der Seite [Jahr abschließen](jahresabschluss.md) ab.
 ## Die Liste
 
 Anfangs stehen die Buchungen nach Buchungsdatum geordnet, die späteste zuerst ([sortieren](#die-liste-sortieren)), je 25; am Ende der Liste kommen die nächsten von selbst, **Weitere laden** holt sie auch. Spalten:
-**Datum**, **Nr.**, **Beschreibung**, **Status**, **Betrag**; bei einem Beleg steht ein Link **Beleg ansehen**. Ein kleines Zeichen zeigt, dass es eine [Notiz](#notizen) gibt, zur Buchung selbst oder zu ihrem Beleg.
+**Datum**, **Nr.**, **Beschreibung**, **Status**, **Betrag**; bei einem Beleg steht ein Link **Beleg ansehen**. Ein kleines Zeichen zeigt, dass es eine [Notiz](#notizen) gibt, zur Buchung selbst, zu ihrem Beleg oder zu ihrer Rechnung.
 
 | Status | Bedeutung |
 |---|---|
@@ -29,7 +29,7 @@ Anfangs stehen die Buchungen nach Buchungsdatum geordnet, die späteste zuerst (
 | **Storno** | Eine Gegenbuchung, die eine gebuchte Buchung spiegelt. |
 | **Storniert** | Eine gebuchte Buchung, die eine Gegenbuchung aufgehoben hat. Sie bleibt stehen. |
 
-Das Feld **Buchungen suchen** findet Buchungen nach Beschreibung, Nummer, Betrag (Soll-Summe), Notiz und der Notiz ihres Belegs; jedes Wort muss vorkommen,
+Das Feld **Buchungen suchen** findet Buchungen nach Beschreibung, Nummer, Betrag (Soll-Summe), Notiz und den Notizen ihres Belegs und ihrer Rechnung; jedes Wort muss vorkommen,
 Groß- und Kleinschreibung und Akzente zählen nicht. Die Suche gilt zusammen mit den Filtern und steht in der Adresse (`q`).
 
 Der Filter **Anzeigen** hat **Alle**, **Gebucht** und **Entwurf**. Darüber steht die Zeile mit der Schaltfläche **Filter** (ADR-0055); der Filter **Anzeigen** sitzt rechts in ihr. Sie hat den **Zeitraum**
@@ -67,7 +67,7 @@ Die Seite einer Buchung heißt **Buchung n** (oder **Entwurf**) und zeigt:
 - Die **Buchungszeilen** mit **Konto** (der Name, der Schlüssel als Tooltip), **Soll**, **Haben**, **Steuer**
   (**Bemessung**, **Steuer**, **Steuerpunkt**) und einer Summe je Währung. Bei einem Betrag in fremder Währung
   steht der Betrag des Belegs daneben (siehe [fremdwaehrung.md](fremdwaehrung.md)).
-- Unter diesen Angaben die **Notiz** zur Buchung und die Notizen ihrer Belege ([Notizen](#notizen)).
+- Unter den Zeilen, über den **Rückfragen**, die **Notiz** zur Buchung und die Notizen ihrer Belege und Rechnungen ([Notizen](#notizen)).
 - **Technische Angaben (für den Support)**: Schlüssel der Buchung und der Zeilen.
 
 Ist die Buchung durch einen eingereichten Umsatzsteuer-Zeitraum gesperrt, steht darüber ein Hinweis
@@ -78,21 +78,25 @@ unter **Umsatzsteuer** eine Korrektur beginnen ([umsatzsteuer.md](umsatzsteuer.m
 
 ## Notizen
 
-Zu einer Buchung, einem Beleg und einer Kontobewegung können Sie eine Notiz schreiben: einen freien Text für sich, höchstens
+Zu einer Buchung, einem Beleg, einer Rechnung und einer Kontobewegung können Sie eine Notiz schreiben: einen freien Text für sich, höchstens
 2000 Zeichen, auch mit mehreren Zeilen. **Notiz hinzufügen** öffnet das Feld, **Speichern** (oder `Strg`/`Cmd` und `Enter`) sichert sie, **Ändern**
 öffnet sie wieder, **Notiz entfernen** löscht sie.
 
+Die Notiz steht unten auf der Seite, über den **Rückfragen**. Gibt es eine, steht neben der Überschrift ein kleines Zeichen: Ein Klick führt
+zur Notiz, und wenn die Maus darauf zeigt, erscheint ihr Text.
+
 - **Jederzeit änderbar.** Die Notiz ist kein Teil der Buchung. Sie lässt sich auch bei einer gebuchten oder stornierten Buchung ändern, in
   einem eingereichten Umsatzsteuer-Zeitraum und in einem abgeschlossenen Jahr. An den Büchern ändert sie nichts.
-- **Die Notiz des Belegs steht auch bei der Buchung.** Die Seite der Buchung zeigt sie als **Notiz zum Beleg** unter der eigenen Notiz.
-  Geändert wird sie beim Beleg: **Im Beleg ändern** führt hin.
+- **Die Notizen des Belegs und der Rechnung stehen auch bei der Buchung.** Die Seite der Buchung zeigt sie als **Notiz zum Beleg** und
+  **Notiz zur Rechnung** unter der eigenen Notiz. Geändert werden sie dort, wo sie hingehören: **Im Beleg ändern** und **In der Rechnung
+  ändern** führen hin.
 - **Wer sie sieht.** Alle mit Zugang zu Ihrem MARIE, auch die Steuerberatung, und verbundene Agenten. Sie wird nie gedruckt und nie
   verschickt. Für ein Gespräch mit der Steuerberatung sind die [Rückfragen](rueckfragen.md) da.
 - **Was entfernt ist, ist weg.** Das Protokoll hält fest, wer wann eine Notiz geschrieben oder entfernt hat und wie lang sie war, nicht
   ihren Text.
 - Hat inzwischen jemand anderer die Notiz geändert, sagt MARIE das und zeigt den neueren Text; Ihrer bleibt im Feld.
-- Wird ein Entwurf verworfen, geht seine Notiz mit; ebenso bei den Bewegungen eines verworfenen Kontoauszugs. Die Notiz des Belegs
-  bleibt. Eine Stornobuchung übernimmt die Notiz nicht, sie bleibt bei der ursprünglichen Buchung.
+- Wird ein Entwurf verworfen, geht seine Notiz mit; ebenso bei den Bewegungen eines verworfenen Kontoauszugs. Die Notizen des Belegs und
+  der Rechnung bleiben. Eine Stornobuchung übernimmt die Notiz nicht, sie bleibt bei der ursprünglichen Buchung.
 
 ## Entwurf buchen oder verwerfen
 

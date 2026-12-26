@@ -43,7 +43,8 @@ describe('the note beside a booking', () => {
     const api = entryPage(store);
     renderApp('/journal/e-1');
     const add = await screen.findByRole('button', { name: 'Notiz hinzufügen' });
-    expect(screen.queryByRole('heading', { name: 'Notiz' })).toBeNull();
+    expect(screen.queryByTestId('note-text')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Notiz ansehen' })).toBeNull();
 
     await user.click(add);
     const field = screen.getByRole('textbox', { name: 'Notiz' });
@@ -142,6 +143,38 @@ describe('the note beside a booking', () => {
     expect(within(block).getByRole('heading', { name: 'Notiz zum Beleg' })).toBeInTheDocument();
     expect(within(block).getByText('Garantie bis 2028')).toBeInTheDocument();
     expect(within(block).getByRole('link', { name: 'Im Beleg ändern' })).toHaveAttribute('href', '/receipts/r-1');
+  });
+
+  it('has a sign beside the title only while there is a note, which leads to it', async () => {
+    const user = userEvent.setup();
+    entryPage(noteStore(), { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'ledger:write', 'receipts:read', 'inquiries:read'] })), 'POST /api/commands/inquiry.list': () => ok({ inquiries: [] }) });
+    renderApp('/journal/e-1');
+    await user.click(await screen.findByRole('button', { name: 'Notiz hinzufügen' }));
+    expect(screen.queryByTestId('note-jump')).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'merken');
+    await user.click(screen.getByTestId('note-save'));
+    const sign = await screen.findByTestId('note-jump');
+    expect(sign).toHaveAccessibleName('Notiz ansehen');
+    expect(sign).toHaveAttribute('title', 'Notiz: merken');
+    await user.click(sign);
+    const heading = screen.getByRole('heading', { name: 'Notiz' });
+    expect(heading).toHaveFocus();
+    // The note stands right before the inquiries.
+    expect(heading.compareDocumentPosition(screen.getByTestId('inquiry-panel')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Ändern' }));
+    await user.click(screen.getByRole('button', { name: 'Notiz entfernen' }));
+    await waitFor(() => expect(screen.queryByTestId('note-jump')).toBeNull());
+  });
+
+  it('leads to the note of the receipt where the booking has none of its own', async () => {
+    const user = userEvent.setup();
+    entryPage(noteStore(), {
+      'POST /api/commands/journal.get': () => ok({ ...ENTRY, ...noted(null, 0) }),
+      'POST /api/commands/receipt.get': () => ok({ id: 'r-1', supplierName: 'Hofer', files: [], ...noted('Garantie bis 2028', 1) }),
+    });
+    renderApp('/journal/e-1');
+    await user.click(await screen.findByTestId('note-jump'));
+    expect(screen.getByRole('heading', { name: 'Notiz zum Beleg' })).toHaveFocus();
   });
 
   it('keeps working when the receipt cannot be read', async () => {
@@ -252,13 +285,21 @@ function bankPage(store: ReturnType<typeof noteStore>, extra: Record<string, Han
 describe('the note beside a bank movement', () => {
   it('is saved in the panel and marked in the list', async () => {
     const user = userEvent.setup();
-    const api = bankPage(noteStore());
+    const api = bankPage(noteStore(), {
+      'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read', 'bank:read', 'bank:write', 'inquiries:read'] })),
+      'POST /api/commands/inquiry.list': () => ok({ inquiries: [] }),
+    });
     renderApp('/bank?tx=tx-1&state=all');
     await user.click(await screen.findByRole('button', { name: 'Notiz hinzufügen' }));
     await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'Trinkgeld');
     await user.click(screen.getByTestId('note-save'));
     expect(await screen.findByTestId('note-text')).toHaveTextContent('Trinkgeld');
-    expect(await screen.findByTitle('Notiz: Trinkgeld')).toBeInTheDocument();
+    // The sign beside the title and the mark of the row.
+    await waitFor(() => expect(screen.getAllByTitle('Notiz: Trinkgeld')).toHaveLength(2));
+    const sign = screen.getByRole('button', { name: 'Notiz ansehen' });
+    await user.click(sign);
+    expect(screen.getByRole('heading', { name: 'Notiz' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Notiz' }).compareDocumentPosition(screen.getByTestId('inquiry-panel')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(api.callsTo('POST /api/commands/bank_transaction.set_note')[0]?.body).toEqual({ id: 'tx-1', note: 'Trinkgeld', expectedVersion: 0 });
   });
 
@@ -340,5 +381,91 @@ describe('the search of the journal', () => {
     renderApp('/journal?q=49%2C90');
     expect(await screen.findByRole('searchbox', { name: 'Buchungen suchen' })).toHaveValue('49,90');
     await waitFor(() => expect(calls(api)[0]).toMatchObject({ text: '49,90' }));
+  });
+});
+
+const INVOICE = {
+  id: 'inv-1', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], advanceDeductions: [], creditLeft: null, deductedBy: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 0, status: 'draft', overdue: false, number: null, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: '2026-12-26', currency: 'EUR',
+  language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null, totals: { discountNet: 0, net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0, organizationSnapshot: null, contactSnapshot: null,
+  taxProfileSnapshot: null, legalNotes: null, acknowledgedWarnings: null, pdfFileId: null, contentHash: null, embeddedXml: null, xmlSkippedReason: null, issuedAt: null, payments: [], links: [], createdAt: '', reopened: false, revision: 0,
+  lines: [{ position: 0, name: 'Beratung', description: null, quantity: '1', unit: 'hour', unitPrice: 10_000, discountPercent: null, discountAmount: null, taxCodeKey: 'AT:vat.standard', rateBp: 2000, accountId: 'acc-1', net: 10_000, tax: 2000, gross: 12_000 }],
+};
+
+/** A draft invoice whose `get` answers the note of the store; the answers of a save and of issuing carry no note, as on the server. */
+function invoicePage(store: ReturnType<typeof noteStore>, extra: Record<string, Handler> = {}) {
+  let header: string | null = null;
+  return mockApi(
+    signedInRoutes({
+      'POST /api/commands/invoice.get': () => ok({ document: { ...INVOICE, headerText: header, ...store.get() }, issues: [], numberToBe: '2026-0001', deliveries: [] }),
+      'POST /api/commands/invoice.set_note': store.set,
+      'POST /api/commands/invoice.draft.update': (call) => {
+        header = call.body.headerText;
+        return ok({ ...INVOICE, headerText: header });
+      },
+      'POST /api/commands/invoice.tax_suggestion': () => ok({ suggestions: [{ taxCodeKey: 'AT:vat.standard', reason: { 'de-AT': 'Inland.', en: 'Domestic.' }, noteKeys: [], isDefault: true, source: { citation: 'UStG § 10', url: 'https://example.test', checkedOn: '2026-11-26', reviewedByTaxAdvisor: false } }], noSuggestionReason: null, allowedCodes: [{ key: 'AT:vat.standard', rateBp: 2000, category: 'taxable', labels: { 'de-AT': '20 %', en: '20%' } }] }),
+      'POST /api/commands/invoice.validate': () => ok({ issues: [], canIssue: true, requiredNotes: [], simplified: false, numberToBe: '2026-0001', embeddedXml: true, xmlSkippedReason: null }),
+      'POST /api/commands/invoice.issue': () => ok({ ...INVOICE, status: 'issued', number: '2026-0001' }),
+      'POST /api/commands/contact.list': () => ok({ contacts: [], next: null }),
+      'GET /api/invoices/inv-1/preview.pdf': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no pdf in tests' } } }),
+      ...extra,
+    }),
+  );
+}
+
+describe('the note beside an invoice', () => {
+  it('is no part of the draft: a save of the draft keeps it on the page, and the sign leads to it', async () => {
+    const user = userEvent.setup();
+    const api = invoicePage(noteStore());
+    renderApp('/invoices/inv-1');
+    await user.click(await screen.findByRole('button', { name: 'Notiz hinzufügen' }));
+    await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'Rabatt besprochen');
+    await user.click(screen.getByTestId('note-save'));
+    expect(await screen.findByTestId('note-text')).toHaveTextContent('Rabatt besprochen');
+    expect(api.callsTo('POST /api/commands/invoice.set_note')[0]?.body).toEqual({ id: 'inv-1', note: 'Rabatt besprochen', expectedVersion: 0 });
+
+    await user.type(screen.getByRole('textbox', { name: /Einleitungstext/ }), 'Guten Tag');
+    await waitFor(() => expect(screen.getByTestId('save-state')).toHaveAttribute('data-state', 'saved'), { timeout: 3000 });
+    expect(api.callsTo('POST /api/commands/invoice.draft.update')[0]?.body).not.toHaveProperty('note');
+    expect(screen.getByTestId('note-text')).toHaveTextContent('Rabatt besprochen');
+    await user.click(screen.getByTestId('note-jump'));
+    expect(screen.getByRole('heading', { name: 'Notiz' })).toHaveFocus();
+  });
+
+  it('saves a note that is still open before the issue dialog opens', async () => {
+    const user = userEvent.setup();
+    const api = invoicePage(noteStore());
+    renderApp('/invoices/inv-1');
+    await user.click(await screen.findByRole('button', { name: 'Notiz hinzufügen' }));
+    await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'vor dem Ausstellen');
+    await waitFor(() => expect(screen.getByTestId('open-issue')).toBeEnabled());
+    await user.click(screen.getByTestId('open-issue'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('2026-0001');
+    expect(api.callsTo('POST /api/commands/invoice.set_note')[0]?.body).toMatchObject({ note: 'vor dem Ausstellen' });
+  });
+
+  it('stays at the note where saving it fails, and does not offer to issue', async () => {
+    const user = userEvent.setup();
+    invoicePage(noteStore(), { 'POST /api/commands/invoice.set_note': () => fail(500, 'internal_error', 'nope') });
+    renderApp('/invoices/inv-1');
+    await user.click(await screen.findByRole('button', { name: 'Notiz hinzufügen' }));
+    await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'geht nicht');
+    await waitFor(() => expect(screen.getByTestId('open-issue')).toBeEnabled());
+    await user.click(screen.getByTestId('open-issue'));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Notiz' })).toHaveValue('geht nicht');
+  });
+
+  it('shows on the booking of a payment, below the own note, with the way to the invoice', async () => {
+    entryPage(noteStore(), {
+      'POST /api/commands/journal.get': () => ok({ ...ENTRY, lines: [{ ...ENTRY.lines[0], documentId: 'inv-1' }], ...noted(null, 0) }),
+      'POST /api/commands/invoice.get': () => ok({ document: { ...INVOICE, number: '2026-0001', ...noted('Skonto vereinbart', 1) } }),
+    });
+    renderApp('/journal/e-1');
+    const block = await screen.findByTestId('invoice-note');
+    expect(within(block).getByRole('heading', { name: 'Notiz zur Rechnung' })).toBeInTheDocument();
+    expect(within(block).getByText('Skonto vereinbart')).toBeInTheDocument();
+    expect(within(block).getByRole('link', { name: 'In der Rechnung ändern' })).toHaveAttribute('href', '/invoices/inv-1');
+    expect(screen.getByTestId('note-jump')).toHaveAttribute('title', 'Notiz: Skonto vereinbart');
   });
 });

@@ -1,12 +1,14 @@
 /**
- * The notes on records on PostgreSQL (migration 0122, ADR-0075): on a posted entry in a closed year, the journal search with paging, two writers at once, a discarded
+ * The notes on records on PostgreSQL (migrations 0122 and 0123, ADR-0075): on a posted entry in a closed year, the journal search with paging, two writers at once, a discarded
  * draft and tenant isolation. Needs MARIE_TEST_DATABASE_URL (pnpm test:db); skipped otherwise. The data is invented.
  */
 import { registerBankStatementCommands } from '@marie/bank';
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
+import { renderIssuedInvoice } from '@marie/einvoice';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
+import { registerInvoicingCommands } from '@marie/invoicing';
 import { registerBankAccountCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
 import { registerReceiptCommands } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,7 +16,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read', 'import:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read', 'import:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write']);
 type Org = { id: string; user: string };
 
 describe.skipIf(!databaseTestsEnabled)('notes on records on PostgreSQL', () => {
@@ -55,6 +57,7 @@ describe.skipIf(!databaseTestsEnabled)('notes on records on PostgreSQL', () => {
     registerBankAccountCommands(registry);
     registerBankStatementCommands(registry, countries);
     registerReceiptCommands(registry, countries);
+    registerInvoicingCommands(registry, countries, { renderer: { render: (input) => renderIssuedInvoice(input) } });
     expect(registry.problems()).toEqual([]);
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
     for (const key of ['main', 'other'] as const) {
@@ -128,6 +131,47 @@ describe.skipIf(!databaseTestsEnabled)('notes on records on PostgreSQL', () => {
     expect((await run('bank_transaction.list', { text: 'verlanger' }))['transactions']).toMatchObject([{ id: transaction.id, noteVersion: 1 }]);
     await run('bank_statement.discard', { id: statementId });
     expect(await rows(`SELECT 1 FROM record_note WHERE bank_transaction_id = $1`, [transaction.id])).toEqual([]);
+  });
+
+  it('is on invoices and archived invoices, is found, marks the entries that carry them and goes with a discarded draft', async () => {
+    await run('organization_profile.set', { legalName: 'Muster e.U.', addressLine1: 'Beispielgasse 1', postalCode: '5020', city: 'Salzburg', country: 'AT', vatId: 'ATU12345678', iban: 'AT611904300234573201', defaultPaymentDays: 14 });
+    const contactId = (await run('contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
+    const draft = async () => (await run('invoice.draft.create', { contactId, issueDate: '2026-07-10', serviceFrom: '2026-07-02', serviceTo: '2026-07-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] }))['id'] as string;
+
+    const gone = await draft();
+    await run('invoice.set_note', { id: gone, note: 'x', expectedVersion: 0 });
+    await run('invoice.draft.discard', { id: gone });
+    expect(await rows(`SELECT 1 FROM record_note WHERE document_id = $1`, [gone])).toEqual([]);
+    const estimate = (await run('estimate.draft.create', { contactId, issueDate: '2026-07-10', lines: [{ name: 'Stand', unitPrice: 100_00 }] }))['id'];
+    expect(await attempt('invoice.set_note', { id: estimate, note: 'x', expectedVersion: 0 })).toMatchObject({ status: 'rejected', code: 'not_found' });
+
+    const id = await draft();
+    await run('invoice.set_note', { id, note: 'Gerüstbau geheim', expectedVersion: 0 });
+    await run('invoice.issue', { id });
+    expect((await run('invoice.get', { id }))['document']).toMatchObject({ note: { text: 'Gerüstbau geheim' }, noteVersion: 1 });
+    expect((await run('invoice.list', { search: 'gerustbau' }))['documents']).toMatchObject([{ id, noteVersion: 1 }]);
+    expect((await run('invoice.history', { id }))['events'].map((event: Record<string, unknown>) => event['command'])).not.toContain('invoice.set_note');
+    expect(JSON.stringify(await rows(`SELECT * FROM audit_event WHERE organization_id = $1`, [orgs.main.id]))).not.toContain('Gerüstbau');
+
+    const paid = (await run('invoice.record_payment', { id, paymentDate: '2026-07-12', amount: 1200_00, account: 'bank' }))['entry'].id;
+    const old = await entry('Altzahlung', {}, 120_00);
+    await run('journal.post', { id: old });
+    const archivedId = (
+      await run('archived_invoice.import', {
+        sourceSystem: 'sevdesk', sourceId: '7', number: 'ALT-7', sourceType: 'RE', contactId: null, customerName: 'Altkunde', buyerAddress: null, issueDate: '2024-03-01', serviceFrom: null, serviceTo: null,
+        dueDate: null, currency: 'EUR', netTotal: 100_00, taxTotal: 20_00, grossTotal: 120_00, headerText: null, footerText: null, lines: [], entryIds: [old], relatesTo: '2024-03-01',
+      })
+    )['id'];
+    await run('archived_invoice.set_note', { id: archivedId, note: 'Kellerkiste', expectedVersion: 0 });
+    expect(await run('archived_invoice.get', { id: archivedId })).toMatchObject({ invoice: { note: { text: 'Kellerkiste' } } });
+    expect((await run('archived_invoice.list', { search: 'kellerkiste' }))['invoices']).toMatchObject([{ id: archivedId, noteVersion: 1 }]);
+
+    const listed = async (input: Record<string, unknown>) => (await run('journal.list', input))['entries'] as Array<Record<string, any>>;
+    expect((await listed({ text: 'gerustbau' })).map((row) => row['id'])).toEqual([paid]);
+    expect((await listed({ text: 'kellerkiste' })).map((row) => row['id'])).toEqual([old]);
+    expect((await listed({ ids: [paid, old] })).map((row) => row['hasInvoiceNote'])).toEqual([true, true]);
+    expect(await attempt('invoice.set_note', { id, note: 'fremd', expectedVersion: 1 }, orgs.other)).toMatchObject({ status: 'rejected', code: 'not_found' });
+    expect(await attempt('archived_invoice.set_note', { id: archivedId, note: 'fremd', expectedVersion: 1 }, orgs.other)).toMatchObject({ status: 'rejected', code: 'not_found' });
   });
 
   it('keeps organizations apart', async () => {

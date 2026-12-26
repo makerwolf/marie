@@ -224,9 +224,9 @@ export interface EntryFilter {
   readonly sourceId?: string;
   /**
    * Text search: every word must occur in the description, the sequence number or the note, with `receiptNotes` also in the note of a receipt the
-   * entry carries; a word with `amount` also matches a debit total in any currency.
+   * entry carries, with `invoiceNotes` of an invoice or archived invoice; a word with `amount` also matches a debit total in any currency.
    */
-  readonly text?: { readonly words: readonly { readonly text: string; readonly amount?: number | undefined }[]; readonly receiptNotes: boolean };
+  readonly text?: { readonly words: readonly { readonly text: string; readonly amount?: number | undefined }[]; readonly receiptNotes: boolean; readonly invoiceNotes: boolean };
   /** Only these entries (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[];
   /** Only entries whose debit total (in any one currency) lies in this range, minor units, both inclusive. */
@@ -417,6 +417,8 @@ export interface LedgerRepository {
   readonly notes: RecordNotes;
   /** Which of these entries carry a receipt that has a note. One query. */
   entriesWithReceiptNote(entryIds: readonly string[]): Promise<ReadonlySet<string>>;
+  /** Which of these entries carry an invoice or archived invoice that has a note. One query. */
+  entriesWithInvoiceNote(entryIds: readonly string[]): Promise<ReadonlySet<string>>;
   /** `forUpdate` locks the entry until the unit of work ends. */
   getEntryMaker(id: string, options?: { readonly forUpdate?: boolean }): Promise<EntryMaker | undefined>;
   /** The open drafts made under one of these agent grants, oldest first. */

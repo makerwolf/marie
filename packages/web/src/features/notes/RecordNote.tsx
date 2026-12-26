@@ -10,8 +10,8 @@ import { refreshNoteLists, writeNote, type NoteFields, type NoteKind } from './n
 import styles from './Notes.module.css';
 
 const MAX = 2000;
-const WRITE_SCOPE = { journal_entry: 'ledger:write', receipt: 'receipts:write', bank_transaction: 'bank:write' } as const;
-const SET = { journal_entry: 'journal.set_note', receipt: 'receipt.set_note', bank_transaction: 'bank_transaction.set_note' } as const;
+const WRITE_SCOPE = { journal_entry: 'ledger:write', receipt: 'receipts:write', bank_transaction: 'bank:write', invoice: 'invoices:write', archived_invoice: 'invoices:write' } as const;
+const SET = { journal_entry: 'journal.set_note', receipt: 'receipt.set_note', bank_transaction: 'bank_transaction.set_note', invoice: 'invoice.set_note', archived_invoice: 'archived_invoice.set_note' } as const;
 
 /** Leaving the record: another page, or on the bank page another open movement. A filter or a tab is no leaving. */
 const leaves = (current: { pathname: string; search: object }, next: { pathname: string; search: object }): boolean =>
@@ -22,6 +22,8 @@ const normalize = (text: string): string => text.replace(/\r\n?/g, '\n').trim();
 
 async function readNote(kind: NoteKind, id: string): Promise<NoteFields> {
   if (kind === 'bank_transaction') return (await callCommand('bank_transaction.get', { id })).transaction;
+  if (kind === 'invoice') return (await callCommand('invoice.get', { id })).document;
+  if (kind === 'archived_invoice') return (await callCommand('archived_invoice.get', { id })).invoice;
   return kind === 'receipt' ? callCommand('receipt.get', { id }) : callCommand('journal.get', { id });
 }
 
@@ -39,16 +41,15 @@ export interface RecordNoteProps {
   readonly guard?: boolean;
   readonly onDirtyChange?: (dirty: boolean) => void;
   readonly apiRef?: RefObject<NoteApi | null>;
-  readonly headingLevel?: 'h2' | 'h3';
 }
 
-/** The note of a person beside a booking, receipt or bank movement (ADR-0075). */
+/** The note of a person beside a booking, receipt, bank movement or invoice (ADR-0075). */
 export function RecordNote(props: RecordNoteProps) {
   // Another record is another note: nothing typed for one carries over.
   return <Note key={`${props.kind}:${props.id}`} {...props} />;
 }
 
-function Note({ kind, id, note, noteVersion, guard = true, onDirtyChange, apiRef, headingLevel: Heading = 'h2' }: RecordNoteProps) {
+function Note({ kind, id, note, noteVersion, guard = true, onDirtyChange, apiRef }: RecordNoteProps) {
   const { t, dateTime } = useI18n();
   const client = useQueryClient();
   const canWrite = useCan(WRITE_SCOPE[kind]);
@@ -119,6 +120,7 @@ function Note({ kind, id, note, noteVersion, guard = true, onDirtyChange, apiRef
   };
   const submit = async (): Promise<boolean> => {
     if (save.isPending) return false;
+    if (!editing) return true;
     const value = normalize(text);
     if (value === base.text) {
       close();
@@ -154,8 +156,19 @@ function Note({ kind, id, note, noteVersion, guard = true, onDirtyChange, apiRef
   const titleId = `${fieldId}-title`;
 
   return (
-    <div className="stack-sm" data-testid="record-note">
+    <section className="stack-sm" aria-labelledby={titleId} data-testid="record-note">
       {guard && <UnsavedGuard dirty={dirty} blocks={leaves} />}
+      {/* The same head as the inquiries below it: the two belong together. */}
+      <div className="cluster-between">
+        <h2 id={titleId} className="h3" tabIndex={-1} {...(shown.note !== null && { 'data-note-heading': true })}>
+          {t('note.title')}
+        </h2>
+        {!editing && canWrite && (
+          <button ref={button} type="button" className="btn btn-sm" onClick={open} data-testid={shown.note === null ? 'note-add' : 'note-change'}>
+            {t(shown.note === null ? 'note.add' : 'note.change')}
+          </button>
+        )}
+      </div>
       {editing ? (
         <form
           className="stack-sm"
@@ -167,7 +180,9 @@ function Note({ kind, id, note, noteVersion, guard = true, onDirtyChange, apiRef
           }}
         >
           <div className="field">
-            <label htmlFor={fieldId}>{t('note.title')}</label>
+            <label htmlFor={fieldId} className="visually-hidden">
+              {t('note.title')}
+            </label>
             <textarea ref={field} id={fieldId} className="input" rows={3} maxLength={MAX} value={text} readOnly={save.isPending} onChange={(event) => setText(event.target.value)} aria-describedby={`${fieldId}-hint`} />
             <div id={`${fieldId}-hint`} className="hint">
               {t('note.hint')}
@@ -203,30 +218,16 @@ function Note({ kind, id, note, noteVersion, guard = true, onDirtyChange, apiRef
             )}
           </div>
         </form>
-      ) : shown.note === null ? (
-        <div>
-          <button ref={button} type="button" className="btn btn-quiet btn-sm" onClick={open} data-testid="note-add">
-            {t('note.add')}
-          </button>
-        </div>
       ) : (
-        <section className="stack-sm" aria-labelledby={titleId}>
-          <Heading id={titleId} className="h3">
-            {t('note.title')}
-          </Heading>
-          <p className={styles['text']} data-testid="note-text">
-            {shown.note.text}
-          </p>
-          <div className="cluster">
-            <span className="hint">{t('note.updated', { date: dateTime(shown.note.updatedAt) })}</span>
-            {canWrite && (
-              <button ref={button} type="button" className="btn btn-sm" onClick={open} data-testid="note-change">
-                {t('note.change')}
-              </button>
-            )}
-          </div>
-        </section>
+        shown.note !== null && (
+          <>
+            <p className={styles['text']} data-testid="note-text">
+              {shown.note.text}
+            </p>
+            <p className="hint">{t('note.updated', { date: dateTime(shown.note.updatedAt) })}</p>
+          </>
+        )
       )}
-    </div>
+    </section>
   );
 }

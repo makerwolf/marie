@@ -8,7 +8,9 @@ import type { Locale } from '../../i18n';
 import { cleanDescription, descriptionTooLong, restoreDescription } from '../../lib/descriptionText';
 import { basisPointsToInput, isQuantityText, minorToInput, parseMoneyText, parsePercentText } from '../../lib/moneyInput';
 
-export type Doc = CommandOutput<'invoice.get'>['document'];
+/** A document as every command answers it. The note of a person (ADR-0075) comes with `invoice.get` only (`NotedDoc`): it is never copied from another answer. */
+export type Doc = Omit<CommandOutput<'invoice.get'>['document'], 'note' | 'noteVersion'>;
+export type NotedDoc = CommandOutput<'invoice.get'>['document'];
 export type DocLine = Doc['lines'][number];
 export type Issue = CommandOutput<'invoice.validate'>['issues'][number];
 export type Validation = CommandOutput<'invoice.validate'>;

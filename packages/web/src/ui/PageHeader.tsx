@@ -20,7 +20,7 @@ export function PageHeader({ title, lead, mark, actions, titleSuffix, below, com
   return (
     <header className={`${styles['header']} ${compact ? styles['compact'] : ''}`}>
       <div className={styles['text']}>
-        <div className="cluster">
+        <div className={`cluster ${styles['title']}`}>
           <h1 ref={heading} tabIndex={-1} className="page-title">
             {title}
           </h1>

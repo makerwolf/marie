@@ -244,6 +244,18 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     this.#receiptNotes = notes;
   }
 
+  #invoiceNoteTexts: (entry: JournalEntry) => string[] = () => [];
+
+  /** The in-memory invoicing stores say which notes of invoices an entry carries. */
+  useInvoiceNotes(texts: (entry: JournalEntry) => string[]): void {
+    this.#invoiceNoteTexts = texts;
+  }
+
+  async entriesWithInvoiceNote(entryIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const wanted = new Set(entryIds);
+    return new Set(this.#entries.filter((entry) => wanted.has(entry.id) && this.#invoiceNoteTexts(entry).length > 0).map((entry) => entry.id));
+  }
+
   #receiptNoteTexts(entry: JournalEntry): string[] {
     return entry.lines.flatMap((line) => (line.receiptId === undefined ? [] : (this.#receiptNotes?.text(line.receiptId) ?? [])));
   }
@@ -255,7 +267,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
 
   #matchesText(entry: JournalEntry, search: NonNullable<EntryFilter['text']>): boolean {
     const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/gu, 'ss');
-    const texts = [entry.description, String(entry.sequenceNo ?? ''), this.notes.text(entry.id) ?? '', ...(search.receiptNotes ? this.#receiptNoteTexts(entry) : [])].map(fold);
+    const texts = [entry.description, String(entry.sequenceNo ?? ''), this.notes.text(entry.id) ?? '', ...(search.receiptNotes ? this.#receiptNoteTexts(entry) : []), ...(search.invoiceNotes ? this.#invoiceNoteTexts(entry) : [])].map(fold);
     const totals = new Map<string, number>();
     for (const line of entry.lines) if (line.amount > 0) totals.set(line.currency, (totals.get(line.currency) ?? 0) + line.amount);
     return search.words.every((word) => texts.some((text) => text.includes(fold(word.text))) || (word.amount !== undefined && [...totals.values()].includes(word.amount)));

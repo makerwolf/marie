@@ -63,6 +63,7 @@ import {
   uuidArray,
 } from './invoicing-document-mappers.js';
 import { naturalSortSql, sortedAfter, sortedOrder, textSortSql, type SortKeyType } from './list-sort.js';
+import { noteMatches, PgRecordNotes } from './record-note.js';
 
 export { translateInvoicingDbError } from './invoicing-document-mappers.js';
 export * from './invoicing-master-repository.js';
@@ -71,12 +72,14 @@ const bpOf = (discount: DocumentDiscountInput | null | undefined): number | null
 const amountOf = (discount: DocumentDiscountInput | null | undefined): number | null => (discount === null || discount === undefined || !('amount' in discount) ? null : discount.amount);
 
 export class PgDocumentRepository implements DocumentRepository {
+  readonly notes: PgRecordNotes;
   readonly #db: Db;
   readonly #organizationId: string;
 
   constructor(db: Db, organizationId: string) {
     this.#db = db;
     this.#organizationId = organizationId;
+    this.notes = new PgRecordNotes(db, organizationId, 'document_id');
   }
 
   async #insertLines(documentId: string, lines: readonly NewDocumentLine[]): Promise<void> {
@@ -393,7 +396,8 @@ export class PgDocumentRepository implements DocumentRepository {
           OR unaccent(coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id))) ILIKE unaccent(${pattern})
           OR unaccent(d.buyer_address) ILIKE unaccent(${pattern})
           OR EXISTS (SELECT 1 FROM document_title t WHERE t.organization_id = d.organization_id AND t.document_id = d.id AND unaccent(t.title) ILIKE unaccent(${pattern}))
-          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND (unaccent(coalesce(l.description, l.name || ' ' || rich_text_search_text(l.description_rich))) ILIKE unaccent(${pattern}))))`;
+          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND (unaccent(coalesce(l.description, l.name || ' ' || rich_text_search_text(l.description_rich))) ILIKE unaccent(${pattern})))
+          OR ${noteMatches('document_id', 'd.organization_id', 'd.id', pattern)})`;
       });
     const where = sql`d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${period} ${amountFrom} ${amountTo} ${only} ${sql.join(search, sql` `)}`;
     // The default: (sort date, id), newest first; a document without a date (unpaid, with `payment` and no period) comes first. Every other order
@@ -634,7 +638,7 @@ export class PgDocumentRepository implements DocumentRepository {
           LEFT JOIN agent_grant g ON g.id = CASE WHEN e.entry ->> 'grantId' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (e.entry ->> 'grantId')::uuid END
         WHERE e.organization_id = ${this.#organizationId}
           AND e.command LIKE 'invoice.%'
-          AND e.command NOT IN ('invoice.preview', 'invoice.validate', 'invoice.get', 'invoice.list', 'invoice.get_file', 'invoice.tax_suggestion', 'invoice.history', 'invoice.find_by_number', 'invoice.find_cancellation_by_number')
+          AND e.command NOT IN ('invoice.preview', 'invoice.validate', 'invoice.get', 'invoice.list', 'invoice.get_file', 'invoice.tax_suggestion', 'invoice.history', 'invoice.find_by_number', 'invoice.find_cancellation_by_number', 'invoice.set_note')
           AND (e.command <> 'invoice.draft.update' OR e.entry -> 'output' ->> 'reopened' = 'true')
           AND COALESCE(e.entry -> 'output' -> 'document' ->> 'id', e.entry -> 'output' -> 'original' ->> 'id', e.entry -> 'output' ->> 'id', e.entry -> 'input' ->> 'id', e.entry -> 'input' ->> 'invoiceId') = ${documentId}
           ${before}

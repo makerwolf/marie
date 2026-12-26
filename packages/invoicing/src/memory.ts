@@ -4,7 +4,7 @@
  * numbers are consecutive), but have no transactions: a failing command can leave earlier writes behind. The status of
  * an invoice follows its payments the way the database triggers make it follow the journal: through `entryState`.
  */
-import { naturalSortKey, searchAmountOf, sortedPage, textSortKey, type SortKeyValue } from '@marie/core';
+import { InMemoryRecordNotes, naturalSortKey, searchAmountOf, sortedPage, textSortKey, type SortKeyValue } from '@marie/core';
 import { richTextToPlain } from '@marie/richtext';
 import { InvoicingError } from './errors.js';
 import type { DocumentLayoutRepository, FontRepository } from './layouts.js';
@@ -116,6 +116,8 @@ export interface InMemoryInvoicing {
    * composition hands it to the in-memory ledger as its reversal guard.
    */
   readonly paymentReversalBlocker: (entryId: string) => Promise<PaymentReversalBlocker | undefined>;
+  /** The notes of the invoices and archived invoices an entry carries; the composition hands it to the in-memory ledger. */
+  readonly invoiceNoteTexts: (entry: { readonly id: string; readonly sourceType: string; readonly sourceId?: string | undefined; readonly lines: readonly { readonly documentId?: string | undefined }[] }) => string[];
 }
 
 export interface PaymentReversalBlocker {
@@ -402,7 +404,10 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   /** Documents that have a title or had one removed (ADR-0068). */
   const titledDocuments = new Set<string>();
 
+  const documentNotes = new InMemoryRecordNotes();
+
   const documents: DocumentRepository = {
+    notes: documentNotes,
     async createDraft(input) {
       if (!contactRows.has(input.contactId)) throw new InvoicingError('contact_not_found', `No contact ${input.contactId}.`);
       const { lines, totals, discount, title, ...header } = input;
@@ -472,6 +477,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       }
       documentRows.delete(documentId);
       titledDocuments.delete(documentId);
+      documentNotes.delete(documentId);
     },
 
     async setTitle(documentId, title, { onlyIfNone = false } = {}) {
@@ -613,7 +619,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
         if (words.length > 0) {
           const contactName = record.contactSnapshot?.name ?? (record.contactId === null ? undefined : contactRows.get(record.contactId)?.name) ?? '';
-          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', record.title ?? '', ...stored.lines.flatMap((line) => [line.name, richTextToPlain(line.description), line.legacyText ?? ''])].map(fold);
+          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', record.title ?? '', ...stored.lines.flatMap((line) => [line.name, richTextToPlain(line.description), line.legacyText ?? '']), documentNotes.text(record.id) ?? ''].map(fold);
           if (!words.every((word) => (searchAmountOf(word) !== undefined && Math.abs(record.grossTotal) === searchAmountOf(word)) || texts.some((text) => text.includes(word)))) continue;
         }
         matches.push({ summary: { ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) }, sortDate });
@@ -1099,5 +1105,12 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     ...(options.archivedIsDocument !== undefined && { isDocument: options.archivedIsDocument }),
   });
 
-  return { profiles, contacts, items, documents, archive, mailSettings, layouts, fonts, paymentReversalBlocker };
+  const invoiceNoteTexts: InMemoryInvoicing['invoiceNoteTexts'] = (entry) => {
+    const carried = new Set<string | undefined>(entry.lines.map((line) => line.documentId));
+    if (entry.sourceType === 'document') carried.add(entry.sourceId);
+    for (const stored of documentRows.values()) if (stored.payments.some((payment) => payment.journalEntryId === entry.id)) carried.add(stored.record.id);
+    return [...[...carried].flatMap((documentId) => (documentId === undefined ? [] : (documentNotes.text(documentId) ?? []))), ...archive.noteTextsOfEntry(entry.id)];
+  };
+
+  return { profiles, contacts, items, documents, archive, mailSettings, layouts, fonts, paymentReversalBlocker, invoiceNoteTexts };
 }

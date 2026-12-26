@@ -2,6 +2,7 @@ import type { notesDe } from './messages-notes-de';
 
 export const notesEn: Record<keyof typeof notesDe, string> = {
   'note.title': 'Note',
+  'note.jump': 'View note',
   'note.add': 'Add note',
   'note.change': 'Change',
   'note.remove': 'Remove note',
@@ -14,6 +15,13 @@ export const notesEn: Record<keyof typeof notesDe, string> = {
   'note.receiptOf': 'Note on the receipt: {name}',
   'note.receipt.change': 'Change on the receipt',
   'note.receipt.open': 'Open the receipt',
+  'note.invoice': 'Note on the invoice',
+  'note.invoiceOf': 'Note on the invoice {name}',
+  'note.invoice.change': 'Change on the invoice',
+  'note.invoice.open': 'Open the invoice',
+  'note.mark.invoice': 'Note on the invoice',
+  'members.activity.do.invoice.set_note': 'Changed the note on an invoice',
+  'members.activity.do.archived_invoice.set_note': 'Changed the note on an archived invoice',
   'note.mark': 'Note: {text}',
   'note.mark.receipt': 'Note on the receipt',
   'journal.search': 'Search bookings',

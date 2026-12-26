@@ -39,6 +39,7 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
       return entry(idOf(output['entry'])) ?? receipt(idOf(output['receipt']));
     case 'invoice.draft.create':
     case 'invoice.draft.update':
+    case 'invoice.set_note':
     case 'invoice.issue':
     case 'invoice.cancel':
       return invoice(command === 'invoice.cancel' ? idOf(output['original']) : idOf(output));

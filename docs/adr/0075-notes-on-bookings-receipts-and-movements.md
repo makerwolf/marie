@@ -93,6 +93,54 @@ in `packages/core/src/record-note.ts`, the store in
 - The search of the journal does not look into accounts, suppliers or the
   text of the bank. No index serves it.
 - A note of a bank movement does not show on the page of its booking.
-- Not in the handover package, on an approval, or for invoices, estimates
-  and assets.
+- Not in the handover package, on an approval, or for estimates and assets
+  (invoices since the amendment below).
 - `receipt.merge` says nothing when both notes together were too long.
+
+## Amendment (2026-12-26): invoices, and the place of the note
+
+The owner used the first version the same day, asked for notes on invoices
+and found the note too prominent at the top of a page: it belongs at the
+bottom, with a sign beside the title that leads there.
+
+### 1. Invoices
+
+An invoice of any kind (invoice, advance and final invoice, cancellation
+document) has a note in every state, also as a draft, and so has an invoice
+of the archive (ADR-0067). `record_note` gets the two targets `document_id`
+and `archived_invoice_id`; the commands are `invoice.set_note` and
+`archived_invoice.set_note` (`invoices:write`, no approval), with the same
+rules as the others. The note stays through issuing, reopening and
+cancelling. A copy does not take it along, and it goes with a discarded
+draft. It is not the text above or below the lines, which is printed.
+
+As with receipts, the booking of a payment shows the note of its invoice
+("Notiz zur Rechnung", needs `invoices:read`), the search of the journal and
+of the invoice lists finds it, and rows are marked. Estimates have none yet.
+
+### 2. The place
+
+The note stands below what a person works on, directly above the inquiries,
+on every page the same. The two belong together: remarks about the thing, not
+part of it. On a booking the notes of its receipt and invoice follow its own.
+
+Beside the title stands the sign of a note, only when there is one (on a
+booking also for the note of a receipt or invoice). It is a button: it leads
+to the note and puts the keyboard there. The text shows as its tooltip, so
+that a short note is read without leaving the top.
+
+### 3. As built (2026-12-26)
+
+Migration 0123; `packages/web/src/features/notes/`: `RecordNote.tsx` (the
+note), `NoteJump.tsx` (the sign), `CarriedNotes.tsx` (what a booking shows of
+its receipts and invoices). Limits:
+
+- On the page of an issued invoice its versions and its log follow below the
+  note and the inquiries.
+- A draft shows no inquiries, so its note is the last thing of the form;
+  issuing saves a note that is still open, or stops where that fails.
+- The sign shows the text of the first note only, the own one before those of
+  the receipt and the invoice. A touch screen has no tooltip.
+- `invoice.history` and the log on the page leave notes out; the audit log
+  has them.
+- The internal notes the old system may hold for an invoice are not imported.

@@ -192,9 +192,10 @@ Hat der Beleg mehrere Dateien, zeigt die Leiste über dem Dokument sie alle ([Me
 
 ### Notiz zum Beleg
 
-Über den Feldern steht **Notiz hinzufügen**: ein freier Text für Sie, in jedem Stand des Belegs, auch wenn er gebucht, übernommen oder
-abgelehnt ist. Die Notiz speichert für sich, unabhängig von den Feldern darunter. Sie erscheint auch bei der Buchung des Belegs; die
-Suche findet sie, und in der Liste zeigt ein kleines Zeichen, dass es sie gibt. Alles Weitere, auch wer sie sieht:
+Unter den Feldern, über den **Rückfragen**, steht **Notiz hinzufügen**: ein freier Text für Sie, in jedem Stand des Belegs, auch wenn er gebucht, übernommen oder
+abgelehnt ist. Die Notiz speichert für sich, unabhängig von den Feldern darüber. Sie erscheint auch bei der Buchung des Belegs; die
+Suche findet sie, und in der Liste und neben der Überschrift zeigt ein kleines Zeichen, dass es sie gibt; das
+neben der Überschrift führt zu ihr. Alles Weitere, auch wer sie sieht:
 [Notizen](journal.md#notizen).
 
 ### Angaben auf dem Beleg

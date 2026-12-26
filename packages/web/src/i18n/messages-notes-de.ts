@@ -1,6 +1,7 @@
 /** Notes on bookings, receipts and bank movements (ADR-0075). */
 export const notesDe = {
   'note.title': 'Notiz',
+  'note.jump': 'Notiz ansehen',
   'note.add': 'Notiz hinzufügen',
   'note.change': 'Ändern',
   'note.remove': 'Notiz entfernen',
@@ -13,6 +14,13 @@ export const notesDe = {
   'note.receiptOf': 'Notiz zum Beleg: {name}',
   'note.receipt.change': 'Im Beleg ändern',
   'note.receipt.open': 'Beleg öffnen',
+  'note.invoice': 'Notiz zur Rechnung',
+  'note.invoiceOf': 'Notiz zur Rechnung {name}',
+  'note.invoice.change': 'In der Rechnung ändern',
+  'note.invoice.open': 'Rechnung öffnen',
+  'note.mark.invoice': 'Notiz an der Rechnung',
+  'members.activity.do.invoice.set_note': 'Notiz an einer Rechnung geändert',
+  'members.activity.do.archived_invoice.set_note': 'Notiz an einer Rechnung im Archiv geändert',
   'note.mark': 'Notiz: {text}',
   'note.mark.receipt': 'Notiz am Beleg',
   'journal.search': 'Buchungen suchen',

@@ -4,6 +4,26 @@
   overflow-wrap: anywhere;
 }
 
+/* The sign beside a title that there is a note further down. */
+.jump {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.jump:hover {
+  background: var(--accent-soft);
+}
+
 /* A name and its mark on one line: a long name is cut, the mark stays. */
 .named {
   display: flex;

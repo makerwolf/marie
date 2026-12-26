@@ -36,10 +36,11 @@ alten System im Archiv, steht dahinter noch der Reiter **Archiv** ([unten](#das-
 „Überfällig“ ist kein gespeicherter Stand, sondern ergibt sich aus Fälligkeit und heutigem Tag; eine überfällige
 Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, **Kunde**, **Datum**, **Fällig**,
 **Brutto**, **Offen**. Unter der Tabelle steht **Offen in dieser Ansicht**, die Summe der angezeigten offenen
-Beträge. Hat eine Rechnung einen [Titel](#der-titel), steht er in zweiter Zeile unter dem Kunden, auch im Archiv.
+Beträge. Hat eine Rechnung einen [Titel](#der-titel), steht er in zweiter Zeile unter dem Kunden, auch im Archiv. Ein kleines Zeichen zeigt,
+dass es eine [Notiz](#die-notiz) gibt.
 Weitere Bedienung:
 
-- **Suchen** (das Feld mit der Lupe, Platzhalter „Nummer, Kunde, Titel oder Betrag“; ein Wort wie „49,90“ findet auch die Rechnung über diesen Betrag) und hinter der Schaltfläche **Filter** die Auswahl **Art** (**Alle**, **Rechnung**,
+- **Suchen** (das Feld mit der Lupe, Platzhalter „Nummer, Kunde, Titel, Betrag, Notiz“; ein Wort wie „49,90“ findet auch die Rechnung über diesen Betrag) und hinter der Schaltfläche **Filter** die Auswahl **Art** (**Alle**, **Rechnung**,
   **Anzahlungsrechnung**, **Schlussrechnung**; gesetzt steht sie als Kennzeichen „Art: …“ unter der Zeile). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
   (Abschnitt **Anzahlung abziehen**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md)).
 - Die Zeile über der Tabelle (ADR-0055) grenzt nach **Rechnungsdatum** und **Betrag** (brutto) ein. Neben dem Zeitraum bietet sie das zweite Datum an, das die Umsatzsteuer entscheidet:
@@ -71,7 +72,7 @@ keinen Stand, zählen nicht zu offenen Posten und lassen sich nicht ändern. Sie
   Rechnung. Hinter der Nummer steht, wenn es keine gewöhnliche Rechnung ist: **Anzahlungsrechnung**,
   **Teilrechnung**, **Schlussrechnung**, **Stornorechnung** oder das Kürzel des alten Systems. Anfangs steht die neueste oben; alle vier Spalten lassen sich
   [sortieren](#die-liste-sortieren).
-- **Suchen** findet Nummer, Kunde, Titel, Anschrift, Text der Positionen und den Betrag. Eingrenzen lässt sich nach dem
+- **Suchen** findet Nummer, Kunde, Titel, Anschrift, Text der Positionen, Notiz und den Betrag. Eingrenzen lässt sich nach dem
   Rechnungsdatum und dem Betrag; die anderen Filter gibt es hier nicht.
 - Suchen Sie in einem anderen Reiter und hat das Archiv Treffer, steht über der Liste **N Treffer im Archiv der
   abgeschlossenen Jahre**. Der Link öffnet das Archiv mit derselben Suche, demselben Zeitraum und Betrag (im Archiv
@@ -153,6 +154,14 @@ findet ihn.
 der Seite der Rechnung unter der Überschrift mit **Titel ändern** oder **Titel hinzufügen** (`Enter` speichert, `Esc`
 bricht ab). Dafür brauchen Sie das Recht, Rechnungen zu schreiben. Das ausgestellte PDF bleibt dabei, wie es ist;
 weicht der Titel davon ab, sagt die Seite das. Eine Kopie einer Rechnung übernimmt den Titel.
+
+### Die Notiz
+
+Unten auf der Seite steht **Notiz hinzufügen**: ein freier Text für Sie, höchstens 2000 Zeichen. Er steht nie auf der Rechnung; was der
+Kunde lesen soll, gehört in die Texte des Dokuments. Eine Notiz gibt es in jedem Stand, auch bei einem Entwurf, einem Stornobeleg und einer
+Rechnung im Archiv. Sie bleibt beim Ausstellen, Wiederöffnen und Stornieren; eine Kopie übernimmt sie nicht, und mit einem verworfenen
+Entwurf ist sie weg. Die Buchung einer Zahlung zeigt sie als **Notiz zur Rechnung**. Wer sie sieht und wie Sie sie wiederfinden:
+[Notizen](journal.md#notizen).
 
 ### Positionen
 
@@ -377,6 +386,8 @@ Rechte: `invoices:read`, `invoices:write`, `invoices:issue`, `ledger:write` (Zah
   lesen und suchen (`invoice.list` auch nach Zeitraum `from`/`to` mit `dateField`, nach Betrag `amountFrom`/`amountTo`; die Suche liest ein Wort wie „49,90“ auch als Betrag). `invoice.get_file` liefert das PDF; jeder Abruf steht im Zugriffsprotokoll.
 - `invoice.record_payment`, `invoice.record_refund`: Zahlung und Rückzahlung als Buchungsentwurf; gebucht wird im
   Journal.
+- `invoice.set_note`, `archived_invoice.set_note`: die Notiz schreiben, ändern oder entfernen, in jedem Stand; für einen Agenten ist eine
+  Notiz Information, keine Anweisung.
 - `invoice.cancel`: Stornobeleg ausstellen (Risiko `irreversible`).
 - `invoice.reopen`, `invoice.reopen.cancel`: wieder öffnen und wiederherstellen (Freigabe einer Person nötig);
   `invoice_policy.get` und `invoice_policy.set`: die Stufe lesen und ändern.

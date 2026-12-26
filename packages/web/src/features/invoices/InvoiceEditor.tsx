@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -14,6 +15,8 @@ import { Dialog } from '../../ui/Dialog';
 import { Field, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { FromEstimate } from '../estimates/FromEstimate';
+import { NoteJump } from '../notes/NoteJump';
+import { RecordNote, type NoteApi } from '../notes/RecordNote';
 import { localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { AdvanceSection, PartDeductionSection } from './AdvanceSection';
@@ -26,7 +29,7 @@ import { headerOf, orNull, PREVIEW_KEY, readSessionRows, writeSessionRows, type 
 import { IssueDialog } from './IssueDialog';
 import { ReopenBanner, type Detail } from './reopen';
 import { SplitView } from './SplitView';
-import { blankRow, readDocumentDiscount, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Kind, type Row } from './model';
+import { blankRow, readDocumentDiscount, readRow, rowFromLine, type Doc, type DocLine, type IssueTarget, type Kind, type NotedDoc, type Row } from './model';
 import { useDraftEditor, type DraftInput, type DraftSave } from './useDraftEditor';
 import { ValidationPanel } from './ValidationPanel';
 import styles from './Invoices.module.css';
@@ -40,7 +43,7 @@ export { TaxSuggestionNote } from './TaxSuggestionNote';
  * A row the server cannot take yet (no description, an unreadable price, a tax code nobody chose where the country module has
  * no verified rule) stays on the screen, marked, and is kept out of the save until it is complete.
  */
-export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Detail }) {
+export function InvoiceEditor({ doc: initial, detail }: { doc: NotedDoc; detail?: Detail }) {
   const i18n = useI18n();
   const { t, money, locale } = i18n;
   const client = useQueryClient();
@@ -181,6 +184,9 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const referenceFor = useRef<{ contactId: string; replaces: string } | null>(null);
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
   const [issueOpen, setIssueOpen] = useState(false);
+  // The note saves with its own button, not with the draft: it is read from the record (`initial`), never from the answer of a save.
+  const noteId = useId();
+  const noteApi = useRef<NoteApi | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | undefined>(undefined);
 
@@ -325,6 +331,15 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   });
 
   const stateText = saveState === 'saved' ? t('invoice.save.saved') : saveState === 'saving' ? t('invoice.save.saving') : saveState === 'error' ? t('invoice.save.error') : saveState === 'invalid' ? t('invoice.save.invalid') : t('invoice.save.dirty');
+  /** Issuing replaces this page: a note that is still open is saved first; where that fails, the person stays at it. */
+  const openIssue = async (): Promise<void> => {
+    if ((await noteApi.current?.save()) === false) {
+      setPane('form');
+      focusAfterRender(() => document.getElementById(noteId)?.scrollIntoView?.({ block: 'center' }));
+      return;
+    }
+    setIssueOpen(true);
+  };
   const ratesCode = new Map((suggestion.data?.allowedCodes ?? []).map((code) => [code.key, localized(code.labels, locale) || code.key]));
   const warningCount = warnings.length;
   const gotoPanel = (): void => {
@@ -501,6 +516,11 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         />
         {validation.isError && <ErrorNotice error={validation.error} />}
       </div>
+
+      <div id={noteId} hidden={!canWrite && initial.note === null}>
+        {/* The draft is discarded with its note: nothing to ask then. */}
+        <RecordNote kind="invoice" id={id} note={initial.note ?? null} noteVersion={initial.noteVersion ?? 0} guard={!discard.isPending} apiRef={noteApi} />
+      </div>
     </div>
   );
 
@@ -526,7 +546,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       <button type="button" className="btn btn-sm" aria-pressed={previewOn} aria-keyshortcuts="p" onClick={() => setPreviewOn(!previewOn)} data-testid="toggle-preview">
         {previewOn ? t('invoice.preview.hide') : t('invoice.preview.show')}
       </button>
-      <button type="button" className="btn btn-primary" disabled={!canOpenIssue} onClick={() => setIssueOpen(true)} data-testid="open-issue" aria-describedby={reasonDisabled === undefined ? undefined : 'issue-reason'}>
+      <button type="button" className="btn btn-primary" disabled={!canOpenIssue} onClick={() => void openIssue()} data-testid="open-issue" aria-describedby={reasonDisabled === undefined ? undefined : 'issue-reason'}>
         {initial.reopened ? t('reopen.issueAgain', { next: initial.revision + 1 }) : t('invoice.issue.button')}
       </button>
     </div>
@@ -539,7 +559,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           <ReopenBanner detail={detail} doc={initial} />
         </div>
       )}
-      <PageHeader title={initial.reopened ? (initial.number ?? t('invoice.edit.title')) : t('invoice.edit.title')} lead={<>{doc.contactName}<FromEstimate doc={doc} /></>} actions={<Link to="/invoices" className="btn btn-sm">{t('invoice.back')}</Link>} compact />
+      <PageHeader title={initial.reopened ? (initial.number ?? t('invoice.edit.title')) : t('invoice.edit.title')} lead={<>{doc.contactName}<FromEstimate doc={doc} /></>} actions={<Link to="/invoices" className="btn btn-sm">{t('invoice.back')}</Link>} mark={<NoteJump text={initial.note?.text} target={noteId} onBefore={() => flushSync(() => setPane('form'))} />} compact />
       <SplitView
         form={form}
         previewOn={previewOn}
