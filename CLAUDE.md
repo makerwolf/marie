@@ -2041,9 +2041,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 ## Waiting for the owner
 
 - Erste Connect (ADR-0077, 2026-12-26): ask EAHSupport@erstegroup.com whether the savings account of a business customer is delivered and costs its own EUR 15
-  (P5). Register at developers.erstegroup.com, create an app at "Erste Group Bank" with account information and wallet only, generate the sandbox
-  credentials, and put them into `private/erste-connect-sandbox/` (`credentials.json` with `clientId`, `clientSecret`, `apiKey`; `certificate.pem`;
-  `private-key.pem`), never into the chat. Then `MARIE_ERSTE_PROBE_DIR=$PWD/private/erste-connect-sandbox pnpm erste:probe` from the main checkout. Only after that the
+  (P5). Register at developers.erstegroup.com, connect the app to "Erste Group" (not "Erste Bank und Sparkassen", which has the PSD2 APIs only; found by the
+  owner), add "ErsteConnect Account Information" and "ErsteConnect Wallet" only, generate the sandbox credentials, and put them into `private/erste-connect-sandbox/` (`credentials.json` with `clientId`, `clientSecret`, `apiKey`; the downloaded `public-key-….pem` as
+  `certificate.pem`, `private-key-….pem` as `private-key.pem`), never into the chat. Then `MARIE_ERSTE_PROBE_DIR=$PWD/private/erste-connect-sandbox pnpm erste:probe` from the main checkout. Only after that the
   contract. Then `pnpm db:migrate` (migration 0125), `pnpm web:build`, restart the server; the VM: `deploy/proxmox/ship.sh root@<vm>`. An account that is connected
   through YAXI: end that connection first. Read the sentences on "Bankabruf".
 
