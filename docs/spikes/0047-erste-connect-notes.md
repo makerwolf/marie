@@ -24,6 +24,21 @@ tried against the bank yet**; what a probe shows goes below, under "Tried".
   `/v1/reconnect`; on the account calls it says that the person is present
   and is left out otherwise (usually four such calls a day).
 
+## Certificate for production
+
+Read on 2026-12-26 from the FAQ (`/support/faq/bank.egb`) and from the texts
+the portal ships to the browser; the signed-in pages were not seen:
+
+- The "Erste WAC" belongs to the organization, not to an application:
+  "Administration Center", tab "Certificates" (`/compliance-center/certificates`
+  below the organization), "Generate a certificate". Free of charge.
+- It needs a confirmed e-mail address and 2FA. The private key is made first
+  and offered once ("We do not store the private key"); the certificate may
+  come later, announced by e-mail.
+- One active generated certificate per organization; "as long as the
+  certificate is used, it will be automatically renewed every year". Whether
+  the key stays the same then is not said. A PSD2 QWAC is accepted too.
+
 ## Adding a bank
 
 - `POST /v1/banks` `{ "idpCode": "EBOE" }` gives `{loginUrl, expiresAt?}`.

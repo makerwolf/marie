@@ -78,9 +78,15 @@ Vertrag nach. Ohne Lieferung hilft das Erkennen von Umbuchungen
    **API-Key**. Weiter unten auf der Seite laden Sie das Zertifikat (`public-key-….pem`) und den privaten Schlüssel
    (`private-key-….key`) herunter.
 6. Damit können Sie die Testumgebung (Sandbox) verwenden.
-7. Für echte Konten brauchen Sie den Vertrag mit der Bank. Außerdem prüft die Bank Anwendungen, die nicht unter PSD2
-   laufen: Sie beschreiben im Portal (**Administration Center**) den Zweck und warten auf die Freigabe. Danach erzeugen Sie
-   im Reiter **Production** eigene Zugangsdaten und ein eigenes Zertifikat; die der Testumgebung gelten dort nicht.
+7. Für echte Konten brauchen Sie den Vertrag mit der Bank und ein eigenes, kostenloses Zertifikat (**Erste WAC**). Sie
+   erzeugen es nicht in der Anwendung, sondern in Ihrer Organisation: **Administration Center**, Reiter
+   **Certificates**, dort beim Hinzufügen eines Zertifikats **Generate a certificate**. Voraussetzung sind eine bestätigte
+   E-Mail-Adresse und die Zwei-Faktor-Anmeldung in Ihrem Profil. **Speichern Sie den privaten Schlüssel, bevor Sie
+   weiterklicken:** Das Portal behält ihn nicht und bietet ihn kein zweites Mal an. Ist das Zertifikat nicht gleich
+   fertig, kommt eine E-Mail. Je Organisation gibt es nur ein gültiges.
+8. Außerdem prüft die Bank Anwendungen, die nicht unter PSD2 laufen: Sie beschreiben im **Administration Center** den
+   Zweck und warten auf die Freigabe. Danach erzeugen Sie im Reiter **Production** der Anwendung eigene Zugangsdaten; die
+   der Testumgebung gelten dort nicht, ihr Zertifikat auch nicht.
 
 **In MARIE**: Öffnen Sie **Einstellungen**, **Bankabruf**, Abschnitt **Erste Connect**, wählen Sie Testumgebung oder
 Echtbetrieb und tragen Sie **Client-ID**, **Client-Secret** und **API-Key** ein. Für **Zertifikat** und **Privater
