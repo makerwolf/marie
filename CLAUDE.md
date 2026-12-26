@@ -40,13 +40,23 @@ practice allows is designed in, also when the owner's data has none.
 
 - The main session decides architecture, data model and priorities, reviews
   results, re-runs the checks and writes final documents.
-- Research, implementation and validation go to subagents with
-  `model: sonnet` (haiku for trivial lookups), each in its own git worktree
-  and on its own branch.
-- Keep subagent runs cheap: a short brief, a fresh agent for a small change
-  (do not resume one with a long history), targeted tests only, several small
-  fixes in one run, a short final report. The main session runs the full
-  suites before merging.
+- Who does the work (2026-12-26, for a main session on Opus, which costs
+  about twice as much per token as Sonnet; the rule before was made for
+  Fable, at four to five times):
+  - The main session makes small and medium changes itself: the brief, the
+    reading in and the review of a subagent would cost more than they save.
+  - `model: sonnet` for larger work with a clear outline: research, mechanical
+    changes over many files, tests, validation, screens after an existing
+    pattern.
+  - `model: opus` for delicate implementation that is still worth handing
+    over: booking logic, tax rules, migrations, concurrency.
+  - `model: haiku` for simple lookups.
+  - With a main session on Fable, hand over implementation of any size again.
+- A subagent that changes files works in its own git worktree and on its own
+  branch.
+- Keep subagent runs cheap: a short brief, a fresh agent instead of one with
+  a long history, targeted tests only, several small fixes in one run, a
+  short final report. The main session runs the full suites before merging.
 - Every legal or tax statement needs a source, checked at the source for a
   sample. Mark what is uncertain. Nothing here was reviewed by a tax advisor.
 - The interface is MARIE's own. It copies no other product (ADR-0018).
