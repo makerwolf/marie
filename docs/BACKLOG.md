@@ -77,11 +77,10 @@ project is written down".
   `reopen.spec.ts` "an agent: reopening ..." found the policy not yet
   changed once (passed alone).
 - Settlements (ADR-0025; command, import and screen built, the screen 2026-12-12, limits in its two "As built
-  (2026-12-12)"): proposals of a combination only for credits and of invoices only (no receipt, no fee), the number
-  search finds a number inside a longer one; a fee row on the screen is a category only (the command takes private,
-  transfer and tax office too); a foreign-currency document can be added and is refused at its row; the import applies
-  no settlement with a part payment, with a fee without a document, with payment links on several days or in a foreign
-  currency.
+  (2026-12-12)"): a proposal names a difference, its fee is added by hand; a fee row on the screen is a category only
+  (the command takes private, transfer and tax office too); an invoice in a foreign currency can be added and is refused
+  at its row; the import applies no settlement with a part payment, with a fee without a document or with payment links
+  on several days.
 - sevdesk import, tax profile check before the first write (2026-12-02,
   `import_tax_profile_missing`): a year counts as covered only when
   profiles cover all of it, so an organization whose profile starts in the
@@ -111,7 +110,7 @@ project is written down".
   supplier before the month of the supply was built on 2026-12-18 (Q-06 d).
 - Foreign currency (ADR-0026, first slice built; see its "Status of implementation"): a foreign receipt in several
   payments and in the sevdesk import (expense vouchers come in since 2026-12-08, ADR-0041, revenue vouchers since
-  2026-12-10, ADR-0045; invoices still skip); matching by amount on the bank screen (found by its number only).
+  2026-12-10, ADR-0045; invoices still skip).
 - Not verified yet: Claude Code against the server with real sign-in, a
   real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
@@ -136,12 +135,9 @@ project is written down".
   0.
 - Asset register (ADR-0028, slice 1, server side, see "Status of implementation"): no test of a capitalised receipt in a
   foreign currency; the low-value limit is a constant, not dated, and the Austrian knowledge range is not checked for
-  it; the supplier address comes only from the asset choice (a receipt has no address); the write-once guard of
-  `fixed_asset` must be relaxed for depreciation and disposal (slices 2 and 3).
-- Asset register screens (ADR-0028, slice 1): an asset cannot be edited after booking;
-  the low-value hint in the review uses net and gross of the line, not the
-  cost with non-deductible input tax (the server decides at booking);
-  amounts in the base currency only.
+  it; the supplier address comes only from the asset choice (a receipt has no address).
+- Asset register screens (ADR-0028, slice 1): an asset cannot be edited after booking; amounts in the base currency
+  only.
 - Depreciation (ADR-0028, slice 2): the e2e test of posting starts its
   server at 2026-12-15 (`startAt` of the harness, 2026-12-06). `fiscal_year.close` has a screen since 2026-12-12 (ADR-0051 slice 2),
   which shows `depreciation_missing` as a point of its checklist (`asset_has_depreciation` shows in the reversal dialog since
@@ -168,8 +164,7 @@ project is written down".
   before 2026-12-02 or while the organization had no VAT id; limits in the ADR and in "Known limits" of the spike.
 
 - Model extraction (ADR-0030, docs/spikes/0037, see "Known limits" of the spike): run over 22 real receipts by a script
-  (2026-12-02, the owner's sample check: very good); half of those receipts have no text layer (OCR is the next step);
-  the provider is a setting of the installation, not of the organization.
+  (2026-12-02, the owner's sample check: very good); half of those receipts have no text layer.
 
 - Version checks (2026-12-02): `expectedEntryId` of `opening.set_balance`
   and `opening.set_vat_carry_over` and `expectedVersion` of the three `import_draft.set_*_mapping` commands
@@ -305,8 +300,7 @@ project is written down".
 - Zahlen mit Code (ADR-0039, built 2026-12-07, limits in its "As built" sections).
 - Private and income tax targets in the import (ADR-0040 slice 1, built 2026-12-07): no e2e test; the report counts the
   bookings as info reasons (`open_receipt_private`, `open_receipt_income_tax`) but not per year; the command-line fill
-  dialogue takes `p` and `i`; the closed-year and bank-matching parts (sections 3 and 4) are not built; limits in its
-  "As built".
+  dialogue takes `p` and `i`; limits in its "As built".
 - Private evaluation (ADR-0040, slice 4, built 2026-12-07): `private.list` and the page "Privat" (`/private`). The kind
   `paid_receipt` is every line on a private account whose entry has source type `receipt` or `document` (an invoice
   payment, a refund too); the amount is signed as in the ledger (debit positive), the page shows deposits and receipts
@@ -324,8 +318,8 @@ project is written down".
   (`private`, `income_tax`), not by name; the mapping decides only for accounts the plan holds when the mapping is
   applied; both directions stay two accounts; limits in its "As built".
 
-- Receipt series (ADR-0043, built 2026-12-08, limits in its "As built"): a series cannot be made, edited or deleted and
-  makes no receipts; the access log filter has a choice for series and bank statements since 2026-12-10.
+- Receipt series (ADR-0043, built 2026-12-08, limits in its "As built"): a series cannot be deleted; the access log
+  filter has a choice for series and bank statements since 2026-12-10.
 
 - Recurring receipts made in MARIE (ADR-0044, slices 1 to 3 built 2026-12-08/09, limits in its "As built"): the 7 days
   of "overdue" and the three receipts of "stalled" are constants; looked at in e2e screenshots only (the phone only for
@@ -341,10 +335,10 @@ project is written down".
   profile after the guided start.
 
 - Reversal in the web app (built 2026-12-09, docs/spikes/0042, Q-71, limits there): the preview repeats the trigger
-  rules (the database decides; the in-memory server refuses the same payment cases since 2026-12-10 and has no assets);
-  the receipt page says "Buchung storniert" (since 2026-12-10) only while the receipt is not booked again (its entry
-  list marks the reversed original always); an agent's default reversal description is English (the organization has no
-  language setting).
+  rules (the database decides; the in-memory server refuses the same payment cases and has no assets); the receipt page
+  says "Buchung storniert" (since 2026-12-10) only while the receipt is not booked again (its entry list marks the
+  reversed original always); an agent's default reversal description is English (the organization has no language
+  setting).
 
 - Dry-run report of the import (rebuilt 2026-12-09: verdict from
   `blockersOf`, notes grouped by disposition, `reportGroups.ts`): the 108
@@ -361,21 +355,20 @@ project is written down".
   a tax-office or private account becomes a candidate in the base currency (tested since 2026-12-10, also on a stored
   bank transaction). The rewritten advice texts of the exceptions page add the closed-year sentence to every reason that
   can fire before the year is known, and were not read by the owner. An income with a document of another party is an
-  income receipt (ADR-0045 slice 2, "Belege" with the choice "Einnahme").
+  income receipt (ADR-0045 slice 2).
 
-- Revenue vouchers of open years in the import (ADR-0045 slice 4, built 2026-12-10, limits in its "As built"): no
-  proposals for income rows; the cash-box payment of a foreign income receipt is not booked; the option texts of the
-  select "Art" were shortened (2026-12-10) and not looked at by eye. Tests that failed once under load at a load average
-  of 14 and passed alone: `packages/web/src/features/bank/connection.test.tsx` ("goes to the return page when the
-  provider says waiting"), one run of `pnpm test:e2e:only import`, and `bank/batch.test.tsx` (seen by a subagent).
+- Revenue vouchers of open years in the import (ADR-0045 slice 4, built 2026-12-10, limits in its "As built"): the
+  cash-box payment of a foreign income receipt is not booked; the option texts of the select "Art" were shortened
+  (2026-12-10) and not looked at by eye. Tests that failed once under load at a load average of 14 and passed alone:
+  `packages/web/src/features/bank/connection.test.tsx` ("goes to the return page when the provider says waiting"), one
+  run of `pnpm test:e2e:only import`, and `bank/batch.test.tsx` (seen by a subagent).
 
 - Refund of an expense in the import (ADR-0045 "As built (expense refund target)", built 2026-12-10): nothing links the
   credit note to the original receipt; a refund in a foreign currency is applied in a settlement since 2026-12-13
   (ADR-0025 "As built (2026-12-13)", never run with the real export); the e2e only counts the three kinds, it does not
   choose the refund. A filled mapping file or draft of before keeps its income rows as they were decided.
 
-- Income receipts, model and server (ADR-0045 slice 1, built 2026-12-10, migration 0072, limits in its "As built"): base
-  currency only; `receipt.import_open` is expense only.
+- Income receipts, model and server (ADR-0045 slice 1, built 2026-12-10, migration 0072, limits in its "As built").
 
 - Income receipts, screens (ADR-0045 slice 2, built 2026-12-10, limits in its "As built"):
   `AT:vat.out_of_scope.no_supply` (Q-73) is refused on invoices through `forInvoices: false`, the third-country code is
@@ -449,18 +442,17 @@ project is written down".
   eye, on a phone, in dark mode or in English.
 
 - Document layouts (ADR-0050, slices 1 to 5 and letter paper, the contact's layout, own fonts, extra texts and images
-  and the layout file of slice 6 built 2026-12-11; no JPEG paper was validated as PDF/A; limits in its "As built"
-  sections; since 2026-12-15 type sizes per block and a free information block, not seen on a phone, in dark mode or in
-  English; `packages/db/src/receipts.db.test.ts` "migration 0007" hit its 5 s limit once in the full run of that day and
-  passed in the next): in the full runs of slice 3 at a load average near 20, `bank/batch.test.tsx` ("uploads all, shows
-  them oldest first") and the e2e "income receipt in US dollars with 20 % tax" (the Euro tax field stayed empty) failed
-  once each and passed alone (the e2e twice); in the full e2e run of slice 5 the fetch test of `import.spec.ts` failed
-  again with one export fewer in the list (seven later tests of the file did not run) and the file passed alone; in the
-  full runs after the extras of slice 6 `packages/db/src/mail.db.test.ts` hit its hook and test limits once and the e2e
-  "model proposal" of `receipts.spec.ts` failed its phone accessibility check again; both passed in the next run; a
-  draft cannot choose a layout; no page was seen by the owner. The hashes in
-  `packages/einvoice/src/invoice-pdf.golden.test.ts` are never updated: a red golden test means old documents would
-  change.
+  and the layout file of slice 6 built 2026-12-11; limits in its "As built" sections; since 2026-12-15 type sizes per
+  block and a free information block, not seen on a phone, in dark mode or in English;
+  `packages/db/src/receipts.db.test.ts` "migration 0007" hit its 5 s limit once in the full run of that day and passed
+  in the next): in the full runs of slice 3 at a load average near 20, `bank/batch.test.tsx` ("uploads all, shows them
+  oldest first") and the e2e "income receipt in US dollars with 20 % tax" (the Euro tax field stayed empty) failed once
+  each and passed alone (the e2e twice); in the full e2e run of slice 5 the fetch test of `import.spec.ts` failed again
+  with one export fewer in the list (seven later tests of the file did not run) and the file passed alone; in the full
+  runs after the extras of slice 6 `packages/db/src/mail.db.test.ts` hit its hook and test limits once and the e2e
+  "model proposal" of `receipts.spec.ts` failed its phone accessibility check again; both passed in the next run. The
+  hashes in `packages/einvoice/src/invoice-pdf.golden.test.ts` are never updated: a red golden test means old documents
+  would change.
 
 - E 1a report (ADR-0051 slice 1, built 2026-12-12, limits in its "As built"): on a phone long words of a label break in
   the middle. In two full e2e runs with screenshots on 2026-12-12 `advance-part.spec.ts` ("an ordinary invoice deducts
@@ -566,23 +558,20 @@ project is written down".
   Without a test: `isLogo` of the layout repository, the fetch lock
   that now waits for the rollback hook.
 
-- List filters (ADR-0053, built 2026-12-13, limits in its "As built"): free text search on receipts, journal and
-  "Privat" is open (ADR).
+- List filters (ADR-0053, built 2026-12-13, limits in its "As built"): free text search on "Privat" is open (ADR).
 
 - Name and formatted description of a line (ADR-0054, built 2026-12-13, migration 0090, limits in its "As built").
 
 - One toolbar over every list (ADR-0055, built 2026-12-13, limits in its "As built"): only invoices and receipts were
   seen in screenshots (not dark mode, not English); the sentences were not read by the owner.
 
-- Belegerkennung set up in the web app (ADR-0056, built 2026-12-13, migration 0091, limits in its "As built"): the older
-  item "Model extraction (ADR-0030)" holds except where it speaks of the provider as a setting of the installation.
+- Belegerkennung set up in the web app (ADR-0056, built 2026-12-13, migration 0091, limits in its "As built").
 
 - Proposals for the lines of a receipt (ADR-0057; section 1 and the supplier history built 2026-12-13, limits in its two
   "As built"). The subject and assigning (built 2026-12-13, migration 0092, third "As built").
 
 - Reading a receipt again and the hint of the person (ADR-0057 "Reading again, and a hint of the person", built
-  2026-12-14, migration 0093, limits there): reading again replaces also what the person changed (the dialog says so);
-  the first reading from the inbox has no hint field.
+  2026-12-14, migration 0093, limits there): reading again replaces also what the person changed (the dialog says so).
 
 - The question before the first reading (ADR-0057 "Asked before the reading", built 2026-12-16, no migration, limits
   there and under "Limits as built"): the upload list does not say when the reading has ended; never run against a real
@@ -600,11 +589,8 @@ project is written down".
   asset is open (Q-56); that the input tax of the private part does not
   count as cost is an assumption; receipts booked before are not checked.
 
-- Bank movements in the dialog "Beleg buchen" (ADR-0020 "from the receipt to
-  the movement", built 2026-12-16, no migration): a payment of several documents has no e2e; a
-  foreign-currency receipt is proposed by its number only; a draft opened
-  again does not name its movement; the sentences were
-  not read by the owner.
+- Bank movements in the dialog "Beleg buchen" (ADR-0020 "from the receipt to the movement", built 2026-12-16, no
+  migration): a payment of several documents has no e2e; the sentences were not read by the owner.
 
 - Linking a movement to an entry that exists (ADR-0020, last "As built", built 2026-12-16, no migration; see "As built
   (2026-12-16): linking an entry that exists already"): no hint when the entry date and the bank's date lie in different
@@ -614,11 +600,9 @@ project is written down".
   (2026-12-17, slice 2)"): the existing e2e and server tests that upload text PDFs without a model now see "Zu prüfen"
   instead of the inbox (adapted in `receipts.spec.ts` and `extraction-settings.test.ts`, other specs not run by the
   subagent).
-- Rules and model together (ADR-0060 slice 3, built 2026-12-17, limits in its "As built (2026-12-17, slice 3)"): the
-  text layer is read twice.
 - Scans and photos read by the rules (ADR-0060 slice 4, built 2026-12-17, no migration, limits in its "As built
   (2026-12-17, slice 4)"). This changes ADR-0059 section 1 (the recognition proposes through the rules and runs without
-  a model) and makes the next item partly outdated.
+  a model) and makes the item on ADR-0059 below partly outdated.
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16, no migration, limits in docs/spikes/0045):
   the line on the page "Belegerkennung" and the new sentences were not read by the owner, nothing seen by eye or on a
   phone; no e2e.
@@ -629,37 +613,21 @@ project is written down".
   booking; journal lines carry no text of their own; not seen by eye, on
   a real phone or in English; the sentences were not read by the owner.
 
-- A tax note on the document (ADR-0057 "A tax note on the document", built 2026-12-16, no migration, limits there): PDFs
-  with a text layer only; needs the model run (nothing with extraction off).
-
-- Reader of text PDFs by rules (ADR-0060 slice 1, built 2026-12-16, limits in its "As built"): only in
-  `@marie/extraction` and the benchmark, not in the server, the receipts or the web app.
-
-- Review of 2026-12-17 (H, M and L items built 2026-12-17, migration 0099; the
-  findings file is local, `.claude/handover/review-findings-2026-12-17.md`):
-  M-9, L-1 and the rest of M-18 were built on 2026-12-17 (no migration): the
-  page goes to the text finder with one scale and white padding (`OCR_VERSION`
-  ends in `-2`; on real scans no field moved by more than 0.1 points, spike
-  0045), the model fetch reads a bounded stream, the model files are checked
-  by SHA-256 once per process, the Apache-2.0 text and a notice lie beside the
-  models in the Docker image (the copy was tried alone, the image was not
-  built), an uploaded font is embedded on trial, and the validator has JPEG
-  letter papers and an OTF font (the OTF case only with `MARIE_VALIDATE_OTF`,
-  no such font is in the repository). A font whose `loca` points outside
-  `glyf` is refused by three letters without an outline only. M-19 point 2 did
-  not hold (a collective payment of a foreign-currency receipt cannot occur).
-  `text-rules-3`: thresholds set from invented documents, measured on the
-  development split only; a document with several currencies has the one at its
-  total. `bank_transaction.suggest_entries` gives documents only with
-  `invoices:read` or `receipts:read`; the entry's description still names them.
-  A letter-paper-sized image stored earlier as logo of the profile is refused
-  at the next save of the profile. After a reload of an invoice draft with an
-  own layout the first option no longer names the contact's layout. The tests
-  with the real OCR models were skipped (no model files on this machine); they
-  ran after the merge with ADR-0060 slice 4 (`text-rules-4`). In one full e2e run
-  (2026-12-17) `invoices.spec.ts` "a draft: several rates and a discount" saw the
-  line result stay at 0,00 after the save; cause found and fixed on 2026-12-23
-  ("Typed input in the draft editors" below).
+- Review of 2026-12-17 (H, M and L items built 2026-12-17, migration 0099; the findings file is local,
+  `.claude/handover/review-findings-2026-12-17.md`): M-9, L-1 and the rest of M-18 were built on 2026-12-17 (no
+  migration): the page goes to the text finder with one scale and white padding (`OCR_VERSION` ends in `-2`; on real
+  scans no field moved by more than 0.1 points, spike 0045), the model fetch reads a bounded stream, the model files are
+  checked by SHA-256 once per process, the Apache-2.0 text and a notice lie beside the models in the Docker image (the
+  copy was tried alone, the image was not built), an uploaded font is embedded on trial, and the validator has JPEG
+  letter papers and an OTF font (the OTF case only with `MARIE_VALIDATE_OTF`, no such font is in the repository). A font
+  whose `loca` points outside `glyf` is refused by three letters without an outline only. M-19 point 2 did not hold (a
+  collective payment of a foreign-currency receipt cannot occur). `text-rules-3`: thresholds set from invented
+  documents, measured on the development split only; a document with several currencies has the one at its total.
+  `bank_transaction.suggest_entries` gives documents only with `invoices:read` or `receipts:read`; the entry's
+  description still names them. A letter-paper-sized image stored earlier as logo of the profile is refused at the next
+  save of the profile. After a reload of an invoice draft with an own layout the first option no longer names the
+  contact's layout. The tests with the real OCR models were skipped (no model files on this machine); they ran after the
+  merge with ADR-0060 slice 4 (`text-rules-4`).
 
 - Receipts dated before what the country module knows (built 2026-12-17, no migration, docs/spikes/0012 "As built
   (2026-12-17)", limits there): the booking takes the rate of the payment day (`rateByPaymentDate`, now for any receipt
@@ -686,8 +654,7 @@ project is written down".
   at 360 px), not on a real phone; the book preview itself was not captured
   at phone width; the other dialogs with entry lines keep their width.
 
-- The date in the text of a bank movement (ADR-0020 "As built (2026-12-18)", no migration, limits there): the step does
-  not change (an equal amount alone is never "very likely"); not for the proposals of existing entries; tested with
+- The date in the text of a bank movement (ADR-0020 "As built (2026-12-18)", no migration, limits there): tested with
   invented texts, not seen on screen; the sentence was not read by the owner.
 
 - Hints used before in the field for the Belegerkennung (built 2026-12-18,
@@ -798,9 +765,8 @@ project is written down".
   by the owner.
 
 - Client and bench for an OpenAI-compatible API (ADR-0063 "As built (2026-12-19, tickets 1 and 2)", no migration,
-  nothing in the server, limits there): the privacy guard of the bench is unchanged (a public host only on synthetic
-  sets). In the first full `pnpm check` (load average 57) six web component tests hit their 1 s wait (bank connection,
-  three import pages, advance editor, BookDialog); all passed in the next run.
+  nothing in the server, limits there): in the first full `pnpm check` (load average 57) six web component tests hit
+  their 1 s wait (bank connection, three import pages, advance editor, BookDialog); all passed in the next run.
 
 - Export of booked receipts into a bench set and the host exception of the bench guard (ADR-0063 "Stage B allowed",
   built 2026-12-19, limits there).
@@ -881,11 +847,10 @@ project is written down".
 
 - Very likely matches in the bank list (ADR-0020 "As built (2026-12-20): very likely matches in the list", no migration,
   `bank_transaction.strong_proposals`, limits there): the newest 200 open movements only; the row names the first
-  reason, not the deciding one; no line on the overview; nothing is booked without a click (booking the clearest case by
-  itself is asked, not decided); the column beside the row (from 64rem list width) was not seen, only the form below the
-  row in one e2e screenshot; not on a phone, in dark mode or in English; the dialog for all has component tests only.
-  Posting on the transaction panel now moves the keyboard before the lists refresh (`DraftEntry` in
-  `TransactionDetail.tsx`).
+  reason, not the deciding one; no line on the overview; the column beside the row (from 64rem list width) was not seen,
+  only the form below the row in one e2e screenshot; not on a phone, in dark mode or in English; the dialog for all has
+  component tests only. Posting on the transaction panel now moves the keyboard before the lists refresh (`DraftEntry`
+  in `TransactionDetail.tsx`).
 
 - Clear proposals booked by themselves (ADR-0020 "Amendment (2026-12-20)", migration 0108, `bank_settings.get | set`,
   `bank_transaction.book_clear_proposals`, limits in the amendment): the notice has a component test of its own only and
@@ -920,12 +885,11 @@ project is written down".
   preview was read. Since 2026-12-21: a card "Zahlung" in the accent colour above the action bar (`PaymentCard.tsx`,
   sticky with the bar as one block) names the payment the booking will take (date, amount, party, account, remittance,
   all reasons of the suggestion, not only the deciding ones) and holds "Buchen" and "Andere Zahlung"; the bar keeps
-  "Speichern", "Als bereit markieren", "Ablehnen" as small buttons; one more request per page view. Since the same day
-  the card shows only when a payment is chosen beforehand and stands under the amounts (not sticky); else "Buchen"
-  stands in the bar. The note "Der vorige Beleg (…) wurde gebucht, Buchung Nr. …" stands at the top of the page it leads
-  to, with a button "Schließen". What the owner saw on 2026-12-20 (dialog and note staying on the next receipt) was not
-  reproduced; the fix is the likely cause read from the code. Seen in e2e screenshots (German, light, desktop and
-  phone), not with a real movement in a browser.
+  "Speichern", "Als bereit markieren", "Ablehnen" as small buttons; one more request per page view. The card shows only
+  when a payment is chosen beforehand; else "Buchen" stands in the bar. The note "Der vorige Beleg (…) wurde gebucht,
+  Buchung Nr. …" stands at the top of the page it leads to, with a button "Schließen". What the owner saw on 2026-12-20
+  (dialog and note staying on the next receipt) was not reproduced; the fix is the likely cause read from the code. Seen
+  in e2e screenshots (German, light, desktop and phone), not with a real movement in a browser.
 
 - A rounding cent between the printed amounts (built 2026-12-21, no migration, ADR-0057 "As built (2026-12-21, a
   rounding cent between the printed amounts)", limits there): the sentence was not read by the owner.
@@ -1027,8 +991,8 @@ project is written down".
 
 - The asset register of the old system and lists kept in the export (built 2026-12-23, migration 0114, ADR-0028 "As
   built (2026-12-23, the asset register of the old system)", docs/spikes/0035 "More lists of the old system"): an export
-  fetched before has none of it. Unread fields found by the same probe (buyer reference and second name of a contact,
-  debitor numbers, internal notes, tags) are listed in the spike notes and not built.
+  fetched before has none of it. Unread fields found by the same probe (second name of a contact, debitor numbers,
+  internal notes, tags) are listed in the spike notes and not built.
 
 - The bank connection behind a button (built 2026-12-23, web only, no migration): on the page "Bank" the block "Verbindung zur Bank" is closed
   and the button of that name in the page header opens and closes it; it is open by itself when the connection needs the person

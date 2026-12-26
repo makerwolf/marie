@@ -45,8 +45,8 @@ Built 2026-12-09. Not reviewed by a tax advisor. Handbook page: [journal.md](../
 
 ## Known limits
 
-- The preview repeats the rules of the triggers; the database decides. The in-memory server does not refuse
-  `overrefund`, `settled_by_final_invoice` and `refund_of_cancelled_invoice` on the real reversal and has no assets.
+- The preview repeats the rules of the triggers; the database decides. The in-memory server refuses
+  `overrefund`, `settled_by_final_invoice` and `refund_of_cancelled_invoice` too (since 2026-12-10) and has no assets.
 - `period_filed`: the preview names the first filing it finds.
 - An entry without a tax line (tax-office payment, tax account transfer) can be reversed inside a submitted VAT period
   although booking there is checked; the dialog only says so (`untaxed_in_filed_period`).

@@ -133,9 +133,8 @@ only what it needs beyond it:
   account ("... USD ... SPESEN: ... KURS: ..."): the card "Zahlung" should name the movement with the amount in dollars
   and the bank's rate, and the preview the charges. Read the sentences.
 
-- Charges in the bank's text (2026-12-23): done by the owner the same day (the receipt from abroad is booked on its
-  debit with the charges). Left: read the sentences, and say whether MARIE should list the entries on a bank account
-  that are linked to no movement.
+- Charges in the bank's text (2026-12-23): read the sentences, and say whether MARIE should list the entries on a bank
+  account that are linked to no movement.
 
 - Calendar in the date fields (2026-12-23): On "Bank" choose "Benutzerdefiniert" and pick both days with the calendar;
   try it on a receipt, an invoice draft and in "Beleg buchen", on the phone too, and in Safari.
@@ -266,75 +265,29 @@ only what it needs beyond it:
   token field. Open `/setup` without the link and read the hint under "Einrichtungstoken". Say whether an installation
   on this computer only should need no token at all.
 
-- Restore during the setup (ADR-0034): done on 2026-12-20 with the move to the Proxmox VM. Left: say which sentences of
-  that page and of the recovery sheet should read differently.
+- Restore during the setup (ADR-0034): say which sentences of that page and of the recovery sheet should read
+  differently.
 
 - Invoices of suppliers outside the EU (2026-12-20): Open an invoice of a supplier in the United States and use "Noch
   einmal lesen lassen" (or upload it again): one line at 0 % with "Reverse Charge – Auslandsleistung" and its mark. Read
   the sentence of the mark.
 
-- Parking tickets without tax (2026-12-19): Open a parking ticket of a city and use "Noch einmal lesen lassen" (or
-  upload it again): one line with "Kfz-Kosten" and "Ohne Vorsteuer (keine Umsatzsteuer ausgewiesen)". If not, say which
-  words stand on the ticket, above all whether it prints a UID.
+- External service for the Belegerkennung (ADR-0063): say whether a "never send this receipt" switch or a limit of
+  MARIE's own should follow.
 
-- Tax code and rate (2026-12-19): Open a receipt in review whose line shows 20 % as calculated and choose a code without
-  tax: rate and tax should go to 0; choose another code of the same rate: the tax should stay.
+- Backups in the web app (ADR-0034): say whether old archives should be removed by themselves and whether the nightly
+  archives should show on the page.
 
-- Settings overview (2026-12-19): Open "Einstellungen", type into the search, open "Anmeldung und Sicherheit" and
-  "Sitzungen", and go back with the line above the heading. Say whether the groups and the order fit, and read the row
-  descriptions.
+- Website: to publish, choose "Pages, Build and deployment, Source: GitHub Actions" in the repository settings, then
+  push `main`; the address is https://makerwolf.github.io/marie/. Say whether a domain of its own is wanted, and whether
+  issue templates or another way to send feedback without a GitHub account should follow.
 
-- External service for the Belegerkennung (ADR-0063, built 2026-12-19): Under "Einstellungen, Belegerkennung" choose
-  "Mit einem externen Dienst", Hetzner, read "Was Ihren Server verlässt" and the consent and give it, store a token made
-  only for MARIE with a low monthly limit, save with GLM 5.3 Flash, press "Anbieter prüfen" (the first real check: does
-  the model read the invented page?), upload a receipt and look at the note on the review page and at the month's
-  tokens. Read the sentences. Say whether a "never send this receipt" switch or a limit of MARIE's own should follow.
+- An older parking receipt is booked on "Kfz-Kosten" with the deductible code: reverse it and book
+  it again if that was not meant, and look at other receipts whose category was changed after the reading.
 
-- Backups in the web app (ADR-0034, 2026-12-19): On the VM (the local server has no service `backup`): on
-  "Einstellungen, Sicherung" start a backup, download it, upload it again, delete the upload; then restore from the
-  backup (password and code; MARIE restarts and asks for a new sign-in) and look at "Zuletzt wiederhergestellt" and the
-  archive "Vor einer Wiederherstellung gemacht". Read the sentences. Say whether old archives should be removed by
-  themselves and whether the nightly archives should show on the page.
-
-- Website (2026-12-19): `pnpm site:dev` and read the home page, "Rundgang", the four pages under "Hintergründe",
-  "Ausprobieren" and "Mitmachen"; say what should read differently and which pictures should change. To publish: in the
-  repository settings choose "Pages, Build and deployment, Source: GitHub Actions", then push `main`; the address is
-  https://makerwolf.github.io/marie/. Say whether a domain of its own is wanted, and whether issue templates or another
-  way to send feedback without a GitHub account should follow.
-
-- Duplicate receipts (ADR-0062, 2026-12-19): Upload a file a second time ("Schon vorhanden"); upload a scan or a photo
-  of a receipt that exists as PDF and open it once it is read: the notice "Diesen Beleg gibt es vielleicht schon" should
-  name the other receipt. Read the sentences.
-
-- Themes (ADR-0061, 2026-12-19): Under "Einstellungen, Erscheinungsbild" choose "Wald", "Graphit" and "Hoher Kontrast"
-  in light and dark and look at a few pages (receipts, an invoice draft, the bank page); download a template under
-  "Vorlagen", change colours, upload it and choose it; upload one with a pale text colour and read the refusal. Say
-  which colours of the three palettes should change, and read the sentences.
-
-- Sorting the receipt list (2026-12-18): On "Belege" click "Name", "Nummer", the date and "Betrag" above the rows, each
-  twice, and change the tab (the sort must stay).
-
-- Category proposals (2026-12-18): Open a parking ticket of a garage in review and use "Noch einmal lesen
-  lassen": "Kfz-Kosten" should stand there with "Wie bei früheren Belegen dieses Lieferanten" and the code "nicht
-  abziehbar". On a receipt with a proposed code change the category and watch the tax code. An older parking receipt is booked on "Kfz-Kosten" with the deductible code: reverse it and book it again if that was
-  not meant, and look at other receipts whose category was changed after the reading.
-
-- Hints used before (2026-12-18): Open "Noch einmal lesen lassen" on a receipt, click into the hint field, type "Park"
-  and take "Parkbeleg" with the arrow key and Enter; press Escape with the list open (the dialog must stay); look at the
-  field above the upload on "Belege" too.
-
-- Leasing invoice read with its total (2026-12-18): Open the leasing invoice of December 2026 and use "Noch einmal lesen
-  lassen": gross should be the amount the bank debited, and the dialog "Beleg buchen" should then propose that movement.
-  The line should read as the hint says ("Was ist das für ein Beleg?"); after booking it, the leasing invoice of the
-  next month should arrive with the same description.
-
-- Card number as document number (2026-12-18): Read the parking ticket again ("Noch einmal lesen lassen"): the number
-  field should stay empty; if not, say what stands before the number on the ticket.
-
-- Differences to the sources (2026-12-18): Under "Einstellungen, Fahrzeuge" enter the acquisition cost of a car and
-  read the sentence under it; read the new sentence at "Privatanteil"; with the gross method look at line 9233 of the
-  "Jahresabschluss". A VAT return that is prepared and not yet submitted and has an amount in line 067: discard it and
-  prepare it again. One that was submitted with a negative 067 needs a corrected return (ask the tax advisor).
+- Differences to the sources (2026-12-18): Under "Einstellungen, Fahrzeuge" enter a car with its acquisition cost. A
+  VAT return that is prepared and not yet submitted and has an amount in line 067: discard it and prepare it again. One
+  that was submitted with a negative 067 needs a corrected return (ask the tax advisor).
 
 - Before publishing and the tax answers (2026-12-17): Read the table at the top of
   docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md and decide which differences are to be built. Look whether any VAT return that
@@ -342,179 +295,39 @@ only what it needs beyond it:
   internet was booked in 2026: the split of the input tax is to be notified to the tax office in writing by 2026-12-31
   (§ 12 Abs 2 Z 1 lit b UStG, Q-80; ask the tax advisor).
 
-- Receipts dated before 2025 (2026-12-17): Open an imported parking ticket dated before 2025: the sentence
-  above the lines, choose the tax code the document shows, mark it ready and book it with its payment of 2025; look at
-  "Vorläufiges Zahlungsdatum" in the header. Enter a car under vehicles.
+- Proposals on the review page (ADR-0057): run the benchmark over the private set once with the new prompt and compare
+  with the run of 2026-12-02.
 
-- Review of 2026-12-17: Look at the help text of "Was ist das für ein Beleg?" on "Belege" and change a layout while
-  "Übernehmen" runs (the change must stay).
+- Review fixes (2026-12-12): Decide: a tax point in a closed year, locks on documents and `account.reports_as` of a
+  closed year, whether `advisor_books` may change bank accounts, and the buffer year of the bookkeeping monitor (§ 189
+  UGB, tax advisor). Ask the tax advisor whether VAT of a reversal or credit note reduces its own E 1a line (9093/9233,
+  C-8a part 2).
 
-- PDFs read by rules without a model (ADR-0060 slice 2, 2026-12-17): With the setting "undecided" or "off" upload a PDF
-  invoice with a text layer: the receipt should land in "Zu prüfen" with the note "Aus dem Text des PDFs gelesen"; look
-  at the marks (name from a contact with the same UID, "Bitte prüfen" on a name found by search), book two receipts of
-  one supplier and open a third; a photo is read since slice 4 (next item) if the model files are there. Read the
-  sentences.
+- Recapitulative statement (ADR-0051 slice 5): compare a period with invoices to EU businesses with the statement filed
+  for it.
 
-- Rules and model together (ADR-0060 slice 3, 2026-12-17): With the model set up upload a PDF invoice with a text layer
-  and look at the marks (agreeing values quiet, "Bitte prüfen" with the sentence where they differ) and at the new
-  sentence in the note; switch the model off in the network (or choose a model name that is not there) and upload a PDF:
-  the receipt should land in "Zu prüfen" with the values of the text and the cause.
+- Private share (ADR-0051 slice 3): say whether the full-assignment alternative of § 12 Abs 2 Z 1 UStG is needed.
 
-- Photos and scans read by the rules (ADR-0060 slice 4, 2026-12-17): With the setting "undecided" or "off" upload a
-  photographed till receipt and a scanned invoice: they should land in "Zu prüfen" with the note "Aus dem Foto oder Scan
-  gelesen" (no document number; date, VAT id and a lone amount marked as read once); with a model set up look at the
-  joint note and at agreeing values; read the sentences. Upload a photo and leave the page: the list of files should
-  stop asking.
+- Closing a year (ADR-0051 slice 2): there is no way back, so do not close a year you still want to book in. Q-71 goes
+  to the tax advisor before the first real close.
 
-- Text recognition for scans (2026-12-16): Upload a photographed receipt and look at the marks.
+- E 1a report (ADR-0051 slice 1): compare an imported year with the E 1a that was filed.
 
-- A tax note on the document (ADR-0057, 2026-12-16): Read a receipt (PDF with text) that says "Innergemeinschaftliche
-  Lieferung" at 0 % again ("Noch einmal lesen lassen") and look at the tax code and its mark; read the sentence.
+- Document layouts (ADR-0050): say whether the checkbox for the statements of the business on an own letter paper is the
+  right answer; read the font list of section 5 and strike or add.
 
-- Booking text and line description (2026-12-16): On a receipt in review look at "Beschreibung" of a line and change the
-  category, then book it with an own "Buchungstext" and look at the journal.
+- Tax advisor access (ADR-0048): ask the tax advisor which program the office uses (assumed RZL) and whether it would
+  read a test file.
 
-- Linking an existing booking (2026-12-16): On "Bank" open a movement whose receipt was booked before the import and
-  press "Verknüpfen".
+- Overpaid invoice (ADR-0047, 2026-12-10): If it is still open after the import, book the rest of its bank transaction
+  with "Ohne Beleg buchen" as income (the tip). Q-75 goes to the tax advisor.
 
-- Bank movements in the dialog "Beleg buchen" (2026-12-16): Book a receipt whose payment is imported (it should be
-  preselected), one whose payment is not, and one through "Andere Kontobewegung suchen".
-
-- Asset choice on receipts (2026-12-16): Open a receipt below and one above 1 000 Euro, choose "Geringwertige
-  Wirtschaftsgüter" and "Miete" as category, and read the sentences.
-
-- Three number columns (2026-12-16): Look at the preview of an invoice and an estimate with the own layout, one with two
-  tax rates, and at an invoice issued before (unchanged).
-
-- Layout editor as panes (ADR-0050 "As built (editor panes)"): Open a layout under "Einstellungen, Layouts", click
-  frames in the preview, open and close sections by their headings, press Escape, choose a document kind. Not seen on a
-  phone, in dark mode, in English or with a screen reader. Since 2026-12-16: drag the logo and the "Belegdaten" at an
-  upper corner, and try "Links und rechts" and "Schriftgröße der Bezeichnung". A contact block or a footer column in its
-  place has no handles (only when free). Guides (2026-12-16, no migration): pull a guide out of a ruler, take it to a
-  corner of a frame (it snaps only near the corner), move an element onto it, delete it with Entf, and look at the
-  section "Hilfslinien"; not seen on a real screen reader or in English. Fast preview (2026-12-16, no migration): edit a
-  layout with "PDF-Vorschau" off and on, with the own logo and the own letter paper, and compare the two pictures; look
-  at the one-line "ENTWURF" on a draft too. Not seen on a phone or in English.
-
-- Reading again and the hint (ADR-0057): Upload a receipt with "Was ist das für ein Beleg?" filled in and look at the
-  proposed category; on a receipt in review use "Noch einmal lesen lassen" with a changed hint.
-
-- Proposals on the review page (ADR-0057): Upload a fuel receipt: the line should read "Diesel" with "Kfz-Kosten" and
-  its tax code proposed. Run the benchmark over the private set once with the new prompt and compare with the run of
-  2026-12-02. Upload the photo receipt again and look at the line, at "Laut Dokument" and at the count in the note; book
-  two receipts of one supplier and open a third: category and tax code should stand there with "Wie bei früheren Belegen
-  dieses Lieferanten".
-
-- Belegerkennung (ADR-0056): Follow the hint above "Belege" to "Einstellungen, Belegerkennung", check
-  `http://127.0.0.1:11434`, choose a model, save, and let the receipts in the inbox be read; look at the marks on one
-  receipt with a text layer and one photo; read the sentences. This is also the first run of the extraction through the
-  server with a real model.
-
-- One toolbar for search and filters (ADR-0055): Look at "Belege", "Rechnungen", "Bank" and "Kontakte", open "Filter",
-  set an amount and remove its chip.
-
-- Name and description of a line (ADR-0054): Write an invoice with a formatted description (bold, a list, a colour),
-  look at the preview and the PDF, open an invoice issued before (it must look as it did), give an item a description
-  and choose it in a line, switch on "Bezeichnung einer Position fett drucken" in a layout. A connected agent must send
-  `name` for a line from now on.
-
-- List filters (ADR-0053): On "Belege" choose "Dieser Monat" and, under "Datum", "Zahlungsdatum", then an amount under
-  "Weitere Filter"; open a VAT period and follow "Belege dieses Zeitraums" and "Rechnungen dieses Zeitraums"; look at
-  "Bank" (Eingang/Ausgang), "Privat" and the tab "Alle" of the invoices; read the sentences.
-
-- Foreign-currency receipts in settlements (ADR-0025 "As built (2026-12-13)"): On the bank page explain the Payoneer
-  credit of 2025-05-07 with "Mit mehreren Teilen erklären" (the USD receipt with "Betrag auf dem Konto" and its counter
-  part), or let a new import run apply it.
-
-- Review fixes (2026-12-12): Look at one invoice preview with the own logo and download one "Übergabepaket". Decide: a
-  tax point in a closed year, locks on documents and `account.reports_as` of a closed year, whether `advisor_books` may
-  change bank accounts, and the buffer year of the bookkeeping monitor (§ 189 UGB, tax advisor). From block 3: look at
-  "Registrierkasse" under "Grenzen im Blick" and at the open items of an "Übergabepaket" with a deducted advance
-  invoice; ask the tax advisor whether VAT of a reversal or credit note reduces its own E 1a line (9093/9233, C-8a part
-  2). From block 4: nothing to migrate; on "Bank" switch between two accounts while an import is open, and open two
-  layouts one after the other in "Einstellungen, Layouts" (unsaved changes must not travel).
-
-- Categories (ADR-0052): Open "Einstellungen, Kategorien", set, change and remove a default private share, then choose
-  that category on a receipt in review; for an own category choose and take back "Zählt im Jahresabschluss als".
-
-- Recapitulative statement (ADR-0051 slice 5): Under "Umsatzsteuer, Zusammenfassende Meldung" open a period with
-  invoices to EU businesses and compare it with the statement filed for it. Q-81 and Q-82 go to the tax advisor.
-
-- Monitors (ADR-0051 slice 4): Restart the server (no migration of its own; 0082 belongs to the private share), look at
-  "Grenzen im Blick" on the overview and read the sentences. Q-79 goes to the tax advisor.
-
-- Private share (ADR-0051 slice 3): On the review of a telephone receipt switch on "Privatanteil", book it and look at
-  the booking preview, the page "Privat" and the E 1a line; then (migration 0083) "Als Vorgabe für diese Kategorie
-  speichern" and a second receipt of that category. Say whether the full-assignment alternative of § 12 Abs 2 Z 1 UStG
-  is needed.
-
-- Closing a year (ADR-0051 slice 2): Open "Jahresabschluss, Jahr abschließen" for 2025 and read the checklist and the
-  sentences. Do not close a year on the local server that you still want to book in: there is no way back. Q-71 goes to
-  the tax advisor before the first real close.
-
-- E 1a report (ADR-0051 slice 1): Open "Jahresabschluss", expand a Kennzahl down to a booking, give an own account a
-  category under "In keiner Kennzahl", download PDF and CSV. After a real import: compare an imported year with the E 1a
-  that was filed. Q-78 goes to the tax advisor.
-
-- Settlements on the bank page (ADR-0025, 2026-12-12): On an open credit "Mit mehreren Teilen erklären": a proposal
-  ("Vorschlag übernehmen"), two invoices in one sum, an invoice with a fee without a document, post, and look at the
-  entry, the invoice page and the reversal dialog. Q-50 goes to the tax advisor.
-
-- Document layouts (ADR-0050 slices 1 to 6 begun): New invoices and estimates are drawn with the new Inter files (names
-  such as "Łukasz" print now); look at one preview. Then "Einstellungen, Layouts": make a layout, change font, colour,
-  logo place and footer, look at the six sample documents, drag the logo and a footer column on the page, switch the
-  logo to "Freie Position" and move it, give "Angebot" its own columns, drag the block with the invoice number, give
-  blocks their own type size, "Übernehmen", choose the layout on an invoice draft and on a contact, upload an own font
-  under "Eigene Schriften" and use it, add a text and a signature image under "Zusätzliche Elemente", save a layout as a
-  file and make a new one from it, upload an own letter paper as PNG or JPEG (and say whether the checkbox for the
-  statements of the business is the right answer), set it as the standard and look at a draft. Read the font list of
-  ADR-0050 section 5 and strike or add.
-
-- Split vouchers in the import (ADR-0049, 2026-12-11): Look at the dry-run report of the import draft (the two vouchers
-  are planned in a dry run by script); Q-77 goes to the tax advisor.
-
-- Tax advisor access (ADR-0048): Invite a person under "Einstellungen, Personen" on the local server and accept the link
-  in another browser; then ask something with "Steuerberatung fragen" on a receipt and answer it as the invited person
-  (migrations 0075 to 0077); download an "Übergabepaket" for last year under "Einstellungen" and open its lists in a
-  spreadsheet. Ask the tax advisor which program the office uses (assumed RZL) and whether it would read a test file.
-
-- Review option on "Nicht übernommene Belege" (2026-12-10): Look at the section "Hier haben Sie die Wahl" (vouchers and
-  issued invoices); Q-76 goes to the tax advisor.
-
-- Overpaid invoice (ADR-0047, 2026-12-10): Look at the dry-run report: the invoice with the excess should stand under
-  "comes over, look at it"; after an import book the rest of its bank transaction with "Ohne Beleg buchen" as income
-  (the tip). Q-75 goes to the tax advisor.
-
-- Advance invoice in parts (ADR-0047 slice 2): Issue an advance invoice, record its payment, then deduct a part of it on
-  an ordinary invoice ("Anzahlung abziehen") and look at the PDF.
-
-- Customer credit (ADR-0047 slice 3): on the bank page try "Guthaben des Kunden" on a transaction that is larger than
-  its invoice, issue the advance invoice and match the rest.
-
-- Refund of an expense in the import (2026-12-10): In the accounts step of the import draft look at the rows under
-  "Einnahmen ohne eigene Rechnung" on expense accounts: confirm or set "Erstattung einer Ausgabe" (and write the filled
-  mapping file again).
-
-- Income receipts and exempt supplies (ADR-0045 all four slices, ADR-0046, built 2026-12-10): Upload one document as
-  "Einnahme" under "Belege" and book it (one in dollars too); in the import draft decide the new rows "Einnahmen ohne
-  eigene Rechnung" of the accounts step (and write the filled mapping file again); Q-72 to Q-74 go to the tax advisor.
-
-- Reversal in the web app: Try "Stornieren" once on the local server (a receipt, a bank booking); Q-71 goes to the tax
-  advisor.
-
-- Receipt series (ADR-0043, ADR-0044): In the import draft look at "Buchungen ansehen" for the two bookings of the
-  recurring voucher; make one series by hand; say whether the assumed points 3 and 4 of ADR-0044 "For the owner" hold;
-  Q-70 goes to the tax advisor; write the filled account mapping file again (the command line refuses it: one unknown
-  combination).
+- Receipt series (ADR-0043, ADR-0044): say whether the assumed points 3 and 4 of ADR-0044 "For the owner" hold.
 
 - Foreign currency in the import (ADR-0041): look at one card statement of a dollar payment (is the old Euro amount the
-  bank's conversion, the fee the bank's charge?), then answer the question in the scope step of the import.
+  bank's conversion, the fee the bank's charge?).
 
-- Private money (ADR-0040): Enter the private IBANs under "Meine Firma", set the targets Privatentnahme /
-  Einkommensteuer in the own account mapping file again, then look at the page "Privat" after an import.
-
-- Try "Import begleiten" once: connect Claude Code as on the page `/settings/import/agent` and let it propose for the
-  real export.
+- Private money (ADR-0040): enter the private IBANs under "Meine Firma".
 
 - Check the standard table (`packages/import-sevdesk/src/standard-accounts-at.data.ts`, ADR-0038): set `state` to
   `checked` per entry you agree with; doubtful ones are the wage accounts, vehicle leasing/parking without a tax code,
@@ -525,29 +338,20 @@ only what it needs beyond it:
   new backup with the new key, the first nightly run, the bank fetch, the receipt recognition (address of Ollama), a
   Proxmox backup job on another storage, an agent with the new address.
 
-- Compare `private/import-totals.csv` with the sevdesk figures before any real import.
+- Compare `private/import-totals.csv` with the sevdesk figures (still open after the import).
 
-- Send the tax-advisor questions (Q-48 and the priority-A ones first).
+- Send the tax-advisor questions (Q-48 and the priority-A ones first); none was sent as of 2026-12-26.
 
-- Before the first real import: look at the deviations `closed_year_vat_payment_as_expense` and Q-66; read EStR Rz 744
-  to 762 in the current Findok text (ADR-0035 read Linde and the 2009 PDF).
+- Look at the deviations `closed_year_vat_payment_as_expense` and Q-66; read EStR Rz 744 to 762 in the current Findok
+  text (ADR-0035 read Linde and the 2009 PDF).
 
-- Regenerate the sevdesk token (it appeared in a chat once).
-
-- FinanzOnline test transmission.
+- FinanzOnline test transmission (not done as of 2026-12-26).
 
 - Put a real camt.053 statement through the bank import on the local server (EBICS is closed, ADR-0031; the parser read
   one file on 2026-12-04).
 
 - Bank fetch through YAXI (ADR-0032, built 2026-12-05, limits in docs/spikes/0040-yaxi-notes.md): ask YAXI in writing
   whether business bookkeeping on the free tier is welcome (and about the bank data and a data processing agreement);
-  try connecting and fetching with the real account; compare a fetch with a camt.053 file of several entries.
+  compare a fetch with a camt.053 file of several entries.
 
-- Guided start (ADR-0033): go through the first question and the import with the real export on the local server.
-
-- Backup key (ADR-0034): Create the key on the page "Sicherung" of the local server and look at the printed sheet. The
-  development installation under `deploy/` (set up 2026-11-30) gets its key the same way after `deploy/marie update`
-  (its backup before that update is not encrypted, the script says so).
-
-- Zahlen mit Code (ADR-0039): switch it on in the company data, issue a test invoice on the local server and scan the
-  code with the own banking app.
+- Backup key (ADR-0034): look at the printed sheet of the key (page "Sicherung").
