@@ -63,7 +63,7 @@ The first user's facts are in
 |---|---|---|
 | P3 | Which phone is used for PWA capture testing? | C |
 | P4 | Answered 2026-12-04: the Sparkasse asks EUR 99 for activation and EUR 34 per month for EBICS; the owner declined ([ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md)) | – |
-| P5 | Does Erste Connect deliver a savings account of a business customer, and does each account cost EUR 15 per month? Not answered on the developer portal (read 2026-12-26); to be asked at EAHSupport@erstegroup.com ([ADR-0077](adr/0077-erste-connect-as-a-second-bank-fetch.md)) | – |
+| P5 | Does Erste Connect deliver a savings account of a business customer, and does each account cost EUR 15 per month? Not answered on the developer portal (read 2026-12-26). The bank is not asked (2026-12-26): the first test in production shows it ([ADR-0077](adr/0077-erste-connect-as-a-second-bank-fetch.md)) | – |
 
 ### For the tax advisor
 
