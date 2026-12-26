@@ -1,5 +1,5 @@
 /**
- * The note on a journal entry, a receipt, a bank transaction, an invoice or an archived invoice (ADR-0075): one optional text of the person beside the thing. The text rule, the shapes of the
+ * The note on a journal entry, a receipt, a bank transaction, an invoice, an estimate or an archived invoice (ADR-0075): one optional text of the person beside the thing. The text rule, the shapes of the
  * `set_note` commands and of the reads, and the store every area offers (PostgreSQL: packages/db/src/record-note.ts; in memory: below).
  */
 import { z } from 'zod';
