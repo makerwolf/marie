@@ -6,7 +6,7 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
-- A note on a booking, a receipt, an invoice and a bank movement (ADR-0075):
+- A note on a booking, a receipt, an invoice, an estimate and a bank movement (ADR-0075):
   a free text of at most 2000 characters, changed at any time, also on a
   posted booking, an issued invoice and in a closed year. It stands at the
   bottom of the page; a sign beside the title leads to it. A booking also
@@ -14,7 +14,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   searches find it; the journal has a text search now. The tax advisor and
   connected agents see notes; nothing prints or sends them. Commands
   `journal.set_note`, `receipt.set_note`, `invoice.set_note`,
-  `archived_invoice.set_note`, `bank_transaction.set_note`; `journal.list`
+  `archived_invoice.set_note`, `estimate.set_note`,
+  `bank_transaction.set_note`; `journal.list`
   takes `text`. Migrations 0122 and 0123.
 - A booking that an agent prepared and did not ask to post stands under
   "Freigaben" too. Approving posts it in your name, also when the agent may
@@ -71,6 +72,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- On a phone the label of a tax rate and its amounts lay over each other in
+  the totals of an invoice and an estimate; the amounts now take the next line.
 - The totals under the lines of a receipt are one area that says whether what is
   recorded fits the document: it fits, an amount is missing or too much (with
   a button for the missing line and one for a misread document), or the VAT of

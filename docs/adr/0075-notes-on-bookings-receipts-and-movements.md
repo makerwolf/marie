@@ -93,8 +93,8 @@ in `packages/core/src/record-note.ts`, the store in
 - The search of the journal does not look into accounts, suppliers or the
   text of the bank. No index serves it.
 - A note of a bank movement does not show on the page of its booking.
-- Not in the handover package, on an approval, or for estimates and assets
-  (invoices since the amendment below).
+- Not in the handover package, on an approval, or for assets (invoices and
+  estimates since the amendment below).
 - `receipt.merge` says nothing when both notes together were too long.
 
 ## Amendment (2026-12-26): invoices, and the place of the note
@@ -116,7 +116,8 @@ draft. It is not the text above or below the lines, which is printed.
 
 As with receipts, the booking of a payment shows the note of its invoice
 ("Notiz zur Rechnung", needs `invoices:read`), the search of the journal and
-of the invoice lists finds it, and rows are marked. Estimates have none yet.
+of the invoice lists finds it, and rows are marked. Estimates followed the same day
+(section 4).
 
 ### 2. The place
 
@@ -144,3 +145,17 @@ its receipts and invoices). Limits:
 - `invoice.history` and the log on the page leave notes out; the audit log
   has them.
 - The internal notes the old system may hold for an invoice are not imported.
+
+### 4. Estimates (2026-12-26)
+
+The owner asked for them after seeing the invoices. An estimate is a row of
+`document`, so its note uses `document_id` and needs no migration. The
+command is `estimate.set_note` (`estimates:write`, no approval), in every
+state, also for an estimate taken over from the old system; each command
+refuses the id of the other kind. The place, the sign, the mark in the list
+and the search are those of an invoice.
+
+The note is not taken along by `estimate.convert` or `estimate.duplicate`:
+what was remarked on an offer is not a remark on the invoice made from it,
+and the invoice links to its estimate. The invoice does not show the note of
+its estimate.

@@ -2008,19 +2008,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (`document` of the review form), so who corrects a misread amount in the line presses "Falsch gelesen" too. A proposal of the tax code or a
   notice for an EU supplier that charges VAT was offered and not ordered. Q-84 is new. The sentences were not read by the owner.
 
-- Notes on bookings, receipts, invoices and bank movements (ADR-0075, built 2026-12-26, migrations 0122 and 0123, limits in its two "As built"):
+- Notes on bookings, receipts, invoices, estimates and bank movements (ADR-0075, built 2026-12-26, migrations 0122 and 0123, limits in its two "As built"):
   `<area>.set_note` with a required `expectedVersion`; the text never reaches the audit log. A command whose answer is written into the cache of a `get` goes
   through `keepNote` (`features/notes/noteCache.ts`), or the note is lost on the page; `Doc` of an invoice has no note, `NotedDoc` (from `invoice.get`) has.
-  The note stands above "Rückfragen", the sign beside the title (`NoteJump.tsx`) leads to it: a new page with a note does the same. Estimates and assets have
-  none. The journal has a text search since then. The conflict of two writers and read-only roles were seen in component tests only; not on a real phone; the
+  The note stands above "Rückfragen", the sign beside the title (`NoteJump.tsx`) leads to it: a new page with a note does the same. Assets have
+  none; the invoice made from an estimate does not show the estimate's note. The journal has a text search since then. The conflict of two writers and read-only roles were seen in component tests only; not on a real phone; the
   sentences were not read by the owner.
 
 ## Waiting for the owner
 
 - Notes (ADR-0075, 2026-12-26): `pnpm db:migrate` (migrations 0122 and 0123), `pnpm web:build`, restart the server; the VM:
   `deploy/proxmox/ship.sh root@<vm>`. Write a note on an invoice and on its draft, look at the sign beside the title (point at it, press it) on a receipt, an
-  invoice, a booking and a bank movement, on the phone too. Say whether the place fits now, whether the note of a movement should show on the booking as well, and
-  whether estimates need one.
+  invoice, a booking and a bank movement, on the phone too. Do the same on an estimate. Say whether the place fits now, whether the note of a movement should show on the booking
+  as well, and whether an invoice should show the note of the estimate it was made from.
 
 - Totals of a receipt (2026-12-26): `pnpm web:build`, restart the server (no migration); the VM: `deploy/proxmox/ship.sh root@<vm>`. Open the
   receipt whose VAT you do not deduct: three rows should stand under the lines ("Vorsteuer, die Sie abziehen 0,00"), without a warning.

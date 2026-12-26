@@ -1,4 +1,4 @@
-/** The note on a journal entry, a receipt, a bank transaction, an invoice and an archived invoice (ADR-0075), over in-memory stores. The database rules are in packages/db/src/record-note.db.test.ts. */
+/** The note on a journal entry, a receipt, a bank transaction, an invoice, an estimate and an archived invoice (ADR-0075), over in-memory stores. The database rules are in packages/db/src/record-note.db.test.ts. */
 import { type Actor } from '@marie/core';
 import { encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
@@ -156,13 +156,44 @@ describe('notes on records (in memory)', () => {
       expect(JSON.stringify(await env.audit.events(ORG))).not.toContain('Gerüst');
     });
 
-    it('goes with a discarded draft, and an estimate has none', async () => {
+    it('goes with a discarded draft, and invoice.set_note takes no estimate', async () => {
       const id = await draft();
       await setNote('invoice.set_note', id, 'x', 0);
       await run(env, 'invoice.draft.discard', { id });
       expect(await env.stores.documents.notes.of([id])).toEqual(new Map());
       const estimate = (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Stand', unitPrice: 100_00 }] }))['id'] as string;
       expect(await refused(env, 'invoice.set_note', { id: estimate, note: 'x', expectedVersion: 0 })).toMatchObject({ code: 'not_found' });
+    });
+
+    it('is on an estimate in every state, is found by its search and is not copied or converted', async () => {
+      const estimateDraft = async () => (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Stand', unitPrice: 100_00 }] }))['id'] as string;
+      const estimate = async (id: string) => (await run(env, 'estimate.get', { id }))['document'] as Record<string, any>;
+      const found = async (search: string) => (await run(env, 'estimate.list', { search }))['documents'] as Array<Record<string, any>>;
+
+      const gone = await estimateDraft();
+      await setNote('estimate.set_note', gone, 'x', 0);
+      await run(env, 'estimate.draft.discard', { id: gone });
+      expect(await env.stores.documents.notes.of([gone])).toEqual(new Map());
+
+      const id = await estimateDraft();
+      expect(await estimate(id)).toMatchObject({ note: null, noteVersion: 0 });
+      expect(await setNote('estimate.set_note', id, 'Gerüst für Café', 0, agent)).toMatchObject({ noteVersion: 1 });
+      await run(env, 'estimate.issue', { id });
+      expect(await estimate(id)).toMatchObject({ status: 'issued', note: { text: 'Gerüst für Café' }, noteVersion: 1 });
+      await run(env, 'estimate.mark', { id, status: 'declined' });
+      expect(await found('gerust cafe')).toMatchObject([{ id, status: 'declined', note: { text: 'Gerüst für Café' }, noteVersion: 1 }]);
+      expect(await setNote('estimate.set_note', id, 'Gerüst bleibt', 1)).toMatchObject({ noteVersion: 2 });
+      expect(await refused(env, 'estimate.set_note', { id, note: 'zu spät', expectedVersion: 1 })).toMatchObject({ code: 'note_changed' });
+
+      const copy = (await run(env, 'estimate.duplicate', { id }))['id'] as string;
+      expect(await estimate(copy)).toMatchObject({ note: null, noteVersion: 0 });
+      await run(env, 'estimate.mark', { id, status: 'accepted' });
+      const converted = (await run(env, 'estimate.convert', { id }))['invoice']['id'] as string;
+      expect(await document(converted)).toMatchObject({ note: null, noteVersion: 0 });
+
+      const invoice = await draft();
+      expect(await refused(env, 'estimate.set_note', { id: invoice, note: 'x', expectedVersion: 0 })).toMatchObject({ code: 'not_found' });
+      expect(JSON.stringify(await env.audit.events(ORG))).not.toContain('Gerüst');
     });
 
     it('is on an archived invoice too, and marks and finds the journal entries that carry an invoice, only with invoices:read', async () => {

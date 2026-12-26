@@ -10,8 +10,8 @@ import { refreshNoteLists, writeNote, type NoteFields, type NoteKind } from './n
 import styles from './Notes.module.css';
 
 const MAX = 2000;
-const WRITE_SCOPE = { journal_entry: 'ledger:write', receipt: 'receipts:write', bank_transaction: 'bank:write', invoice: 'invoices:write', archived_invoice: 'invoices:write' } as const;
-const SET = { journal_entry: 'journal.set_note', receipt: 'receipt.set_note', bank_transaction: 'bank_transaction.set_note', invoice: 'invoice.set_note', archived_invoice: 'archived_invoice.set_note' } as const;
+const WRITE_SCOPE = { journal_entry: 'ledger:write', receipt: 'receipts:write', bank_transaction: 'bank:write', invoice: 'invoices:write', estimate: 'estimates:write', archived_invoice: 'invoices:write' } as const;
+const SET = { journal_entry: 'journal.set_note', receipt: 'receipt.set_note', bank_transaction: 'bank_transaction.set_note', invoice: 'invoice.set_note', estimate: 'estimate.set_note', archived_invoice: 'archived_invoice.set_note' } as const;
 
 /** Leaving the record: another page, or on the bank page another open movement. A filter or a tab is no leaving. */
 const leaves = (current: { pathname: string; search: object }, next: { pathname: string; search: object }): boolean =>
@@ -23,6 +23,7 @@ const normalize = (text: string): string => text.replace(/\r\n?/g, '\n').trim();
 async function readNote(kind: NoteKind, id: string): Promise<NoteFields> {
   if (kind === 'bank_transaction') return (await callCommand('bank_transaction.get', { id })).transaction;
   if (kind === 'invoice') return (await callCommand('invoice.get', { id })).document;
+  if (kind === 'estimate') return (await callCommand('estimate.get', { id })).document;
   if (kind === 'archived_invoice') return (await callCommand('archived_invoice.get', { id })).invoice;
   return kind === 'receipt' ? callCommand('receipt.get', { id }) : callCommand('journal.get', { id });
 }
@@ -43,7 +44,7 @@ export interface RecordNoteProps {
   readonly apiRef?: RefObject<NoteApi | null>;
 }
 
-/** The note of a person beside a booking, receipt, bank movement or invoice (ADR-0075). */
+/** The note of a person beside a booking, receipt, bank movement, invoice or estimate (ADR-0075). */
 export function RecordNote(props: RecordNoteProps) {
   // Another record is another note: nothing typed for one carries over.
   return <Note key={`${props.kind}:${props.id}`} {...props} />;

@@ -16,7 +16,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read', 'import:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read', 'import:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue']);
 type Org = { id: string; user: string };
 
 describe.skipIf(!databaseTestsEnabled)('notes on records on PostgreSQL', () => {
@@ -172,6 +172,24 @@ describe.skipIf(!databaseTestsEnabled)('notes on records on PostgreSQL', () => {
     expect((await listed({ ids: [paid, old] })).map((row) => row['hasInvoiceNote'])).toEqual([true, true]);
     expect(await attempt('invoice.set_note', { id, note: 'fremd', expectedVersion: 1 }, orgs.other)).toMatchObject({ status: 'rejected', code: 'not_found' });
     expect(await attempt('archived_invoice.set_note', { id: archivedId, note: 'fremd', expectedVersion: 1 }, orgs.other)).toMatchObject({ status: 'rejected', code: 'not_found' });
+  });
+
+  it('is on estimates, is found by their search and goes with a discarded draft', async () => {
+    const contactId = (await run('contact.create', { name: 'Muster Messebau GmbH', addressLine1: 'Musterstraße 3', postalCode: '4020', city: 'Linz', country: 'AT' }))['contact'].id;
+    const draft = async () => (await run('estimate.draft.create', { contactId, issueDate: '2026-07-10', lines: [{ name: 'Stand', unitPrice: 100_00 }] }))['id'] as string;
+
+    const gone = await draft();
+    await run('estimate.set_note', { id: gone, note: 'x', expectedVersion: 0 });
+    await run('estimate.draft.discard', { id: gone });
+    expect(await rows(`SELECT 1 FROM record_note WHERE document_id = $1`, [gone])).toEqual([]);
+
+    const id = await draft();
+    await run('estimate.set_note', { id, note: 'Hallenplan geheim', expectedVersion: 0 });
+    await run('estimate.issue', { id });
+    expect((await run('estimate.get', { id }))['document']).toMatchObject({ status: 'issued', note: { text: 'Hallenplan geheim' }, noteVersion: 1 });
+    expect((await run('estimate.list', { search: 'hallenplan' }))['documents']).toMatchObject([{ id, noteVersion: 1 }]);
+    expect(JSON.stringify(await rows(`SELECT * FROM audit_event WHERE organization_id = $1`, [orgs.main.id]))).not.toContain('Hallenplan');
+    expect(await attempt('estimate.set_note', { id, note: 'fremd', expectedVersion: 1 }, orgs.other)).toMatchObject({ status: 'rejected', code: 'not_found' });
   });
 
   it('keeps organizations apart', async () => {

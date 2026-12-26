@@ -21,6 +21,7 @@ export const notesEn: Record<keyof typeof notesDe, string> = {
   'note.invoice.open': 'Open the invoice',
   'note.mark.invoice': 'Note on the invoice',
   'members.activity.do.invoice.set_note': 'Changed the note on an invoice',
+  'members.activity.do.estimate.set_note': 'Changed the note on an estimate',
   'members.activity.do.archived_invoice.set_note': 'Changed the note on an archived invoice',
   'note.mark': 'Note: {text}',
   'note.mark.receipt': 'Note on the receipt',

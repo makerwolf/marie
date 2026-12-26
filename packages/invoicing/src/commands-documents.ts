@@ -576,7 +576,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       name: 'invoice.set_note',
       description:
         'Write, change or remove the note on an invoice or cancellation document (ADR-0075), in any state: draft, issued, reopened, cancelled, settled or imported. ' +
-        'The note is no part of the document and never changes it; a copy does not take it along, a discarded draft takes it with it. Estimates have none. ' + RECORD_NOTE_DESCRIPTION,
+        'The note is no part of the document and never changes it; a copy does not take it along, a discarded draft takes it with it. An estimate has estimate.set_note. ' + RECORD_NOTE_DESCRIPTION,
       input: setRecordNoteInput,
       output: setRecordNoteOutput,
       scope: 'invoices:write',

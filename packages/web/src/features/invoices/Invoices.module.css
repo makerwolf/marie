@@ -594,6 +594,19 @@
   gap: var(--space-4);
 }
 
+/* Where label and amounts do not fit side by side (a phone), the amounts take the next line. */
+.totals:not(.deductRows) > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+}
+
+.totals:not(.deductRows) > div > dd {
+  margin-left: auto;
+  white-space: normal;
+}
+
 .totals dt {
   color: var(--text-muted);
 }
@@ -1017,10 +1030,13 @@
 /* the note under the discount rows (ADR-0037): one column, wrapping text */
 .totals > div.totalsNote,
 div.totalsNote {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 
+.totals > div.totalsNote > dd,
 .totalsNote dd {
+  margin-left: 0;
   white-space: normal;
   text-align: left;
   font-size: var(--text-sm, 0.875rem);

@@ -4,7 +4,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query';
 
-export type NoteKind = 'journal_entry' | 'receipt' | 'bank_transaction' | 'invoice' | 'archived_invoice';
+export type NoteKind = 'journal_entry' | 'receipt' | 'bank_transaction' | 'invoice' | 'estimate' | 'archived_invoice';
 
 export interface NoteFields {
   readonly note: { text: string; updatedAt: string } | null;
@@ -34,14 +34,15 @@ export function keepTransactionNote<T extends object>(client: QueryClient, id: s
   if (cached === undefined) void client.invalidateQueries({ queryKey, exact: true });
 }
 
-const GET = { journal_entry: 'journal.get', receipt: 'receipt.get', bank_transaction: 'bank_transaction.get', invoice: 'invoice.get', archived_invoice: 'archived_invoice.get' } as const;
+const GET = { journal_entry: 'journal.get', receipt: 'receipt.get', bank_transaction: 'bank_transaction.get', invoice: 'invoice.get', estimate: 'estimate.get', archived_invoice: 'archived_invoice.get' } as const;
 /** Where the `get` of a kind wraps its record. */
-const WRAPPED: Partial<Record<NoteKind, string>> = { bank_transaction: 'transaction', invoice: 'document', archived_invoice: 'invoice' };
+const WRAPPED: Partial<Record<NoteKind, string>> = { bank_transaction: 'transaction', invoice: 'document', estimate: 'document', archived_invoice: 'invoice' };
 const LISTS: Record<NoteKind, readonly string[]> = {
   journal_entry: ['journal.list'],
   receipt: ['receipt.list', 'journal.list'],
   bank_transaction: ['bank_transaction.list'],
   invoice: ['invoice.list', 'journal.list'],
+  estimate: ['estimate.list'],
   archived_invoice: ['archived_invoice.list', 'journal.list'],
 };
 

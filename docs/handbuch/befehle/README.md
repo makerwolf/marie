@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 320 Befehle in 53 Gruppen.
+Stand: 321 Befehle in 53 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -42,7 +42,7 @@ Stand: 320 Befehle in 53 Gruppen.
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
 | [`contact_person.*`](contact_person.md) | 6 | – |
 | [`document.*`](document.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
-| [`estimate.*`](estimate.md) | 13 | [Angebote](../angebote.md) |
+| [`estimate.*`](estimate.md) | 14 | [Angebote](../angebote.md) |
 | [`extraction_consent.*`](extraction_consent.md) | 2 | – |
 | [`extraction_settings.*`](extraction_settings.md) | 3 | – |
 | [`extraction_token.*`](extraction_token.md) | 2 | – |
@@ -98,7 +98,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `documents:send` | 1 | ja | ja | – | – |
 | `estimates:issue` | 1 | ja | ja | – | – |
 | `estimates:read` | 4 | ja | ja | ja | ja |
-| `estimates:write` | 5 | ja | ja | – | – |
+| `estimates:write` | 6 | ja | ja | – | – |
 | `extraction_provider:write` | 4 | ja | – | – | – |
 | `extraction_settings:write` | 2 | ja | – | – | – |
 | `file_access:read` | 1 | ja | – | – | – |
@@ -232,6 +232,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`estimate.list`](estimate.md#estimatelist) | `estimates:read` | `read` |
 | [`estimate.mark`](estimate.md#estimatemark) | `estimates:write` | `draft` |
 | [`estimate.preview`](estimate.md#estimatepreview) | `estimates:read` | `read` |
+| [`estimate.set_note`](estimate.md#estimateset_note) | `estimates:write` | `draft` |
 | [`extraction_consent.give`](extraction_consent.md#extraction_consentgive) | `extraction_provider:write` | `irreversible` |
 | [`extraction_consent.withdraw`](extraction_consent.md#extraction_consentwithdraw) | `extraction_provider:write` | `irreversible` |
 | [`extraction_settings.check`](extraction_settings.md#extraction_settingscheck) | `extraction_settings:write` | `read` |
