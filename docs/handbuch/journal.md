@@ -78,8 +78,8 @@ unter **Umsatzsteuer** eine Korrektur beginnen ([umsatzsteuer.md](umsatzsteuer.m
 
 ## Notizen
 
-Zu einer Buchung, einem Beleg, einer Rechnung und einer Kontobewegung können Sie eine Notiz schreiben: einen freien Text für sich, höchstens
-2000 Zeichen, auch mit mehreren Zeilen. **Notiz hinzufügen** öffnet das Feld, **Speichern** (oder `Strg`/`Cmd` und `Enter`) sichert sie, **Ändern**
+Zu einer Buchung, einem Beleg, einer Rechnung, einem Angebot und einer Kontobewegung können Sie eine Notiz schreiben: einen freien Text
+für sich, höchstens 2000 Zeichen, auch mit mehreren Zeilen. **Notiz hinzufügen** öffnet das Feld, **Speichern** (oder `Strg`/`Cmd` und `Enter`) sichert sie, **Ändern**
 öffnet sie wieder, **Notiz entfernen** löscht sie.
 
 Die Notiz steht unten auf der Seite, über den **Rückfragen**. Gibt es eine, steht neben der Überschrift ein kleines Zeichen: Ein Klick führt
