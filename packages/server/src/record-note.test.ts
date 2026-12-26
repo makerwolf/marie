@@ -1,4 +1,4 @@
-/** The note on a journal entry, a receipt and a bank transaction (ADR-0075), over in-memory stores. The database rules are in packages/db/src/record-note.db.test.ts. */
+/** The note on a journal entry, a receipt, a bank transaction, an invoice and an archived invoice (ADR-0075), over in-memory stores. The database rules are in packages/db/src/record-note.db.test.ts. */
 import { type Actor } from '@marie/core';
 import { encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
@@ -117,6 +117,74 @@ describe('notes on records (in memory)', () => {
     await setNote('journal.set_note', id, 'x', 0);
     await run(env, 'journal.draft.discard', { id });
     expect(await env.ledger.notes.of([id])).toEqual(new Map());
+  });
+
+  describe('on invoices and archived invoices', () => {
+    const importer: Actor = { ...user, scopes: new Set([...SCOPES, 'import:write']) };
+    let contactId: string;
+
+    beforeEach(async () => {
+      await run(env, 'organization_profile.set', { legalName: 'Muster e.U.', addressLine1: 'Beispielgasse 1', postalCode: '5020', city: 'Salzburg', country: 'AT', vatId: 'ATU12345678', iban: 'AT611904300234573201', defaultPaymentDays: 14 });
+      contactId = (await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
+    });
+
+    const draft = async () => (await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] }))['id'] as string;
+    const document = async (id: string) => (await run(env, 'invoice.get', { id }))['document'] as Record<string, any>;
+    const archived = async (entryIds: string[] = []) =>
+      (
+        await run(
+          env,
+          'archived_invoice.import',
+          {
+            sourceSystem: 'sevdesk', sourceId: crypto.randomUUID(), number: 'ALT-7', sourceType: 'RE', contactId: null, customerName: 'Altkunde', buyerAddress: null, issueDate: '2024-03-01',
+            serviceFrom: null, serviceTo: null, dueDate: null, currency: 'EUR', netTotal: 100_00, taxTotal: 20_00, grossTotal: 120_00, headerText: null, footerText: null, lines: [], entryIds, relatesTo: '2024-03-01',
+          },
+          importer,
+        )
+      )['id'] as string;
+
+    it('stays through issuing, is found by the searches and is not in the audit log', async () => {
+      const id = await draft();
+      expect(await document(id)).toMatchObject({ note: null, noteVersion: 0 });
+      expect(await setNote('invoice.set_note', id, 'Gerüst für Café', 0, agent)).toMatchObject({ noteVersion: 1 });
+      await run(env, 'invoice.issue', { id });
+      expect(await document(id)).toMatchObject({ note: { text: 'Gerüst für Café' }, noteVersion: 1 });
+      expect((await run(env, 'invoice.list', { search: 'gerust cafe' }))['documents']).toMatchObject([{ id, note: { text: 'Gerüst für Café' }, noteVersion: 1 }]);
+      expect(await refused(env, 'invoice.set_note', { id, note: 'zu spät', expectedVersion: 0 })).toMatchObject({ code: 'note_changed' });
+      expect(await setNote('invoice.set_note', id, '', 1)).toEqual({ id, note: null, noteVersion: 2 });
+      expect((await run(env, 'invoice.list', { search: 'gerust' }))['documents']).toEqual([]);
+      expect(JSON.stringify(await env.audit.events(ORG))).not.toContain('Gerüst');
+    });
+
+    it('goes with a discarded draft, and an estimate has none', async () => {
+      const id = await draft();
+      await setNote('invoice.set_note', id, 'x', 0);
+      await run(env, 'invoice.draft.discard', { id });
+      expect(await env.stores.documents.notes.of([id])).toEqual(new Map());
+      const estimate = (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Stand', unitPrice: 100_00 }] }))['id'] as string;
+      expect(await refused(env, 'invoice.set_note', { id: estimate, note: 'x', expectedVersion: 0 })).toMatchObject({ code: 'not_found' });
+    });
+
+    it('is on an archived invoice too, and marks and finds the journal entries that carry an invoice, only with invoices:read', async () => {
+      const id = await draft();
+      await run(env, 'invoice.issue', { id });
+      const paid = (await run(env, 'invoice.record_payment', { id, paymentDate: '2026-05-12', amount: 1200_00, account: 'bank' }))['entry'].id as string;
+      const old = (await entry('Altzahlung', 120_00))['id'] as string;
+      await run(env, 'journal.post', { id: old });
+      const archivedId = await archived([old]);
+      await setNote('invoice.set_note', id, 'Straßenfest', 0);
+      await setNote('archived_invoice.set_note', archivedId, 'Kellerkiste', 0);
+      expect(await run(env, 'archived_invoice.get', { id: archivedId })).toMatchObject({ invoice: { note: { text: 'Kellerkiste' }, noteVersion: 1 } });
+      expect((await run(env, 'archived_invoice.list', { search: 'kellerkiste' }))['invoices']).toMatchObject([{ id: archivedId, noteVersion: 1 }]);
+      expect(await refused(env, 'archived_invoice.set_note', { id: crypto.randomUUID(), note: 'x', expectedVersion: 0 })).toMatchObject({ code: 'not_found' });
+
+      const found = async (text: string, actor: Actor = user) => (await listed({ text }, actor)).map((row) => row['id']);
+      expect(await found('strassenfest')).toEqual([paid]);
+      expect(await found('kellerkiste')).toEqual([old]);
+      expect(await found('strassenfest', scoped('invoices:read'))).toEqual([]);
+      expect((await listed({})).map((row) => [row['id'], row['hasInvoiceNote']])).toEqual(expect.arrayContaining([[paid, true], [old, true]]));
+      expect((await listed({}, scoped('invoices:read'))).map((row) => row['hasInvoiceNote'])).toEqual([false, false]);
+    });
   });
 
   it('merge adds the note of the other receipt after an empty line, unless both are too long together', async () => {
