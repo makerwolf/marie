@@ -43,7 +43,9 @@ What booking it does, the first that applies:
 | `account` | Neither | One entry against the other account; its movement is linked when it arrives (kind `entry`) |
 
 Entries and movements count within 7 days of the booking date, the nearest
-first.
+first. A movement on the other account that names another IBAN than this
+account's is not the other side, nor is one that has a fitting entry of its
+own to wait for. An entry that is a draft is linked and stays a draft.
 
 A movement without a counterparty IBAN gets a proposal of kind `entry` only:
 an entry between this account and another own one waits for exactly it.
@@ -54,9 +56,12 @@ Only a clear proposal is booked without a click. Not clear is:
 
 - a movement without a counterparty IBAN;
 - more than one entry or movement that would fit;
+- kind `transaction` where the other side has a second movement it could
+  belong to;
 - kind `entry` where the entry is a draft;
-- kind `account` where, within 30 days, an entry or an open movement would
-  fit, or the other account has a movement of the opposite amount that is
+- kind `transaction` or `account` where an entry within 30 days would fit;
+- kind `account` where, within 30 days, the other account has an open
+  movement that would fit, or has a movement of the opposite amount that is
   ignored or linked to an entry that does not touch this account: that money
   may be booked already;
 - a currency other than that of the books.

@@ -13,7 +13,7 @@ const id = z.uuid();
 
 /** Entries and movements count within this many days of the booking date. */
 export const TRANSFER_WINDOW_DAYS = 7;
-/** Within this many days anything that would fit keeps a booking against the account from being clear. */
+/** Within this many days anything that would fit keeps a new entry from being clear. */
 export const TRANSFER_UNCLEAR_DAYS = 30;
 /** Entries or movements read per question; more make a proposal not clear. */
 const POOL = 100;
@@ -171,7 +171,8 @@ export async function transferProposalOf(context: HandlerContext, transaction: B
     // seen from the other side, this movement must be the only one too
     const back = await movementsOf(context, { accounts, startDates }, mine, amount, counterpart.record.bookingDate, TRANSFER_WINDOW_DAYS);
     const siblings = back.movements.filter((movement) => movement.state === 'open' && movement.linkCount === 0 && movement.record.bookingDate >= other.startDate && mayName(movement.record, other));
-    const alone = counterparts.length === 1 && siblings.length === 1 && !around.capped && !back.capped;
+    // an entry further away than the window may be this very transfer, booked by hand: a person decides
+    const alone = entries.length === 0 && counterparts.length === 1 && siblings.length === 1 && !around.capped && !back.capped;
     return { ...found, kind: 'transaction', otherTransactionId: counterpart.record.id, clear: alone && (await baseCurrency()) };
   }
 

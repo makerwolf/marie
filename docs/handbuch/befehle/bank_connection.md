@@ -160,6 +160,7 @@ Eingabe:
     entryId: string;
     otherBankAccountId: string;
     otherTransactionId: string | null;
+    posted: boolean;
   }[];
 }
 ```

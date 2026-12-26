@@ -128,14 +128,16 @@ describe('transfers between own bank accounts (in memory, Austrian module)', () 
     expect(await entries()).toHaveLength(1);
   });
 
-  it('entry: links an entry that is there, and posts a draft on a person\'s call only', async () => {
+  it('entry: links an entry that is there; a draft stays a draft and is never linked by the rule', async () => {
     const entryId = await entryByHand('2026-05-08', -500_00, false);
     const debit = await out();
     expect(await proposalOf(debit)).toMatchObject({ kind: 'entry', entryId, clear: false });
     await switchOn();
     expect(await proposalOf(debit)).not.toBeNull();
-    expect((await book([debit])).booked).toMatchObject([{ entryId }]);
-    expect(await entries()).toMatchObject([{ status: 'posted' }]);
+    expect((await book([debit])).booked).toMatchObject([{ entryId, posted: false }]);
+    expect(await entries()).toMatchObject([{ status: 'draft' }]);
+    expect(await proposals()).toEqual([]);
+    await run(env, 'journal.post', { id: entryId });
     expect(await transaction(debit)).toMatchObject({ state: 'matched' });
   });
 
@@ -174,6 +176,9 @@ describe('transfers between own bank accounts (in memory, Austrian module)', () 
     const other = await out('2026-08-05', -80_00);
     await entryByHand('2026-08-20', -80_00);
     expect(await proposalOf(other)).toMatchObject({ kind: 'account', clear: false });
+    // the same entry keeps a pair from being clear: it may be this very transfer
+    await back('2026-08-05', 80_00);
+    expect(await proposalOf(other)).toMatchObject({ kind: 'transaction', clear: false });
   });
 
   it('account is not clear when the other side is ignored or booked elsewhere', async () => {

@@ -24,7 +24,14 @@ export function refusalOf(transactionId: string, error: unknown): AutoRefusal {
   return { transactionId, code: 'auto_book_failed', message: 'The booking failed for a reason that is not a rule of the books; the movement stays open.' };
 }
 
-export const transferBookingOutput = z.object({ transactionId: id, entryId: id, otherBankAccountId: id, otherTransactionId: id.nullable() });
+export const transferBookingOutput = z.object({
+  transactionId: id,
+  entryId: id,
+  otherBankAccountId: id,
+  otherTransactionId: id.nullable(),
+  /** False: the movement was linked to an entry that is a draft and stays one. */
+  posted: z.boolean(),
+});
 export type TransferBooking = z.output<typeof transferBookingOutput>;
 
 /** The open movements of one bank account or of all, newest first. */
@@ -52,35 +59,32 @@ export async function bookTransfers(context: HandlerContext, countries: CountryR
     let proposal: TransferProposal | null = null;
     /** What to take back without savepoints (the in-memory stores). */
     let made: { entryId: string; isNew: boolean } | undefined;
-    const work = async (): Promise<string | undefined> => {
+    const work = async (): Promise<{ entryId: string; posted: boolean } | undefined> => {
       const record = await repo(context).getTransaction(transactionId);
       proposal = record === undefined ? null : await transferProposalOf(context, record, basis);
       if (clearOnly && (proposal === null || !proposal.clear)) return undefined;
       const open = await openTransactionOf(context, transactionId);
       if (proposal === null) throw new BankError('transaction_not_transfer', `Transaction ${transactionId} is not recognised as a transfer between own bank accounts.`);
       assertActive(open.bankAccount);
-      let entryId: string;
       if (proposal.entryId !== null) {
         const matched = await matchTransaction(context, countries, { id: transactionId, target: { entryId: proposal.entryId } }, clearOnly);
-        entryId = matched.entry.id;
-        made = { entryId, isNew: false };
-        if (matched.entry.status !== 'posted') await ledger.postEntry(entryId);
-      } else {
-        const to = proposal.otherTransactionId !== null ? { transactionId: proposal.otherTransactionId } : { bankAccountId: proposal.otherBankAccountId };
-        const result = await bookOnTransaction(context, countries, open, { kind: 'transfer', to }, open.transaction.bookingDate, clearOnly);
-        entryId = result.entry.id;
-        made = { entryId, isNew: true };
-        await ledger.postEntry(entryId);
+        made = { entryId: matched.entry.id, isNew: false };
+        // a draft stays a draft: who prepared it, or the approval that waits for it, posts it
+        return { entryId: matched.entry.id, posted: matched.entry.status === 'posted' };
       }
-      return entryId;
+      const to = proposal.otherTransactionId !== null ? { transactionId: proposal.otherTransactionId } : { bankAccountId: proposal.otherBankAccountId };
+      const { entry } = await bookOnTransaction(context, countries, open, { kind: 'transfer', to }, open.transaction.bookingDate, clearOnly);
+      made = { entryId: entry.id, isNew: true };
+      await ledger.postEntry(entry.id);
+      return { entryId: entry.id, posted: true };
     };
     try {
-      const entryId = await (savepoints === undefined ? work() : savepoints.attempt(work));
-      if (entryId === undefined) continue;
+      const result = await (savepoints === undefined ? work() : savepoints.attempt(work));
+      if (result === undefined) continue;
       const done = proposal as unknown as TransferProposal;
       covered.add(transactionId);
       if (done.otherTransactionId !== null) covered.add(done.otherTransactionId);
-      booked.push({ transactionId, entryId, otherBankAccountId: done.otherBankAccountId, otherTransactionId: done.otherTransactionId });
+      booked.push({ transactionId, ...result, otherBankAccountId: done.otherBankAccountId, otherTransactionId: done.otherTransactionId });
     } catch (error) {
       if (savepoints === undefined && made !== undefined) {
         await repo(context).deleteMatch(transactionId, made.entryId);
@@ -134,7 +138,7 @@ export function registerBankTransferCommands(registry: CommandRegistry, countrie
     defineCommand({
       name: 'bank_transaction.book_transfer_proposals',
       description:
-        'Book several transfer proposals at once and POST the entries (ADR-0076): for each transaction id what bank_transaction.transfer_proposals proposes, computed again at the moment of booking: an existing entry is linked (a draft is posted), ' +
+        'Book several transfer proposals at once and POST the entries (ADR-0076): for each transaction id what bank_transaction.transfer_proposals proposes, computed again at the moment of booking: an existing entry is linked (a draft stays a draft, `posted` false: post it with journal.post), ' +
         'or one entry is made for both movements, or one against the other bank account. Each by itself, both or nothing: a refused one (a filed VAT period, a closed year, no transfer any more: transaction_not_transfer) stays open and is reported in `refused`. ' +
         'An id whose pair was booked in the same call is left out of both lists. Needs ledger:write and ledger:post beside bank:write. For an agent it waits for a person to confirm. ' + THIRD_PARTY,
       input: z.object({ ids: z.array(id).min(1).max(200) }),
