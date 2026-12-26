@@ -2039,7 +2039,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   clean-up its 10 s; PostgreSQL logged no deadlock, ten runs alone and the next full run passed: cause not found (receipt code, not changed here).
 
 
+- CSV statements of George (built 2026-12-26, no migration, `csv.ts`): the columns of the George export are suggested rightly, and a file whose
+  column of the own IBAN ("Eigene IBAN", "IBAN Auftragskonto", "Own ...") names another or a second account is refused with `iban_mismatch`, at the
+  upload already. Tried by script with one real George export (parser only, UTF-16, not through the page); the header words of other banks are MARIE's
+  own list; a file without such a column, with masked numbers, or a mapping whose last row before the data is not the header is not checked; a mapping
+  saved before wins over the new suggestion; a CSV states no balance, so nothing checks its sum; the handbook sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- CSV of George (2026-12-26): restart the server (no migration, no `pnpm web:build`); the VM: `deploy/proxmox/ship.sh root@<vm>`. On "Bank" upload the CSV of one account: the columns should stand rightly without a change ("Partner IBAN" as "IBAN der Gegenpartei"). Then try the same file on another account: it should be refused.
 
 - Erste Connect (ADR-0077, 2026-12-26): the sandbox works (its credentials lie in `private/erste-connect-sandbox/`). Whether
   an account other than the business account is delivered shows the first test in production (P5). Next in the portal: the check for the production environment (a description of the
