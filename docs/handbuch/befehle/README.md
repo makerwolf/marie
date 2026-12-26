@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 318 Befehle in 53 Gruppen.
+Stand: 320 Befehle in 53 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -28,7 +28,7 @@ Stand: 318 Befehle in 53 Gruppen.
 | [`account.*`](account.md) | 5 | [Journal und Kontenplan](../journal.md) |
 | [`agent.*`](agent.md) | 3 | [Agenten](../agenten.md) |
 | [`annual_report.*`](annual_report.md) | 3 | – |
-| [`archived_invoice.*`](archived_invoice.md) | 5 | – |
+| [`archived_invoice.*`](archived_invoice.md) | 6 | – |
 | [`asset.*`](asset.md) | 13 | [Anlagen](../anlagen.md) |
 | [`audit.*`](audit.md) | 1 | [Journal und Kontenplan](../journal.md) |
 | [`bank_account.*`](bank_account.md) | 3 | [Bank](../bank.md) |
@@ -55,7 +55,7 @@ Stand: 318 Befehle in 53 Gruppen.
 | [`import.*`](import.md) | 15 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`import_draft.*`](import_draft.md) | 30 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`inquiry.*`](inquiry.md) | 13 | – |
-| [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
+| [`invoice.*`](invoice.md) | 22 | [Rechnungen](../rechnungen.md) |
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
 | [`journal.*`](journal.md) | 9 | [Journal und Kontenplan](../journal.md) |
@@ -111,7 +111,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
 | `invoices:read` | 22 | ja | ja | ja | ja |
-| `invoices:write` | 17 | ja | ja | – | – |
+| `invoices:write` | 19 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 13 | ja | ja | – | ja |
@@ -144,6 +144,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`archived_invoice.get_file`](archived_invoice.md#archived_invoiceget_file) | `files:read` | `read` |
 | [`archived_invoice.import`](archived_invoice.md#archived_invoiceimport) | `import:write` | `irreversible` |
 | [`archived_invoice.list`](archived_invoice.md#archived_invoicelist) | `invoices:read` | `read` |
+| [`archived_invoice.set_note`](archived_invoice.md#archived_invoiceset_note) | `invoices:write` | `draft` |
 | [`archived_invoice.set_title`](archived_invoice.md#archived_invoiceset_title) | `invoices:write` | `draft` |
 | [`asset.classes`](asset.md#assetclasses) | `ledger:read` | `read` |
 | [`asset.dismiss_candidate`](asset.md#assetdismiss_candidate) | `ledger:post` | `draft` |
@@ -329,6 +330,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`invoice.record_refund`](invoice.md#invoicerecord_refund) | `ledger:write` | `draft` |
 | [`invoice.reopen`](invoice.md#invoicereopen) | `invoices:issue` | `irreversible` |
 | [`invoice.reopen.cancel`](invoice.md#invoicereopencancel) | `invoices:issue` | `book` |
+| [`invoice.set_note`](invoice.md#invoiceset_note) | `invoices:write` | `draft` |
 | [`invoice.tax_suggestion`](invoice.md#invoicetax_suggestion) | `invoices:read` | `read` |
 | [`invoice.validate`](invoice.md#invoicevalidate) | `invoices:read` | `read` |
 | [`item.archive`](item.md#itemarchive) | `items:write` | `draft` |

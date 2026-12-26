@@ -3,6 +3,7 @@ import { ARCHIVED_INVOICE_SOURCE_KIND, DOCUMENT_SOURCE_KIND, type ArchivedInvoic
 import { sql, type Kysely, type RawBuilder, type Transaction } from 'kysely';
 import { guarded, json, uuidArray } from './invoicing-document-mappers.js';
 import { naturalSortSql, sortedAfter, sortedOrder, textSortSql, type SortKeyType } from './list-sort.js';
+import { noteMatches, PgRecordNotes } from './record-note.js';
 import type { Database } from './schema.js';
 
 interface Row {
@@ -55,10 +56,12 @@ const toArchived = (row: Row): ArchivedInvoice => ({
 export class PgArchivedInvoiceRepository implements ArchivedInvoiceRepository {
   readonly #db: Transaction<Database> | Kysely<Database>;
   readonly #organizationId: string;
+  readonly notes: PgRecordNotes;
 
   constructor(db: Transaction<Database> | Kysely<Database>, organizationId: string) {
     this.#db = db;
     this.#organizationId = organizationId;
+    this.notes = new PgRecordNotes(db, organizationId, 'archived_invoice_id');
   }
 
   create(input: NewArchivedInvoice): Promise<{ id: string; fileStored: boolean; fileShared: boolean }> {
@@ -158,7 +161,8 @@ export class PgArchivedInvoiceRepository implements ArchivedInvoiceRepository {
         return sql`AND (${amount === undefined ? sql`false` : sql`abs(a.gross_total) = ${amount}`} OR unaccent(a.number) ILIKE unaccent(${pattern})
           OR unaccent(a.customer_name) ILIKE unaccent(${pattern}) OR unaccent(c.name) ILIKE unaccent(${pattern}) OR unaccent(a.buyer_address) ILIKE unaccent(${pattern})
           OR EXISTS (SELECT 1 FROM document_title t WHERE t.organization_id = a.organization_id AND t.archived_invoice_id = a.id AND unaccent(t.title) ILIKE unaccent(${pattern}))
-          OR EXISTS (SELECT 1 FROM jsonb_array_elements(a.lines) AS l WHERE unaccent(l.value->>'description') ILIKE unaccent(${pattern})))`;
+          OR EXISTS (SELECT 1 FROM jsonb_array_elements(a.lines) AS l WHERE unaccent(l.value->>'description') ILIKE unaccent(${pattern}))
+          OR ${noteMatches('archived_invoice_id', 'a.organization_id', 'a.id', pattern)})`;
       });
     // Hidden: the source invoice is a document of MARIE too.
     const where = sql`a.organization_id = ${this.#organizationId} ${contact} ${from} ${to} ${amountFrom} ${amountTo} ${sql.join(search, sql` `)}

@@ -1,5 +1,5 @@
 /** The invoice archive in memory, for tests and the in-memory server. */
-import { naturalSortKey, searchAmountOf, sortedPage, textSortKey } from '@marie/core';
+import { InMemoryRecordNotes, naturalSortKey, searchAmountOf, sortedPage, textSortKey } from '@marie/core';
 import type { ImportRepository } from '@marie/ledger';
 import { DOCUMENT_SOURCE_KIND, type ArchivedInvoice, type ArchivedInvoiceQuery, type ArchivedInvoiceRepository, type NewArchivedInvoice } from './archive.js';
 import { foldInvoicingSearch as fold } from './memory.js';
@@ -13,6 +13,8 @@ export interface MemoryArchiveOptions {
 }
 
 export interface InMemoryArchive extends ArchivedInvoiceRepository {
+  /** The notes of the archived invoices an entry is a payment of. */
+  noteTextsOfEntry(entryId: string): string[];
   /** The file of an archived invoice, for the file locator. */
   locate(fileId: string): { readonly archivedInvoiceId: string; readonly file: NonNullable<NewArchivedInvoice['pdf']> & { readonly id: string } } | undefined;
 }
@@ -44,14 +46,18 @@ export function createInMemoryArchive(options: MemoryArchiveOptions = {}): InMem
     if (query.amountFrom !== undefined && (amount === null || amount < query.amountFrom)) return false;
     if (query.amountTo !== undefined && (amount === null || amount > query.amountTo)) return false;
     if (query.search === undefined) return true;
-    const texts = [row.number ?? '', row.customerName ?? '', row.contactName ?? '', row.buyerAddress ?? '', row.title ?? '', ...row.lines.map((line) => line.description)].map(fold);
+    const texts = [row.number ?? '', row.customerName ?? '', row.contactName ?? '', row.buyerAddress ?? '', row.title ?? '', ...row.lines.map((line) => line.description), notes.text(row.id) ?? ''].map(fold);
     return fold(query.search)
       .split(/\s+/)
       .filter((word) => word !== '')
       .every((word) => (searchAmountOf(word) !== undefined && amount === searchAmountOf(word)) || texts.some((text) => text.includes(word)));
   };
 
+  const notes = new InMemoryRecordNotes();
+
   return {
+    notes,
+    noteTextsOfEntry: (entryId) => [...entries].flatMap(([id, linked]) => (linked.includes(entryId) ? (notes.text(id) ?? []) : [])),
     async create(input) {
       const { pdf, title, ...fields } = input;
       const id = newId();

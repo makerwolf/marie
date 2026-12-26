@@ -1304,6 +1304,8 @@ export interface RecordNoteTable {
   journal_entry_id: string | null;
   receipt_id: string | null;
   bank_transaction_id: string | null;
+  document_id: string | null;
+  archived_invoice_id: string | null;
   body: string | null;
   version: number;
   updated_at: Generated<Date>;

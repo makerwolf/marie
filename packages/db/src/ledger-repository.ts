@@ -158,6 +158,16 @@ function toMaker(row: { created_by_actor_type: string | null; created_by_actor_i
 }
 
 /**
+ * A note matching `body` on an invoice or archived invoice that the `journal_entry` row carries: on its lines, as its source, by a payment or in the
+ * invoice archive.
+ */
+const invoiceNoteOfEntry = (body: RawBuilder<boolean>) => sql<boolean>`EXISTS (SELECT 1 FROM record_note n WHERE n.organization_id = journal_entry.organization_id AND ${body} AND (
+  (journal_entry.source_type = 'document' AND n.document_id = journal_entry.source_id)
+  OR n.document_id IN (SELECT l.document_id FROM journal_line l WHERE l.organization_id = journal_entry.organization_id AND l.entry_id = journal_entry.id)
+  OR n.document_id IN (SELECT p.document_id FROM document_payment p WHERE p.organization_id = journal_entry.organization_id AND p.journal_entry_id = journal_entry.id)
+  OR n.archived_invoice_id IN (SELECT a.archived_invoice_id FROM archived_invoice_entry a WHERE a.organization_id = journal_entry.organization_id AND a.journal_entry_id = journal_entry.id)))`;
+
+/**
  * Accounts and journal entries inside one transaction. The tenant comes from
  * the transaction's `app.organization_id`; `organizationId` is only what the
  * rows are stamped with (row-level security rejects any other value).
@@ -354,6 +364,12 @@ export class PgLedgerRepository implements LedgerRepository {
       .where('n.body', 'is not', null)
       .execute();
     return new Set(rows.map((row) => row.entry_id));
+  }
+
+  async entriesWithInvoiceNote(entryIds: readonly string[]): Promise<ReadonlySet<string>> {
+    if (entryIds.length === 0) return new Set();
+    const rows = await this.#db.selectFrom('journal_entry').select('id').where('id', 'in', [...entryIds]).where(invoiceNoteOfEntry(sql<boolean>`n.body IS NOT NULL`)).execute();
+    return new Set(rows.map((row) => row.id));
   }
 
   async discardDraft(id: string): Promise<{ id: string }> {
@@ -755,6 +771,7 @@ export class PgLedgerRepository implements LedgerRepository {
         hits.push(sql<boolean>`EXISTS (SELECT 1 FROM journal_line l JOIN record_note n ON n.organization_id = l.organization_id AND n.receipt_id = l.receipt_id
           WHERE l.organization_id = journal_entry.organization_id AND l.entry_id = journal_entry.id AND unaccent(n.body) ILIKE unaccent(${pattern}))`);
       }
+      if (filter.text?.invoiceNotes === true) hits.push(invoiceNoteOfEntry(sql<boolean>`unaccent(n.body) ILIKE unaccent(${pattern})`));
       if (word.amount !== undefined) {
         hits.push(sql<boolean>`EXISTS (SELECT 1 FROM journal_line l WHERE l.organization_id = journal_entry.organization_id AND l.entry_id = journal_entry.id AND l.amount > 0 GROUP BY l.currency HAVING sum(l.amount) = ${word.amount})`);
       }

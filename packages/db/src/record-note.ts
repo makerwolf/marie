@@ -1,9 +1,9 @@
-/** The notes of one kind of record (migration 0122, ADR-0075) inside one transaction; the tenant comes from the transaction. */
+/** The notes of one kind of record (migrations 0122 and 0123, ADR-0075) inside one transaction; the tenant comes from the transaction. */
 import { noteChanged, type RecordNotes, type RecordNoteState } from '@marie/core';
 import { sql, type Kysely } from 'kysely';
 import type { Database } from './schema.js';
 
-type Target = 'journal_entry_id' | 'receipt_id' | 'bank_transaction_id';
+type Target = 'journal_entry_id' | 'receipt_id' | 'bank_transaction_id' | 'document_id' | 'archived_invoice_id';
 
 interface Row {
   readonly target: string;

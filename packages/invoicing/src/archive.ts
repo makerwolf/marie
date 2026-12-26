@@ -2,7 +2,7 @@
  * The invoice archive (ADR-0067): invoices of the old system that are no documents of MARIE, to be looked up. Written once by the import, never
  * changed; no status, no payments of its own. Where one came from is an external reference of the import.
  */
-import { storeKey } from '@marie/core';
+import { storeKey, type RecordNotes } from '@marie/core';
 
 /** The source kind of the external reference of an archived invoice. */
 export const ARCHIVED_INVOICE_SOURCE_KIND = 'archived_invoice';
@@ -70,6 +70,8 @@ export interface ArchivedInvoiceQuery {
 }
 
 export interface ArchivedInvoiceRepository {
+  /** The notes of archived invoices (ADR-0075). */
+  readonly notes: RecordNotes;
   /** `fileShared`: the bytes belong to another file already (the hash is unique), so the row has none. */
   create(input: NewArchivedInvoice): Promise<{ id: string; fileStored: boolean; fileShared: boolean }>;
   get(id: string): Promise<ArchivedInvoice | undefined>;

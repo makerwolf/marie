@@ -1,6 +1,6 @@
 /**
- * The note on a journal entry, a receipt or a bank transaction (ADR-0075): one optional text of the person beside the thing. The text rule, the shapes of the
- * three `set_note` commands and of the reads, and the store every area offers (PostgreSQL: packages/db/src/record-note.ts; in memory: below).
+ * The note on a journal entry, a receipt, a bank transaction, an invoice or an archived invoice (ADR-0075): one optional text of the person beside the thing. The text rule, the shapes of the
+ * `set_note` commands and of the reads, and the store every area offers (PostgreSQL: packages/db/src/record-note.ts; in memory: below).
  */
 import { z } from 'zod';
 import { DomainError } from './errors.js';
@@ -18,7 +18,7 @@ export interface RecordNoteState {
 
 export const NO_RECORD_NOTE: RecordNoteState = { note: null, noteVersion: 0 };
 
-/** What the `get` and `list` of the three kinds carry. */
+/** What the `get` and `list` of these kinds carry. */
 export const recordNoteFields = {
   note: z
     .object({ text: z.string(), updatedAt: z.string() })

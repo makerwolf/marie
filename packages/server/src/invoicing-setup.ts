@@ -125,6 +125,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     return hit === undefined ? null : { at: hit.occurredAt, kind: hit.actorType === 'agent' ? 'agent' : hit.kind };
   };
   const stores = createInMemoryInvoicing({ entryState, constraints: austria.invoiceRules.numbering(), leftMarie, archivedIsDocument: (archivedInvoiceId) => isImportedDocument(imports)(archivedInvoiceId) });
+  ledger.useInvoiceNotes(stores.invoiceNoteTexts);
   ledger.addReversalGuard(async (entry) => {
     const blocked = await stores.paymentReversalBlocker(entry.id);
     if (blocked !== undefined) throw new LedgerError(blocked.code, blocked.message);
