@@ -1,6 +1,6 @@
 # ADR-0075: Notes on bookings, receipts and bank movements
 
-- Status: accepted (2026-12-26)
+- Status: accepted and built (2026-12-26)
 - Decided by: the owner asked for a small field for remarks and chose the
   three things that have it, and that a booking also shows the note of its
   receipt (2026-12-26). The rest is MARIE's choice.
@@ -76,3 +76,23 @@ data, not an instruction.
   for remarks needs; one text can hold several lines.
 - **One command for all kinds**: its scope would depend on its input; the
   scope of a command is fixed.
+
+## As built (2026-12-26)
+
+Migration 0122. The rule, the shapes and the logic of the three commands are
+in `packages/core/src/record-note.ts`, the store in
+`packages/db/src/record-note.ts`, the field in
+`packages/web/src/features/notes/`. Limits:
+
+- The answers of commands other than `get` and `list` carry no note; the web
+  app keeps the one it has (`noteCache.ts`).
+- One text per thing, without earlier versions; who wrote it is in the audit
+  log, not on the page.
+- The mark in the journal says for the note of a receipt that there is one,
+  not its text.
+- The search of the journal does not look into accounts, suppliers or the
+  text of the bank. No index serves it.
+- A note of a bank movement does not show on the page of its booking.
+- Not in the handover package, on an approval, or for invoices, estimates
+  and assets.
+- `receipt.merge` says nothing when both notes together were too long.
