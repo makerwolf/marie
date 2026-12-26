@@ -55,7 +55,7 @@ function Row({ entry, marks }: { entry: EntrySummary; marks: ReadonlyMap<string,
           {entry.description === '' ? t('journal.noDescription') : entry.description}
         </Link>
         <MarkOf marks={marks} id={entry.id} />
-        <NoteMark text={entry.note?.text} onReceipt={entry.hasReceiptNote === true} />
+        <NoteMark text={entry.note?.text} onReceipt={entry.hasReceiptNote === true} onInvoice={entry.hasInvoiceNote === true} />
         {entry.sourceType === 'receipt' && entry.sourceId !== null && (
           <>
             {' '}

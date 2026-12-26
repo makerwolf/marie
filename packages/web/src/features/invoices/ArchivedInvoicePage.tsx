@@ -1,12 +1,14 @@
 import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { fetchFileBytes } from '../../api/files';
-import { useCommandQuery, useSession } from '../../api/hooks';
+import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { downloadBlob } from '../../lib/hooks';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { NoteJump } from '../notes/NoteJump';
+import { RecordNote } from '../notes/RecordNote';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { archiveAmount, archiveTypeWord } from './archiveModel';
 import { TitleEditor } from './TitleEditor';
@@ -32,6 +34,8 @@ export function ArchivedInvoicePage({ archivedId }: { archivedId: string }) {
   const [downloading, setDownloading] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
   const pdfRegionId = useId();
+  const noteId = useId();
+  const canWrite = useCan('invoices:write');
 
   if (query.isError || query.data === undefined) {
     return (
@@ -70,6 +74,7 @@ export function ArchivedInvoicePage({ archivedId }: { archivedId: string }) {
     <>
       <PageHeader
         title={invoice.number ?? t('archive.page.titleNoNumber')}
+        mark={<NoteJump text={invoice.note?.text} target={noteId} />}
         below={<TitleEditor id={invoice.id} kind="archived_invoice" title={invoice.title} />}
         lead={
           <>
@@ -249,6 +254,9 @@ export function ArchivedInvoicePage({ archivedId }: { archivedId: string }) {
             </div>
           )}
         </div>
+      </div>
+      <div id={noteId} hidden={!canWrite && invoice.note === null} style={{ marginTop: 'var(--space-5)' }}>
+        <RecordNote kind="archived_invoice" id={invoice.id} note={invoice.note ?? null} noteVersion={invoice.noteVersion ?? 0} />
       </div>
     </>
   );

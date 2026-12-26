@@ -4,7 +4,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query';
 
-export type NoteKind = 'journal_entry' | 'receipt' | 'bank_transaction';
+export type NoteKind = 'journal_entry' | 'receipt' | 'bank_transaction' | 'invoice' | 'archived_invoice';
 
 export interface NoteFields {
   readonly note: { text: string; updatedAt: string } | null;
@@ -34,21 +34,34 @@ export function keepTransactionNote<T extends object>(client: QueryClient, id: s
   if (cached === undefined) void client.invalidateQueries({ queryKey, exact: true });
 }
 
-const GET = { journal_entry: 'journal.get', receipt: 'receipt.get', bank_transaction: 'bank_transaction.get' } as const;
+const GET = { journal_entry: 'journal.get', receipt: 'receipt.get', bank_transaction: 'bank_transaction.get', invoice: 'invoice.get', archived_invoice: 'archived_invoice.get' } as const;
+/** Where the `get` of a kind wraps its record. */
+const WRAPPED: Partial<Record<NoteKind, string>> = { bank_transaction: 'transaction', invoice: 'document', archived_invoice: 'invoice' };
+const LISTS: Record<NoteKind, readonly string[]> = {
+  journal_entry: ['journal.list'],
+  receipt: ['receipt.list', 'journal.list'],
+  bank_transaction: ['bank_transaction.list'],
+  invoice: ['invoice.list', 'journal.list'],
+  archived_invoice: ['archived_invoice.list', 'journal.list'],
+};
 
-/** Puts a note that the server answered into the cached record, in place. A read that is still under way would bring the older note: it is dropped. */
+/** Puts a note that the server answered into the cached record, in place. A read that is still under way would bring the older note: it is dropped and asked again. */
 export async function writeNote(client: QueryClient, kind: NoteKind, id: string, { note, noteVersion }: NoteFields): Promise<void> {
   const queryKey = getKey(GET[kind], id);
+  const reading = client.isFetching({ queryKey, exact: true }) > 0;
   await client.cancelQueries({ queryKey, exact: true });
-  client.setQueryData<object>(queryKey, (old) => {
+  client.setQueryData<Record<string, unknown>>(queryKey, (old) => {
     if (old === undefined) return old;
-    if (kind === 'bank_transaction' && 'transaction' in old && typeof old.transaction === 'object') return { ...old, transaction: { ...old.transaction, note, noteVersion } };
-    return { ...old, note, noteVersion };
+    const key = WRAPPED[kind];
+    if (key === undefined) return { ...old, note, noteVersion };
+    const record = old[key];
+    return typeof record === 'object' && record !== null ? { ...old, [key]: { ...record, note, noteVersion } } : old;
   });
+  // What else the dropped read would have brought (the deductions of a draft invoice) is still wanted.
+  if (reading) void client.invalidateQueries({ queryKey, exact: true });
 }
 
-/** The lists show a mark with the note; the journal also marks the entry of a receipt with one. */
+/** The lists show a mark with the note; the journal also marks the entry of a receipt or invoice with one. */
 export async function refreshNoteLists(client: QueryClient, kind: NoteKind): Promise<void> {
-  const lists = kind === 'journal_entry' ? ['journal.list'] : kind === 'receipt' ? ['receipt.list', 'journal.list'] : ['bank_transaction.list'];
-  await Promise.all(lists.map((command) => client.invalidateQueries({ queryKey: ['command', command] })));
+  await Promise.all(LISTS[kind].map((command) => client.invalidateQueries({ queryKey: ['command', command] })));
 }

@@ -7,7 +7,7 @@ import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { NoteJump } from '../notes/NoteJump';
-import { ReceiptNotes, useReceiptNotes } from '../notes/ReceiptNotes';
+import { CarriedNotes, useCarriedNotes } from '../notes/CarriedNotes';
 import { RecordNote } from '../notes/RecordNote';
 import { EntryLines, invoicesOf, receiptsOf, sourceKeyOf } from './EntryLines';
 import { EntryPaymentFacts } from './EntryPayment';
@@ -51,11 +51,10 @@ export function JournalDetail({ entryId }: { entryId: string }) {
   const button = useRef<HTMLButtonElement>(null);
   const reversedBy = useRef<HTMLAnchorElement>(null);
   const notesId = useId();
-  const carriedReceipts = entry.data === undefined ? [] : receiptsOf(entry.data);
-  const receiptNotes = useReceiptNotes(carriedReceipts);
   // The payment of an invoice of a closed year carries no invoice id on its lines; only the server knows the archived invoice (ADR-0067).
   const documents = useEntryDocuments(entryId).data;
   const archived = documents?.archivedInvoices ?? [];
+  const carried = useCarriedNotes(entry.data === undefined ? [] : receiptsOf(entry.data), entry.data === undefined ? [] : invoicesOf(entry.data), archived.map((invoice) => invoice.id));
   const linked = (documents?.bankTransactions?.length ?? 0) > 0;
   // Only a posted entry that is no reversal and has not been reversed offers the action.
   const canReverse = canPost && entry.data !== undefined && entry.data.status === 'posted' && entry.data.reversesEntryId === null && entry.data.reversedByEntryId === null;
@@ -91,7 +90,7 @@ export function JournalDetail({ entryId }: { entryId: string }) {
   const title = data.sequenceNo === null ? t('journal.detail.draft') : t('journal.detail.numbered', { number: data.sequenceNo });
   return (
     <>
-      <PageHeader title={title} lead={data.description === '' ? t('journal.noDescription') : data.description} mark={<NoteJump text={data.note?.text ?? receiptNotes[0]?.text} target={notesId} />} actions={
+      <PageHeader title={title} lead={data.description === '' ? t('journal.noDescription') : data.description} mark={<NoteJump text={data.note?.text ?? carried[0]?.text} target={notesId} />} actions={
           <>
             {canReverse && (
               <button ref={button} type="button" className="btn btn-sm" onClick={() => setReversing(true)} data-testid="reverse-open">
@@ -184,7 +183,7 @@ export function JournalDetail({ entryId }: { entryId: string }) {
       <div className={styles['below']}>
         <div id={notesId} className={styles['notes']}>
           <RecordNote kind="journal_entry" id={entryId} note={data.note ?? null} noteVersion={data.noteVersion ?? 0} />
-          <ReceiptNotes notes={receiptNotes} several={carriedReceipts.length > 1} />
+          <CarriedNotes notes={carried} />
         </div>
         <InquiryPanel subject={{ kind: 'journal_entry', id: entryId }} />
       </div>

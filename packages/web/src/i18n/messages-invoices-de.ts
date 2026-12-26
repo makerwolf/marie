@@ -197,7 +197,7 @@ export const invoicesDe = {
   'invoices.tab.archive': 'Archiv',
   'invoices.filter.dateLabel': 'Rechnungsdatum',
   'invoices.search': 'Suchen',
-  'invoices.search.placeholder': 'Nummer, Kunde, Titel oder Betrag',
+  'invoices.search.placeholder': 'Nummer, Kunde, Titel, Betrag, Notiz',
   'invoices.col.number': 'Nummer',
   'invoices.col.customer': 'Kunde',
   'invoices.col.date': 'Datum',

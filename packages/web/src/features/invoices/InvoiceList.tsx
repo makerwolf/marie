@@ -6,6 +6,7 @@ import { useCan, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { NoteMark } from '../notes/NoteMark';
 import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
 import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ExtraFilter, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
 import { without } from '../filters/FilterFields';
@@ -201,6 +202,7 @@ export function InvoiceList({ tab, search, kind, filters, sort = invoiceSort.def
                           {row.number ?? t('invoices.draft')}
                         </Link>
                         <MarkOf marks={marks} id={row.id} />
+                        <NoteMark text={row.note?.text} />
                         {(row.kind === 'advance' || row.kind === 'final') && (
                           <span className={styles['kindMarker']} data-testid="kind-marker" data-kind={row.kind}>
                             {t(`invoice.kind.${row.kind}`)}

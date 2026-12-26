@@ -10,6 +10,7 @@ import { invoiceSort, type ArchiveSort, type ArchiveSortKey } from './invoiceSor
 import { FilterCurrencyNote, FilteredEmpty, type ListFilterSearch } from '../filters';
 import { archiveAmount, archiveTypeWord } from './archiveModel';
 import { onRowKeys } from './rowKeys';
+import { NoteMark } from '../notes/NoteMark';
 import { RowTitle } from './RowTitle';
 import styles from './Invoices.module.css';
 
@@ -101,6 +102,7 @@ export function ArchiveList({ search, params, sort, onSort, filtered, amountFilt
                     <Link to="/invoices/archive/$archivedId" params={{ archivedId: row.id }} data-invoice-link>
                       {row.number ?? t('archive.noNumber')}
                     </Link>
+                    <NoteMark text={row.note?.text} />
                     {type !== null && (
                       <span className={styles['kindMarker']} data-testid="archive-type">
                         {type}

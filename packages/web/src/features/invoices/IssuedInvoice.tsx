@@ -25,7 +25,9 @@ import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { DiscountTotalsRows } from './DocumentDiscount';
 import { InvoiceProtocol } from './InvoiceProtocol';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
-import { type Doc } from './model';
+import { NoteJump } from '../notes/NoteJump';
+import { RecordNote } from '../notes/RecordNote';
+import { type Doc, type NotedDoc } from './model';
 import { useLayoutChoices } from '../layouts/LayoutChoice';
 import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
@@ -325,7 +327,7 @@ function importedBodyKey(doc: Doc): 'invoice.imported.body' | 'invoice.imported.
   return doc.pdfFileId === null ? 'invoice.imported.bodyNoPdf' : 'invoice.imported.body';
 }
 
-export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
+export function IssuedInvoice({ doc, detail }: { doc: NotedDoc; detail: Detail }) {
   const i18n = useI18n();
   const { t, money, date, dateTime, percentBp } = i18n;
   const canPay = useCan('ledger:write');
@@ -341,6 +343,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   const [downloading, setDownloading] = useState(false);
   const [pdfShown, setPdfShown] = useIssuedPdfShown();
   const pdfRegionId = useId();
+  const noteId = useId();
   const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
   const layouts = useLayoutChoices();
   // The copy keeps the layout of its source while that layout still exists (ADR-0050 slice 5); without an own layout nothing is sent. A source drawn
@@ -400,6 +403,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
     <>
       <PageHeader
         title={doc.number ?? t('invoice.view.title')}
+        mark={<NoteJump text={doc.note?.text} target={noteId} />}
         below={<TitleEditor id={doc.id} kind="invoice" title={doc.title} {...(!imported && { printedTitle: doc.printedTitle })} />}
         lead={
           <>
@@ -752,6 +756,10 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
         </div>
       </div>
       <div className="stack-lg" style={{ marginTop: 'var(--space-5)' }}>
+        {/* An empty block takes no room in the stack. */}
+        <div id={noteId} hidden={!canWrite && doc.note === null}>
+          <RecordNote kind="invoice" id={doc.id} note={doc.note ?? null} noteVersion={doc.noteVersion ?? 0} />
+        </div>
         <InquiryPanel subject={{ kind: 'invoice', id: doc.id }} />
         {!imported && <RevisionHistory detail={detail} />}
         <InvoiceProtocol invoiceId={doc.id} />
