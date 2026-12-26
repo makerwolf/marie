@@ -106,7 +106,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
   it('searches banks and lists them with the flags', async () => {
     const env = setup();
     const result = await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
-    expect(result).toEqual({ banks: [{ id: 'bank-1', name: 'Banque Exemple', country: 'FR', redirect: true, beta: true }], failure: null });
+    expect(result).toEqual({ banks: [{ provider: 'yaxi', id: 'bank-1', name: 'Banque Exemple', country: 'FR', redirect: true, beta: true }], failure: null });
     expect(env.calls).toEqual(['search:Beispiel']);
   });
 
@@ -150,7 +150,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
 
     const started = await run(env, 'bank_connection.start', startInput(bankAccount.id));
-    expect(started).toEqual({ status: 'redirect', renewed: false, redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, failure: null });
+    expect(started).toEqual({ status: 'redirect', renewed: false, personReturns: true, redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, failure: null });
     expect(env.calls.at(-1)).toBe(`start:bank-1:https://marie.example/bank/connection/return?account=${bankAccount.id}`);
 
     const done = await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id }, user, at('10:05:00'));
@@ -220,7 +220,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     ] as const) {
       expect(await refused(env, name, input), name).toMatchObject({ reason: 'domain_error', code: 'bank_fetch_off' });
     }
-    expect(await run(env, 'bank_connection.list', {})).toEqual({ available: false, accounts: [{ bankAccountId: bankAccount.id, connection: null }] });
+    expect(await run(env, 'bank_connection.list', {})).toEqual({ available: false, providers: [], accounts: [{ bankAccountId: bankAccount.id, connection: null }] });
     expect(await refused(env, 'bank_connection.end', { bankAccountId: bankAccount.id, lastDay: '2026-12-31' })).toMatchObject({ code: 'unknown_bank_connection' });
   });
 
@@ -331,7 +331,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     await run(env, 'bank_connection.start', startInput(bankAccount.id));
     await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id });
     const list = await run(env, 'bank_connection.list', {});
-    expect(list).toEqual({ available: true, accounts: [{ bankAccountId: bankAccount.id, connection: expect.objectContaining({ status: 'active', lastDay: null }) }] });
+    expect(list).toEqual({ available: true, providers: ['yaxi'], accounts: [{ bankAccountId: bankAccount.id, connection: expect.objectContaining({ status: 'active', lastDay: null }) }] });
   });
 
   it('never shows connection data, the flow handle, the bank-named account or the redirect address outside the redirect result and never in the audit log', async () => {
@@ -375,7 +375,7 @@ describe('renewing a connection (ADR-0032, slice 4)', () => {
     const later = new Date('2027-01-10T08:00:00Z');
     const laterContext = (minutes: number): CommandContext => ({ actor: user, channel: 'api', organizationId: ORG, now: new Date(later.getTime() + minutes * 60_000) });
     const started = (await env.executor.execute('bank_connection.renew', { bankAccountId: bankAccount.id }, laterContext(0))) as { output: unknown };
-    expect(started.output).toEqual({ status: 'redirect', renewed: false, redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, failure: null });
+    expect(started.output).toEqual({ status: 'redirect', renewed: false, personReturns: true, redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, failure: null });
     // the same bank, the same return page
     expect(env.calls.at(-1)).toBe(`start:bank-1:https://marie.example/bank/connection/return?account=${bankAccount.id}`);
     // nothing changes before the bank confirms

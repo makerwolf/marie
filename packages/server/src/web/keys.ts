@@ -5,7 +5,7 @@
  * still plain text) and re-sealed after a key change by the operator command `pnpm secrets:reseal` (`reseal` in
  * admin-main.ts) over the owner role: the long-lived application role cannot read them in bulk (migration 0047).
  */
-import { PgAuthStore, PgSigningKeyStore, listBackupKeysSealed, resealBackupKey, listBankConnectionSecrets, listBankFetchKeySecrets, listExtractionTokenSecrets, resealExtractionToken, listMailSettingsSecrets, resealBankConnection, resealBankFetchKey, resealMailSettingsPassword } from '@marie/db';
+import { PgAuthStore, PgSigningKeyStore, listBackupKeysSealed, resealBackupKey, listBankConnectionSecrets, listBankFetchKeySecrets, listErsteConnectSecrets, resealErsteConnect, listExtractionTokenSecrets, resealExtractionToken, listMailSettingsSecrets, resealBankConnection, resealBankFetchKey, resealMailSettingsPassword } from '@marie/db';
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose';
 import type { createDatabase } from '@marie/db';
 import { SecretBox } from './secret-box.js';
@@ -23,6 +23,8 @@ export const signingKeyAad = (kid: string): string => `oauth_signing_key:${kid}`
 export const totpAad = (userId: string): string => `user_credential:totp:${userId}`;
 export const mailSettingsAad = (organizationId: string): string => `mail_settings:${organizationId}`;
 export const bankFetchKeyAad = (organizationId: string): string => `bank_fetch_key:${organizationId}`;
+/** The additional data of the sealed credentials of Erste Connect (ADR-0077). */
+export const ersteConnectAad = (organizationId: string): string => `bank_erste_connect:${organizationId}`;
 /** The additional data of a sealed provider token (ADR-0063): the value opens for its organization only. */
 export const extractionTokenAad = (organizationId: string): string => `extraction_token:${organizationId}`;
 export const backupKeyAad = (id: string): string => `backup_key:${id}`;
@@ -184,6 +186,22 @@ export async function resealBankFetchKeys(db: Db, box: SecretBox): Promise<{ rea
     const plain = box.open(row.secretSealed, aad);
     if (box.isCurrent(row.secretSealed)) continue;
     await resealBankFetchKey(db, row.organizationId, row.secretSealed, box.seal(plain, aad));
+    resealed += 1;
+  }
+  return { resealed };
+}
+
+/**
+ * Needs an owner connection. Verifies every stored `bank_erste_connect.secret_sealed` against the configured key(s) and re-seals any value sealed with
+ * an older key under the current key (ADR-0077). Throws `SecretBoxError` if a value does not open.
+ */
+export async function resealErsteConnects(db: Db, box: SecretBox): Promise<{ readonly resealed: number }> {
+  let resealed = 0;
+  for (const row of await listErsteConnectSecrets(db)) {
+    const aad = ersteConnectAad(row.organizationId);
+    const plain = box.open(row.secretSealed, aad);
+    if (box.isCurrent(row.secretSealed)) continue;
+    await resealErsteConnect(db, row.organizationId, row.secretSealed, box.seal(plain, aad));
     resealed += 1;
   }
   return { resealed };

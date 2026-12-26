@@ -9,6 +9,7 @@ import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
+import type { BankConnection } from '@marie/bank';
 import { austria } from '@marie/country-at';
 import { createOrganization } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
@@ -223,6 +224,57 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
   afterAll(async () => {
     await app?.stop();
     await t?.drop();
+  });
+
+  describe('the address of the person for the bank (ADR-0077, section 5)', () => {
+    it('gives the provider the IPv4 address of the request, and nothing for another one', async () => {
+      const seen: Array<string | undefined> = [];
+      const connection: BankConnection = {
+        searchBanks: async () => [],
+        startConnection: async (input) => {
+          seen.push(input.personAddress);
+          return { kind: 'failed', reason: 'canceled', message: null };
+        },
+        continueConnection: async () => ({ kind: 'failed', reason: 'canceled', message: null }),
+        fetchTransactions: async () => Promise.reject(new Error('not used')),
+        fetchBalance: async () => Promise.reject(new Error('not used')),
+      };
+      const server = await startWebServer({
+        secrets: KEY,
+        db: t.db,
+        fileStore: files,
+        port: 0,
+        trustedProxies: 1,
+        clock: () => now,
+        auth: { passwordParameters: FAST },
+        log: (line) => lines.push(line),
+        bankFetch: {
+          connectionFor: () => connection,
+          environment: 'integration',
+          ersteConnect: { check: async () => ({ kind: 'ok', wallet: { walletId: 'w', walletSecret: 's' }, certificateUntil: '2027-12-01' }), connectionFor: () => connection },
+        },
+      });
+      try {
+        const account = await addAccount({ email: 'bank-owner@example.test' });
+        const client = newClient(server);
+        expect((await signIn(client, account)).status).toBe(200);
+        const command = async (name: string, input: unknown, address?: string) => {
+          const reply = await client.send('POST', `/api/commands/${name}`, input, address === undefined ? {} : { 'x-forwarded-for': address });
+          expect(reply.status, `${name} ${reply.body.toString('utf8')}`).toBe(200);
+          return reply.json();
+        };
+        await t.admin.query(`INSERT INTO account (organization_id, key, name, kind, system_role) VALUES ($1, 'bank', 'Bank', 'asset', 'bank')`, [account.organizationId]);
+        await command('bank_erste_connect.set', { environment: 'sandbox', clientId: 'c', clientSecret: 's', apiKey: 'k', certificate: '-----BEGIN CERTIFICATE-----', privateKey: '-----BEGIN PRIVATE KEY-----' });
+        const bankAccountId = (await command('bank_account.create', { name: 'Girokonto', iban: 'AT611904300234573201', startDate: '2026-01-01' })).bankAccount.id as string;
+        const start = { bankAccountId, provider: 'erste_connect', bankId: 'EBOE', fetchedFrom: '2026-04-20' };
+        await command('bank_connection.start', start);
+        await command('bank_connection.start', start, '2001:db8::1');
+        expect(seen).toEqual([client.address, undefined]);
+        expect(lines.join('\n')).not.toContain(client.address);
+      } finally {
+        await server.stop();
+      }
+    });
   });
 
   describe('response headers and request rules', () => {

@@ -1,4 +1,4 @@
-import { registerBankAutoBookCommands, registerBankTransferCommands, registerBankSettingsCommands, registerBankConnectionCommands, registerBankFetchCommands, registerBankFetchKeyCommands, registerBankImportCommands, registerBankMatchingCommands, registerBankReceiptSuggestCommands, registerBankEntrySuggestCommands, registerBankStrongProposalCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankConnectionCommandOptions } from '@marie/bank';
+import { registerBankAutoBookCommands, registerBankTransferCommands, registerBankSettingsCommands, registerBankConnectionCommands, registerBankFetchCommands, registerBankFetchKeyCommands, registerErsteConnectCommands, registerBankImportCommands, registerBankMatchingCommands, registerBankReceiptSuggestCommands, registerBankEntrySuggestCommands, registerBankStrongProposalCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankConnectionCommandOptions } from '@marie/bank';
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria, vehicleCostBand } from '@marie/country-at';
 import { drawInvoice, readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
@@ -101,6 +101,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBankConnectionCommands(registry, options.bankConnection);
   registerBankFetchCommands(registry, countries, options.bankConnection);
   registerBankFetchKeyCommands(registry, options.bankConnection);
+  registerErsteConnectCommands(registry, options.bankConnection);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);

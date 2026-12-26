@@ -17,6 +17,7 @@ import { MAX_LAYOUT_FILE_BYTES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, readLogo
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import { pipeline } from 'node:stream/promises';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
 import { decideAgentDraft, withAgentDrafts } from '../agent-drafts.js';
@@ -602,7 +603,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const input = await readJson(req, commandBodyLimit);
     let result;
     try {
-      result = await executor.execute(name, input, commandContext(signed));
+      // The address of the person's request goes to the bank with a fetch or a new connection (ADR-0077, section 5); IPv4 only, never stored or logged.
+      result = await executor.execute(name, input, { ...commandContext(signed), ...(isIP(info.address) === 4 && { personAddress: info.address }) });
     } catch (error) {
       return internalError(res, name, error);
     }

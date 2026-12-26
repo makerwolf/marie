@@ -57,7 +57,7 @@ describe('roles to scopes', () => {
 
   it('keeps every writing command of the advisor who books out of the namespaces of invoicing, estimates, documents, the organization, the bank connection, the import and members', () => {
     const books = scopes.get('advisor_books') as Set<string>;
-    const forbidden = ['invoice.draft', 'invoice.issue', 'estimate', 'document', 'organization_profile', 'organization_logo', 'mail_settings', 'bank_connection', 'bank_fetch_key', 'extraction_settings', 'import', 'import_draft', 'member', 'invoice_policy', 'number_sequence'];
+    const forbidden = ['invoice.draft', 'invoice.issue', 'estimate', 'document', 'organization_profile', 'organization_logo', 'mail_settings', 'bank_connection', 'bank_fetch_key', 'bank_erste_connect', 'extraction_settings', 'import', 'import_draft', 'member', 'invoice_policy', 'number_sequence'];
     const writing = registry.list().filter((command) => books.has(command.scope) && command.risk !== 'read');
     expect(writing.length).toBeGreaterThan(20);
     for (const command of writing) {

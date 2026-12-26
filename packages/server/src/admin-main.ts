@@ -89,6 +89,7 @@ try {
     console.log(`Mail passwords: ${report.mailResealed} re-sealed with the current key.`);
     console.log(`Bank connection data: ${report.bankConnectionsResealed} re-sealed with the current key.`);
     console.log(`Bank fetch keys: ${report.bankFetchKeysResealed} re-sealed with the current key.`);
+    console.log(`Erste Connect credentials: ${report.ersteConnectResealed} re-sealed with the current key.`);
     console.log(`Provider tokens: ${report.extractionTokensResealed} re-sealed with the current key.`);
     console.log(`Backup keys: ${report.backupKeysResealed} re-sealed with the current key.`);
     console.log(`Signing keys: ${report.signingKeysResealed} re-sealed with the current key.`);
