@@ -129,7 +129,7 @@ test('an ordinary invoice deducts 300,00 of the advance invoice: the plan, the i
   await expect(plan.getByTestId('amount-due')).toContainText(/420,00\s€/u);
   await expect(page.getByTestId('validation-panel').locator('[data-severity="error"]')).toHaveCount(0);
   // Taller than the form: a page that scrolls puts a field half under the sticky header (target-size).
-  await page.setViewportSize({ width: 1280, height: 2300 });
+  await page.setViewportSize({ width: 1280, height: 2800 });
   await captureScreen(page, '125-part-deduction-editor');
   await page.setViewportSize({ width: 1280, height: 800 });
 
