@@ -114,7 +114,7 @@ Findok text (EStR 2000, Dok.-Nr. 19973) before a release.**
   holds tax type and period per booking, BMF "Allgemeines
   Kontoinformationen") becomes the next slice: it splits payments exactly
   and finds set-offs that never reach the bank. Not built.
-- Known limits (also in the backlog of `CLAUDE.md`):
+- Known limits (also in `docs/BACKLOG.md`):
   - The transition correction of a change of method (Rz 760 to 762).
   - Whether a UVA liability paid in January is a regularly recurring
     expense of the earlier year (§ 19 Abs 2 EStG); MARIE takes the
