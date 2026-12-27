@@ -66,6 +66,9 @@ Not clear is:
   movement that would fit, or has a movement of the opposite amount that is
   ignored or linked to an entry that does not touch this account: that money
   may be booked already;
+- kind `account` where, within 30 days, the other side lies before the start
+  date of its own or of this account: an opening balance may hold the money
+  already (found in the review before 2026.12.0-alpha.8);
 - a currency other than that of the books.
 
 ### 4. Booking

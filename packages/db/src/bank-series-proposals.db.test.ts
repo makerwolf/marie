@@ -151,7 +151,7 @@ describe.skipIf(!databaseTestsEnabled)('series proposals on PostgreSQL', () => {
 
   it('rolls back an item whose booking is refused, leaves the receipt in review, and books the next one', async () => {
     const BAD_IBAN = 'AT483200000012345864';
-    const GOOD_IBAN = 'AT021420020010147558';
+    const GOOD_IBAN = 'NL91ABNA0417164300';
     const bad = await makeSeries('Kaputt', BAD_IBAN, 'AT:vat.nonsense');
     const good = await makeSeries('Büro', GOOD_IBAN);
     const [badTx, goodTx] = await importRows([

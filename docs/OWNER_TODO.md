@@ -1,7 +1,9 @@
 # Waiting for the owner
 
 What the owner of the project has to try, read or decide. Moved out of
-`CLAUDE.md` on 2026-12-26.
+`CLAUDE.md` on 2026-12-26. This file is public: it names no supplier, customer,
+date, amount or number of a real document, and nothing about the owner's
+finances. Which document is meant, the owner knows or is told in the chat.
 
 Before trying anything, update once; this holds for every item, which names
 only what it needs beyond it:
@@ -21,9 +23,8 @@ only what it needs beyond it:
   kommt zurück", same category and tax code as the expense, or let the agent do it. Say whether the
   choice is found and the sentences are clear. Q-85 and the addition to Q-37 go to the tax advisor.
 
-- CSV of George (2026-12-26): On "Bank" upload the CSV of one account: the columns should stand rightly
-  without a change ("Partner IBAN" as "IBAN der Gegenpartei"). Then try the same file on another account: it should
-  be refused.
+- CSV of George (2026-12-26): On "Bank" upload the CSV of one account: the columns should stand rightly without a change
+  ("Partner IBAN" as "IBAN der Gegenpartei"). Then try the same file on another account: it should be refused.
 
 - Erste Connect (ADR-0077, 2026-12-26): the sandbox works (its credentials lie in `private/erste-connect-sandbox/`). Whether
   an account other than the business account is delivered shows the first test in production (P5). Next in the portal: the check for the production environment (a description of the purpose, approved by
@@ -44,7 +45,7 @@ only what it needs beyond it:
   Say whether the place fits now, whether the note of a movement should show on the booking as well, and whether an
   invoice should show the note of the estimate it was made from.
 
-- Totals of a receipt (2026-12-26): Open the receipt whose VAT you do not deduct: three rows should stand under the
+- Totals of a receipt (2026-12-26): Open a receipt whose VAT you do not deduct: three rows should stand under the
   lines ("Vorsteuer, die Sie abziehen 0,00"), without a warning. Change the amount of a line on another receipt and try
   both buttons, then leave without saving. Q-84 goes to the tax advisor.
 
@@ -106,8 +107,8 @@ only what it needs beyond it:
   and say what is missing.
 
 - Scanning with the iPhone (ADR-0072, slice 3; it worked on 2026-12-27): the places not used yet of toolbar, "Ablage", panel and
-  a shortcut of your own; several pages; one photo; from the window of the development, which must arrive there, and from the
-  panel over that window, which must arrive in the standard installation. Say
+  a shortcut of your own; several pages; one photo; from the window of the development, which must arrive there (from the panel
+  over that window it went to the standard installation, as it must). Say
   whether the notice after a scan should offer "Ablehnen".
 
 - Publishing the app for macOS (ADR-0072, slice 2, 2026-12-27; the steps are in `macos/README.md`, "Publishing"): the
@@ -146,7 +147,7 @@ only what it needs beyond it:
   compare the remaining values with the last E 1a. Read the sentences. Say which of the lists that are kept only
   (docs/spikes/0035) should be imported next.
 
-- Tax code of an e-invoice (2026-12-23): Open the sevdesk invoice in review: "Reverse Charge – Auslandsleistung" should
+- Tax code of an e-invoice (2026-12-23): Open an e-invoice of a supplier abroad in review: "Reverse Charge – Auslandsleistung" should
   stand in the tax code with "Bitte prüfen"; read the sentence behind the "i". Connect the MARIE connector of the Claude
   app again and say whether `receipt.get` then answers.
 
@@ -196,10 +197,10 @@ only what it needs beyond it:
 - Bold name of a line (2026-12-22): Open the preview of an invoice draft: the name should be bold. If not, look at the
   switch "Bezeichnung einer Position fett drucken" of its layout.
 
-- Payment difference and private part (2026-12-22): The receipt with 2 cents more debited: discard its booking draft,
-  open it; the card "Zahlung" should name the movement with "0,02 € mehr abgebucht"; "Differenz übernehmen", choose the
-  category, save and book. The fuel receipt with the bottle of water: "Privaten Teil abspalten" with the gross amount of
-  the water, then book and look at the preview. Read the sentences; say whether 10 cents and 3 days fit.
+- Payment difference and private part (2026-12-22): Take a receipt whose debit is a few cents higher: discard its booking draft,
+  open it; the card "Zahlung" should name the movement with "… € mehr abgebucht"; "Differenz übernehmen", choose the
+  category, save and book. A receipt with a private item on it: "Privaten Teil abspalten" with the gross amount of
+  that item, then book and look at the preview. Read the sentences; say whether 10 cents and 3 days fit.
 
 - No duplicate ids in the information block (2026-12-21): Open the estimate draft and its preview: "UID" and "Steuernr."
   should stand only in the footer, "UID Kunde" still in the block.
@@ -208,9 +209,8 @@ only what it needs beyond it:
   buchen": the movement whose text names the date of the receipt should stand first. Say whether a movement you expected lost its
   number hit.
 
-- A rounding cent (2026-12-21): Open a till receipt whose net and tax add up to one cent more than the gross and use "Noch einmal lesen
-  lassen" (or set the line by hand): net and tax of the line should add up to the gross. Read the
-  sentence of the mark.
+- A rounding cent (2026-12-21): Open a till receipt whose printed net and tax add up to one cent more than the gross and
+  use "Noch einmal lesen lassen": net and tax of the line should add up to the gross. Read the sentence of the mark.
 
 - Fewer clicks when booking (2026-12-20): On a receipt in review press "Buchen": with a clear payment the preview opens
   at once, "Buchen und weiter" leads to the next receipt. Try "Zahlung ändern" and closing the preview (the draft is
@@ -229,13 +229,13 @@ only what it needs beyond it:
   date, in "Beleg buchen": the debit of that period should stand first with "Im Leistungszeitraum des Belegs" (or "…
   Tage Abstand zum Leistungszeitraum").
 
-- Payment reference of an Amazon invoice (2026-12-20): Open a marketplace invoice with such a reference and use "Noch
-  einmal lesen lassen": the reference should read with a capital I, without "Bitte prüfen".
+- Payment reference with letters that look like digits (2026-12-20): Open a marketplace invoice with such a reference and
+  use "Noch einmal lesen lassen": it should read as printed, without "Bitte prüfen".
 
 - Lists that load by themselves (2026-12-20): Scroll down "Belege", "Rechnungen", "Bank" and "Journal" where they hold
   more than one page, on the phone too, open a row far down and go back. Say where the loading is in the way.
 
-- One PDF with several invoices (ADR-0066, 2026-12-20): Upload the marketplace PDF with two invoices: the receipt should
+- One PDF with several invoices (ADR-0066, 2026-12-20): Upload a PDF that holds two invoices: the receipt should
   wait in the inbox with "Diese Datei enthält vermutlich 2 Rechnungen"; split as proposed and look at both receipts
   (pages shown, supplier, amount), then open "Beleg teilen" by hand on another PDF of several pages. Read the sentences.
   Say whether a file should be split without a click when the rules are sure, whether the receipts of one file should
@@ -303,8 +303,8 @@ only what it needs beyond it:
   push `main`; the address is https://makerwolf.github.io/marie/. Say whether a domain of its own is wanted, and whether
   issue templates or another way to send feedback without a GitHub account should follow.
 
-- An older parking receipt is booked on "Kfz-Kosten" with the deductible code: reverse it and book
-  it again if that was not meant, and look at other receipts whose category was changed after the reading.
+- Receipts whose category was changed after the reading (2026-12-19): look at those on "Kfz-Kosten" with the deductible
+  code; reverse and book again where that was not meant.
 
 - Differences to the sources (2026-12-18): Under "Einstellungen, Fahrzeuge" enter a car with its acquisition cost. A
   VAT return that is prepared and not yet submitted and has an amount in line 067: discard it and prepare it again. One
@@ -340,8 +340,8 @@ only what it needs beyond it:
 - Tax advisor access (ADR-0048): ask the tax advisor which program the office uses (assumed RZL) and whether it would
   read a test file.
 
-- Overpaid invoice (ADR-0047, 2026-12-10): If it is still open after the import, book the rest of its bank transaction
-  with "Ohne Beleg buchen" as income (the tip). Q-75 goes to the tax advisor.
+- Overpaid invoices (ADR-0047, 2026-12-10): If the rest of such a bank transaction is still open after the import, book it
+  with "Ohne Beleg buchen" as income. Q-75 goes to the tax advisor.
 
 - Receipt series (ADR-0043, ADR-0044): say whether the assumed points 3 and 4 of ADR-0044 "For the owner" hold.
 

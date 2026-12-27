@@ -185,7 +185,7 @@ describe('mapBookedBalance', () => {
     const other = { account: { iban: 'AT483200000012345864' }, balances: booked };
     // one entry for another IBAN, and several entries none of which is ours
     expect(mapBookedBalance({ balances: [other] }, account)).toEqual({ booked: null, currency: 'EUR' });
-    expect(mapBookedBalance({ balances: [other, { account: { iban: 'AT026000000001349870' }, balances: booked }] }, account)).toEqual({ booked: null, currency: 'EUR' });
+    expect(mapBookedBalance({ balances: [other, { account: { iban: 'NL91ABNA0417164300' }, balances: booked }] }, account)).toEqual({ booked: null, currency: 'EUR' });
     // several entries, one without an IBAN: unclear which account it is
     expect(mapBookedBalance({ balances: [{ balances: booked }, other] }, account)).toEqual({ booked: null, currency: 'EUR' });
     // the matching entry wins, and a single entry without any IBAN is still read

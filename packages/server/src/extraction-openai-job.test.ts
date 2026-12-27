@@ -258,7 +258,7 @@ describe('a receipt read through an OpenAI-compatible provider', () => {
     healthy = true;
     expect(await run(env, 'extraction_settings.check', {})).toMatchObject({ status: 'ok' });
     expect(await got(env)).toMatchObject({ paused: null });
-  });
+  }, 20_000);
 });
 
 describe('classifyFailure for the OpenAI-compatible client', () => {

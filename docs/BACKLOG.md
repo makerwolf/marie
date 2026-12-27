@@ -1036,7 +1036,7 @@ project is written down".
   the owner's running app: another bundle id (`io.github.makerwolf.marie.check`), a temporary folder. The probe of slice
   0 stays on the branch `spike/desktop-app`, not merged. Slice 2 (signing, updates) is built, limits in "As built (slice 2,
   2026-12-27)"; open there: the first notarized version, the download on the website and in the handbook. Slice 3 (scanning, Dock symbol,
-  "Open with") is built, limits in "As built (slice 3, 2026-12-27)"; open there: a scan from the panel over a window of another installation, "Ablehnen" in the notice. The sentences were not read by the owner.
+  "Open with") is built, limits in "As built (slice 3, 2026-12-27)"; open there: "Ablehnen" in the notice. The sentences were not read by the owner.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer
   column)", limits there): issued documents keep their footer.
@@ -1063,6 +1063,12 @@ project is written down".
   that the in-memory stores do not. Items, series and inquiries have no sort buttons.
   Seen in e2e screenshots with invented data; the
   handbook sentences were not read by the owner.
+
+- Review before 2026.12.0-alpha.8 (2026-12-27, two read-only passes over the changes since alpha.7; nothing held the release back). Fixed before
+  it: a transfer whose other side lies before a start date counted as clear and could be booked against an opening balance that holds it
+  (ADR-0076). Open, read from the code and not tried: Erste Connect sends the address of the request as `PSU-IP-Address` also when it is a private
+  one (LAN, Tailscale), which says nothing to the bank (`ipv4()` in `packages/bank-erste/src/client.ts`); declining a posting request discards the
+  draft also when the agent of another person made it, who sees no card for it (`onDecline` of `journal.post`, ADR-0074).
 
 - Review before 2026.12.0-alpha.7 (2026-12-23, two read-only passes over the changes since alpha.6; nothing held the release back). Open, read from
   the code only: an invoice issued before this release, reopened and issued again without a change, is no longer refused with `nothing_changed`

@@ -537,6 +537,8 @@ eingelesenen Kontoauszug und jedem Abruf die eindeutigen Umbuchungen, noch vor d
 - innerhalb von 30 Tagen eine Buchung in Frage käme, obwohl MARIE sonst die Gegenbewegung nähme oder neu buchte,
 - MARIE neu buchen müsste, aber das Geld auf dem anderen Konto schon gebucht sein könnte (innerhalb von 30 Tagen
   eine passende offene Bewegung dort, oder eine beiseitegelegte oder anders verbuchte mit dem Gegenbetrag),
+- MARIE neu buchen müsste, aber die Gegenbewegung vor dem Startdatum eines der beiden Konten liegt: Dann kann das Geld
+  schon im Eröffnungssaldo stecken,
 - die Bewegung nicht in Ihrer Währung ist.
 
 ### Sparkonto ohne Kontoauszüge

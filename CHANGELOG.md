@@ -4,6 +4,21 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ## Unreleased
 
+## 2026.12.0-alpha.8 (2026-12-27)
+
+The eighth alpha: an app for the Mac that scans receipts with the iPhone,
+transfers between your own accounts are recognised, and bookings, receipts,
+invoices, estimates and bank movements take notes.
+
+**Still an alpha.** Nothing has been reviewed by a tax advisor, and many
+screens were not yet tried with real books; what is open is listed in
+[docs/ROADMAP.md](docs/ROADMAP.md) and
+[docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md).
+
+**Do you have drafts of invoices or estimates?** Look at the names and
+amounts of their lines before you issue them: typed quickly, an amount could
+land in the wrong field ("Fixed").
+
 ### New
 
 - Money that comes back can be booked without a document: on an incoming
@@ -53,25 +68,23 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   prepared and not posted; "Bereit" holds those still to be booked.
   `receipt.list` takes `bookingDraft`, and `receiptsToBook` of `overview.get`
   no longer counts receipts with a draft.
-- **An app for the Mac** (ADR-0072, first slice; built with
-  `macos/build-app.sh`, no download yet, macOS 14 or later): MARIE in a window
-  of its own with the tabs of macOS, several installations with a sign-in
-  each, downloads, a question before unsaved drafts are closed, and the
-  server control of the former "MARIE Helper", off until it is switched on.
-  It replaces "MARIE Helper" and takes over its settings once; quit and delete
-  the old app by hand.
-- The app for the Mac can update itself (ADR-0072): a published version looks
-  once a day, loads a new one quietly and installs it when it quits; both can
-  be switched off. No version is published yet, and a build of one's own never
-  updates itself.
-- **Scan receipts with the iPhone** (ADR-0072): from the window, the menu bar or
-  with a shortcut of your own; one scan is one receipt in the inbox. Files can
-  also be put on the Dock symbol or opened with MARIE. Discarding a file that
-  has not arrived moves it to the Trash.
+- **An app for the Mac** (ADR-0072, macOS 14 or later), as a download of this
+  release: MARIE in a window of its own with the tabs of macOS, several
+  installations with a sign-in each, downloads, and a question before unsaved
+  drafts are closed. It shows the MARIE on your server and keeps no books
+  itself. It replaces "MARIE Helper", whose server control is off until it is
+  switched on, and takes over its settings once; quit and delete the old app
+  by hand.
+- **Scan receipts with the iPhone** (ADR-0072), with the app for the Mac: from
+  the window, the menu bar or with a shortcut of your own; one scan is one
+  receipt in the inbox. Files can also be put on the Dock symbol or opened
+  with MARIE.
 - **Share receipts from any Mac app** (ADR-0072): "MARIE" in the share menu, for
   example on an attachment in Mail, puts a PDF, a picture or an e-invoice into
-  the inbox. Built with `macos/build-app.sh --signed`; switch it on once in
-  System Settings.
+  the inbox. Switch it on once in System Settings.
+- The app for the Mac updates itself (ADR-0072): it looks once a day, loads a
+  new version quietly and installs it when it quits; both can be switched off.
+  An app you built yourself never updates itself.
 - An approval of a booking shows what the booking rests on: the bank movement
   with its whole text, the receipt or invoice with its lines, and the file on
   request. The movement folds out behind the button "Kontobewegung", with a
@@ -162,6 +175,17 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   where it was still free. Documents issued before keep their number.
 - The list of contacts was wider than a phone screen because of a header only
   screen readers read.
+
+### When updating
+
+- Update with `deploy/marie update`; it applies nine database migrations
+  (0118 to 0126). On a VM with the update service the page "Aktualisierung"
+  offers this release.
+- The app for the Mac is separate from the server: load
+  `MARIE-2026.12.0-alpha.8.dmg` from the release and drag MARIE into the
+  programs. Update the server first.
+- Agents see what is new after they connect again.
+- For development: `pnpm db:migrate`, `pnpm web:build`.
 
 ## 2026.12.0-alpha.7 (2026-12-23)
 

@@ -512,10 +512,10 @@ Preview stays the program for PDF and PNG.
 
 Limits:
 
-- The owner reports that scanning works (2026-12-27), without saying from which
-  places. How AppKit finds the receiver once the phone is done is not known, so
-  a scan from the panel while a window of another installation is in front stays
-  the case to confirm. The handing over is tested with an invented pasteboard.
+- The owner scanned with it (2026-12-27), also from the panel while a window of
+  the development was in front: the receipt arrived in the standard installation.
+  How AppKit finds the receiver once the phone is done is not documented, so this
+  case is worth a look after a new macOS. The tests use an invented pasteboard.
 - Not tried: a photo, the choice of the shortcut by hand, the Dock symbol.
 - No "Ablehnen" in the notice (point 1 of "For the owner").
 - The direction cannot be chosen while scanning; it is an expense.
