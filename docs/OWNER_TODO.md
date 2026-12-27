@@ -111,10 +111,9 @@ only what it needs beyond it:
   over that window it went to the standard installation, as it must). Say
   whether the notice after a scan should offer "Ablehnen".
 
-- Publishing the app for macOS (ADR-0072, slice 2, 2026-12-27; the steps are in `macos/README.md`, "Publishing"): the
-  sign-in for the notarization, and a copy of the update key outside the Mac (the key was made on 2026-12-27, its public part
-  is in `macos/update-key.pub`). Then say when a release
-  should carry the app, and install that image on a second Mac or in a second account of macOS.
+- The published app for macOS (ADR-0072, slice 2; first in `2026.12.0-alpha.8`, 2026-12-27): keep a copy of the update key
+  outside the Mac. Load the image from the release, drag MARIE to `/Applications` and open it: macOS should ask once and not
+  warn. Try it on a second Mac or in a second account too. With the next release see whether the app updates itself.
 
 - Share menu of the app for macOS (ADR-0072; an attachment of Mail worked on 2026-12-27): share a file of the Finder and a
   picture of Photos too, and once while signed out. Say whether the income should be chosen while sharing.

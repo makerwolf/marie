@@ -6,7 +6,7 @@ answers. The bookkeeping is the server's; the app holds none of its screens. Ger
 language is not German. What a person does with it: [the handbook](../docs/handbuch/app-fuer-mac.md) (German).
 
 Built ahead of its slice: "MARIE" in the share menu. Not built: notifications about approvals, inquiries and bank
-movements (slice 4 of the ADR). Nothing is published yet.
+movements (slice 4 of the ADR). Published since `2026.12.0-alpha.8` (2026-12-27).
 
 ## Areas
 

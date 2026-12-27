@@ -104,8 +104,8 @@ Built in December 2026, beside the areas below:
 - An app for macOS: MARIE in a window with tabs, the menu bar symbol and the
   server control of the former helper ([macos/README.md](../macos/README.md),
   [ADR-0072](adr/0072-desktop-app-for-macos.md), slice 1). Tried by the owner
-  (2026-12-27). The published version with updates (slice 2) is built and not
-  yet published. Scanning with the iPhone (slice 3) is built and was used
+  (2026-12-27). Published with updates (slice 2) since `2026.12.0-alpha.8`
+  (2026-12-27); an update from one version to the next was not seen yet. Scanning with the iPhone (slice 3) is built and was used
   by the owner (2026-12-27). Open: notifications (slice 4)
 - "MARIE" in the share menu of the Mac: a receipt goes from Mail, the Finder or
   another app into the inbox
