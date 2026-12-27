@@ -106,8 +106,8 @@ only what it needs beyond it:
   and say what is missing.
 
 - Scanning with the iPhone (ADR-0072, slice 3; it worked on 2026-12-27): the places not used yet of toolbar, "Ablage", panel and
-  a shortcut of your own; several pages; one photo; from the window of the development, which must arrive there, and from the
-  panel over that window, which must arrive in the standard installation. Say
+  a shortcut of your own; several pages; one photo; from the window of the development, which must arrive there (from the panel
+  over that window it went to the standard installation, as it must). Say
   whether the notice after a scan should offer "Ablehnen".
 
 - Publishing the app for macOS (ADR-0072, slice 2, 2026-12-27; the steps are in `macos/README.md`, "Publishing"): the
