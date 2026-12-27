@@ -6,8 +6,8 @@
   owner's Mac, nothing published ("As built (slice 2, 2026-12-27)"). The share menu
   (slice 5) was built before it on the owner's request ("As built (share menu,
   2026-12-27)").
-- Slice 3 is built ("As built (slice 3, 2026-12-27)"), the scan itself still to be
-  tried by the owner.
+- Slice 3 is built ("As built (slice 3, 2026-12-27)"); the owner scanned with it on
+  the same day.
 - Decided by: the owner chose the points under "Decided by the owner" on
   2026-12-25. Everything else is a proposal.
 - Changes: ADR-0004 (a client for the desktop besides the browser). The
@@ -512,11 +512,10 @@ Preview stays the program for PDF and PNG.
 
 Limits:
 
-- **No scan was made with this build.** That an entry arrives from all places was
-  shown by the probe of slice 0. How AppKit finds the receiver once the phone
-  is done is not known, so a scan from the panel while a window of another
-  installation is in front is the case to try. The handing over is tested with
-  an invented pasteboard.
+- The owner reports that scanning works (2026-12-27), without saying from which
+  places. How AppKit finds the receiver once the phone is done is not known, so
+  a scan from the panel while a window of another installation is in front stays
+  the case to confirm. The handing over is tested with an invented pasteboard.
 - Not tried: a photo, the choice of the shortcut by hand, the Dock symbol.
 - No "Ablehnen" in the notice (point 1 of "For the owner").
 - The direction cannot be chosen while scanning; it is an expense.
