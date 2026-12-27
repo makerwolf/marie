@@ -179,9 +179,9 @@ export async function transferProposalOf(context: HandlerContext, transaction: B
   let booked = entries.length > 0 || around.capped;
   for (const movement of around.movements) {
     if (booked) break;
-    if (!mayName(movement.record, mine) || movement.state === 'before_start') continue;
-    if (movement.state === 'ignored') booked = true;
-    else if (movement.state === 'open' && movement.record.bookingDate >= mine.startDate) booked = true;
+    if (!mayName(movement.record, mine)) continue;
+    // a movement before the start date of either account is in an opening balance: the transfer would count twice there
+    if (movement.state === 'ignored' || movement.state === 'open' || movement.state === 'before_start') booked = true;
     else {
       for (const entryId of movement.entryIds) {
         const entry = await context.tx.get(LEDGER_STORE).getEntry(entryId);

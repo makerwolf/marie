@@ -192,6 +192,18 @@ describe('transfers between own bank accounts (in memory, Austrian module)', () 
     expect(await proposalOf(other)).toMatchObject({ kind: 'account', clear: false });
   });
 
+  it('is not clear across the start date of one of the accounts: an opening balance may hold one side', async () => {
+    const late = await account('Neues Konto', { iban: DOLLAR_IBAN, startDate: '2026-06-01' });
+    // the late account paid before its start, the giro account received after it
+    await seed(late, [{ amount: -70_00, bookingDate: '2026-05-31', counterpartyIban: GIRO_IBAN }]);
+    const [credit] = (await seed(giro, [{ amount: 70_00, bookingDate: '2026-06-02', counterpartyIban: late.iban }])) as [string];
+    expect(await proposalOf(credit)).toMatchObject({ kind: 'account', clear: false });
+    // the other way round
+    await out('2026-05-31', -90_00, late.iban);
+    const [received] = (await seed(late, [{ amount: 90_00, bookingDate: '2026-06-02', counterpartyIban: GIRO_IBAN }])) as [string];
+    expect(await proposalOf(received)).toMatchObject({ kind: 'account', clear: false });
+  });
+
   it('is not clear in a currency other than the one of the books', async () => {
     const first = await foreign('Dollar 1', DOLLAR_IBAN);
     const second = await foreign('Dollar 2', 'GB82WEST12345698765432');

@@ -1064,6 +1064,12 @@ project is written down".
   Seen in e2e screenshots with invented data; the
   handbook sentences were not read by the owner.
 
+- Review before 2026.12.0-alpha.8 (2026-12-27, two read-only passes over the changes since alpha.7; nothing held the release back). Fixed before
+  it: a transfer whose other side lies before a start date counted as clear and could be booked against an opening balance that holds it
+  (ADR-0076). Open, read from the code and not tried: Erste Connect sends the address of the request as `PSU-IP-Address` also when it is a private
+  one (LAN, Tailscale), which says nothing to the bank (`ipv4()` in `packages/bank-erste/src/client.ts`); declining a posting request discards the
+  draft also when the agent of another person made it, who sees no card for it (`onDecline` of `journal.post`, ADR-0074).
+
 - Review before 2026.12.0-alpha.7 (2026-12-23, two read-only passes over the changes since alpha.6; nothing held the release back). Open, read from
   the code only: an invoice issued before this release, reopened and issued again without a change, is no longer refused with `nothing_changed`
   (the new fields `invoiceContactName` and `electronicAddress` are missing in the old snapshots), so a revision with the same content is made;
