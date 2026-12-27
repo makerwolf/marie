@@ -1,8 +1,8 @@
-import Foundation
+import AppKit
 import MarieCore
 import Observation
 
-/// Sends the files of the outbox to the standard installation, one after the other, and knows what became of them. A file
+/// Sends the files of the outbox to the installation each was meant for, else to the standard one, one after the other, and knows what became of them. A file
 /// leaves the Mac's outbox only once the server has it; sent twice, it is one receipt, because the server knows its bytes.
 @MainActor
 @Observable
@@ -37,6 +37,8 @@ final class Handover {
         var title: (Installation) -> String
         var cookies: (Installation) async -> [HTTPCookie]
         var notify: (Notice) -> Void
+        /// False if the file is still there.
+        var trash: (URL) -> Bool = { (try? FileManager.default.trashItem(at: $0, resultingItemURL: nil)) != nil }
         /// Tests do not wait that long.
         var retry: Duration = .seconds(15)
     }
@@ -110,7 +112,8 @@ final class Handover {
         while let item = outbox.items().first(where: { !done.contains($0.id) && !isSettled($0.id) }) {
             done.insert(item.id)
             let before = entries.first { $0.id == item.id }?.state
-            let target = environment.settings().standard
+            let settings = environment.settings()
+            let target = item.target.map { settings[$0] } ?? settings.standard
             let entry = await send(item, to: target)
             if entry.state != before { changed.append(entry) }
         }
@@ -149,7 +152,8 @@ final class Handover {
 
     private func outcome(of item: Outbox.Item, to target: Installation?) async -> UploadOutcome {
         guard let file = item.file else { return .refused(.unreadable) }
-        guard let target, let home = target.home else { return .waits(.noInstallation) }
+        // Never to another installation than the one it was meant for.
+        guard let target, let home = target.home else { return .waits(item.target == nil ? .noInstallation : .installationGone) }
         let cookies = await environment.cookies(target)
         // Without a session the file need not be read again and again.
         guard ReceiptUpload.request(name: item.name, to: home, cookies: cookies) != nil else { return .waits(.signedOut) }
@@ -181,10 +185,16 @@ final class Handover {
         send()
     }
 
-    /// Takes it off the list; what has not arrived is deleted. It is a copy: the file that was shared stays where it is.
+    /// Takes it off the list; what has not arrived goes to the Trash, because nothing else holds a scan.
     func discard(_ id: String) {
         entries.removeAll { $0.id == id }
+        if let file = outbox.items().first(where: { $0.id == id })?.file, !environment.trash(file) { return send() }
         outbox.remove(id)
+    }
+
+    func showInFinder(_ id: String) {
+        guard let file = outbox.items().first(where: { $0.id == id })?.file else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([file])
     }
 
     // MARK: Notices

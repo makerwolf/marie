@@ -20,6 +20,9 @@ extension L10n {
         case .noInstallation:
             t("Wartet: Es ist keine Standard-Installation mit Adresse eingetragen.",
               "Waiting: there is no standard installation with an address.")
+        case .installationGone:
+            t("Wartet: Die Installation, für die er war, gibt es nicht mehr.",
+              "Waiting: the installation it was meant for no longer exists.")
         case .signedOut:
             t("Wartet: Sie sind bei „\(installation)“ nicht angemeldet.", "Waiting: you are not signed in to “\(installation)”.")
         case .unreachable:
@@ -43,6 +46,44 @@ extension L10n {
         case .notAllowed: t("Ihr Konto darf keine Belege hochladen.", "Your account may not upload receipts.")
         case .other(let message): t("Nicht angenommen: \(message)", "Not taken: \(message)")
         }
+    }
+
+    // MARK: Many files at once
+
+    public func sendManyTitle(_ count: Int) -> String {
+        t("\(count) Dateien an MARIE übergeben?", "Hand \(count) files to MARIE?")
+    }
+    public var sendManyText: String { t("Jede Datei wird ein eigener Beleg.", "Each file becomes a receipt of its own.") }
+    public var sendMany: String { t("Übergeben", "Hand over") }
+
+    // MARK: Scanning
+
+    public var scan: String { t("Scannen", "Scan") }
+    public var scanFromPhone: String { t("Mit dem iPhone scannen", "Scan with the iPhone") }
+    public var importFromPhone: String { t("Vom iPhone oder iPad importieren", "Import from iPhone or iPad") }
+    public func scanGoesTo(_ installation: String) -> String {
+        t("Geht in den Eingang von „\(installation)“", "Goes to the inbox of “\(installation)”")
+    }
+    public var scanConditions: String {
+        t("iPhone in der Nähe, derselbe Apple Account, WLAN und Bluetooth an",
+          "iPhone nearby, the same Apple Account, Wi-Fi and Bluetooth on")
+    }
+    public var scanLostTitle: String { t("Der Scan wurde nicht gespeichert", "The scan was not saved") }
+    public var scanLostText: String {
+        t("Bitte scannen Sie noch einmal. Der Mac konnte die Datei nicht lesen oder nicht ablegen.",
+          "Please scan again. The Mac could not read the file or store it.")
+    }
+    public var scanShortcut: String { t("Kürzel", "Shortcut") }
+    public var scanShortcutChoose: String { t("Festlegen …", "Choose …") }
+    public var scanShortcutPress: String { t("Tasten drücken, etwa ⌃⌥⌘S …", "Press the keys, such as ⌃⌥⌘S …") }
+    public var scanShortcutRemove: String { t("Kürzel entfernen", "Remove shortcut") }
+    public var scanShortcutHelp: String {
+        t("Öffnet in jedem Programm die Auswahl des iPhones am Mauszeiger. Der Scan geht in die Standard-Installation.",
+          "Opens the choice of the iPhone at the pointer, in any program. The scan goes to the standard installation.")
+    }
+    public var scanShortcutTaken: String {
+        t("Das Kürzel ist nicht verfügbar. Vielleicht verwendet es ein anderes Programm.",
+          "The shortcut is not available. Another program may be using it.")
     }
 
     // MARK: Notifications. No file name: they may show on a locked screen.

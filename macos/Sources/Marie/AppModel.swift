@@ -30,6 +30,7 @@ final class AppModel {
             settings.save(to: .standard)
             browser.settingsChanged()
             handover?.send()
+            if settings.scanShortcut != oldValue.scanShortcut { setShortcut() }
         }
     }
     /// Addresses being typed; they count once the field is left.
@@ -41,8 +42,16 @@ final class AppModel {
     /// The panel lies above every window and alert, so it gives way to them.
     @ObservationIgnored var closePanel: () -> Void = {}
     @ObservationIgnored var openPanel: () -> Void = {}
-    /// Files shared with MARIE; nil in a build without the share menu.
+    /// Files on their way to MARIE: shared, scanned, opened.
     private(set) var handover: Handover?
+    /// The scan's shortcut could not be registered.
+    private(set) var shortcutTaken = false
+    @ObservationIgnored private let outbox = Outbox.shared() ?? .own()
+    @ObservationIgnored private(set) lazy var phoneScan = PhoneScan(
+        texts: texts,
+        title: { [unowned self] id in (id.map { settings[$0] } ?? settings.standard).map { title($0) } },
+        store: { [unowned self] in try outbox.add($0, name: $1, for: $2) },
+        lost: { [unowned self] in tellScanLost() })
     /// Nil in a build of one's own, which never updates itself.
     private(set) var updates: Updates?
     @ObservationIgnored private let notifications = Notifications()
@@ -235,6 +244,7 @@ final class AppModel {
         Task { await browser.removeStaleStores() }
         if settings.installations.isEmpty { showFirstStart() } else { browser.restore() }
         startHandover()
+        setShortcut()
         updates?.start()
     }
 
@@ -243,10 +253,11 @@ final class AppModel {
         updates?.check()
     }
 
-    // MARK: Files shared with MARIE
+    // MARK: Files on their way to MARIE
 
     private func startHandover() {
-        guard handover == nil, let outbox = Outbox.shared() else { return }
+        guard handover == nil else { return }
+        outbox.adopt(.own())
         notifications.opened = { [unowned self] installation, receipt, needsPanel in
             if needsPanel { return openPanel() }
             guard let installation, settings[installation]?.home != nil else { return showStart() }
@@ -262,6 +273,56 @@ final class AppModel {
             notify: { [unowned self] in if Self.isTheApp { notifications.show($0) } }))
         self.handover = handover
         handover.start()
+    }
+
+    /// Files put on the Dock symbol or opened with MARIE. They go out without a question, as shared ones do; very many at once
+    /// are more likely a slip.
+    func take(_ files: [URL]) {
+        let files = files.filter(\.isFileURL)
+        guard !files.isEmpty else { return }
+        if files.count > 20 {
+            let alert = NSAlert()
+            alert.messageText = texts.sendManyTitle(files.count)
+            alert.informativeText = texts.sendManyText
+            alert.addButton(withTitle: texts.sendMany)
+            alert.addButton(withTitle: texts.cancel)
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        for file in files where (try? outbox.add(copyOf: file)) == nil { try? outbox.addUnreadable() }
+    }
+
+    /// The menu takes the place of the panel.
+    func scanFromPanel() {
+        let place = NSEvent.mouseLocation
+        closePanel()
+        phoneScan.popUpSoon(at: place)
+    }
+
+    /// Off while a new one is being pressed, else the old one would open the menu.
+    func pauseShortcut(_ pause: Bool) { if pause { HotKey.unregister() } else { setShortcut() } }
+
+    private func setShortcut() {
+        // A copy under another name leaves the shortcut to the app.
+        guard Self.isTheApp else { return }
+        guard let shortcut = settings.scanShortcut else {
+            HotKey.unregister()
+            return shortcutTaken = false
+        }
+        shortcutTaken = !HotKey.register(shortcut) { [unowned self] in
+            closePanel()
+            phoneScan.popUp(for: nil)
+        }
+    }
+
+    private func tellScanLost() {
+        closePanel()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = texts.scanLostTitle
+        alert.informativeText = texts.scanLostText
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
 
     func openReceipt(_ id: String, in installation: UUID) {

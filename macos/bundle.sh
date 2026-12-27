@@ -64,6 +64,17 @@ $plist_head
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$number</string>
+  <key>CFBundleDocumentTypes</key>
+  <array><dict>
+    <key>CFBundleTypeName</key><string>Beleg</string>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key>
+    <array>
+      <string>com.adobe.pdf</string><string>public.jpeg</string><string>public.png</string>
+      <string>public.heic</string><string>public.tiff</string><string>public.xml</string>
+    </array>
+  </dict></array>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>MarieGroup</key><string>$group</string>

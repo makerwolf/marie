@@ -14,6 +14,7 @@ private final class Desk {
     var settings = AppSettings()
     var cookies: [HTTPCookie] = []
     var notices: [Handover.Notice] = []
+    var trashed: [String] = []
     let outbox: Outbox
     private let base: URL
     private(set) var server: TestServer!
@@ -36,7 +37,8 @@ private final class Desk {
         settings.append(Installation(name: "Büro", address: Origin(server.url)!.description))
         handover = Handover(outbox: outbox, environment: Handover.Environment(
             texts: L10n(preferredLanguages: ["de"]), settings: { [unowned self] in settings }, title: { $0.name },
-            cookies: { [unowned self] _ in cookies }, notify: { [unowned self] in notices.append($0) }, retry: .milliseconds(50)))
+            cookies: { [unowned self] _ in cookies }, notify: { [unowned self] in notices.append($0) },
+            trash: { [unowned self] in trashed.append($0.lastPathComponent); return true }, retry: .milliseconds(50)))
     }
 
     func signIn() {
@@ -152,6 +154,28 @@ struct HandoverTests {
         desk.handover.start()
         #expect(await wait(until: { desk.handover.entries.first?.state == .waits(.noInstallation) }))
         #expect(desk.taken.withLock { $0.isEmpty })
+    }
+
+    @Test func aScanGoesToItsInstallationAndToNoOther() async throws {
+        let desk = try Desk()
+        defer { desk.end() }
+        desk.signIn()
+        let test = Installation(name: "Test", address: Origin(desk.server.url)!.description, isDevelopment: true)
+        desk.settings.append(test)
+        try desk.outbox.add(Data("%PDF-s".utf8), name: "Scan.pdf", for: test.id)
+        desk.handover.start()
+        #expect(await wait(until: { desk.notices.count == 1 }))
+        #expect(desk.handover.entries.first?.installation == test.id)
+        #expect(desk.notices[0].text.contains("Test"))
+
+        desk.settings[test.id] = nil
+        try desk.outbox.add(Data("%PDF-t".utf8), name: "Scan 2.pdf", for: test.id)
+        #expect(await wait(until: { desk.handover.entries.last?.state == .waits(.installationGone) }))
+        #expect(desk.taken.withLock { $0.count } == 1)
+        // Nothing else holds a scan: it is not deleted.
+        desk.handover.discard(desk.handover.entries.last!.id)
+        #expect(desk.trashed == ["Scan 2.pdf"])
+        #expect(desk.outbox.items().isEmpty)
     }
 
     /// The session cookie of a page is there for the app, also before a page of that installation was opened.

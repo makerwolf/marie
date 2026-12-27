@@ -45,6 +45,10 @@ struct PanelView: View {
                 .kerning(1.6)
                 .foregroundStyle(Theme.text)
             Spacer()
+            Button { model.scanFromPanel() } label: { Image(systemName: "doc.viewfinder") }
+                .buttonStyle(PanelButtonStyle(square: true))
+                .help(model.texts.scanFromPhone)
+                .accessibilityLabel(model.texts.scanFromPhone)
             Button { model.showSettings() } label: { Image(systemName: "gearshape") }
                 .buttonStyle(PanelButtonStyle(square: true))
                 .help(model.texts.settingsMenu)
@@ -133,7 +137,7 @@ private struct HandoverCard: View {
             switch entry.state {
             case .sending: EmptyView()
             case .waits(let reason):
-                if reason == .noInstallation {
+                if reason == .noInstallation || reason == .installationGone {
                     tinted(texts.openSettings) { model.showSettings() }
                 } else if reason == .signedOut, let id = entry.installation, let installation = model.settings[id] {
                     tinted(texts.signIn) { model.openWindow(installation) }
@@ -142,6 +146,12 @@ private struct HandoverCard: View {
             case .refused:
                 tinted(texts.retry) { handover.retry(entry.id) }
                 discard(entry)
+                if !entry.name.isEmpty {
+                    Button { model.closePanel(); handover.showInFinder(entry.id) } label: { Image(systemName: "folder") }
+                        .buttonStyle(PanelButtonStyle(square: true))
+                        .help(texts.showInFinder)
+                        .accessibilityLabel("\(texts.showInFinder), \(entry.name)")
+                }
             case .stored(let receipt, _):
                 if let id = entry.installation { tinted(texts.openReceipt) { model.openReceipt(receipt, in: id) } }
             }

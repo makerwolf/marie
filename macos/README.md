@@ -1,12 +1,12 @@
 # MARIE for the Mac
 
-A desktop app for macOS 14 or newer, slices 1 and 2 of [ADR-0072](../docs/adr/0072-desktop-app-for-macos.md). It shows the web
+A desktop app for macOS 14 or newer, slices 1 to 3 of [ADR-0072](../docs/adr/0072-desktop-app-for-macos.md). It shows the web
 app of a MARIE server in windows with the tabs of macOS, and it is a menu bar app that shows whether each installation
 answers. The bookkeeping is the server's; the app holds none of its screens. German, or English when the Mac's first
 language is not German. What a person does with it: [the handbook](../docs/handbuch/app-fuer-mac.md) (German).
 
-Built ahead of its slice: "MARIE" in the share menu. Not built: scanning with the iPhone, notifications about approvals,
-inquiries and bank movements (slices 3 and 4 of the ADR). Nothing is published yet.
+Built ahead of its slice: "MARIE" in the share menu. Not built: notifications about approvals, inquiries and bank
+movements (slice 4 of the ADR). Nothing is published yet.
 
 ## Areas
 
@@ -22,6 +22,10 @@ inquiries and bank movements (slices 3 and 4 of the ADR). Nothing is published y
   outbox, a folder the app and the extension share. The app sends it with the session of the standard installation
   (`POST /api/files/receipts`) and deletes the copy once the server has it. It waits without a session or an answer, tried
   again every 15 seconds; a refused file waits for the person. The panel shows all of it, a notification says it once.
+- **Scanning** (`PhoneScan.swift`, `HotKey.swift`): Apple's Continuity Camera. AppKit enables only the import entry of the menu
+  "Ablage"; toolbar, panel and shortcut borrow that entry while their menu is open. What arrives goes into the outbox with
+  the installation it is for, written into the name of its folder: that of the window, else the standard one at the time of
+  sending. It never goes to another one. Dock symbol and "Open with" (`AppModel.take`) use the same outbox.
 - **Updates** (`Updates.swift`): Sparkle, the only dependency, pinned exactly. Only a build of `release.sh` has the address of
   the feed. Looks once a day, loads quietly, installs at quitting; the panel and the menu say so, no window opens by itself.
 
@@ -117,7 +121,7 @@ so no picture lies in the repository.
 | Settings, open tabs, zoom, window places | preferences `io.github.makerwolf.marie` |
 | Cookies and web storage, one store per installation | `~/Library/WebKit/io.github.makerwolf.marie/WebsiteDataStore/` |
 | Downloads | `~/Downloads` |
-| Shared files that have not arrived yet | `~/Library/Group Containers/<team>.io.github.makerwolf.marie/Outbox/` |
+| Files that have not arrived yet | `~/Library/Group Containers/<team>.io.github.makerwolf.marie/Outbox/`; without a team `~/Library/Application Support/io.github.makerwolf.marie/Outbox/` |
 | Development server: log and process group | `~/Library/Logs/MARIE/dev-server.log`, `dev-server.pid` |
 
 The app writes no log of its own; the extension notes in the system's log (subsystem `io.github.makerwolf.marie.share`)
@@ -186,6 +190,9 @@ answer "everything works" to the points he was asked about, without details per 
 - [x] Share menu: switch "MARIE" on in System Settings; share an attachment of Mail (2026-12-27).
 - [ ] The same with a file of the Finder, a page of Preview, a picture of Photos; a click on the notification opens the
   receipt; share while signed out, then sign in; share while the app does not run.
+- [ ] Scan with the iPhone from the toolbar, "Ablage", the panel and the shortcut, each arriving; several pages in one scan; a
+  photo; with two installations, from the window of the one that is not the standard; the shortcut chosen and removed.
+- [ ] A file on the Dock symbol.
 - [ ] Updates, with the published app: "Nach Updates suchen …" with and without a new version; "Jetzt neu starten" in the
   panel, also while a command runs and with unsaved input; both switches off; a folder the person may not write to.
 - [ ] VoiceOver: toolbar, tabs, panel, first start, settings, the error pages.

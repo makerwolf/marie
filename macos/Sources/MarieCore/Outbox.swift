@@ -9,6 +9,12 @@ public struct Outbox: Sendable {
         public let file: URL?
 
         public var name: String { file?.lastPathComponent ?? "" }
+
+        /// The installation it was meant for; nil: whatever is the standard when it is sent.
+        public var target: UUID? {
+            let parts = id.split(separator: "_")
+            return parts.count == 2 ? UUID(uuidString: String(parts[1])) : nil
+        }
     }
 
     /// Key of the Info.plist of both the app and the extension: the app group, named after the team that signed them.
@@ -24,6 +30,21 @@ public struct Outbox: Sendable {
               let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         else { return nil }
         return Outbox(folder: container.appending(path: "Outbox", directoryHint: .isDirectory))
+    }
+
+    /// For a build without a team: a folder of the app alone.
+    public static func own(in bundle: Bundle = .main) -> Outbox {
+        Outbox(folder: URL.applicationSupportDirectory
+            .appending(components: bundle.bundleIdentifier ?? "MARIE", "Outbox", directoryHint: .isDirectory))
+    }
+
+    /// Takes over what waits in another one, as after a build without a team was replaced by one with it.
+    public func adopt(_ other: Outbox) {
+        guard other.folder != folder, (try? prepare()) != nil else { return }
+        for item in other.items() {
+            try? FileManager.default.moveItem(
+                at: other.folder.appending(path: item.id), to: folder.appending(path: item.id, directoryHint: .isDirectory))
+        }
     }
 
     public func prepare() throws {
@@ -60,16 +81,16 @@ public struct Outbox: Sendable {
     }
 
     /// Content that was never a file.
-    public func add(_ data: Data, name: String) throws {
-        try place { try data.write(to: $0.appending(path: DownloadName.safe(name), directoryHint: .notDirectory)) }
+    public func add(_ data: Data, name: String, for target: UUID? = nil) throws {
+        try place(for: target) { try data.write(to: $0.appending(path: DownloadName.safe(name), directoryHint: .notDirectory)) }
     }
 
     /// Something was shared that could not be read: the app says so.
     public func addUnreadable() throws { try place { _ in } }
 
-    private func place(_ fill: (URL) throws -> Void) throws {
+    private func place(for target: UUID? = nil, _ fill: (URL) throws -> Void) throws {
         try prepare()
-        let name = UUID().uuidString
+        let name = UUID().uuidString + (target.map { "_\($0.uuidString)" } ?? "")
         let hidden = folder.appending(path: ".\(name)", directoryHint: .isDirectory)
         do {
             try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: false)
@@ -82,7 +103,7 @@ public struct Outbox: Sendable {
     }
 
     public func remove(_ id: String) {
-        guard UUID(uuidString: id) != nil else { return }
+        guard id.split(separator: "_", omittingEmptySubsequences: false).allSatisfy({ UUID(uuidString: String($0)) != nil }) else { return }
         try? FileManager.default.removeItem(at: folder.appending(path: id, directoryHint: .isDirectory))
     }
 }

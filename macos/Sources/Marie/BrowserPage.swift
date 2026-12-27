@@ -14,7 +14,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate {
         var file: URL?
     }
 
-    @ObservationIgnored let webView: WKWebView
+    @ObservationIgnored let webView: MarieWebView
     let home: Origin
     @ObservationIgnored let texts: L10n
     @ObservationIgnored let downloadFolder: URL
@@ -55,7 +55,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
         configuration.applicationNameForUserAgent = Self.userAgentName
-        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
+        webView = MarieWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self

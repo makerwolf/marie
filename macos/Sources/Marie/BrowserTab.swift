@@ -9,6 +9,14 @@ final class BrowserNSWindow: NSWindow {
     override func newWindowForTab(_ sender: Any?) {
         owner?.browser?.newTab(after: owner)
     }
+
+    /// A scan started from this window goes to its installation.
+    override func validRequestor(
+        forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?
+    ) -> Any? {
+        owner?.browser?.model?.phoneScan.receiver(send: sendType, returning: returnType, for: owner?.installationID)
+            ?? super.validRequestor(forSendType: sendType, returnType: returnType)
+    }
 }
 
 /// One tab: a window in AppKit's own tab bar, with its page and toolbar.

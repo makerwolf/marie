@@ -28,6 +28,9 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         item(file, texts.openInBrowser, #selector(openInBrowser), "")
         item(file, texts.printMenu, #selector(printPage), "p")
         file.addItem(.separator())
+        // AppKit fills and enables this one entry; every other place borrows it (PhoneScan.swift).
+        file.addItem(PhoneScan.menuItem(texts))
+        file.addItem(.separator())
         system(file, texts.closeWindow, #selector(NSWindow.performClose(_:)), "w")
         item(file, texts.closeAllTabs, #selector(closeAllTabs), "w", [.command, .shift])
 

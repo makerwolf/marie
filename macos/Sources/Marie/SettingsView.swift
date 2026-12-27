@@ -42,6 +42,12 @@ struct SettingsContent: View {
             }
             Button(texts.addInstallation) { model.addInstallation() }
                 .buttonStyle(PanelButtonStyle(kind: .tinted))
+            card {
+                heading(texts.scanFromPhone)
+                field(texts.scanShortcut) { ShortcutField(model: model) }
+                note(texts.scanShortcutHelp).foregroundStyle(Theme.muted)
+                if model.shortcutTaken { note(texts.scanShortcutTaken).foregroundStyle(Theme.danger) }
+            }
             updatesCard
         }
         .padding(16)
@@ -237,6 +243,64 @@ struct SettingsContent: View {
         panel.allowsMultipleSelection = false
         NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK, let url = panel.url { value.wrappedValue = url.path }
+    }
+}
+
+/// Shows the shortcut and takes a new one: the next keys pressed in this window. Escape keeps the old one.
+private struct ShortcutField: View {
+    let model: AppModel
+    @State private var monitor: Any?
+
+    var body: some View {
+        let texts = model.texts
+        HStack(spacing: 6) {
+            Button(monitor != nil ? texts.scanShortcutPress : model.settings.scanShortcut?.label ?? texts.scanShortcutChoose) {
+                if monitor == nil { listen() } else { stop() }
+            }
+            .buttonStyle(PanelButtonStyle(kind: .tinted))
+            .accessibilityLabel("\(texts.scanShortcut), \(model.settings.scanShortcut?.label ?? texts.scanShortcutChoose)")
+            if monitor == nil, model.settings.scanShortcut != nil {
+                Button { model.settings.scanShortcut = nil } label: { Image(systemName: "xmark") }
+                    .buttonStyle(PanelButtonStyle(square: true))
+                    .help(texts.scanShortcutRemove)
+                    .accessibilityLabel(texts.scanShortcutRemove)
+            }
+        }
+        .padding(.leading, -9)
+        .onDisappear(perform: stop)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
+    }
+
+    private func listen() {
+        model.pauseShortcut(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            MainActor.assumeIsolated { taken(event) } ? nil : event
+        }
+    }
+
+    /// False for a key that is not ours: one that makes no shortcut goes on to the window, as Tab does.
+    private func taken(_ event: NSEvent) -> Bool {
+        if event.keyCode == 53 {
+            stop()
+            return true
+        }
+        let pairs: [(NSEvent.ModifierFlags, Shortcut.Modifiers)] = [
+            (.control, .control), (.option, .option), (.shift, .shift), (.command, .command),
+        ]
+        let modifiers = Shortcut.Modifiers(pairs.filter { event.modifierFlags.contains($0.0) }.map(\.1))
+        guard let shortcut = Shortcut(
+            keyCode: UInt32(event.keyCode), modifiers: modifiers, characters: event.characters(byApplyingModifiers: []) ?? "")
+        else { return false }
+        model.settings.scanShortcut = shortcut
+        stop()
+        return true
+    }
+
+    private func stop() {
+        guard let monitor else { return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
+        model.pauseShortcut(false)
     }
 }
 
