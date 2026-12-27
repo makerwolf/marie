@@ -1028,7 +1028,7 @@ project is written down".
   movements load, the accounts are shown and can be chosen (a choice made then stays), so an account shown as chosen and not touched still
   gives way to a movement that arrives; the button that makes the draft is off meanwhile.
 
-- App for macOS (ADR-0072 slice 1, built 2026-12-26, `macos/`, limits in its "As built (slice 1)" and in
+- App for macOS (ADR-0072 slice 1, built 2026-12-26, `macos/`, limits in its "As built (slice 1)", "As built (share menu, 2026-12-27)" and in
   `macos/README.md`): the list of checks by hand is in `macos/README.md`. Tests, pictures and test copies must not touch
   the owner's running app: another bundle id (`io.github.makerwolf.marie.check`), a temporary folder. The probe of slice
   0 stays on the branch `spike/desktop-app`, not merged. Next: slice 2 (signing, updates), worked out in

@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.menu = menu
         let statusItem = StatusItemController(model: model)
         model.closePanel = { [weak statusItem] in statusItem?.closePanel() }
+        model.openPanel = { [weak statusItem] in statusItem?.openPanel() }
         self.statusItem = statusItem
         noticeOldApp(model)
         model.start()

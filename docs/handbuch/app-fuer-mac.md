@@ -5,7 +5,10 @@ zeigt, ob Ihr MARIE erreichbar ist. Die App zeigt die Weboberfläche Ihres Serve
 Rechnungen sind dieselben wie im Browser. **MARIE selbst läuft weiter auf Ihrem Server**; die App allein führt keine
 Bücher und braucht eine Verbindung zu ihm. Nötig ist die App nicht, alles geht auch im Browser.
 
-Geplant sind das Scannen mit dem iPhone, Mitteilungen und automatische Aktualisierungen; heute gibt es das noch nicht.
+Aus anderen Programmen schicken Sie Belege über [Teilen](#belege-teilen) in den Eingang.
+
+Geplant sind das Scannen mit dem iPhone, weitere Mitteilungen und automatische Aktualisierungen; heute gibt es das noch
+nicht.
 
 ## Wo Sie es finden
 
@@ -17,7 +20,11 @@ Einen Download gibt es noch nicht. Sie bauen die App selbst auf dem Mac, auf dem
 
 Öffnen Sie das Programm **Terminal**, wechseln Sie in den Ordner `macos` des Quellcodes und führen Sie
 `./build-app.sh` aus. Danach liegt `MARIE.app` im Ordner `macos/build`. Ziehen Sie sie in den Ordner **Programme**,
-wenn sie bleiben soll, und öffnen Sie sie. Für eine neue Version bauen Sie sie noch einmal.
+wenn sie bleiben soll, und öffnen Sie sie. Für eine neue Version beenden Sie die App und bauen sie noch einmal.
+
+Für das [Teilen von Belegen](#belege-teilen) führen Sie stattdessen `./build-app.sh --signed` aus. Das geht nur mit einem
+Zertifikat "Apple Development": Xcode legt es unter **Settings**, **Accounts** an. Fragt macOS nach dem Schlüsselbund,
+erlauben Sie den Zugriff.
 
 Fragt macOS, ob MARIE Geräte im lokalen Netzwerk finden oder auf den Ordner **Downloads** zugreifen darf, erlauben
 Sie es, wenn Ihr Server in Ihrem eigenen Netz steht und Sie Dateien aus MARIE speichern wollen.
@@ -95,6 +102,34 @@ App noch nicht ausprobiert.
   eine Nummer. Klappt es nicht, steht dort "„Name“ konnte nicht geladen werden."
 - **Drucken** mit ⌘P druckt die gezeigte Seite.
 
+## Belege teilen
+
+In Mail, im Finder, in der Vorschau oder in Fotos schicken Sie einen Beleg direkt in den Eingang von MARIE.
+
+**Einmal einschalten:** macOS zeigt ein neues Programm im Menü **Teilen** erst, wenn Sie es erlauben. Öffnen Sie die
+Systemeinstellungen, dort **Allgemein**, **Anmeldeobjekte & Erweiterungen**, und schalten Sie bei den Erweiterungen zum
+Teilen **MARIE** ein. Fehlt MARIE dort, starten Sie die App einmal.
+
+**Teilen:** Klicken Sie mit der rechten Maustaste auf den Anhang oder die Datei, wählen Sie **Teilen** und dann **MARIE**.
+Es geht sofort los, ohne Rückfrage. Eine Mitteilung sagt, wo der Beleg liegt; ein Klick darauf öffnet ihn. Beim ersten Mal
+fragt macOS, ob MARIE Mitteilungen senden darf. Läuft die App nicht, startet sie.
+
+- Der Beleg geht in die **Standard-Installation** ([Mehrere Installationen](#mehrere-installationen)), dort in die
+  Organisation, in der Sie gerade angemeldet sind, und zwar als Ausgabe. Eine Einnahme stellen Sie auf der Prüfseite um.
+- Jede Datei wird ein eigener Beleg. Möglich sind PDF, Bilder (auch HEIC vom iPhone, die App macht daraus ein JPEG) und
+  E-Rechnungen als XML, in der Regel bis 20 MB je Datei.
+- War dieselbe Datei schon da, entsteht kein zweiter Beleg.
+- MARIE liest den Beleg gleich, wenn das eingerichtet ist ([Belegerkennung](belege.md)), und fragt nicht vorher, wofür er ist.
+
+**Wenn ein Beleg nicht ankommt,** steht er im Fenster der Menüleiste unter **Belege an MARIE**, mit dem Grund:
+
+- **Wartet:** Sie sind nicht angemeldet, oder der Server antwortet nicht. Der Beleg bleibt auf diesem Mac und geht von
+  selbst hinaus, sobald es wieder möglich ist und die App läuft. **Anmelden** öffnet das Fenster dafür.
+- **Nicht angenommen:** zum Beispiel eine andere Dateiart. **Erneut versuchen** oder **Verwerfen**. Verwerfen löscht nur
+  die Kopie in der App, nicht Ihre Datei.
+
+Eine E-Mail, deren Text selbst der Beleg ist, speichern Sie vorher als PDF (**Ablage**, **Als PDF exportieren …**).
+
 ## Ungespeicherte Eingaben
 
 Hat ein **Rechnungs- oder Angebotsentwurf**, die **Prüfung eines Belegs**, ein **Layout** oder ein Schritt des
@@ -117,7 +152,8 @@ schließen.
 
 ## Die Menüleiste
 
-Ein Klick auf das Symbol öffnet ein kleines Fenster mit Ihren Installationen und deren Zustand (**läuft**, **gestoppt**,
+Ein Klick auf das Symbol öffnet ein kleines Fenster mit den zuletzt [geteilten Belegen](#belege-teilen), Ihren
+Installationen und deren Zustand (**läuft**, **gestoppt**,
 **unbekannt**). Ein Klick auf die Adresse öffnet das Fenster der Installation, **…** bietet **Im Browser öffnen**. Ein
 Rechtsklick auf das Symbol öffnet ein Menü mit **MARIE öffnen** (das Fenster der Standard-Installation),
 **Einstellungen…** und **Beenden**. Von selbst startet die App beim Anmelden am Mac nicht.

@@ -83,9 +83,7 @@ final class Browser {
         guard let installation = environment.settings()[id], let home = installation.home,
               let address = url ?? home.url
         else { return nil }
-        let store = stores[installation.storeID] ?? WKWebsiteDataStore(forIdentifier: installation.storeID)
-        stores[installation.storeID] = store
-        let page = BrowserPage(home: home, store: store, downloadFolder: environment.downloadFolder, texts: environment.texts)
+        let page = BrowserPage(home: home, store: store(of: installation), downloadFolder: environment.downloadFolder, texts: environment.texts)
         page.webView.pageZoom = zoom(of: id)
         page.openExternally = environment.openExternally
         let tab = BrowserTab(installationID: id, page: page, browser: self, model: model)
@@ -110,6 +108,24 @@ final class Browser {
         page.load(address)
         scheduleSave()
         return tab
+    }
+
+    private func store(of installation: Installation) -> WKWebsiteDataStore {
+        let store = stores[installation.storeID] ?? WKWebsiteDataStore(forIdentifier: installation.storeID)
+        stores[installation.storeID] = store
+        return store
+    }
+
+    /// The person's session there, for what the app itself sends.
+    func cookies(of installation: Installation) async -> [HTTPCookie] {
+        await store(of: installation).httpCookieStore.allCookies()
+    }
+
+    /// A page of the installation, as a tab of its window if there is one.
+    func open(_ path: String, in id: UUID) {
+        guard let home = environment.settings()[id]?.home, let url = URL(string: home.description + path) else { return }
+        let shown = NSApp.orderedWindows.compactMap { tab(of: $0) }.first { $0.installationID == id }
+        open(id, url: url, after: shown ?? tabs.first { $0.installationID == id })
     }
 
     private func front(_ tab: BrowserTab) {

@@ -11,8 +11,10 @@ final class TestServer: Sendable {
     }
 
     struct Request: Sendable {
+        let method: String
         let path: String
         let headers: [String: String]
+        let body: Data
     }
 
     let port: Int
@@ -86,7 +88,13 @@ final class TestServer: Sendable {
             guard let colon = line.firstIndex(of: ":") else { continue }
             headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
-        let response = handler(Request(path: String(first[1]), headers: headers))
+        var body = received[received.range(of: Data("\r\n\r\n".utf8))!.upperBound...]
+        while body.count < Int(headers["content-length"] ?? "") ?? 0 {
+            let count = read(client, &buffer, buffer.count)
+            if count <= 0 { return }
+            body.append(contentsOf: buffer[0..<count])
+        }
+        let response = handler(Request(method: String(first[0]), path: String(first[1]), headers: headers, body: Data(body)))
         var head = "HTTP/1.1 \(response.status) X\r\nContent-Length: \(response.body.count)\r\nConnection: close\r\n"
         for (name, value) in response.headers { head += "\(name): \(value)\r\n" }
         var out = Data((head + "\r\n").utf8)

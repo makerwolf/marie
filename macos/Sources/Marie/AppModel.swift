@@ -29,6 +29,7 @@ final class AppModel {
             guard !isSample else { return }
             settings.save(to: .standard)
             browser.settingsChanged()
+            handover?.send()
         }
     }
     /// Addresses being typed; they count once the field is left.
@@ -39,6 +40,10 @@ final class AppModel {
     private(set) var runs: [MarieEnvironment: CommandRun] = [:]
     /// The panel lies above every window and alert, so it gives way to them.
     @ObservationIgnored var closePanel: () -> Void = {}
+    @ObservationIgnored var openPanel: () -> Void = {}
+    /// Files shared with MARIE; nil in a build without the share menu.
+    private(set) var handover: Handover?
+    @ObservationIgnored private let notifications = Notifications()
     @ObservationIgnored private let windows = WindowKeeper()
     @ObservationIgnored private(set) lazy var browser = makeBrowser()
     @ObservationIgnored private lazy var firstStart = makeFirstStart()
@@ -48,10 +53,13 @@ final class AppModel {
     @ObservationIgnored private var processes: [MarieEnvironment: RunningProcess] = [:]
 
     /// A model with a given state and nothing running, for the pictures of `--snapshot`.
-    init(settings: AppSettings, health: [UUID: HealthState], runs: [MarieEnvironment: CommandRun]) {
+    init(
+        settings: AppSettings, health: [UUID: HealthState], runs: [MarieEnvironment: CommandRun], handover: Handover? = nil
+    ) {
         self.settings = settings
         self.health = health
         self.runs = runs
+        self.handover = handover
         isSample = true
     }
 
@@ -221,6 +229,34 @@ final class AppModel {
     func start() {
         Task { await browser.removeStaleStores() }
         if settings.installations.isEmpty { showFirstStart() } else { browser.restore() }
+        startHandover()
+    }
+
+    // MARK: Files shared with MARIE
+
+    private func startHandover() {
+        guard handover == nil, let outbox = Outbox.shared() else { return }
+        notifications.opened = { [unowned self] installation, receipt, needsPanel in
+            if needsPanel { return openPanel() }
+            guard let installation, settings[installation]?.home != nil else { return showStart() }
+            if let receipt { openReceipt(receipt, in: installation) } else { browser.show(installation) }
+        }
+        notifications.start()
+        let handover = Handover(outbox: outbox, environment: Handover.Environment(
+            texts: texts,
+            settings: { [unowned self] in settings },
+            title: { [unowned self] in title($0) },
+            cookies: { [unowned self] in await browser.cookies(of: $0) },
+            // A copy under another name, as for a test, does not ask for the permission.
+            notify: { [unowned self] in if Self.isTheApp { notifications.show($0) } }))
+        self.handover = handover
+        handover.start()
+    }
+
+    func openReceipt(_ id: String, in installation: UUID) {
+        closePanel()
+        guard UUID(uuidString: id) != nil else { return browser.show(installation) }
+        browser.open("/receipts/\(id.lowercased())", in: installation)
     }
 
     private func showFirstStart() {

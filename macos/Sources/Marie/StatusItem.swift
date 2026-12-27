@@ -75,7 +75,7 @@ final class StatusItemController: NSObject {
 
     // MARK: Panel
 
-    private func openPanel() {
+    func openPanel() {
         guard panel == nil else { return }
         model.refreshHealth()
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
