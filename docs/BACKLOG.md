@@ -1036,7 +1036,7 @@ project is written down".
   the owner's running app: another bundle id (`io.github.makerwolf.marie.check`), a temporary folder. The probe of slice
   0 stays on the branch `spike/desktop-app`, not merged. Slice 2 (signing, updates) is built, limits in "As built (slice 2,
   2026-12-27)"; open there: the first notarized version, the download on the website and in the handbook. Slice 3 (scanning, Dock symbol,
-  "Open with") is built, limits in "As built (slice 3, 2026-12-27)"; open there: a real scan, "Ablehnen" in the notice. The sentences were not read by the owner.
+  "Open with") is built, limits in "As built (slice 3, 2026-12-27)"; open there: a scan from the panel over a window of another installation, "Ablehnen" in the notice. The sentences were not read by the owner.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer
   column)", limits there): issued documents keep their footer.

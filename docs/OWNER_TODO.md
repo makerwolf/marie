@@ -105,8 +105,9 @@ only what it needs beyond it:
   Finder, a PDF download, printing, the bank and back, one command in "Server". Work a day in it instead of the browser
   and say what is missing.
 
-- Scanning with the iPhone (ADR-0072, slice 3, 2026-12-27): one scan each from the toolbar, "Ablage", the panel and a shortcut
-  of your own, one with several pages, one photo; and one from the window of the development, which must arrive there. Say
+- Scanning with the iPhone (ADR-0072, slice 3; it worked on 2026-12-27): the places not used yet of toolbar, "Ablage", panel and
+  a shortcut of your own; several pages; one photo; from the window of the development, which must arrive there, and from the
+  panel over that window, which must arrive in the standard installation. Say
   whether the notice after a scan should offer "Ablehnen".
 
 - Publishing the app for macOS (ADR-0072, slice 2, 2026-12-27; the steps are in `macos/README.md`, "Publishing"): the
