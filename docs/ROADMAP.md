@@ -105,8 +105,11 @@ Built in December 2026, beside the areas below:
   server control of the former helper ([macos/README.md](../macos/README.md),
   [ADR-0072](adr/0072-desktop-app-for-macos.md), slice 1). Tried by the owner
   (2026-12-27); open are the published version with updates (slice 2, worked
-  out in the ADR), scanning with the iPhone, notifications and sharing (slices
-  3 to 5)
+  out in the ADR), scanning with the iPhone and notifications (slices 3 and 4)
+- "MARIE" in the share menu of the Mac: a receipt goes from Mail, the Finder or
+  another app into the inbox
+  ([ADR-0072](adr/0072-desktop-app-for-macos.md), "As built (share menu)"). Not
+  yet used by a person
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

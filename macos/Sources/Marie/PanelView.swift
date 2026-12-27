@@ -10,6 +10,7 @@ struct PanelView: View {
         let others = model.settings.installations.filter { installation in !operated.contains { $0.id == installation.id } }
         VStack(alignment: .leading, spacing: 8) {
             header
+            if let handover = model.handover, !handover.entries.isEmpty { HandoverCard(model: model, handover: handover) }
             ForEach(operated) { installation in
                 if let environment = installation.operation {
                     EnvironmentCard(model: model, installation: installation, environment: environment)
@@ -53,6 +54,83 @@ struct PanelView: View {
                 .accessibilityLabel(model.texts.quit)
         }
         .padding(.leading, 2)
+    }
+}
+
+/// What was shared with MARIE: on its way, waiting, not taken, or arrived.
+private struct HandoverCard: View {
+    let model: AppModel
+    let handover: Handover
+
+    private var texts: L10n { model.texts }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(texts.handoverTitle).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                .accessibilityAddTraits(.isHeader)
+            // Many at once would push the installations off the screen.
+            ForEach(handover.entries.prefix(5)) { row($0) }
+            if handover.entries.count > 5 {
+                Text("+ \(handover.entries.count - 5)").font(.system(size: 11)).foregroundStyle(Theme.muted)
+            }
+        }
+        .panelCard()
+    }
+
+    private func row(_ entry: Handover.Entry) -> some View {
+        let name = entry.name.isEmpty ? texts.unnamedFile : entry.name
+        let (symbol, color): (String, Color) = switch entry.state {
+        case .sending: ("arrow.up.circle", Theme.muted)
+        case .waits: ("clock", Theme.warn)
+        case .refused: ("exclamationmark.triangle.fill", Theme.danger)
+        case .stored: ("checkmark.circle.fill", Theme.ok)
+        }
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(color).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.system(size: 12)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+                Text(handover.text(of: entry)).font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                actions(entry)
+            }
+            Spacer(minLength: 0)
+            if case .stored = entry.state {
+                Button { handover.discard(entry.id) } label: { Image(systemName: "xmark") }
+                    .buttonStyle(PanelButtonStyle(square: true))
+                    .accessibilityLabel("\(texts.close), \(name)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func actions(_ entry: Handover.Entry) -> some View {
+        HStack(spacing: 6) {
+            switch entry.state {
+            case .sending: EmptyView()
+            case .waits(let reason):
+                if reason == .noInstallation {
+                    tinted(texts.openSettings) { model.showSettings() }
+                } else if reason == .signedOut, let id = entry.installation, let installation = model.settings[id] {
+                    tinted(texts.signIn) { model.openWindow(installation) }
+                }
+                discard(entry)
+            case .refused:
+                tinted(texts.retry) { handover.retry(entry.id) }
+                discard(entry)
+            case .stored(let receipt, _):
+                if let id = entry.installation { tinted(texts.openReceipt) { model.openReceipt(receipt, in: id) } }
+            }
+        }
+        // The words stand below the name, not the edge of the button.
+        .padding(.leading, -9)
+    }
+
+    private func tinted(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(PanelButtonStyle(kind: .tinted))
+    }
+
+    private func discard(_ entry: Handover.Entry) -> some View {
+        Button(texts.discardCopy) { handover.discard(entry.id) }.buttonStyle(PanelButtonStyle(kind: .quiet))
     }
 }
 

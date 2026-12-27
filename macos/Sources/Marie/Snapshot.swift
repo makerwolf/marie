@@ -49,6 +49,11 @@ enum Snapshot {
         let refused = AppModel(settings: plain, health: [:], runs: [:])
         refused.addressDrafts[plain.installations[2].id] = "http://marie.example"
         refused.commitAddresses()
+        let shared = Handover(sample: [
+            Handover.Entry(id: "1", name: "Rechnung-2026-117.pdf", state: .stored(receipt: "r", known: false), installation: plain.installations[0].id),
+            Handover.Entry(id: "2", name: "Bahnfahrkarte.pdf", state: .waits(.signedOut), installation: plain.installations[0].id),
+            Handover.Entry(id: "3", name: "Notizen.docx", state: .refused(.kind), installation: plain.installations[0].id),
+        ], texts: texts, settings: plain)
         let states: [(String, AppModel)] = [
             ("calm", AppModel(settings: settings, health: health([.running, .stopped, .running], settings), runs: [:])),
             ("busy", AppModel(
@@ -57,6 +62,8 @@ enum Snapshot {
             ("unset", AppModel(settings: unset, health: [:], runs: [:])),
             ("plain", AppModel(settings: plain, health: health([.running, .stopped], plain), runs: [:])),
             ("empty", AppModel(settings: AppSettings(), health: [:], runs: [:])),
+            ("shared", AppModel(
+                settings: plain, health: health([.running, .stopped], plain), runs: [:], handover: shared)),
             ("refused", refused),
         ]
         var done = CommandRun(action: .status, follows: false, title: "Status")

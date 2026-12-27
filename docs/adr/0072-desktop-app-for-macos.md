@@ -3,7 +3,9 @@
 - Status: accepted (2026-12-25), slice 1 built (2026-12-26, "As built (slice
   1)") and tried by the owner (2026-12-27). Slice 0 was tried before ("What
   slice 0 showed"). Slice 2 is worked out ("Slice 2 in steps", 2026-12-27) and
-  waits for the owner's word.
+  waits for the owner's word. The share menu
+  (slice 5) was built before it on the owner's request ("As built (share menu,
+  2026-12-27)").
 - Decided by: the owner chose the points under "Decided by the owner" on
   2026-12-25. Everything else is a proposal.
 - Changes: ADR-0004 (a client for the desktop besides the browser). The
@@ -185,7 +187,8 @@ Each slice can be used by itself.
    "Open with".
 4. **Notifications** and the number on the Dock symbol.
 5. **Share menu.** An extension with a sandbox of its own that puts the file
-   into a shared folder; the outbox does the rest.
+   into a shared folder; the outbox does the rest. Built on 2026-12-27, with
+   the outbox of slice 3.
 
 Tests: the rules (which address opens where, build number, outbox, cookies
 and headers, what is new since the last look) lie in `MarieCore` and are
@@ -291,6 +294,49 @@ shortcut of 1Password, about sign-in and tabs after a restart and about the
 question at ⌘W with unsaved input, the owner answered "Alles klappt"
 (everything works), without details per point.
 
+## As built (share menu, 2026-12-27)
+
+On the owner's request before slice 2: a receipt goes from the share menu of
+any app into the inbox of the standard installation. It follows section 5; the
+outbox is the one slice 3 will use.
+
+Decided while building:
+
+- **The outbox is the folder of the app group.** So there is one copy and no
+  handing over. A file lies in a folder of its own and keeps its name.
+- **Without a team no share menu.** `build-app.sh` alone signs ad hoc and leaves
+  the extension out; `--signed` takes the certificate for development. The one
+  for publishing ("Developer ID", slice 2) is not needed for it.
+- **The server reads the receipt at once** where reading is set up. The web app
+  asks first what a document is for; sharing asks nothing.
+- **Notifications say no file name,** only how many and where: they may show on a
+  locked screen. The panel shows the names.
+- Sent twice, a file is one receipt, because the server knows its bytes. The copy
+  is therefore deleted only after the server's answer.
+- Anything else that answers in place of MARIE (a proxy's sign-in page) counts as
+  "waits", never as delivered.
+
+Tried on macOS 27.3 with a copy under another identifier, a real MARIE server and
+invented files, shared through macOS itself: PDF, HEIC and a picture without a
+file, several at once, with the app running and not running (it was started), and
+files that had waited. The upload alone: the same file again, a wrong kind, an
+empty file, one of 21 MB, an ended session. What came out of it: the extension
+cannot read the app's bundle; macOS does not offer a new extension until the
+person switches it on; `NSLog` of an extension is blacked out in the log.
+
+Limits:
+
+- Not tried by a person: the attachment of a real mail, Preview, Photos, the
+  notifications and the click on them, the switch in System Settings, macOS 14.
+- The person cannot choose the installation, the direction or the organization
+  while sharing.
+- A started app opens its windows as always, also when sharing started it.
+- A file that was refused by the size may be reported as such only by a guess: a
+  server can hang up before its answer is read (above 20 MB).
+- Whether a build signed for publishing keeps the outbox of one signed for
+  development is not known; both have the same team.
+- The CI does not compile the extension.
+
 ## Slice 2 in steps
 
 Worked out on 2026-12-27 from the pages of Sparkle and Apple (see "Sources"),
@@ -317,7 +363,8 @@ push stay the owner's order.
    the version. Signs from the inside out with the hardened runtime and a time
    stamp (never `--deep`), makes a disk image with a link to "Programme", signs
    it, has it notarized, staples the ticket and checks the result as Gatekeeper
-   does. Then it writes the signed feed to `site/public/appcast.xml` and prints
+   does. The extension of the share menu is signed with it and built for both
+   processors too. Then it writes the signed feed to `site/public/appcast.xml` and prints
    the commands that publish. It does not publish by itself. The order
    matters: first the disk image into the GitHub release, then the feed. A dry
    run without certificate and Apple goes through all other steps.
@@ -350,7 +397,9 @@ What only the owner can do, after step 4:
 
 1. Create the certificate "Developer ID Application": Xcode, "Settings",
    "Accounts", or the developer account on the web. Only the account holder can.
-   There is none on the owner's Mac (2026-12-27), only one for development.
+   There is none on the owner's Mac (2026-12-27), only one for development, and
+   Xcode refused to make one: "This operation can only be performed by the
+   Account Holder."
 2. Store an app-specific password for the notarization in the keychain
    (`xcrun notarytool store-credentials`).
 3. Make the key for updates (`generate_keys`, a tool of Sparkle), keep a copy

@@ -5,7 +5,8 @@ app of a MARIE server in windows with the tabs of macOS, and it is a menu bar ap
 answers. The bookkeeping is the server's; the app holds none of its screens. German, or English when the Mac's first
 language is not German. What a person does with it: [the handbook](../docs/handbuch/app-fuer-mac.md) (German).
 
-Not built: scanning with the iPhone, notifications, updates, signing for other Macs (slices 2 to 5 of the ADR).
+Built ahead of its slice: "MARIE" in the share menu. Not built: scanning with the iPhone, notifications about approvals,
+inquiries and bank movements, updates, signing for other Macs (slices 2 to 4 of the ADR).
 
 ## Areas
 
@@ -17,7 +18,12 @@ Not built: scanning with the iPhone, notifications, updates, signing for other M
   In the menu bar panel always, in the window as the switch "Buchhaltung | Server" when it is on and an installation is
   operated.
 
-The rules (addresses, navigation, commands, stored settings) are in `MarieCore`; windows and drawing in `Marie`.
+- **Sharing** (`ShareExtension/`, `Handover.swift`, `Notifications.swift`): "MARIE" in the share menu copies a file into the
+  outbox, a folder the app and the extension share. The app sends it with the session of the standard installation
+  (`POST /api/files/receipts`) and deletes the copy once the server has it. It waits without a session or an answer, tried
+  again every 15 seconds; a refused file waits for the person. The panel shows all of it, a notification says it once.
+
+The rules (addresses, navigation, commands, stored settings, outbox, upload) are in `MarieCore`; windows and drawing in `Marie`.
 
 The menu bar symbol is an `NSStatusItem` of its own (`StatusItem.swift`), not SwiftUI's `MenuBarExtra`: that one does
 nothing when it is pressed through the accessibility interface, which is how menu bar managers such as Thaw open a symbol
@@ -39,10 +45,19 @@ old app started counts as started elsewhere; its log stays in `~/Library/Logs/MA
 ```bash
 cd macos
 swift test
-./build-app.sh      # -> macos/build/MARIE.app
+./build-app.sh            # -> macos/build/MARIE.app, signed ad hoc, without the share menu
+./build-app.sh --signed   # with the share menu; needs an "Apple Development" certificate in the keychain
 ```
 
-Swift tools 6.0 or newer. The version is taken from `../package.json`. The app is signed ad hoc: build it on the Mac that
+The share menu needs a team: the app and its sandboxed extension meet in an app group, which is named after it. The script
+reads the team from the certificate and writes it into the bundle only. The extension is built by the script with `swiftc`;
+neither `swift build` nor the CI compiles it. macOS offers a new extension only after the person switched it on in System
+Settings, and knows it only from an app that was started once (not from a temporary folder).
+
+For a copy beside the real app: `MARIE_APP_ID=io.github.makerwolf.marie.check MARIE_APP_OUT=<folder>`. Such a copy has its own
+settings, sessions and outbox and shows no notifications.
+
+Swift tools 6.0 or newer. The version is taken from `../package.json`. Build it on the Mac that
 runs it, and move it to `/Applications` if it should stay.
 
 ## Tests
@@ -77,9 +92,11 @@ so no picture lies in the repository.
 | Settings, open tabs, zoom, window places | preferences `io.github.makerwolf.marie` |
 | Cookies and web storage, one store per installation | `~/Library/WebKit/io.github.makerwolf.marie/WebsiteDataStore/` |
 | Downloads | `~/Downloads` |
+| Shared files that have not arrived yet | `~/Library/Group Containers/<team>.io.github.makerwolf.marie/Outbox/` |
 | Development server: log and process group | `~/Library/Logs/MARIE/dev-server.log`, `dev-server.pid` |
 
-The app writes no log of its own. The development server's log is never shortened.
+The app writes no log of its own; the extension notes in the system's log (subsystem `io.github.makerwolf.marie.share`)
+which kinds of files it could not read. The development server's log is never shortened.
 
 ## What each action runs
 
@@ -141,5 +158,8 @@ answer "everything works" to the points he was asked about, without details per 
 - [x] Quit with several tabs, start again: the same tabs (2026-12-27).
 - [ ] "Server": a real command of each operated environment, its output, the question before a production action.
 - [ ] Shut down the Mac with a window open, once with unsaved input.
+- [ ] Share menu: switch "MARIE" on in System Settings; share an attachment of Mail, a file of the Finder, a page of Preview,
+  a picture of Photos; the question about notifications; a click on the notification opens the receipt; share while signed
+  out, then sign in; share while the app does not run.
 - [ ] VoiceOver: toolbar, tabs, panel, first start, settings, the error pages.
 - [ ] The menu bar symbol with a menu bar manager (Thaw).
