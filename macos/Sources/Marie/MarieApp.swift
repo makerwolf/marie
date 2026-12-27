@@ -2,6 +2,16 @@ import AppKit
 import MarieCore
 import SwiftUI
 
+/// Asked last for whoever takes a scan, so there is a receiver with any window in front, or none.
+final class MarieApplication: NSApplication {
+    override func validRequestor(
+        forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?
+    ) -> Any? {
+        AppModel.shared.phoneScan.receiver(send: sendType, returning: returnType, for: nil)
+            ?? super.validRequestor(forSendType: sendType, returnType: returnType)
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
@@ -26,6 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !sender.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) { AppModel.shared.showStart() }
         return true
     }
+
+    /// The Dock symbol and "Open with". Also before the start is finished: the outbox needs nothing else.
+    func application(_ application: NSApplication, open urls: [URL]) { AppModel.shared.take(urls) }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
@@ -99,7 +112,7 @@ enum Main {
             return print(number)
         }
         MainActor.assumeIsolated {
-            let app = NSApplication.shared
+            let app = MarieApplication.shared
             let delegate = AppDelegate()
             app.delegate = delegate
             app.setActivationPolicy(.accessory)

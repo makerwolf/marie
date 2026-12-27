@@ -42,6 +42,8 @@ public struct AppSettings: Equatable, Sendable {
     public var serverControl = false
     /// The person's choice; see `standard`.
     public var standardID: UUID?
+    /// Opens the scan from any program; none until the person chooses one.
+    public var scanShortcut: Shortcut?
     /// The command fields, without the addresses.
     public var fields = CommandSettings()
     /// The stored list could not be read; it was kept under `unreadableKey`.
@@ -52,6 +54,7 @@ public struct AppSettings: Equatable, Sendable {
     static let installationsKey = "installations"
     static let unreadableKey = "installationsUnreadable"
     private static let serverControlKey = "serverControl"
+    private static let scanShortcutKey = "scanShortcut"
     private static let standardKey = "standardInstallation"
     private static let staleKey = "staleStores"
 
@@ -61,6 +64,8 @@ public struct AppSettings: Equatable, Sendable {
         var settings = AppSettings()
         settings.fields = CommandSettings.load(from: defaults)
         settings.serverControl = defaults.bool(forKey: serverControlKey)
+        settings.scanShortcut = defaults.data(forKey: scanShortcutKey)
+            .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
         settings.standardID = defaults.string(forKey: standardKey).flatMap(UUID.init)
         settings.staleStores = (defaults.stringArray(forKey: staleKey) ?? []).compactMap(UUID.init)
         if let stored = defaults.object(forKey: installationsKey) {
@@ -89,6 +94,7 @@ public struct AppSettings: Equatable, Sendable {
     public func save(to defaults: UserDefaults) {
         fields.save(to: defaults)
         defaults.set(serverControl, forKey: Self.serverControlKey)
+        defaults.set(scanShortcut.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.scanShortcutKey)
         defaults.set(standardID?.uuidString, forKey: Self.standardKey)
         defaults.set(staleStores.map(\.uuidString), forKey: Self.staleKey)
         if let data = try? JSONEncoder().encode(installations) { defaults.set(data, forKey: Self.installationsKey) }

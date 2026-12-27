@@ -92,8 +92,8 @@ Beleg ist. Solange Sie nichts hochladen, fragt die Seite nichts davon.
    schmalen Bildschirm oben) und **Als Einnahme ablegen** (kleiner, rechts beziehungsweise unten). Die Fläche unter dem Zeiger
    ist hervorgehoben, und wohin Sie ablegen, dafür gilt es. Was eine Einnahme ist, steht unter
    [Einnahmebelege](#einnahmebelege). Ohne Ziehen (auch auf dem Telefon) wählen Sie die Dateien mit **Beleg hochladen**
-   (Ausgabe) oder **Einnahme hochladen**. Auf dem Mac geht es auch aus anderen Programmen, etwa aus Mail:
-   [Belege teilen](app-fuer-mac.md#belege-teilen).
+   (Ausgabe) oder **Einnahme hochladen**. Mit der App für den Mac geht es auch aus anderen Programmen, etwa aus Mail
+   ([Belege teilen](app-fuer-mac.md#belege-teilen)), und [mit dem iPhone als Scanner](app-fuer-mac.md#mit-dem-iphone-scannen).
 2. Erlaubt sind PDF, PNG, JPEG und XML. MARIE erkennt den Typ am Inhalt, nicht am Namen. Die größte Datei ist
    standardmäßig 20 MB (Einstellung des Betreibers, `MARIE_MAX_FILE_MB`, siehe [betrieb.md](betrieb.md)).
 3. Wählen oder legen Sie **zwei bis zwanzig** Dateien ab (alle PDF, JPEG oder PNG), fragt MARIE zuerst, ob sie **ein Beleg**

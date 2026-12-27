@@ -6,6 +6,8 @@
   owner's Mac, nothing published ("As built (slice 2, 2026-12-27)"). The share menu
   (slice 5) was built before it on the owner's request ("As built (share menu,
   2026-12-27)").
+- Slice 3 is built ("As built (slice 3, 2026-12-27)"), the scan itself still to be
+  tried by the owner.
 - Decided by: the owner chose the points under "Decided by the owner" on
   2026-12-25. Everything else is a proposal.
 - Changes: ADR-0004 (a client for the desktop besides the browser). The
@@ -479,11 +481,51 @@ Limits:
 - A free list of servers for a tax office with many clients. The settings
   are stored as a list from slice 1, so it can follow.
 
+## As built (slice 3, 2026-12-27)
+
+Scanning from all four places, files on the Dock symbol and "Open with", all
+through the outbox of the share menu.
+
+Decided while building:
+
+- **A scan remembers its installation** in the name of its folder in the outbox.
+  If that installation is removed, the scan waits; it is never sent to another
+  one. What was started without a window goes to the standard at the time of
+  sending, as a shared file does.
+- **The menu names the installation** and Apple's conditions below the entry,
+  because an iPhone that is missing from the list explains nothing.
+- **"Discard" moves to the Trash** instead of deleting, also for shared files:
+  nothing else holds a scan. A scan that cannot be stored is said at once.
+- **The shortcut needs two modifier keys,** one of them ⌃ or ⌘: with one, a
+  person could take ⌘C from every program.
+- **More than 20 files at once ask first.** Fewer go out without a question.
+- **MARIE offers itself for PDF, pictures and XML as an alternative only** and does
+  not become the program that opens them.
+- **Scanning works in a build without a team** too; its outbox lies in the app's
+  own folder and is taken over by a build with one.
+
+Tried on macOS 27.3 with a copy under another identifier and a real MARIE server
+with invented files: the borrowed entry can be chosen, with the devices below
+it, from the toolbar and at the pointer while the app is hidden, and is back in
+"Ablage" afterwards; "Open with" arrives with the app running and not running;
+Preview stays the program for PDF and PNG.
+
+Limits:
+
+- **No scan was made with this build.** That an entry arrives from all places was
+  shown by the probe of slice 0. How AppKit finds the receiver once the phone
+  is done is not known, so a scan from the panel while a window of another
+  installation is in front is the case to try. The handing over is tested with
+  an invented pasteboard.
+- Not tried: a photo, the choice of the shortcut by hand, the Dock symbol.
+- No "Ablehnen" in the notice (point 1 of "For the owner").
+- The direction cannot be chosen while scanning; it is an expense.
+
 ## For the owner
 
 1. A scan of the wrong thing is in the inbox at once. Should the notice offer
    "Ablehnen"? Proposed: yes.
-2. Which global shortcut? Proposed: none is set, the person chooses one.
+2. Which global shortcut? Built as proposed: none is set, the person chooses one.
 3. Should the app start at login? Proposed: a switch, off.
 4. Decided on 2026-12-27: updates are installed by themselves from the start,
    with a switch to turn it off.

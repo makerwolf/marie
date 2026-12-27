@@ -13,6 +13,7 @@ final class BrowserToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     private static let back = NSToolbarItem.Identifier("back")
     private static let forward = NSToolbarItem.Identifier("forward")
     private static let reload = NSToolbarItem.Identifier("reload")
+    private static let scan = NSToolbarItem.Identifier("scan")
     private static let area = NSToolbarItem.Identifier("area")
     private static let installation = NSToolbarItem.Identifier("installation")
     private static let browser = NSToolbarItem.Identifier("openInBrowser")
@@ -44,7 +45,7 @@ final class BrowserToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     /// overflow menu. The title stays that of the tab and the window.
     func fitTitle() {
         guard let window = tab?.window else { return }
-        let crowded = tab?.browser?.hasServerArea == true && window.frame.width < 780
+        let crowded = tab?.browser?.hasServerArea == true && window.frame.width < 830
         window.titleVisibility = crowded ? .hidden : .visible
     }
 
@@ -89,10 +90,20 @@ final class BrowserToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     @objc private func reloadPage() { if let tab { tab.browser?.reload(tab) } }
     @objc private func openInBrowser() { if let tab { tab.browser?.openInBrowser(tab) } }
 
+    /// From the button below it, from the overflow menu at the pointer.
+    @objc private func scan(_ sender: Any?) {
+        guard let tab, let scan = tab.browser?.model?.phoneScan else { return }
+        if let button = sender as? NSButton {
+            scan.popUp(for: tab.installationID, at: NSPoint(x: 0, y: button.bounds.maxY + 4), in: button)
+        } else {
+            scan.popUp(for: tab.installationID)
+        }
+    }
+
     // MARK: NSToolbarDelegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.back, Self.forward, Self.reload, .flexibleSpace, Self.installation, Self.browser]
+        [Self.back, Self.forward, Self.reload, .flexibleSpace, Self.scan, Self.installation, Self.browser]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -125,6 +136,18 @@ final class BrowserToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
         case Self.reload:
             button("arrow.clockwise", texts.reload, #selector(reloadPage))
             item.isNavigational = true
+        case Self.scan:
+            let button = NSButton(
+                image: NSImage(systemSymbolName: "doc.viewfinder", accessibilityDescription: texts.scanFromPhone) ?? NSImage(),
+                target: self, action: #selector(scan))
+            button.bezelStyle = .toolbar
+            button.setAccessibilityLabel(texts.scanFromPhone)
+            item.label = texts.scan
+            item.toolTip = texts.scanFromPhone
+            item.view = button
+            let entry = NSMenuItem(title: texts.scanFromPhone, action: #selector(scan), keyEquivalent: "")
+            entry.target = self
+            item.menuFormRepresentation = entry
         case Self.area:
             let control = NSSegmentedControl(
                 labels: [texts.bookkeeping, texts.servers], trackingMode: .selectOne, target: self,

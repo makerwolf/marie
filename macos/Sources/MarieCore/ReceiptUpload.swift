@@ -12,7 +12,7 @@ public enum UploadOutcome: Equatable, Sendable {
 
 /// Why a file waits; it is tried again by itself.
 public enum WaitReason: Equatable, Sendable {
-    case noInstallation, signedOut, unreachable, certificate, serverProblem
+    case noInstallation, installationGone, signedOut, unreachable, certificate, serverProblem
 }
 
 /// Why a file was not taken; only the person can try again.

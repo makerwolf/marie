@@ -5,9 +5,10 @@ zeigt, ob Ihr MARIE erreichbar ist. Die App zeigt die Weboberfläche Ihres Serve
 Rechnungen sind dieselben wie im Browser. **MARIE selbst läuft weiter auf Ihrem Server**; die App allein führt keine
 Bücher und braucht eine Verbindung zu ihm. Nötig ist die App nicht, alles geht auch im Browser.
 
-Aus anderen Programmen schicken Sie Belege über [Teilen](#belege-teilen) in den Eingang.
+Papierbelege [scannen Sie mit dem iPhone](#mit-dem-iphone-scannen), aus anderen Programmen schicken Sie Belege über
+[Teilen](#belege-teilen) in den Eingang.
 
-Geplant sind ein Download, das Scannen mit dem iPhone und weitere Mitteilungen; heute gibt es das noch nicht.
+Geplant sind ein Download und weitere Mitteilungen; heute gibt es das noch nicht.
 
 ## Wo Sie es finden
 
@@ -101,6 +102,29 @@ App noch nicht ausprobiert.
   eine Nummer. Klappt es nicht, steht dort "„Name“ konnte nicht geladen werden."
 - **Drucken** mit ⌘P druckt die gezeigte Seite.
 
+## Mit dem iPhone scannen
+
+Das iPhone dient als Scanner, der Beleg liegt danach im Eingang von MARIE. Eine App auf dem iPhone brauchen Sie nicht.
+Voraussetzung: Das iPhone liegt in der Nähe, beide Geräte sind mit demselben **Apple Account** angemeldet, und **WLAN** und
+**Bluetooth** sind eingeschaltet. Mit einem iPad geht es ebenso.
+
+1. Klicken Sie im Fenster oben rechts auf **Mit dem iPhone scannen** (das Symbol mit dem Blatt im Rahmen).
+2. Wählen Sie **Vom iPhone oder iPad importieren** und bei Ihrem Gerät **Dokumente scannen**.
+3. Fotografieren Sie am iPhone alle Seiten des Belegs und tippen Sie auf **Sichern**.
+
+Der Beleg geht sofort und ohne Rückfrage als Ausgabe in den Eingang; eine Mitteilung sagt, wo er liegt.
+
+- **Ein Scan ist ein Beleg,** auch mit mehreren Seiten. Scannen Sie verschiedene Belege also einzeln. Haben Sie mehrere in
+  einem Scan, trennen Sie sie mit **Beleg teilen** ([belege.md](belege.md)). Mit **Foto aufnehmen** wird jedes Foto ein Beleg.
+- **Wohin er geht,** steht im Menü: aus einem Fenster in die Installation dieses Fensters, sonst in die Standard-Installation.
+- **Weitere Wege:** das Menü **Ablage**, dasselbe Symbol im Fenster der Menüleiste und ein **Kürzel**, das in jedem Programm
+  gilt. Das Kürzel legen Sie in den **Einstellungen…** unter **Mit dem iPhone scannen** selbst fest, mit mindestens zwei der
+  Tasten ⌃, ⌥, ⇧ und ⌘, darunter ⌃ oder ⌘. Voreingestellt ist keines.
+- Ein Scan hat etwa 1 MB je Seite. Bei mehr als ungefähr 15 Seiten ist er dem Server meist zu groß; er bleibt dann auf
+  diesem Mac ([unten](#wenn-ein-beleg-nicht-ankommt)).
+
+Ist Ihr Gerät nicht in der Liste, entsperren Sie es und prüfen Sie Account, WLAN und Bluetooth.
+
 ## Belege teilen
 
 In Mail, im Finder, in der Vorschau oder in Fotos schicken Sie einen Beleg direkt in den Eingang von MARIE.
@@ -120,14 +144,22 @@ fragt macOS, ob MARIE Mitteilungen senden darf. Läuft die App nicht, startet si
 - War dieselbe Datei schon da, entsteht kein zweiter Beleg.
 - MARIE liest den Beleg gleich, wenn das eingerichtet ist ([Belegerkennung](belege.md)), und fragt nicht vorher, wofür er ist.
 
-**Wenn ein Beleg nicht ankommt,** steht er im Fenster der Menüleiste unter **Belege an MARIE**, mit dem Grund:
+Ohne das Menü geht es auch: Ziehen Sie Dateien auf das Symbol von MARIE im Dock, oder wählen Sie im Finder **Öffnen mit**,
+**MARIE**. Das geht genauso sofort hinaus; erst bei mehr als 20 Dateien fragt die App nach.
+
+Eine E-Mail, deren Text selbst der Beleg ist, speichern Sie vorher als PDF (**Ablage**, **Als PDF exportieren …**).
+
+## Wenn ein Beleg nicht ankommt
+
+Ein gescannter oder geteilter Beleg steht dann im Fenster der Menüleiste unter **Belege an MARIE**, mit dem Grund:
 
 - **Wartet:** Sie sind nicht angemeldet, oder der Server antwortet nicht. Der Beleg bleibt auf diesem Mac und geht von
   selbst hinaus, sobald es wieder möglich ist und die App läuft. **Anmelden** öffnet das Fenster dafür.
-- **Nicht angenommen:** zum Beispiel eine andere Dateiart. **Erneut versuchen** oder **Verwerfen**. Verwerfen löscht nur
-  die Kopie in der App, nicht Ihre Datei.
+- **Nicht angenommen:** zum Beispiel eine andere Dateiart oder eine zu große Datei. **Erneut versuchen**, **Verwerfen**, oder
+  mit dem Ordner-Symbol im Finder zeigen.
 
-Eine E-Mail, deren Text selbst der Beleg ist, speichern Sie vorher als PDF (**Ablage**, **Als PDF exportieren …**).
+**Verwerfen** legt die Datei in den Papierkorb. Bei einem Scan ist das die einzige Kopie, bei einer geteilten Datei bleibt
+Ihr Original, wo es ist.
 
 ## Ungespeicherte Eingaben
 
@@ -151,8 +183,8 @@ schließen.
 
 ## Die Menüleiste
 
-Ein Klick auf das Symbol öffnet ein kleines Fenster mit den zuletzt [geteilten Belegen](#belege-teilen), Ihren
-Installationen und deren Zustand (**läuft**, **gestoppt**,
+Ein Klick auf das Symbol öffnet ein kleines Fenster mit den zuletzt [gescannten](#mit-dem-iphone-scannen)
+und [geteilten](#belege-teilen) Belegen, Ihren Installationen und deren Zustand (**läuft**, **gestoppt**,
 **unbekannt**). Ein Klick auf die Adresse öffnet das Fenster der Installation, **…** bietet **Im Browser öffnen**. Ein
 Rechtsklick auf das Symbol öffnet ein Menü mit **MARIE öffnen** (das Fenster der Standard-Installation),
 **Einstellungen…** und **Beenden**. Von selbst startet die App beim Anmelden am Mac nicht.

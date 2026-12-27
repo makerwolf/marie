@@ -64,6 +64,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   once a day, loads a new one quietly and installs it when it quits; both can
   be switched off. No version is published yet, and a build of one's own never
   updates itself.
+- **Scan receipts with the iPhone** (ADR-0072): from the window, the menu bar or
+  with a shortcut of your own; one scan is one receipt in the inbox. Files can
+  also be put on the Dock symbol or opened with MARIE. Discarding a file that
+  has not arrived moves it to the Trash.
 - **Share receipts from any Mac app** (ADR-0072): "MARIE" in the share menu, for
   example on an attachment in Mail, puts a PDF, a picture or an e-invoice into
   the inbox. Built with `macos/build-app.sh --signed`; switch it on once in

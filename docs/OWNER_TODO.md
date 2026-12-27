@@ -105,6 +105,10 @@ only what it needs beyond it:
   Finder, a PDF download, printing, the bank and back, one command in "Server". Work a day in it instead of the browser
   and say what is missing.
 
+- Scanning with the iPhone (ADR-0072, slice 3, 2026-12-27): one scan each from the toolbar, "Ablage", the panel and a shortcut
+  of your own, one with several pages, one photo; and one from the window of the development, which must arrive there. Say
+  whether the notice after a scan should offer "Ablehnen".
+
 - Publishing the app for macOS (ADR-0072, slice 2, 2026-12-27; the steps are in `macos/README.md`, "Publishing"): the
   sign-in for the notarization and the key of the updates, with a copy of the key outside the Mac. Then say when a release
   should carry the app, and install that image on a second Mac or in a second account of macOS.

@@ -49,6 +49,26 @@ private func picture(_ type: UTType, pages: Int = 1) -> Data {
     #expect(outbox.items().last?.name == "Bild.tiff")
 }
 
+@Test func outboxRemembersWhereAFileWasMeantFor() throws {
+    let base = try scratch()
+    defer { try? FileManager.default.removeItem(at: base) }
+    let outbox = Outbox(folder: base.appending(path: "Outbox")), old = Outbox(folder: base.appending(path: "Old"))
+    let office = UUID()
+    try old.add(Data("%PDF".utf8), name: "Scan.pdf", for: office)
+    Thread.sleep(forTimeInterval: 0.02)
+    try old.add(Data("%PDF".utf8), name: "Foto.jpg")
+    // A build with a team takes over what a build without one still held.
+    outbox.adopt(old)
+    outbox.adopt(outbox)
+    #expect(old.items().isEmpty)
+    let items = outbox.items()
+    #expect(items.map(\.name) == ["Scan.pdf", "Foto.jpg"])
+    #expect(items.map(\.target) == [office, nil])
+    outbox.remove(items[0].id)
+    outbox.remove("\(items[1].id)_")
+    #expect(outbox.items().map(\.name) == ["Foto.jpg"])
+}
+
 @Test func outboxTakesNoFolderAndLeavesNothingHalf() throws {
     let base = try scratch()
     defer { try? FileManager.default.removeItem(at: base) }

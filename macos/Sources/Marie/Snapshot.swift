@@ -46,6 +46,7 @@ enum Snapshot {
         plain.append(Installation(name: "Büro", address: "https://marie.example"))
         plain.append(Installation(name: "Test", address: "http://127.0.0.1:3940", isDevelopment: true))
         plain.append(Installation(name: "Neu"))
+        plain.scanShortcut = Shortcut(keyCode: 1, modifiers: [.control, .option, .command], characters: "s")
         let refused = AppModel(settings: plain, health: [:], runs: [:])
         refused.addressDrafts[plain.installations[2].id] = "http://marie.example"
         refused.commitAddresses()
