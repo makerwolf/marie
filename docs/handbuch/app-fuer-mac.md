@@ -8,15 +8,27 @@ Bücher und braucht eine Verbindung zu ihm. Nötig ist die App nicht, alles geht
 Papierbelege [scannen Sie mit dem iPhone](#mit-dem-iphone-scannen), aus anderen Programmen schicken Sie Belege über
 [Teilen](#belege-teilen) in den Eingang.
 
-Geplant sind ein Download und weitere Mitteilungen; heute gibt es das noch nicht.
+Geplant sind weitere Mitteilungen, zum Beispiel über offene Freigaben; heute gibt es sie noch nicht.
 
 ## Wo Sie es finden
 
-Einen Download gibt es noch nicht. Sie bauen die App selbst auf dem Mac, auf dem sie laufen soll. Dafür brauchen Sie:
+Sie brauchen einen Mac mit macOS 14 oder neuer.
 
-- macOS 14 oder neuer,
-- den Quellcode von MARIE auf diesem Mac,
-- eine aktuelle Version von Xcode, dem Entwicklerprogramm von Apple.
+1. Öffnen Sie die Seite [Releases](https://github.com/makerwolf/marie/releases) von MARIE und laden Sie beim obersten
+   Release mit einer solchen Datei `MARIE-….dmg`. Sie steht unter **Assets**.
+2. Öffnen Sie die Datei und ziehen Sie **MARIE** auf den Ordner **Applications** (Programme) daneben.
+3. Öffnen Sie MARIE im Ordner **Programme**. macOS fragt beim ersten Mal, ob Sie das aus dem Internet geladene Programm
+   öffnen wollen.
+
+Neue Versionen holt sich die App danach [selbst](#updates-der-app).
+
+Fragt macOS, ob MARIE Geräte im lokalen Netzwerk finden oder auf den Ordner **Downloads** zugreifen darf, erlauben
+Sie es, wenn Ihr Server in Ihrem eigenen Netz steht und Sie Dateien aus MARIE speichern wollen.
+
+### Selbst bauen
+
+Statt der heruntergeladenen App können Sie eine eigene bauen. Dafür brauchen Sie den Quellcode von MARIE auf diesem Mac und
+eine aktuelle Version von Xcode, dem Entwicklerprogramm von Apple.
 
 Öffnen Sie das Programm **Terminal**, wechseln Sie in den Ordner `macos` des Quellcodes und führen Sie
 `./build-app.sh` aus. Danach liegt `MARIE.app` im Ordner `macos/build`. Ziehen Sie sie in den Ordner **Programme**,
@@ -25,9 +37,6 @@ wenn sie bleiben soll, und öffnen Sie sie. Für eine neue Version beenden Sie d
 Für das [Teilen von Belegen](#belege-teilen) führen Sie stattdessen `./build-app.sh --signed` aus. Das geht nur mit einem
 Zertifikat "Apple Development": Xcode legt es unter **Settings**, **Accounts** an. Fragt macOS nach dem Schlüsselbund,
 erlauben Sie den Zugriff.
-
-Fragt macOS, ob MARIE Geräte im lokalen Netzwerk finden oder auf den Ordner **Downloads** zugreifen darf, erlauben
-Sie es, wenn Ihr Server in Ihrem eigenen Netz steht und Sie Dateien aus MARIE speichern wollen.
 
 ## Der erste Start
 
@@ -216,8 +225,7 @@ fragt die App (**Ein Befehl läuft noch**); ein gestarteter Entwicklungsserver l
 
 ## Updates der App
 
-Eine **heruntergeladene** App aktualisiert sich selbst. Noch gibt es keinen Download: Eine selbst gebaute App
-aktualisiert sich nie, unter **Einstellungen…** steht das bei **Updates der App**.
+Eine **heruntergeladene** App aktualisiert sich selbst. Eine selbst gebaute App aktualisiert sich nie, unter **Einstellungen…** steht das bei **Updates der App**.
 
 - Einmal am Tag sieht die App auf `makerwolf.github.io` nach, der Website von MARIE. Eine neue Version lädt sie von GitHub.
   Sie schickt keine Angaben über Sie oder Ihre Installationen mit.
@@ -264,7 +272,7 @@ Die App hat keine eigenen Befehle. Agenten arbeiten mit dem Server ([agenten.md]
 
 - Die App ist neu. Wie sie im Alltag mit echten Büchern arbeitet, mit einer echten Bank, mit anderen Passwortmanagern als 1Password, beim
   Drucken, beim Hineinziehen von Dateien und mit VoiceOver, wurde noch nicht geprüft.
-- Kein Download: Sie bauen die App selbst, und eine selbst gebaute App aktualisiert sich nicht.
+- Das Aktualisieren wurde bisher nur mit Testversionen erprobt, und nur auf einem Mac mit Apple-Prozessor.
 - Die Darstellung stammt von der Technik von Safari; die Oberfläche wird vor allem in einem anderen Browser getestet.
 
 ## Siehe auch
