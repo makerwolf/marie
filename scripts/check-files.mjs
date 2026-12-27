@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const allowedPrefixes = ['packages/bench/fixtures/synthetic/', 'docs/assets/'];
+// The feed of the app's updates, written by macos/release.sh.
+const allowedFiles = ['site/public/appcast.xml'];
 const forbiddenPrefixes = ['private/', 'bench-private/'];
 const guarded = /\.(pdf|jpe?g|png|heic|heif|tiff?|webp|bmp|gif|camt|sta|mt940|xml|csv)$/i;
 
@@ -12,7 +14,7 @@ export function findOffenders(files) {
   return files.filter(
     (file) =>
       forbiddenPrefixes.some((prefix) => file === prefix.slice(0, -1) || file.startsWith(prefix)) ||
-      (guarded.test(file) && !allowedPrefixes.some((prefix) => file.startsWith(prefix))),
+      (guarded.test(file) && !allowedFiles.includes(file) && !allowedPrefixes.some((prefix) => file.startsWith(prefix))),
   );
 }
 

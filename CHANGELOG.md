@@ -60,6 +60,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   server control of the former "MARIE Helper", off until it is switched on.
   It replaces "MARIE Helper" and takes over its settings once; quit and delete
   the old app by hand.
+- The app for the Mac can update itself (ADR-0072): a published version looks
+  once a day, loads a new one quietly and installs it when it quits; both can
+  be switched off. No version is published yet, and a build of one's own never
+  updates itself.
 - **Share receipts from any Mac app** (ADR-0072): "MARIE" in the share menu, for
   example on an attachment in Mail, puts a PDF, a picture or an e-invoice into
   the inbox. Built with `macos/build-app.sh --signed`; switch it on once in

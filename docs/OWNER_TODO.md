@@ -101,13 +101,12 @@ only what it needs beyond it:
   Finder, a PDF download, printing, the bank and back, one command in "Server". Work a day in it instead of the browser
   and say what is missing.
 
-- Share menu of the app for macOS (ADR-0072, 2026-12-27): quit MARIE, `cd macos && ./build-app.sh --signed`, open it once,
-  switch "MARIE" on in System Settings (Allgemein, Anmeldeobjekte & Erweiterungen, Teilen). Share an attachment in Mail,
-  allow the notifications, click one. Then a file of the Finder and a picture of Photos. Say whether the income should be
-  chosen while sharing. The rest is in "Checks by hand" in `macos/README.md`.
+- Publishing the app for macOS (ADR-0072, slice 2, 2026-12-27; the steps are in `macos/README.md`, "Publishing"): the
+  sign-in for the notarization and the key of the updates, with a copy of the key outside the Mac. Then say when a release
+  should carry the app, and install that image on a second Mac or in a second account of macOS.
 
-- App for macOS, slice 2 (ADR-0072, 2026-12-27): read "Slice 2 in steps" and decide points 4 and 5 of "For the owner".
-  The certificate "Developer ID Application" is needed only after step 4; the list of what only you can do is there.
+- Share menu of the app for macOS (ADR-0072; an attachment of Mail worked on 2026-12-27): share a file of the Finder and a
+  picture of Photos too, and once while signed out. Say whether the income should be chosen while sharing.
 
 - Upload on the page "Belege" (2026-12-23): Drag a PDF onto "Belege" and drop it on each of the two areas once, in
   Safari too; press "Einnahme hochladen"; with the model on answer "Wofür ist dieser Beleg?" after the upload. Say

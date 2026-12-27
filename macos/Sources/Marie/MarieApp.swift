@@ -91,6 +91,13 @@ enum Main {
             }
             return
         }
+        if let flag = arguments.firstIndex(of: "--build-number"), arguments.count > flag + 1 {
+            guard let number = BuildNumber.of(arguments[flag + 1]) else {
+                FileHandle.standardError.write(Data("No build number for this version: \(arguments[flag + 1])\n".utf8))
+                exit(1)
+            }
+            return print(number)
+        }
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             let delegate = AppDelegate()

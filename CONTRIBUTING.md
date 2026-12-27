@@ -57,6 +57,12 @@ as `MARIE_VERSION`. A release is a signed-off commit that sets the version,
 an annotated tag `v<version>` on `main` and a GitHub release with notes from
 [CHANGELOG.md](CHANGELOG.md).
 
+The app for macOS carries the version of MARIE and gets a new one only if
+something under `macos/` changed since its last. It follows the GitHub
+release: `macos/release.sh` on the tagged commit builds it and writes the
+update feed, then the disk image goes into the release, and only then the
+feed to `main` ([macos/README.md](macos/README.md), "Publishing").
+
 ## Before you open a pull request
 
 ```bash

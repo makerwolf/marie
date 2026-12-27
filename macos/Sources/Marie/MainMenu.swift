@@ -12,6 +12,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     func make() -> NSMenu {
         let texts = model.texts
         let app = NSMenu()
+        if model.updates != nil { item(app, texts.checkForUpdates, #selector(checkForUpdates), "") }
         item(app, texts.settingsMenu, #selector(settings), ",")
         app.addItem(.separator())
         system(app, texts.hide, #selector(NSApplication.hide(_:)), "h")
@@ -105,6 +106,10 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(settings), #selector(newTab), #selector(newWindow): return true
+        case #selector(checkForUpdates):
+            // Once one is loaded, there is nothing to look for before it is installed.
+            if let ready = model.updates?.ready { item.title = model.texts.installUpdate(ready) }
+            return model.updates?.mayAct == true
         // The output window has a find of its own.
         case #selector(find): return NSApp.keyWindow != nil
         case #selector(showBookkeeping), #selector(showServers):
@@ -119,6 +124,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         }
     }
 
+    @objc private func checkForUpdates() { model.checkForUpdates() }
     @objc private func settings() { model.showSettings() }
     @objc private func newTab() { model.browser.newTab(after: tab) }
     @objc private func newWindow() { model.browser.newWindow(like: tab) }

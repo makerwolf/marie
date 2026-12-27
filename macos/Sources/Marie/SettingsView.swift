@@ -42,10 +42,26 @@ struct SettingsContent: View {
             }
             Button(texts.addInstallation) { model.addInstallation() }
                 .buttonStyle(PanelButtonStyle(kind: .tinted))
+            updatesCard
         }
         .padding(16)
         .frame(width: 560)
         .background(Theme.bg)
+    }
+
+    private var updatesCard: some View {
+        card {
+            heading(texts.updatesHeading)
+            if let updates = model.updates {
+                @Bindable var updates = updates
+                Toggle(texts.updatesLook, isOn: $updates.looks).font(.system(size: 12))
+                Toggle(texts.updatesInstall, isOn: $updates.installs).font(.system(size: 12)).disabled(!updates.looks)
+                note(texts.updatesHelp).foregroundStyle(Theme.muted)
+            } else {
+                note(texts.updatesOwnBuild).foregroundStyle(Theme.muted)
+            }
+            note(texts.version(Updates.version)).foregroundStyle(Theme.muted)
+        }
     }
 
     private func installationCard(_ installation: Installation) -> some View {
