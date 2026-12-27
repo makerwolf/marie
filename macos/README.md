@@ -106,7 +106,7 @@ seconds. The development server is started detached and keeps running when the a
 
 ## Limits
 
-- Password managers do not fill the sign-in by themselves; whether their shortcut works is not confirmed.
+- Password managers do not fill the sign-in by themselves; the shortcut of 1Password works (the owner, 2026-12-27).
 - A web view is not Safari, and the web app's end-to-end tests run in Chromium.
 - No start at login, no download, no updates.
 - SSH must work with a key (`BatchMode`): no password is asked. A host that is not yet known is refused; connect once in
@@ -122,11 +122,14 @@ seconds. The development server is started detached and keeps running when the a
 
 ## Checks by hand
 
-No test covers these. None has been run with this app unless it is noted here.
+No test covers these. None has been run with this app unless it is noted here. The notes of 2026-12-27 are the owner's
+answer "everything works" to the points he was asked about, without details per point.
 
-- [ ] First start with the address of a real server; sign in; quit; start again: still signed in ("Angemeldet bleiben").
-- [ ] Password manager: its shortcut on the sign-in page and on the code.
-- [ ] A real invoice or estimate draft with unsaved input: close the tab, close the window, ⌘Q, reload. Each asks once.
+- [x] First start with taken-over settings; sign in; quit; start again: still signed in ("Angemeldet bleiben"; 2026-12-27).
+- [ ] First start without settings, with the address of a real server typed in.
+- [x] Password manager: its shortcut on the sign-in page and on the code (1Password, 2026-12-27).
+- [x] A real invoice or estimate draft with unsaved input: close the tab (2026-12-27).
+- [ ] The same: close the window, ⌘Q, reload. Each asks once.
 - [ ] Upload a receipt through the file panel.
 - [ ] Upload by dragging from Finder onto "Belege", on each of the two areas.
 - [ ] Download a PDF, a CSV and the handover package; "Im Finder zeigen".
@@ -135,7 +138,7 @@ No test covers these. None has been run with this app unless it is noted here.
 - [ ] Two installations side by side: separate sign-ins, no shared tab bar, the development strip.
 - [ ] An address with an untrusted certificate shows the explanation, no page.
 - [ ] Stop the server with a window open, start it again: the page comes back by itself.
-- [ ] Quit with several tabs, start again: the same tabs.
+- [x] Quit with several tabs, start again: the same tabs (2026-12-27).
 - [ ] "Server": a real command of each operated environment, its output, the question before a production action.
 - [ ] Shut down the Mac with a window open, once with unsaved input.
 - [ ] VoiceOver: toolbar, tabs, panel, first start, settings, the error pages.

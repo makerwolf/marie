@@ -67,8 +67,9 @@ melden Sie sich dort neu an.
 Die Anmeldung ist die von MARIE: E-Mail-Adresse, Passwort und Code. Ihre Anmeldung im Browser gilt nicht in der App
 und umgekehrt.
 
-Passwortmanager **füllen die Felder in der App nicht von selbst aus**. Vielleicht hilft die Tastenkombination Ihres
-Passwortmanagers; das ist noch nicht bestätigt. Sonst kopieren Sie Passwort und Code aus ihm.
+Passwortmanager **füllen die Felder in der App nicht von selbst aus**. Klicken Sie ins Feld und drücken Sie die
+Tastenkombination Ihres Passwortmanagers; mit 1Password (⌘\) hat das geklappt. Sonst kopieren Sie Passwort und Code aus
+ihm.
 
 Setzen Sie auf einem Gerät, das nur Sie benutzen, das Häkchen **Angemeldet bleiben**. Die Anmeldung gilt dann in der
 Regel 30 Tage, auch nach dem Beenden der App. Die Dauer stellen Sie unter [Einstellungen](einstellungen.md) bei
@@ -178,7 +179,7 @@ Die App hat keine eigenen Befehle. Agenten arbeiten mit dem Server ([agenten.md]
 
 ## Grenzen
 
-- Die App ist neu. Wie sie im Alltag mit echten Büchern arbeitet, mit einer echten Bank, mit Passwortmanagern, beim
+- Die App ist neu. Wie sie im Alltag mit echten Büchern arbeitet, mit einer echten Bank, mit anderen Passwortmanagern als 1Password, beim
   Drucken, beim Hineinziehen von Dateien und mit VoiceOver, wurde noch nicht geprüft.
 - Kein Download und keine automatische Aktualisierung: Sie bauen die App selbst.
 - Die Darstellung stammt von der Technik von Safari; die Oberfläche wird vor allem in einem anderen Browser getestet.
