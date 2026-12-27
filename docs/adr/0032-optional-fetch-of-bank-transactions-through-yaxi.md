@@ -153,7 +153,8 @@ is withdrawn and ADR-0031 stands unchanged.
   consents are not used.
 - After the confirmation the server reads the accounts. The connection is
   bound to the MARIE bank account whose IBAN and currency equal one of
-  them; with no such account it is refused and nothing is kept.
+  them; with no such account it is refused and nothing is kept for it
+  (section 5 says what other connections to the same bank get).
 - Per bank account MARIE keeps the connection id, the account as the bank
   names it and the newest connection data. The connection data is sealed
   with `MARIE_SECRET_KEY` like the mail password, replaced after every
@@ -211,6 +212,23 @@ is withdrawn and ADR-0031 stands unchanged.
   account shows "renew the connection" on the bank page and in
   `bank_connection.status`, and the scheduled fetch pauses for it. From
   two weeks before the 180 days end the page says so.
+- A second account at the same bank (added 2026-12-27). A bank may let a
+  new recurring consent of a person replace the earlier one; YAXI's
+  documentation does not say whether it does. In operation the fetch of
+  the first account asked for the person at its next run after a second
+  account had been confirmed at the bank and refused by MARIE
+  (`account_not_found`). That the new consent was the cause is likely,
+  not shown. So a new consent, whatever becomes of the account it was
+  asked for, is handed to every other connection to the same bank whose
+  account the bank reported (`newConsentMayReplaceOld`, YAXI only;
+  `alsoRenewed` in the output). These connections then share one consent:
+  newer connection data of a fetch goes to those that hold the same data.
+- A failed call to YAXI is one line in the server log (added 2026-12-27):
+  `[bank-yaxi] organization …, confirm: ProviderErrorException
+  (provider_error), ticket …, trace …`. It holds the step, the class and
+  fixed code of the error, the id of the ticket and YAXI's trace id
+  (interactive calls only), never a text of the bank, an IBAN, a ticket
+  or connection data.
 
 ### 6. The balance as a warning
 

@@ -48,6 +48,8 @@ export interface YaxiBankInfo {
 }
 
 export interface YaxiApi {
+  /** YAXI's id of the last interactive call of this client, for its support. The refresh client has none. */
+  traceId?(): Uint8Array | undefined;
   search(ticket: string, term: string): Promise<YaxiBankInfo[]>;
   info(ticket: string, bankId: string): Promise<YaxiBankInfo>;
   /** Sets the address the bank sends the person back to (before `accounts`). */
@@ -97,6 +99,7 @@ export function createRoutexApi(environment: YaxiEnvironment): YaxiApi {
     return new RoutexRefreshClient(options);
   };
   return {
+    traceId: () => client.traceId(),
     async search(ticket, term) {
       const found = await client.search({
         ticket,

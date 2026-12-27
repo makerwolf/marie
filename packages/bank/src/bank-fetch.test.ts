@@ -40,7 +40,7 @@ const fe = (reference: string | null, bookingDate: string, amount: number, remit
 type FetchAnswer = FetchOutcome | Error;
 type BalanceAnswer = BalanceOutcome | Error;
 
-function setup(options: { off?: boolean; noKey?: boolean; external?: BankConnectionCommandOptions['external']; holdCommit?: Promise<void> } = {}) {
+function setup(options: { off?: boolean; noKey?: boolean; replaces?: boolean; external?: BankConnectionCommandOptions['external']; holdCommit?: Promise<void> } = {}) {
   const asked: Array<{ from: string; connectionData: string; account: { iban: string; currency: string }; bankId: string }> = [];
   const balanceAsked: string[] = [];
   /** Whether the person was said to be present, per call of the provider. */
@@ -48,6 +48,7 @@ function setup(options: { off?: boolean; noKey?: boolean; external?: BankConnect
   const fetches: FetchAnswer[] = [];
   const balances: BalanceAnswer[] = [];
   const provider: BankConnection = {
+    ...(options.replaces === true && { newConsentMayReplaceOld: true }),
     searchBanks: async () => [],
     startConnection: async () => ({ kind: 'failed', reason: 'provider_error', message: null }),
     continueConnection: async () => ({ kind: 'failed', reason: 'provider_error', message: null }),
@@ -533,5 +534,34 @@ describe('bank_connection.fetch, one at a time', () => {
     expect(await run(env, 'bank_connection.fetch', { bankAccountId: account.id })).toMatchObject({ status: 'failed' });
     env.fetches.push(delivered([]));
     expect(await run(env, 'bank_connection.fetch', { bankAccountId: account.id })).toMatchObject({ status: 'nothing_new' });
+  });
+});
+
+describe('connections that share one consent (ADR-0032, section 5)', () => {
+  const data = async (env: Env, bankAccountId: string): Promise<string> => new TextDecoder().decode((await env.connections.findOpen(bankAccountId))?.connectionSealed ?? new Uint8Array());
+  const rotated: FetchOutcome = { kind: 'fetched', entries: [], pending: 0, raw: enc('[]'), connectionData: 'data-1' };
+
+  it('hands newer connection data to the connections that hold the same data, and to no other', async () => {
+    const env = setup({ replaces: true });
+    const [first, sharing, own] = [await env.addAccount(), await env.addAccount({ iban: 'DE89370400440532013000' }), await env.addAccount({ iban: 'NL91ABNA0417164300' })];
+    await env.connect(first.id, { data: 'data-0' });
+    await env.connect(sharing.id, { data: 'data-0' });
+    await env.connect(own.id, { data: 'own-data' });
+    env.fetches.push(rotated);
+    await run(env, 'bank_connection.fetch', { bankAccountId: first.id });
+    expect(await data(env, first.id)).toBe('sealed:data-1');
+    expect(await data(env, sharing.id)).toBe('sealed:data-1');
+    expect((await env.connections.findOpen(sharing.id))?.lastFetchAt).toBeNull();
+    expect(await data(env, own.id)).toBe('sealed:own-data');
+  });
+
+  it('does nothing of it at a provider whose consents stand side by side', async () => {
+    const env = setup();
+    const [first, second] = [await env.addAccount(), await env.addAccount({ iban: 'DE89370400440532013000' })];
+    await env.connect(first.id, { data: 'data-0' });
+    await env.connect(second.id, { data: 'data-0' });
+    env.fetches.push(rotated);
+    await run(env, 'bank_connection.fetch', { bankAccountId: first.id });
+    expect(await data(env, second.id)).toBe('sealed:data-0');
   });
 });

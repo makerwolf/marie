@@ -4,7 +4,7 @@
  * sealed data and the end of the consent in place, and a fetch by the system actor.
  */
 import { createCipheriv, randomBytes } from 'node:crypto';
-import { registerBankConnectionCommands, registerBankFetchCommands, registerBankFetchKeyCommands, type BankConnection, type BankConnectionCommandOptions, type ConnectStep } from '@marie/bank';
+import { BANK_CONNECTION_STORE, registerBankConnectionCommands, registerBankFetchCommands, registerBankFetchKeyCommands, type BankConnection, type BankConnectionCommandOptions, type ConnectStep } from '@marie/bank';
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore } from '@marie/files';
@@ -163,6 +163,21 @@ describe.skipIf(!databaseTestsEnabled)('the bank fetch schedule and renewal on P
     const after = (await rows(`SELECT connection_sealed, consent_until::text AS consent_until FROM bank_connection WHERE bank_account_id = $1`, [accounts.other]))[0];
     expect((after.connection_sealed as Buffer).equals(before.connection_sealed as Buffer)).toBe(true);
     expect(after.consent_until).toBe(before.consent_until);
+  });
+
+  it('replaces shared connection data only where it is still the expected one', async () => {
+    const sealed = async (): Promise<Buffer> => (await rows(`SELECT connection_sealed FROM bank_connection WHERE bank_account_id = $1`, [accounts.other]))[0].connection_sealed;
+    const before = await sealed();
+    const id = (await rows(`SELECT id FROM bank_connection WHERE bank_account_id = $1`, [accounts.other]))[0].id as string;
+    const next = Buffer.from(before);
+    next[next.length - 1] = (next[next.length - 1] as number) ^ 1;
+    const replace = (expected: Uint8Array, value: Uint8Array) =>
+      new PgUnitOfWork(t.db, []).run(ctx(orgs.other), ({ tx }) => tx.get(BANK_CONNECTION_STORE).replaceData(id, expected, value));
+    await replace(next, next);
+    expect((await sealed()).equals(before)).toBe(true);
+    await replace(before, next);
+    expect((await sealed()).equals(next)).toBe(true);
+    await replace(next, before);
   });
 
   it('records a fetch by the system actor as such, and tells the provider no person is present', async () => {

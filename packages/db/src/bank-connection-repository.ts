@@ -111,6 +111,20 @@ export class PgBankConnectionRepository implements BankConnectionRepository {
     }
   }
 
+  async replaceData(id: string, expected: Uint8Array, connectionSealed: Uint8Array): Promise<void> {
+    try {
+      await this.#db
+        .updateTable('bank_connection')
+        .set({ connection_sealed: Buffer.from(connectionSealed) })
+        .where('id', '=', id)
+        .where('status', '<>', 'ended')
+        .where('connection_sealed', '=', Buffer.from(expected))
+        .execute();
+    } catch (error) {
+      throw translateDbError(error);
+    }
+  }
+
   async setLastBookingDate(id: string, date: string | null): Promise<BankConnectionRecord> {
     try {
       const row = await this.#db.updateTable('bank_connection').set({ last_booking_date: date }).where('id', '=', id).where('status', '<>', 'ended').returningAll().executeTakeFirst();

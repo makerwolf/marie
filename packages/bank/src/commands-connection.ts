@@ -131,13 +131,15 @@ const stepOutput = z.object({
   redirectUrl: z.string().nullable(),
   retryAfterSeconds: z.int().nullable(),
   connection: connectionOutput.nullable(),
+  /** Bank accounts whose existing connection to the same bank took over the new consent (the bank may let it replace theirs); also when the account itself was not found. */
+  alsoRenewed: z.array(id),
   failure: failureOutput.nullable(),
 });
 type StepOutput = z.output<typeof stepOutput>;
 
 const providerInput = z.enum(['yaxi', 'erste_connect']);
 
-const failed = (reason: ConnectFailureReason, message: string | null = null): StepOutput => ({ status: 'failed', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: null, failure: { reason, message } });
+const failed = (reason: ConnectFailureReason, message: string | null = null): StepOutput => ({ status: 'failed', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: null, alsoRenewed: [], failure: { reason, message } });
 
 /** The redirect address belongs to the browser: it can carry the bank's session, so the audit log does not keep it. */
 const auditStep = (output: StepOutput): unknown => ({ ...output, redirectUrl: output.redirectUrl === null ? null : '(not logged)' });
@@ -220,20 +222,21 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
           return failed('provider_error');
         }
         keepFlow(on, key, { ...started, flow: step.flow });
-        return { status: 'redirect', renewed: false, personReturns: step.returns !== false, redirectUrl: step.url, retryAfterSeconds: null, connection: null, failure: null };
+        return { status: 'redirect', renewed: false, personReturns: step.returns !== false, redirectUrl: step.url, retryAfterSeconds: null, connection: null, alsoRenewed: [], failure: null };
       case 'waiting':
         keepFlow(on, key, { ...started, flow: step.flow });
-        return { status: 'waiting', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: step.retryAfterSeconds, connection: null, failure: null };
+        return { status: 'waiting', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: step.retryAfterSeconds, connection: null, alsoRenewed: [], failure: null };
       case 'failed':
         flows.delete(key);
         return failed(step.reason, step.message);
       case 'connected': {
         flows.delete(key);
-        if (started.renewConnectionId !== undefined) return finishRenewal(on, step, started.renewConnectionId, account, context);
+        const alsoRenewed = await renewOthers(on, step, started.bankId, account, context);
+        if (started.renewConnectionId !== undefined) return { ...(await finishRenewal(on, step, started.renewConnectionId, account, context)), alsoRenewed };
         const currency = account.currency.toUpperCase();
         const found = account.iban === null ? undefined : step.accounts.find((candidate) => normaliseIban(candidate.iban) === normaliseIban(account.iban ?? '') && candidate.currency.toUpperCase() === currency);
         if (found === undefined) {
-          return failed('account_not_found', `None of the accounts the bank reported has the IBAN and the currency of the bank account "${account.name}". Nothing was kept.`);
+          return { ...failed('account_not_found', `None of the accounts the bank reported has the IBAN and the currency of the bank account "${account.name}". Nothing was kept for it.`), alsoRenewed };
         }
         const store = context.tx.get(BANK_CONNECTION_STORE);
         if ((await store.findOpen(account.id)) !== undefined) throw new BankError('bank_connection_exists', 'This bank account has a connection already. End it first.');
@@ -248,9 +251,29 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
           fetchedFrom: started.fetchedFrom,
           consentUntil: consentEnd(step.consentUntil, context.now),
         });
-        return { status: 'connected', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: toConnection(record), failure: null };
+        return { status: 'connected', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: toConnection(record), alsoRenewed, failure: null };
       }
     }
+  }
+
+  /**
+   * The bank may let the new consent replace the earlier ones of the person (`newConsentMayReplaceOld`): the other connections to the same bank whose
+   * account the bank reported get its connection data, whatever becomes of the account this flow was started for. Without this a second account at the
+   * bank, connected or refused, stops the fetch of the first (2026-12-27). Returns their bank accounts.
+   */
+  async function renewOthers(on: ResolvedBankFetch, step: Extract<ConnectStep, { kind: 'connected' }>, bankId: string, account: BankAccount, context: HandlerContext): Promise<string[]> {
+    if (on.connection.newConsentMayReplaceOld !== true) return [];
+    const store = context.tx.get(BANK_CONNECTION_STORE);
+    const covered = (record: BankConnectionRecord): boolean => step.accounts.some((candidate) => normaliseIban(candidate.iban) === normaliseIban(record.iban) && candidate.currency.toUpperCase() === record.currency.toUpperCase());
+    const others = (await store.list()).filter((record) => record.status !== 'ended' && record.bankAccountId !== account.id && record.provider === on.provider && record.providerBankId === bankId && covered(record));
+    for (const other of others) {
+      await store.renew(other.id, {
+        at: context.now,
+        connectionSealed: on.sealer.seal(step.connectionData, { organizationId: context.organizationId, bankAccountId: other.bankAccountId }),
+        consentUntil: consentEnd(step.consentUntil, context.now),
+      });
+    }
+    return others.map((other) => other.bankAccountId);
   }
 
   /**
@@ -271,7 +294,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       connectionSealed: on.sealer.seal(connectionData, { organizationId: context.organizationId, bankAccountId: account.id }),
       consentUntil: consentEnd(step.consentUntil, context.now),
     });
-    return { status: 'connected', renewed: true, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: toConnection(record), failure: null };
+    return { status: 'connected', renewed: true, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: toConnection(record), alsoRenewed: [], failure: null };
   }
 
   async function requireConnectable(context: HandlerContext, bankAccountId: string): Promise<BankAccount> {
@@ -415,7 +438,7 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       description:
         'Continue a started connection after the person came back from the bank (people only, the person who started it). Returns status waiting (call again after retryAfterSeconds), redirect (send the person to the address again), ' +
         'connected (the connection is stored; the account is the one of this bank account by IBAN and currency) or failed (failure.reason and failure.message). ' +
-        'With no matching account the reason is account_not_found and nothing is kept. It also finishes a renewal started with bank_connection.renew (the output then has renewed true). A connection that was not started, took longer than 15 minutes or was lost by a restart is failed with reason expired.',
+        'With no matching account the reason is account_not_found and nothing is kept for it. Other connections to the same bank whose accounts the bank reported take over the new consent where it may replace theirs (YAXI): alsoRenewed names their bank accounts, also after account_not_found. It also finishes a renewal started with bank_connection.renew (the output then has renewed true). A connection that was not started, took longer than 15 minutes or was lost by a restart is failed with reason expired.',
       input: z.object({ bankAccountId: id }),
       output: stepOutput,
       scope: 'bank_connections:write',

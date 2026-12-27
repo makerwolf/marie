@@ -150,7 +150,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
 
     const started = await run(env, 'bank_connection.start', startInput(bankAccount.id));
-    expect(started).toEqual({ status: 'redirect', renewed: false, personReturns: true, redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, failure: null });
+    expect(started).toEqual({ status: 'redirect', renewed: false, personReturns: true, redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, alsoRenewed: [], failure: null });
     expect(env.calls.at(-1)).toBe(`start:bank-1:https://marie.example/bank/connection/return?account=${bankAccount.id}`);
 
     const done = await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id }, user, at('10:05:00'));
@@ -375,7 +375,7 @@ describe('renewing a connection (ADR-0032, slice 4)', () => {
     const later = new Date('2027-01-10T08:00:00Z');
     const laterContext = (minutes: number): CommandContext => ({ actor: user, channel: 'api', organizationId: ORG, now: new Date(later.getTime() + minutes * 60_000) });
     const started = (await env.executor.execute('bank_connection.renew', { bankAccountId: bankAccount.id }, laterContext(0))) as { output: unknown };
-    expect(started.output).toEqual({ status: 'redirect', renewed: false, personReturns: true, redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, failure: null });
+    expect(started.output).toEqual({ status: 'redirect', renewed: false, personReturns: true, redirectUrl: BANK_URL, retryAfterSeconds: null, connection: null, alsoRenewed: [], failure: null });
     // the same bank, the same return page
     expect(env.calls.at(-1)).toBe(`start:bank-1:https://marie.example/bank/connection/return?account=${bankAccount.id}`);
     // nothing changes before the bank confirms
@@ -425,5 +425,58 @@ describe('renewing a connection (ADR-0032, slice 4)', () => {
     await run(env, 'bank_connection.renew', { bankAccountId: bankAccount.id });
     expect(await run(env, 'bank_connection.continue', { bankAccountId: bankAccount.id }, other)).toMatchObject({ status: 'failed', failure: { reason: 'expired' } });
     expect(env.connections.all()[0]?.status).toBe('needs_person');
+  });
+});
+
+describe('another account at the same bank (ADR-0032, section 5: a new consent may replace the old one)', () => {
+  const OTHER_IBAN = 'DE89370400440532013000';
+  const decode = (sealed: Uint8Array | null | undefined): string => new TextDecoder().decode(sealed ?? new Uint8Array());
+
+  /** The first account is connected; the steps after it are what the second flow gets. */
+  async function connectedFirst(steps: ConnectStep[], replaces = true, bankId = 'bank-1') {
+    const fake = fakeConnection([redirect, connected(), redirect, ...steps]);
+    const env = setup({ connectionFor: () => ({ ...fake.connection, ...(replaces && { newConsentMayReplaceOld: true }) }) });
+    const first = await env.addAccount();
+    await run(env, 'bank_connection.start', startInput(first.id));
+    await run(env, 'bank_connection.continue', { bankAccountId: first.id });
+    const second = await env.addAccount({ iban: OTHER_IBAN });
+    await run(env, 'bank_connection.start', { ...startInput(second.id), bankId });
+    const done = await run(env, 'bank_connection.continue', { bankAccountId: second.id }, user, at('10:05:00'));
+    return { env, first, second, done, kept: await env.connections.findOpen(first.id) };
+  }
+  const answer = (accounts: AccountAtBank[]): ConnectStep => ({ kind: 'connected', accounts, connectionData: 'new-consent' });
+
+  it('gives the new consent to the first connection although the account itself is not found', async () => {
+    const { env, first, second, done, kept } = await connectedFirst([answer([account()])]);
+    expect(done).toMatchObject({ status: 'failed', alsoRenewed: [first.id], failure: { reason: 'account_not_found' } });
+    expect(decode(kept?.connectionSealed)).toBe('sealed:new-consent');
+    expect(kept).toMatchObject({ status: 'active', lastFetchResult: 'renewed' });
+    expect(env.sealed.at(-1)?.scope).toEqual({ organizationId: ORG, bankAccountId: first.id });
+    expect(await env.connections.findOpen(second.id)).toBeUndefined();
+  });
+
+  it('gives it to both when the second account is connected', async () => {
+    const { env, first, second, done, kept } = await connectedFirst([answer([account(), account(OTHER_IBAN)])]);
+    expect(done).toMatchObject({ status: 'connected', renewed: false, alsoRenewed: [first.id] });
+    expect(decode(kept?.connectionSealed)).toBe('sealed:new-consent');
+    expect(decode((await env.connections.findOpen(second.id))?.connectionSealed)).toBe('sealed:new-consent');
+  });
+
+  it('leaves the first connection alone when the bank did not report its account, at another bank, and at a provider whose consents stand side by side', async () => {
+    const both = [account(), account(OTHER_IBAN)];
+    for (const { done, kept } of [
+      await connectedFirst([answer([account(OTHER_IBAN)])]),
+      await connectedFirst([answer(both)], true, 'bank-2'),
+      await connectedFirst([answer(both)], false),
+    ]) {
+      expect(done).toMatchObject({ status: 'connected', alsoRenewed: [] });
+      expect(decode(kept?.connectionSealed)).toBe(`sealed:${SECRET_DATA}`);
+    }
+  });
+
+  it('leaves the first connection alone when the flow fails', async () => {
+    const { done, kept } = await connectedFirst([{ kind: 'failed', reason: 'canceled', message: null }]);
+    expect(done).toMatchObject({ status: 'failed', alsoRenewed: [] });
+    expect(decode(kept?.connectionSealed)).toBe(`sealed:${SECRET_DATA}`);
   });
 });

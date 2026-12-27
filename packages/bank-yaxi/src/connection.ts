@@ -1,8 +1,8 @@
 /**
  * The YAXI adapter of the `BankConnection` port (ADR-0032). The operator's own key signs short-lived tickets for the services Accounts,
  * Balances and Transactions; the result token of the connect flow is verified before its data is read (transactions and balances come
- * through the refresh client as plain data). Nothing is logged: no secret, ticket, token,
- * connection data, IBAN or name appears in a log line or an error message.
+ * through the refresh client as plain data). The adapter logs nothing itself; `onFailure` hands the kind of a failure to the server's log. No secret,
+ * ticket, token, connection data, IBAN, name or text of the bank appears in it or in an error message.
  */
 import { randomUUID } from 'node:crypto';
 import type {
@@ -15,9 +15,23 @@ import type {
 } from '@marie/bank';
 import { isSafeRedirectUrl } from '@marie/bank';
 import { createRoutexApi, type YaxiApi, type YaxiEnvironment, type YaxiRefresh, type YaxiStep } from './api.js';
-import { classifyError } from './errors.js';
+import { classifyError, describeError } from './errors.js';
 import { mapAccounts, mapBookedBalance, mapTransactions } from './mapping.js';
 import { issueTicket, verifyResult, type IssuedTicket, type TicketService } from './ticket.js';
+
+/** What the log may say about a failure: fixed words and YAXI's own ids, nothing of the bank or the person. */
+export interface YaxiFailure {
+  step: 'search' | 'info' | 'accounts' | 'confirm' | 'transactions' | 'balances';
+  /** What MARIE made of it. */
+  reason: BankConnectionFailure;
+  /** The class of the exception, or MARIE's own word where the answer itself was of no use. */
+  error: string;
+  code: string | null;
+  /** The id in the ticket of the call (not the ticket): YAXI keeps it with its traces. */
+  ticketId: string;
+  /** Hexadecimal; null where the client has none. */
+  traceId: string | null;
+}
 
 export interface YaxiConnectionOptions {
   /** The id of the operator's YAXI key. */
@@ -25,6 +39,8 @@ export interface YaxiConnectionOptions {
   /** The secret of the key, base64. */
   secret: string;
   environment: YaxiEnvironment;
+  /** Told about every failed call, for the log of the server. */
+  onFailure?: (failure: YaxiFailure) => void;
   /** Tests: a client per flow or call (default: the YAXI client for the environment). */
   clientFactory?: () => YaxiApi;
   /** Tests: milliseconds since the epoch (default: the clock). */
@@ -73,6 +89,16 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
   const verified = (jwt: string, ticket: IssuedTicket): unknown =>
     verifyResult({ jwt, secret, ticketId: ticket.id, nowSeconds: Math.floor(now() / 1000) });
 
+  /** Never throws: a failing log must not change the outcome of a call. */
+  function report(step: YaxiFailure['step'], reason: BankConnectionFailure, what: { error: string; code: string | null }, ticket: IssuedTicket, api?: YaxiApi): void {
+    try {
+      const trace = api?.traceId?.();
+      options.onFailure?.({ step, reason, ...what, ticketId: ticket.id, traceId: trace === undefined ? null : Buffer.from(trace).toString('hex') });
+    } catch {
+      // nothing to do
+    }
+  }
+
   const sweep = (): void => {
     for (const [handle, flow] of flows) if (now() - flow.startedAt > FLOW_LIFETIME_MS) flows.delete(handle);
     // A hard cap as well: the oldest flows go first (a Map keeps the order of insertion).
@@ -84,9 +110,10 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
   };
 
   /** The address goes to the person's browser: only https (or http to this machine) is passed on, anything else ends the flow. */
-  function redirectStep(handle: string, flow: Flow, context: Uint8Array, url: string): ConnectStep {
+  function redirectStep(step: YaxiFailure['step'], handle: string, flow: Flow, context: Uint8Array, url: string): ConnectStep {
     if (!isSafeRedirectUrl(url)) {
       flows.delete(handle);
+      report(step, 'provider_error', { error: 'UnsafeRedirect', code: null }, flow.ticket, flow.api);
       return failure('provider_error');
     }
     flow.context = context;
@@ -94,20 +121,23 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
   }
 
   /** Turns an answer of the accounts service into the next step; ends the flow when there is no next one. */
-  async function advance(handle: string, flow: Flow, answer: YaxiStep): Promise<ConnectStep> {
+  async function advance(step: YaxiFailure['step'], handle: string, flow: Flow, answer: YaxiStep): Promise<ConnectStep> {
     switch (answer.kind) {
       case 'result': {
         flows.delete(handle);
         const accounts = mapAccounts(verified(answer.jwt, flow.ticket));
         // Without connection data nothing could be fetched later: the connection is of no use.
-        if (answer.connectionData === undefined) return failure('provider_error');
+        if (answer.connectionData === undefined) {
+          report(step, 'provider_error', { error: 'NoConnectionData', code: null }, flow.ticket, flow.api);
+          return failure('provider_error');
+        }
         return { kind: 'connected', accounts, connectionData: encode(answer.connectionData) };
       }
       case 'redirect':
-        return redirectStep(handle, flow, answer.context, answer.url);
+        return redirectStep(step, handle, flow, answer.context, answer.url);
       case 'redirect_handle': {
         const url = await flow.api.registerRedirect({ ticket: flow.ticket.jwt, handle: answer.handle, redirectUri: flow.returnUrl });
-        return redirectStep(handle, flow, answer.context, url);
+        return redirectStep(step, handle, flow, answer.context, url);
       }
       case 'confirmation':
         flow.context = answer.context;
@@ -115,6 +145,7 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
       case 'input':
         // MARIE never asks for credentials, a TAN method or a TAN.
         flows.delete(handle);
+        report(step, 'unsupported_bank', { error: 'InputRequired', code: null }, flow.ticket, flow.api);
         return failure('unsupported_bank');
     }
   }
@@ -124,21 +155,32 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
    * wants the person again comes as an exception (InterruptError, Unauthorized), which `classifyError` maps to `needs_person`.
    */
   async function callRefresh(
+    step: 'transactions' | 'balances',
+    ticket: IssuedTicket,
     call: (api: YaxiApi) => Promise<YaxiRefresh>,
   ): Promise<{ kind: 'ok'; payload: unknown; connectionData: Uint8Array | undefined } | ReturnType<typeof failure>> {
+    const api = newApi();
     try {
-      const answer = await call(newApi());
+      const answer = await call(api);
       return { kind: 'ok', payload: answer.result, connectionData: answer.connectionData };
     } catch (error) {
       const { reason, message } = classifyError(error);
+      report(step, reason, describeError(error), ticket, api);
       return failure(reason, message);
     }
   }
 
   return {
+    newConsentMayReplaceOld: true,
+
     async searchBanks(term, signal): Promise<BankListing[]> {
       signal?.throwIfAborted();
-      const found = await newApi().search(ticketFor('Accounts', null, CALL_TICKET_SECONDS).jwt, term);
+      const api = newApi();
+      const ticket = ticketFor('Accounts', null, CALL_TICKET_SECONDS);
+      const found = await api.search(ticket.jwt, term).catch((error: unknown) => {
+        report('search', classifyError(error).reason, describeError(error), ticket, api);
+        throw error;
+      });
       return found.map((bank) => ({
         id: bank.id,
         name: bank.displayName,
@@ -151,21 +193,26 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
     async startConnection({ bankId, returnUrl }): Promise<ConnectStep> {
       sweep();
       const api = newApi();
+      let step: 'info' | 'accounts' = 'info';
+      let ticket = ticketFor('Accounts', null, CALL_TICKET_SECONDS);
       try {
-        const bank = await api.info(ticketFor('Accounts', null, CALL_TICKET_SECONDS).jwt, bankId);
+        const bank = await api.info(ticket.jwt, bankId);
         if (!bank.redirectOnly) return failure('unsupported_bank');
         api.setRedirectUri(returnUrl);
-        const flow: Flow = { api, ticket: ticketFor('Accounts', null, FLOW_TICKET_SECONDS), returnUrl, startedAt: now(), context: null };
+        step = 'accounts';
+        ticket = ticketFor('Accounts', null, FLOW_TICKET_SECONDS);
+        const flow: Flow = { api, ticket, returnUrl, startedAt: now(), context: null };
         const handle = randomId();
         flows.set(handle, flow);
         try {
-          return await advance(handle, flow, await api.accounts({ ticket: flow.ticket.jwt, bankId }));
+          return await advance('accounts', handle, flow, await api.accounts({ ticket: flow.ticket.jwt, bankId }));
         } catch (error) {
           flows.delete(handle);
           throw error;
         }
       } catch (error) {
         const { reason, message } = classifyError(error);
+        report(step, reason, describeError(error), ticket, api);
         return failure(reason, message);
       }
     },
@@ -183,10 +230,11 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
         return failure('provider_error');
       }
       try {
-        return await advance(handle, flow, await flow.api.confirmAccounts({ ticket: flow.ticket.jwt, context: flow.context }));
+        return await advance('confirm', handle, flow, await flow.api.confirmAccounts({ ticket: flow.ticket.jwt, context: flow.context }));
       } catch (error) {
         flows.delete(handle);
         const { reason, message } = classifyError(error);
+        report('confirm', reason, describeError(error), flow.ticket, flow.api);
         return failure(reason, message);
       }
     },
@@ -199,7 +247,7 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
         { account: { iban: account.iban, currency: account.currency }, range: to === undefined ? { from } : { from, to } },
         CALL_TICKET_SECONDS,
       );
-      const outcome = await callRefresh((api) => api.transactions({ ticket: ticket.jwt, connectionData: decode(connectionData), userPresent }));
+      const outcome = await callRefresh('transactions', ticket, (api) => api.transactions({ ticket: ticket.jwt, connectionData: decode(connectionData), userPresent }));
       if (outcome.kind !== 'ok') return { ...outcome, connectionData };
       const newest = outcome.connectionData === undefined ? connectionData : encode(outcome.connectionData);
       try {
@@ -207,7 +255,8 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
         const payload = outcome.payload ?? [];
         const { entries, pending } = mapTransactions(payload);
         return { kind: 'fetched', entries, pending, raw: new TextEncoder().encode(JSON.stringify(payload)), connectionData: newest };
-      } catch {
+      } catch (error) {
+        report('transactions', 'provider_error', describeError(error), ticket);
         return { ...failure('provider_error'), connectionData: newest };
       }
     },
@@ -215,14 +264,15 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
     async fetchBalance({ connectionData, account, userPresent, signal }): Promise<BalanceOutcome> {
       if (signal?.aborted === true) return { ...failure('provider_error'), connectionData };
       const ticket = ticketFor('Balances', null, CALL_TICKET_SECONDS);
-      const outcome = await callRefresh((api) =>
+      const outcome = await callRefresh('balances', ticket, (api) =>
         api.balances({ ticket: ticket.jwt, connectionData: decode(connectionData), account: { iban: account.iban, currency: account.currency }, userPresent }),
       );
       if (outcome.kind !== 'ok') return { ...outcome, connectionData };
       const newest = outcome.connectionData === undefined ? connectionData : encode(outcome.connectionData);
       try {
         return { kind: 'balance', ...mapBookedBalance(outcome.payload, account), connectionData: newest };
-      } catch {
+      } catch (error) {
+        report('balances', 'provider_error', describeError(error), ticket);
         return { ...failure('provider_error'), connectionData: newest };
       }
     },

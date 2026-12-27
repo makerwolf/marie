@@ -86,7 +86,7 @@ export const bankConnectionEn: Record<keyof typeof bankConnectionDe, string> = {
   'bankConn.failure.provider_error': 'The provider reported an error. Try again later.',
   'bankConn.failure.busy': 'The provider is being asked too often right now. Try again in a minute.',
   'bankConn.failure.deadline': 'The provider did not answer in time. Try again.',
-  'bankConn.failure.account_not_found': 'The bank knows no account with the IBAN and currency of this bank account. Nothing was saved.',
+  'bankConn.failure.account_not_found': 'The bank knows no account with the IBAN and currency of this bank account. Nothing was saved for it.',
 
   'bankConn.failure.credentials_refused': 'The bank or provider does not accept the stored credentials or the certificate. Enter them again under “Bank fetch”.',
 

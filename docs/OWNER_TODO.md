@@ -13,6 +13,10 @@ only what it needs beyond it:
 
 ## Items
 
+- YAXI connection (2026-12-27): After the next update press "Verbindung erneuern" on "Bank" (not "Verbindung beenden") and confirm all accounts at the
+  bank. If it fails again, the line `[bank-yaxi]` in `deploy/marie logs marie` names the kind of the error; the cause of the failed renewals
+  before is not known.
+
 - Money that comes back (2026-12-26): Take a credit that pays back an expense and book it on "Bank" with "Ohne Beleg buchen", "Eine Ausgabe
   kommt zurück", same category and tax code as the expense, or let the agent do it. Say whether the
   choice is found and the sentences are clear. Q-85 and the addition to Q-37 go to the tax advisor.

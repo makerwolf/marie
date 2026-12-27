@@ -503,6 +503,9 @@ project is written down".
   its sentences were not read by the owner); the default private share
   in receipt series is still missing (a gap, not a fault); C-8b part 2
   of the review did not hold.
+- YAXI, several accounts with one consent (built 2026-12-27, no migration, ADR-0032 section 5): not tried with a real bank. A fetch that is
+  running while its connection is renewed (by itself or through another account) can write its older connection data over the new one; the
+  person then renews again. The refresh client of YAXI gives no trace id, so a failed fetch is logged with the ticket id only.
 - Review block 4 (built 2026-12-12, no migration): a YAXI call that is
   already running cannot be cancelled (the client libraries take no
   signal; the deadline only stops new calls); `bank_connection.fetch`

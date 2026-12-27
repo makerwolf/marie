@@ -84,7 +84,7 @@ export const bankConnectionDe = {
   'bankConn.failure.provider_error': 'Der Anbieter hat einen Fehler gemeldet. Versuchen Sie es später noch einmal.',
   'bankConn.failure.busy': 'Der Anbieter wird gerade zu oft angefragt. Versuchen Sie es in einer Minute noch einmal.',
   'bankConn.failure.deadline': 'Der Anbieter hat nicht rechtzeitig geantwortet. Versuchen Sie es noch einmal.',
-  'bankConn.failure.account_not_found': 'Die Bank kennt kein Konto mit der IBAN und der Währung dieses Bankkontos. Es wurde nichts gespeichert.',
+  'bankConn.failure.account_not_found': 'Die Bank kennt kein Konto mit der IBAN und der Währung dieses Bankkontos. Für dieses Konto wurde nichts gespeichert.',
 
   'bankConn.failure.credentials_refused': 'Die Bank oder der Anbieter nimmt die gespeicherten Zugangsdaten oder das Zertifikat nicht an. Tragen Sie sie unter „Bankabruf“ neu ein.',
 

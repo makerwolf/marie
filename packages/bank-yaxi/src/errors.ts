@@ -17,6 +17,16 @@ function userMessage(error: unknown): string | null {
   return text === '' ? null : text.slice(0, MAX_MESSAGE);
 }
 
+/** The kind of an error for the log: the class name and its fixed code. Never a message, which may quote the bank or what was sent. */
+export function describeError(error: unknown): { error: string; code: string | null } {
+  const name = (error as { constructor?: { name?: unknown } } | null)?.constructor?.name;
+  const code = (error as { code?: unknown } | null)?.code;
+  return {
+    error: typeof name === 'string' && /^\w{1,60}$/u.test(name) ? name : 'unknown',
+    code: typeof code === 'string' && /^\w{1,60}$/u.test(code) ? code : null,
+  };
+}
+
 export function classifyError(error: unknown): ClassifiedFailure {
   if (error instanceof ResultVerificationError) return { reason: 'provider_error', message: null };
   const name = (error as { constructor?: { name?: unknown } } | null)?.constructor?.name;

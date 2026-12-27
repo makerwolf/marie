@@ -90,6 +90,11 @@ export type BalanceOutcome =
   | { kind: 'failed'; reason: BankConnectionFailure; message: string | null; connectionData: string | null };
 
 export interface BankConnection {
+  /**
+   * True where the bank may let a new consent of the same person replace the earlier ones, so that their connection data stops working. The caller
+   * then hands the new connection data to every other connection of the same bank whose account the bank reported (ADR-0032, section 5).
+   */
+  readonly newConsentMayReplaceOld?: boolean;
   /** Searches the provider's banks by name, BIC or bank code. */
   searchBanks(term: string, signal?: AbortSignal): Promise<BankListing[]>;
   /** Starts connecting a bank (redirect banks only). `returnUrl` is where the bank sends the person back to. */

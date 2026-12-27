@@ -110,7 +110,7 @@ stehen in [../DEPLOYMENT.md](../DEPLOYMENT.md), Abschnitt "Proxmox". Woran man d
 | `update` | macht zuerst ein Backup (wenn schon Daten da sind), baut aus dem aktuellen Quellcode neu und startet neu |
 | `down` | stoppt alles; die Daten bleiben |
 | `status` | Zustand der Dienste |
-| `logs [Dienst]` | Protokoll mitlesen (zum Beispiel `logs marie` oder `logs reseal`) |
+| `logs [Dienst]` | Protokoll mitlesen (zum Beispiel `logs marie` oder `logs reseal`). Scheitert ein Aufruf bei YAXI, nennt eine Zeile `[bank-yaxi]` in `logs marie` den Schritt, die Fehlerart sowie Ticket- und Trace-ID für den Support von YAXI |
 | `setup-link` | der Link, der die Ersteinrichtung öffnet (er enthält das Token); gibt es nur, solange keine erste Person existiert |
 | `setup-token` | das einmalige Token der Ersteinrichtung zum Eintippen, falls der Link nicht geht |
 | `backup [Ordner] [--unencrypted]` | Datenbank und Dateien in ein verschlüsseltes Archiv (`.tar.enc`) |
