@@ -166,6 +166,34 @@ describe('the sort buttons of the receipt list', () => {
 });
 
 
+describe('the reason of a rejected receipt in the list', () => {
+  const rejected = (id: string, rejectedReason: string) => receipt(id, { status: 'rejected', issueDate: null, rejectedReason });
+
+  it('stands in its own column under Abgelehnt, in words for the reasons the server writes itself', async () => {
+    mockApi(routes(() => page([rejected('1', 'Gehört nicht zum Unternehmen'), rejected('2', 'replaced by an uploaded document'), rejected('3', 'Merged into receipt 0190-abc')])));
+    renderApp('/receipts?status=rejected');
+    await screen.findByText('Lieferant 1');
+    expect(screen.getAllByTestId('rejected-reason').map((cell) => cell.textContent)).toEqual([
+      'Begründung: Gehört nicht zum Unternehmen',
+      'Begründung: Ersetzt durch ein hochgeladenes Dokument',
+      'Begründung: Dateien liegen bei einem anderen Beleg',
+    ]);
+    expect(within(screen.getByTestId('receipts-sort')).getByText('Begründung')).toBeInTheDocument();
+    // What is missing is no work to do on a rejected receipt.
+    expect(screen.queryByText('Datum fehlt')).not.toBeInTheDocument();
+  });
+
+  it('stands in the rejected rows under Alle; the other rows say what is missing, and there is no heading', async () => {
+    mockApi(routes(() => page([rejected('1', 'Doppelt fotografiert'), receipt('2', { status: 'needs_review', issueDate: null })])));
+    renderApp('/receipts?status=all');
+    const row = (await screen.findByText('Lieferant 1')).closest('a') as HTMLElement;
+    expect(row).toHaveTextContent('Doppelt fotografiert');
+    expect(screen.getAllByTestId('rejected-reason')).toHaveLength(1);
+    expect(screen.getByText('Datum fehlt')).toBeInTheDocument();
+    expect(within(screen.getByTestId('receipts-sort')).queryByText('Begründung')).not.toBeInTheDocument();
+  });
+});
+
 describe('the receipt list loads its next receipts by itself', () => {
   it('fetches the next page when the end of the list comes into view, and once more when it is still in view', async () => {
     const observers: { callback: IntersectionObserverCallback; live: boolean }[] = [];

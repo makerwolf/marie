@@ -321,7 +321,7 @@ test('reject with a reason, find it under Abgelehnt, open it again', async () =>
   const dialog = page.getByRole('dialog', { name: 'Beleg ablehnen' });
   await dialog.getByRole('button', { name: 'Ablehnen' }).click();
   await expect(dialog.getByText('Bitte füllen Sie dieses Feld aus.')).toBeVisible();
-  await dialog.getByLabel('Begründung').fill('Gehört nicht zum Unternehmen');
+  await dialog.getByLabel('Begründung').fill('Gehört nicht zum Unternehmen: ein privater Einkauf, der versehentlich mit den anderen Belegen fotografiert und hochgeladen wurde');
   await dialog.getByRole('button', { name: 'Ablehnen' }).click();
   await expect(page.getByText('Gehört nicht zum Unternehmen')).toBeVisible();
   await expect(page.locator('.status-r-rejected')).toBeVisible();
@@ -329,6 +329,8 @@ test('reject with a reason, find it under Abgelehnt, open it again', async () =>
   await page.getByRole('link', { name: /‹ Belege/u }).click();
   await expect(page).toHaveURL(/status=rejected/u);
   await expect(page.locator('[data-receipt-row]')).toHaveCount(1);
+  await expect(page.locator('[data-receipt-row]').getByTestId('rejected-reason')).toContainText('Gehört nicht zum Unternehmen');
+  await captureScreen(page, '32b-receipts-rejected');
   await page.locator('[data-receipt-row]').first().click();
   await page.getByTestId('reopen').click();
   await expect(page.locator('.status-r-inbox')).toBeVisible();

@@ -90,6 +90,21 @@
   justify-content: flex-end;
 }
 
+/* The reason of a rejected receipt: two lines at most, the whole text in the title and on the page of the receipt. */
+.rowReason {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 16rem;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
+.table[data-reason='true'] .rowReason {
+  max-width: none;
+}
+
 .chip {
   padding: 0 0.5rem;
   border: 1px dashed var(--warn);
@@ -287,6 +302,11 @@
     justify-content: flex-start;
   }
 
+  .rowReason {
+    grid-area: missing;
+    max-width: none;
+  }
+
   .uploadRow {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -304,6 +324,11 @@
   grid-template-columns: 4.5rem minmax(0, 1fr) 7rem 8rem minmax(8rem, auto);
   column-gap: var(--space-4);
   row-gap: var(--space-2);
+}
+
+/* The tab of the rejected receipts: the last column holds the reason, a text, and shares the width with the name. */
+.table[data-reason='true'] {
+  grid-template-columns: 4.5rem minmax(0, 1fr) 7rem 8rem minmax(0, 1fr);
 }
 
 .table > .sortBar,
@@ -342,6 +367,11 @@
   justify-content: flex-end;
 }
 
+.reasonHead {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 @media (max-width: 48rem) {
   .table {
     display: block;
@@ -369,7 +399,8 @@
     display: inline;
   }
 
-  .sortSpacer {
+  .sortSpacer,
+  .reasonHead {
     display: none;
   }
 }

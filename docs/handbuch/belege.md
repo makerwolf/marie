@@ -33,7 +33,8 @@ steht oben. Mit den Pfeiltasten wechseln Sie zwischen den Reitern, `Pos1` und `E
 
 Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferanten (ohne Lieferant den
 Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
-**Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
+**Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Bei einem abgelehnten Beleg steht an dieser Stelle die
+**Begründung** der Ablehnung, höchstens zwei Zeilen; den ganzen Text zeigt der Beleg selbst. Ein Beleg einer wiederkehrenden Serie trägt die Marke
 **Wiederkehrend**, ein Einnahmebeleg die Marke **Einnahme** (Ausgaben tragen keine Marke; bei einem Einnahmebeleg
 steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist zunächst nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit (andere Ordnungen: siehe „Die Liste sortieren“). Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
 **Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege. Die Liste lädt je 25 Belege; wenn Sie ans Ende blättern, kommen die nächsten von selbst dazu (**Weitere laden** holt sie auch; so ist es in allen langen Listen).

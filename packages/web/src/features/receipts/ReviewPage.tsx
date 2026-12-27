@@ -24,7 +24,7 @@ import { DuplicateNotice } from './DuplicateNotice';
 import { JustBookedNotice, useRememberJustBooked } from './JustBookedNotice';
 import { SeveralDocumentsNotice } from './SeveralDocumentsNotice';
 import { ImportedNote } from './ImportedNote';
-import { frozenReason, hasBookingDraft, tabOfReceipt, type ReceiptDetail } from './receiptModel';
+import { REPLACED_BY_DOCUMENT_REASON, frozenReason, hasBookingDraft, tabOfReceipt, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
 import { keepNote } from '../notes/noteCache';
 import { SeriesNote } from './SeriesParts';
@@ -35,9 +35,6 @@ import { ReceiptDocumentPane } from './ReceiptDocumentPane';
 import { showsUnreadPages, UnreadPagesNote } from './UnreadPagesNote';
 
 const EXTRACTION_POLL_MS = 3000;
-
-/** The text the server stores on the empty receipt of a series that a captured receipt replaced (`receipt_series.assign_receipt`); the page shows its own sentence for it. */
-const REPLACED_BY_DOCUMENT_REASON = 'replaced by an uploaded document';
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
