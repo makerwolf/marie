@@ -96,3 +96,16 @@ export function frozenReason(receipt: Pick<ReceiptDetail, 'status' | 'journalEnt
   if ((receipt.owedTaxEntryId ?? null) !== null) return 'owedTax';
   return undefined;
 }
+
+/** The text the server stores on the empty receipt of a series that a captured receipt replaced (`receipt_series.assign_receipt`); the pages show their own words for it. */
+export const REPLACED_BY_DOCUMENT_REASON = 'replaced by an uploaded document';
+/** The start of the reason `receipt.merge` writes; the id of the other receipt follows. */
+const MERGED_REASON = 'Merged into receipt ';
+
+/** Why a receipt was rejected, for its row in the list: a message key for the two reasons the server writes itself, else the words of the person. */
+export function rejectionOf(receipt: Pick<ReceiptListItem, 'status' | 'rejectedReason'>): { key: 'receipts.reason.replaced' | 'receipts.reason.merged' } | { text: string } | undefined {
+  if (receipt.status !== 'rejected' || receipt.rejectedReason === null) return undefined;
+  if (receipt.rejectedReason === REPLACED_BY_DOCUMENT_REASON) return { key: 'receipts.reason.replaced' };
+  if (receipt.rejectedReason.startsWith(MERGED_REASON)) return { key: 'receipts.reason.merged' };
+  return { text: receipt.rejectedReason };
+}

@@ -16,7 +16,7 @@ import { todayIso } from '../../i18n/format';
 import { NamedWithNote } from '../notes/NoteMark';
 import { ExtractionListHint } from '../extraction/ExtractionHint';
 import { DropZones } from './DropZones';
-import { RECEIPT_FILTER_OPTIONS, RECEIPT_TABS, SEARCH_MAX, fileMarkOf, hasBookingDraft, missingOf, tabQuery, type ReceiptTab, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
+import { RECEIPT_FILTER_OPTIONS, RECEIPT_TABS, SEARCH_MAX, fileMarkOf, hasBookingDraft, missingOf, rejectionOf, tabQuery, type ReceiptTab, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
 import { clickSort, receiptSortParams, receiptSortToSearch, type ReceiptSort, type ReceiptSortKey } from './receiptSort';
@@ -44,6 +44,8 @@ function Row({ receipt, tabIndex, onFocusRow, marks, bySupply, withStatus }: { r
   const mark = fileMarkOf(receipt.fileMimeType);
   const state = hasBookingDraft(receipt) ? 'drafted' : receipt.status;
   const missing = missingOf(receipt);
+  const rejection = rejectionOf(receipt);
+  const reason = rejection === undefined ? undefined : 'key' in rejection ? t(rejection.key) : rejection.text;
   // The date the list is sorted by, where the row has it: the supply date under that choice; the payment date is not a field of the row.
   const shownDate = bySupply ? (receipt.serviceDateTo ?? receipt.issueDate) : receipt.issueDate;
   const title = receipt.supplierName !== null && receipt.supplierName !== '' ? receipt.supplierName : (receipt.fileName ?? t('receipts.unnamed'));
@@ -80,17 +82,25 @@ function Row({ receipt, tabIndex, onFocusRow, marks, bySupply, withStatus }: { r
         <span className={`num ${styles['rowAmount']}`}>
           {receipt.grossTotal === null ? <span className="muted">–</span> : money(receipt.grossTotal, receipt.currency ?? 'EUR')}
         </span>
-        <span className={styles['rowMissing']}>
-          {missing.length === 0 ? (
-            <span className="visually-hidden">{t('receipts.complete')}</span>
-          ) : (
-            missing.map((item) => (
-              <span key={item} className={styles['chip']}>
-                {t(item === 'supplier' && receipt.direction === 'income' ? 'receipts.missing.issuer' : `receipts.missing.${item}`)}
-              </span>
-            ))
-          )}
-        </span>
+        {/* A rejected receipt is no unfinished work: its reason stands where the others say what is missing. */}
+        {reason !== undefined ? (
+          <span className={styles['rowReason']} title={reason} data-testid="rejected-reason">
+            <span className="visually-hidden">{t('receipts.reason')}: </span>
+            {reason}
+          </span>
+        ) : (
+          <span className={styles['rowMissing']}>
+            {missing.length === 0 ? (
+              <span className="visually-hidden">{t('receipts.complete')}</span>
+            ) : (
+              missing.map((item) => (
+                <span key={item} className={styles['chip']}>
+                  {t(item === 'supplier' && receipt.direction === 'income' ? 'receipts.missing.issuer' : `receipts.missing.${item}`)}
+                </span>
+              ))
+            )}
+          </span>
+        )}
       </Link>
     </li>
   );
@@ -102,7 +112,7 @@ const SORT_COLUMNS: readonly ReceiptSortKey[] = ['name', 'number', 'date', 'amou
  * One button per sortable column above the rows. On a wide screen the buttons stand over their columns (name and number share the
  * first); on a narrow one they wrap in one line after the label. The active button shows an arrow and names its direction.
  */
-function SortBar({ sort, onSort, dateLabel }: { sort: ReceiptSort; onSort: (next: ReceiptSort) => void; dateLabel: string }) {
+function SortBar({ sort, onSort, dateLabel, withReason }: { sort: ReceiptSort; onSort: (next: ReceiptSort) => void; dateLabel: string; withReason: boolean }) {
   const { t } = useI18n();
   const button = (key: ReceiptSortKey) => (
     <SortButton key={key} sortKey={key} label={key === 'date' ? dateLabel : t(`receipts.sort.${key}`)} active={sort.key === key} dir={sort.dir} onClick={() => onSort(clickSort(sort, key))} />
@@ -119,6 +129,12 @@ function SortBar({ sort, onSort, dateLabel }: { sort: ReceiptSort; onSort: (next
       </span>
       <span className={styles['sortDate']}>{button('date')}</span>
       <span className={styles['sortAmount']}>{button('amount')}</span>
+      {/* A heading only: free text has no useful order. The rows name it themselves for a screen reader. */}
+      {withReason && (
+        <span className={styles['reasonHead']} aria-hidden="true">
+          {t('receipts.reason')}
+        </span>
+      )}
     </div>
   );
 }
@@ -227,8 +243,8 @@ function Items({ status, search, searchAll, filters, sort, onSort, offered, with
       {notices}
       {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && receipts.some((receipt) => receipt.currency !== null && receipt.currency !== 'EUR') && <FilterCurrencyNote />}
       {sort.key === 'amount' && new Set(receipts.map((receipt) => receipt.currency ?? 'EUR')).size > 1 && <FilterCurrencyNote message={t('receipts.sort.currency')} />}
-      <div className={styles['table']}>
-        <SortBar sort={sort} onSort={onSort} dateLabel={t(params.dateField === undefined ? 'receipts.filter.dateLabel' : `filters.date.${params.dateField}`)} />
+      <div className={styles['table']} data-reason={status === 'rejected'}>
+        <SortBar sort={sort} onSort={onSort} dateLabel={t(params.dateField === undefined ? 'receipts.filter.dateLabel' : `filters.date.${params.dateField}`)} withReason={status === 'rejected'} />
         <ul ref={list} className={styles['list']} aria-label={t(`receipts.tab.${status}`)} onKeyDown={move}>
           {receipts.map((receipt, index) => (
             <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} bySupply={params.dateField === 'supply'} withStatus={status === 'all'} />
