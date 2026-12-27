@@ -66,6 +66,9 @@ jobs:
             swift test --package-path macos --filter "^$target\." 2>&1 | tee "$RUNNER_TEMP/$target.log"
             grep -qE 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/$target.log"
           done
+      # Both ways to build the app. The dry run signs ad hoc, asks Apple nothing and also compiles the share menu.
+      - run: macos/build-app.sh
+      - run: macos/release.sh --dry-run
 
   # The Proxmox installer scripts with stand-ins for qm, curl and tailscale (no network, no Proxmox).
   proxmox-installer:

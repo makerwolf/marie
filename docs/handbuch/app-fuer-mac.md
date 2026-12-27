@@ -7,8 +7,7 @@ Bücher und braucht eine Verbindung zu ihm. Nötig ist die App nicht, alles geht
 
 Aus anderen Programmen schicken Sie Belege über [Teilen](#belege-teilen) in den Eingang.
 
-Geplant sind das Scannen mit dem iPhone, weitere Mitteilungen und automatische Aktualisierungen; heute gibt es das noch
-nicht.
+Geplant sind ein Download, das Scannen mit dem iPhone und weitere Mitteilungen; heute gibt es das noch nicht.
 
 ## Wo Sie es finden
 
@@ -183,6 +182,22 @@ betrieben wird, im Bereich **Server** jedes Fensters: oben in der Mitte wählen 
 Seite der Buchhaltung bleibt dabei geladen. Die Ausgabe der Befehle steht daneben. Läuft beim Beenden noch ein Befehl,
 fragt die App (**Ein Befehl läuft noch**); ein gestarteter Entwicklungsserver läuft weiter.
 
+## Updates der App
+
+Eine **heruntergeladene** App aktualisiert sich selbst. Noch gibt es keinen Download: Eine selbst gebaute App
+aktualisiert sich nie, unter **Einstellungen…** steht das bei **Updates der App**.
+
+- Einmal am Tag sieht die App auf `makerwolf.github.io` nach, der Website von MARIE. Eine neue Version lädt sie von GitHub.
+  Sie schickt keine Angaben über Sie oder Ihre Installationen mit.
+- Installiert wird beim nächsten Beenden. Bis dahin steht im Fenster der Menüleiste **Neue Version …** mit **Jetzt neu
+  starten**. Ihre Tabs öffnen sich danach wieder, und Sie bleiben angemeldet.
+- Läuft ein Befehl der Server-Steuerung, ist der Neustart erst danach möglich. Gibt es ungespeicherte Eingaben, fragt die App wie
+  beim Beenden.
+- Von Hand geht es mit **MARIE**, **Nach Updates suchen …**. Beides, das Suchen und das Installieren, schalten Sie in den
+  Einstellungen ab.
+
+Das betrifft nur die App. Ihren Server aktualisieren Sie getrennt ([betrieb.md](betrieb.md)).
+
 ## Tastenkürzel
 
 | Kürzel | Wirkung |
@@ -217,7 +232,7 @@ Die App hat keine eigenen Befehle. Agenten arbeiten mit dem Server ([agenten.md]
 
 - Die App ist neu. Wie sie im Alltag mit echten Büchern arbeitet, mit einer echten Bank, mit anderen Passwortmanagern als 1Password, beim
   Drucken, beim Hineinziehen von Dateien und mit VoiceOver, wurde noch nicht geprüft.
-- Kein Download und keine automatische Aktualisierung: Sie bauen die App selbst.
+- Kein Download: Sie bauen die App selbst, und eine selbst gebaute App aktualisiert sich nicht.
 - Die Darstellung stammt von der Technik von Safari; die Oberfläche wird vor allem in einem anderen Browser getestet.
 
 ## Siehe auch

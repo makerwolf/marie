@@ -10,6 +10,7 @@ struct PanelView: View {
         let others = model.settings.installations.filter { installation in !operated.contains { $0.id == installation.id } }
         VStack(alignment: .leading, spacing: 8) {
             header
+            if let updates = model.updates, updates.ready ?? updates.found != nil { UpdateCard(model: model, updates: updates) }
             if let handover = model.handover, !handover.entries.isEmpty { HandoverCard(model: model, handover: handover) }
             ForEach(operated) { installation in
                 if let environment = installation.operation {
@@ -54,6 +55,30 @@ struct PanelView: View {
                 .accessibilityLabel(model.texts.quit)
         }
         .padding(.leading, 2)
+    }
+}
+
+/// A version that is loaded or can be: said here, because the app opens no window by itself for it.
+private struct UpdateCard: View {
+    let model: AppModel
+    let updates: Updates
+
+    var body: some View {
+        let texts = model.texts
+        VStack(alignment: .leading, spacing: 8) {
+            Text(texts.updateTitle(updates.ready ?? updates.found ?? ""))
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                .accessibilityAddTraits(.isHeader)
+            Text(updates.ready == nil ? texts.updateFound : model.anyBusy ? texts.updateWaits : texts.updateReady)
+                .font(.system(size: 11)).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(updates.ready == nil ? texts.showUpdate : texts.restartNow) { model.checkForUpdates() }
+                .buttonStyle(PanelButtonStyle(kind: .tinted))
+                .disabled(updates.ready != nil && model.anyBusy)
+                // The words stand below the text, not the edge of the button.
+                .padding(.leading, -9)
+        }
+        .panelCard()
     }
 }
 

@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-12-25), slice 1 built (2026-12-26, "As built (slice
   1)") and tried by the owner (2026-12-27). Slice 0 was tried before ("What
-  slice 0 showed"). Slice 2 is worked out ("Slice 2 in steps", 2026-12-27) and
-  waits for the owner's word. The share menu
+  slice 0 showed"). Slice 2 is built and tried on the
+  owner's Mac, nothing published ("As built (slice 2, 2026-12-27)"). The share menu
   (slice 5) was built before it on the owner's request ("As built (share menu,
   2026-12-27)").
 - Decided by: the owner chose the points under "Decided by the owner" on
@@ -326,8 +326,10 @@ person switches it on; `NSLog` of an extension is blacked out in the log.
 
 Limits:
 
-- Not tried by a person: the attachment of a real mail, Preview, Photos, the
-  notifications and the click on them, the switch in System Settings, macOS 14.
+- The owner used it on 2026-12-27 with the build signed for development and
+  answered "Klappt" (it works) to sharing an attachment out of Mail, without
+  details. Not reported: Preview, Photos, the click on a notification, sharing
+  while signed out, macOS 14.
 - The person cannot choose the installation, the direction or the organization
   while sharing.
 - A started app opens its windows as always, also when sharing started it.
@@ -335,12 +337,12 @@ Limits:
   server can hang up before its answer is read (above 20 MB).
 - Whether a build signed for publishing keeps the outbox of one signed for
   development is not known; both have the same team.
-- The CI does not compile the extension.
 
 ## Slice 2 in steps
 
 Worked out on 2026-12-27 from the pages of Sparkle and Apple (see "Sources"),
-not yet approved and not begun. Nothing is published by it: a release and a
+approved by the owner on the same day, with points 4 and 5 of "For the owner"
+as proposed. Nothing is published by it: a release and a
 push stay the owner's order.
 
 1. **Building.** One script part that puts the bundle together, used by
@@ -397,9 +399,7 @@ What only the owner can do, after step 4:
 
 1. Create the certificate "Developer ID Application": Xcode, "Settings",
    "Accounts", or the developer account on the web. Only the account holder can.
-   There is none on the owner's Mac (2026-12-27), only one for development, and
-   Xcode refused to make one: "This operation can only be performed by the
-   Account Holder."
+   Done on 2026-12-27.
 2. Store an app-specific password for the notarization in the keychain
    (`xcrun notarytool store-credentials`).
 3. Make the key for updates (`generate_keys`, a tool of Sparkle), keep a copy
@@ -411,9 +411,49 @@ What only the owner can do, after step 4:
 Slice 2 is done when a notarized version updated itself to a newer one on a Mac
 that did not build it. Until then nobody else gets the app.
 
-Not known before it is tried: whether the sign-ins and settings of a build of
-one's own stay when the published version takes its place (same identifier,
-another signature), and whether the app works on an Intel Mac.
+Not known: whether the app works on an Intel Mac.
+
+## As built (slice 2, 2026-12-27)
+
+Steps 1 to 5 of "Slice 2 in steps", except the download on the website, which
+waits for something to download. How to publish: `macos/README.md`.
+
+Decided while building:
+
+- **The feed names one version,** the newest. Older ones are only needed once a
+  version asks for a newer macOS.
+- **The feed's text is a link** to the release on GitHub: the changelog is about
+  the whole of MARIE and in English.
+- **A dry run has another bundle identifier** (`….check`), so that macOS does not
+  know two apps by the real one.
+- **With "install" switched off, a new version is shown in the panel** and opens
+  Sparkle's window only at a click.
+
+Tried on macOS 27.3 with two throw-away copies signed with "Developer ID
+Application", a throw-away key and a feed on this Mac:
+
+| Tried | Result |
+|---|---|
+| A newer version | Loaded within a second, installed at quitting, signature valid |
+| "Restart now", called by a changed copy, not by a click | The new version started by itself, with both tabs |
+| Settings, tabs, a cookie | Still there after the update |
+| A build of one's own (development certificate) replaced by the published one | Settings, tabs and the cookie still there |
+| One byte of the image changed | Refused before unpacking |
+| One word of the feed changed | Refused, the image is not loaded |
+| Feed and image signed with another key | Refused |
+| An older version in the feed | Ignored |
+
+Limits:
+
+- Not tried: the notarization, Gatekeeper's answer and a download through a
+  browser; the buttons and the menu by hand; Sparkle's own windows; a second Mac,
+  an Intel Mac, macOS 14.
+- That a restart waits for a running command is covered by unit tests only. A
+  person who quits all the same ("Trotzdem beenden") installs the update too.
+- Replacing an app signed ad hoc was not tried, only one signed for
+  development.
+- After a version is loaded, the app looks for no newer one until it was
+  quit.
 
 ## Risks
 
@@ -445,9 +485,9 @@ another signature), and whether the app works on an Intel Mac.
    "Ablehnen"? Proposed: yes.
 2. Which global shortcut? Proposed: none is set, the person chooses one.
 3. Should the app start at login? Proposed: a switch, off.
-4. Slice 2: should updates be installed by themselves from the start, with a
-   switch to turn it off? Proposed: yes ("Updates: by themselves").
-5. When does the app appear for others? Proposed: with the first release of
+4. Decided on 2026-12-27: updates are installed by themselves from the start,
+   with a switch to turn it off.
+5. Decided on 2026-12-27: the app appears for others with the first release of
    MARIE after slice 2, not only after scanning (slice 3).
 
 ## Alternatives considered

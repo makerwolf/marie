@@ -1,12 +1,12 @@
 # MARIE for the Mac
 
-A desktop app for macOS 14 or newer, slice 1 of [ADR-0072](../docs/adr/0072-desktop-app-for-macos.md). It shows the web
+A desktop app for macOS 14 or newer, slices 1 and 2 of [ADR-0072](../docs/adr/0072-desktop-app-for-macos.md). It shows the web
 app of a MARIE server in windows with the tabs of macOS, and it is a menu bar app that shows whether each installation
 answers. The bookkeeping is the server's; the app holds none of its screens. German, or English when the Mac's first
 language is not German. What a person does with it: [the handbook](../docs/handbuch/app-fuer-mac.md) (German).
 
 Built ahead of its slice: "MARIE" in the share menu. Not built: scanning with the iPhone, notifications about approvals,
-inquiries and bank movements, updates, signing for other Macs (slices 2 to 4 of the ADR).
+inquiries and bank movements (slices 3 and 4 of the ADR). Nothing is published yet.
 
 ## Areas
 
@@ -22,8 +22,10 @@ inquiries and bank movements, updates, signing for other Macs (slices 2 to 4 of 
   outbox, a folder the app and the extension share. The app sends it with the session of the standard installation
   (`POST /api/files/receipts`) and deletes the copy once the server has it. It waits without a session or an answer, tried
   again every 15 seconds; a refused file waits for the person. The panel shows all of it, a notification says it once.
+- **Updates** (`Updates.swift`): Sparkle, the only dependency, pinned exactly. Only a build of `release.sh` has the address of
+  the feed. Looks once a day, loads quietly, installs at quitting; the panel and the menu say so, no window opens by itself.
 
-The rules (addresses, navigation, commands, stored settings, outbox, upload) are in `MarieCore`; windows and drawing in `Marie`.
+The rules (addresses, navigation, commands, stored settings, outbox, upload, build number) are in `MarieCore`; windows and drawing in `Marie`.
 
 The menu bar symbol is an `NSStatusItem` of its own (`StatusItem.swift`), not SwiftUI's `MenuBarExtra`: that one does
 nothing when it is pressed through the accessibility interface, which is how menu bar managers such as Thaw open a symbol
@@ -51,14 +53,37 @@ swift test
 
 The share menu needs a team: the app and its sandboxed extension meet in an app group, which is named after it. The script
 reads the team from the certificate and writes it into the bundle only. The extension is built by the script with `swiftc`;
-neither `swift build` nor the CI compiles it. macOS offers a new extension only after the person switched it on in System
+`swift build` does not compile it. macOS offers a new extension only after the person switched it on in System
 Settings, and knows it only from an app that was started once (not from a temporary folder).
 
 For a copy beside the real app: `MARIE_APP_ID=io.github.makerwolf.marie.check MARIE_APP_OUT=<folder>`. Such a copy has its own
 settings, sessions and outbox and shows no notifications.
 
-Swift tools 6.0 or newer. The version is taken from `../package.json`. Build it on the Mac that
+`bundle.sh` puts the bundle together for both scripts, `build-app.sh` and `release.sh`. Swift tools 6.0 or newer. The version is taken from `../package.json`. Build it on the Mac that
 runs it, and move it to `/Applications` if it should stay.
+
+## Publishing
+
+`./release.sh` makes the app others download: for both processors, signed with "Developer ID Application" and the hardened
+runtime, in a disk image that Apple has notarized, with the signed feed in `site/public/appcast.xml`. It wants a clean tree
+and the tag of the version on the commit. It publishes nothing and prints the commands that do; the image comes first,
+because installed apps load it as soon as the feed names it.
+
+Once, on the Mac that publishes:
+
+1. The certificate "Developer ID Application" (Xcode, Settings, Accounts, Manage Certificates; "Developer ID Installer" is
+   another one, for packages).
+2. The sign-in for the notarization, with an app-specific password from account.apple.com:
+   `xcrun notarytool store-credentials marie`. It asks for the Apple account, the password and the team.
+3. The key of the updates: `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account marie`, its public part with `-p`
+   added into `update-key.pub`, which belongs into the repository. The private part stays in the keychain; `-x <file>` writes
+   a copy, which belongs into a safe place outside this Mac and nowhere else. Installed apps take only updates of this key.
+
+`./release.sh --dry-run` does all but Apple's part, with a throw-away key and ad hoc, into `build/dry-run`; the CI runs it. For
+trying an update with two copies, a key in a file and a feed on 127.0.0.1, see the variables at the top of the script.
+
+The build number (`CFBundleVersion`, what macOS and Sparkle compare) comes from `BuildNumber.swift`: `2026.12.0-alpha.7`
+is `2026.12.7`, `2026.12.1` is `2026.12.1999`.
 
 ## Tests
 
@@ -125,7 +150,7 @@ seconds. The development server is started detached and keeps running when the a
 
 - Password managers do not fill the sign-in by themselves; the shortcut of 1Password works (the owner, 2026-12-27).
 - A web view is not Safari, and the web app's end-to-end tests run in Chromium.
-- No start at login, no download, no updates.
+- No start at login, no download yet.
 - SSH must work with a key (`BatchMode`): no password is asked. A host that is not yet known is refused; connect once in
   a terminal first.
 - "Stop" of the development server ends whatever listens on the port, also a server started elsewhere. The log of such a
@@ -158,8 +183,10 @@ answer "everything works" to the points he was asked about, without details per 
 - [x] Quit with several tabs, start again: the same tabs (2026-12-27).
 - [ ] "Server": a real command of each operated environment, its output, the question before a production action.
 - [ ] Shut down the Mac with a window open, once with unsaved input.
-- [ ] Share menu: switch "MARIE" on in System Settings; share an attachment of Mail, a file of the Finder, a page of Preview,
-  a picture of Photos; the question about notifications; a click on the notification opens the receipt; share while signed
-  out, then sign in; share while the app does not run.
+- [x] Share menu: switch "MARIE" on in System Settings; share an attachment of Mail (2026-12-27).
+- [ ] The same with a file of the Finder, a page of Preview, a picture of Photos; a click on the notification opens the
+  receipt; share while signed out, then sign in; share while the app does not run.
+- [ ] Updates, with the published app: "Nach Updates suchen …" with and without a new version; "Jetzt neu starten" in the
+  panel, also while a command runs and with unsaved input; both switches off; a folder the person may not write to.
 - [ ] VoiceOver: toolbar, tabs, panel, first start, settings, the error pages.
 - [ ] The menu bar symbol with a menu bar manager (Thaw).

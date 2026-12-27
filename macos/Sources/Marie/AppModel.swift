@@ -43,6 +43,8 @@ final class AppModel {
     @ObservationIgnored var openPanel: () -> Void = {}
     /// Files shared with MARIE; nil in a build without the share menu.
     private(set) var handover: Handover?
+    /// Nil in a build of one's own, which never updates itself.
+    private(set) var updates: Updates?
     @ObservationIgnored private let notifications = Notifications()
     @ObservationIgnored private let windows = WindowKeeper()
     @ObservationIgnored private(set) lazy var browser = makeBrowser()
@@ -54,12 +56,14 @@ final class AppModel {
 
     /// A model with a given state and nothing running, for the pictures of `--snapshot`.
     init(
-        settings: AppSettings, health: [UUID: HealthState], runs: [MarieEnvironment: CommandRun], handover: Handover? = nil
+        settings: AppSettings, health: [UUID: HealthState], runs: [MarieEnvironment: CommandRun], handover: Handover? = nil,
+        updates: Updates? = nil
     ) {
         self.settings = settings
         self.health = health
         self.runs = runs
         self.handover = handover
+        self.updates = updates
         isSample = true
     }
 
@@ -68,6 +72,7 @@ final class AppModel {
     private init() {
         if Self.isTheApp { Takeover.run(into: .standard) }
         settings = AppSettings.load(from: .standard)
+        if Updates.hasFeed { updates = Updates(isBusy: { [unowned self] in anyBusy }) }
         Task { [weak self] in
             while let self {
                 self.refreshHealth()
@@ -230,6 +235,12 @@ final class AppModel {
         Task { await browser.removeStaleStores() }
         if settings.installations.isEmpty { showFirstStart() } else { browser.restore() }
         startHandover()
+        updates?.start()
+    }
+
+    func checkForUpdates() {
+        closePanel()
+        updates?.check()
     }
 
     // MARK: Files shared with MARIE
@@ -386,6 +397,7 @@ final class AppModel {
         guard current else { return }
         processes[environment] = nil
         refreshHealth()
+        updates?.commandEnded()
         if failed, runs[environment]?.origin?.isOnScreen != true { showOutput(environment) }
     }
 

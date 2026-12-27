@@ -65,6 +65,15 @@ enum Snapshot {
             ("shared", AppModel(
                 settings: plain, health: health([.running, .stopped], plain), runs: [:], handover: shared)),
             ("refused", refused),
+            ("update", AppModel(
+                settings: plain, health: health([.running, .stopped], plain), runs: [:],
+                updates: Updates(sample: "2026.12.1", isReady: true))),
+            ("update-busy", AppModel(
+                settings: settings, health: health([.stopped, .stopped, .running], settings),
+                runs: [.remoteProduction: working], updates: Updates(sample: "2026.12.1", isReady: true))),
+            ("update-found", AppModel(
+                settings: plain, health: health([.running, .stopped], plain), runs: [:],
+                updates: Updates(sample: "2026.12.1", isReady: false))),
         ]
         var done = CommandRun(action: .status, follows: false, title: "Status")
         done.buffer.appendLine("$ status")
@@ -82,7 +91,7 @@ enum Snapshot {
         }
         for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             save(SettingsContent(model: output), appearance: appearance, to: "\(folder)/settings-\(scheme).png")
-            for (name, model) in states where name == "plain" || name == "empty" || name == "refused" {
+            for (name, model) in states where name == "plain" || name == "empty" || name == "refused" || name == "update" {
                 save(SettingsContent(model: model), appearance: appearance, to: "\(folder)/settings-\(name)-\(scheme).png")
             }
             // The menu bar symbol, eight times its size, idle and busy, on a bar of the scheme.
