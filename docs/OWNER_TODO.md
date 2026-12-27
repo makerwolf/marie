@@ -110,7 +110,8 @@ only what it needs beyond it:
   whether the notice after a scan should offer "Ablehnen".
 
 - Publishing the app for macOS (ADR-0072, slice 2, 2026-12-27; the steps are in `macos/README.md`, "Publishing"): the
-  sign-in for the notarization and the key of the updates, with a copy of the key outside the Mac. Then say when a release
+  sign-in for the notarization, and a copy of the update key outside the Mac (the key was made on 2026-12-27, its public part
+  is in `macos/update-key.pub`). Then say when a release
   should carry the app, and install that image on a second Mac or in a second account of macOS.
 
 - Share menu of the app for macOS (ADR-0072; an attachment of Mail worked on 2026-12-27): share a file of the Finder and a
