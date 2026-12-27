@@ -95,11 +95,14 @@ only what it needs beyond it:
   (left, centred, right), look at the preview with "PDF-Vorschau" on and off and at the page number beside a
   right-aligned right column, then "Übernehmen".
 
-- App for macOS (ADR-0072 slice 1, 2026-12-26): quit "MARIE Helper", then `cd macos && ./build-app.sh`, move
-  `macos/build/MARIE.app` to `/Applications`, open it, and delete the old app. Go through "Checks by hand" in
-  `macos/README.md`: above all the sign-in with the shortcut of 1Password, a draft with unsaved input and ⌘Q, dragging a
-  receipt from the Finder, a PDF download, printing, the bank and back, the same tabs after a restart, one command in
-  "Server". Work a day in it instead of the browser and say what is missing.
+- App for macOS (ADR-0072 slice 1; sign-in, restart and the question at ⌘W tried on 2026-12-27): quit it, move
+  `macos/build/MARIE.app` to `/Applications`, open it there, and delete the old "MARIE Helper.app". Go through what is
+  open in "Checks by hand" in `macos/README.md`: above all a draft with unsaved input and ⌘Q, dragging a receipt from the
+  Finder, a PDF download, printing, the bank and back, one command in "Server". Work a day in it instead of the browser
+  and say what is missing.
+
+- App for macOS, slice 2 (ADR-0072, 2026-12-27): read "Slice 2 in steps" and decide points 4 and 5 of "For the owner".
+  The certificate "Developer ID Application" is needed only after step 4; the list of what only you can do is there.
 
 - Upload on the page "Belege" (2026-12-23): Drag a PDF onto "Belege" and drop it on each of the two areas once, in
   Safari too; press "Einnahme hochladen"; with the model on answer "Wofür ist dieser Beleg?" after the upload. Say

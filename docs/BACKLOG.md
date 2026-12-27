@@ -1031,8 +1031,8 @@ project is written down".
 - App for macOS (ADR-0072 slice 1, built 2026-12-26, `macos/`, limits in its "As built (slice 1)" and in
   `macos/README.md`): the list of checks by hand is in `macos/README.md`. Tests, pictures and test copies must not touch
   the owner's running app: another bundle id (`io.github.makerwolf.marie.check`), a temporary folder. The probe of slice
-  0 stays on the branch `spike/desktop-app`, not merged. Next: slice 2 (signing, updates), only on the owner's word. The
-  sentences were not read by the owner.
+  0 stays on the branch `spike/desktop-app`, not merged. Next: slice 2 (signing, updates), worked out in
+  "Slice 2 in steps" of the ADR, only on the owner's word. The sentences were not read by the owner.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer
   column)", limits there): issued documents keep their footer.

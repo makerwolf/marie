@@ -1,7 +1,9 @@
 # ADR-0072: A desktop app for macOS: MARIE in a window of its own, with the iPhone as scanner
 
 - Status: accepted (2026-12-25), slice 1 built (2026-12-26, "As built (slice
-  1)"). Slice 0 was tried before ("What slice 0 showed").
+  1)") and tried by the owner (2026-12-27). Slice 0 was tried before ("What
+  slice 0 showed"). Slice 2 is worked out ("Slice 2 in steps", 2026-12-27) and
+  waits for the owner's word.
 - Decided by: the owner chose the points under "Decided by the owner" on
   2026-12-25. Everything else is a proposal.
 - Changes: ADR-0004 (a client for the desktop besides the browser). The
@@ -272,10 +274,9 @@ bytes, a second tab that is signed in and another store that is not.
 
 Limits:
 
-- Never used by a person: the started app, the real take-over of settings, the
-  file panel, dragging files, printing, the bank, an untrusted certificate,
-  the shortcuts, ⌘Q with an open question, shutting down the Mac, VoiceOver, a
-  password manager's shortcut, macOS 14, a server command out of the window.
+- Not reported by a person: the file panel, dragging files, printing, the
+  bank, an untrusted certificate, ⌘Q with an open question, shutting down the
+  Mac, VoiceOver, macOS 14, a server command out of the window.
 - Pages without a `beforeunload` answer (contacts, most settings) close without
   a question.
 - A page in a hidden window does not draw a PDF until the window is seen
@@ -283,11 +284,96 @@ Limits:
 - The CI job (`macos-app`, runner `xcode-27`) never ran; whether the tests of
   the windows pass on GitHub's machine is not known.
 
+Tried by the owner (2026-12-27, macOS 27.3, with his own installations): the
+take-over of the helper's settings (three installations, server control on),
+which was also read from the stored settings. Asked about the sign-in with the
+shortcut of 1Password, about sign-in and tabs after a restart and about the
+question at ⌘W with unsaved input, the owner answered "Alles klappt"
+(everything works), without details per point.
+
+## Slice 2 in steps
+
+Worked out on 2026-12-27 from the pages of Sparkle and Apple (see "Sources"),
+not yet approved and not begun. Nothing is published by it: a release and a
+push stay the owner's order.
+
+1. **Building.** One script part that puts the bundle together, used by
+   `build-app.sh` and `release.sh`. The growing build number of section 7, as a
+   rule in a tested place. Sparkle 2.11.1 as the first dependency, pinned
+   exactly, without its XPC services (the app has no sandbox), its licence text
+   in the bundle. Built for Apple and Intel processors: macOS 14 to 26 run on
+   both, and Xcode 27.3 still builds both, with a warning that Intel is
+   deprecated (tried on 2026-12-27; the program has 4.9 MB). Intel is dropped
+   when Xcode drops it.
+2. **Updates in the app.** "Nach Updates suchen …" in the menu, two switches in
+   the settings (look for updates, install them by themselves). Both are on
+   from the start: once a day the app asks `makerwolf.github.io`; Sparkle's
+   system profile stays off. An update is loaded quietly
+   and installed when the app quits. The panel and the menu say that one is
+   ready, because an app without a Dock symbol must not open a window by itself.
+   While a command runs, the restart waits; a tab with unsaved input asks as at
+   ⌘Q. A build of one's own has no feed address and never starts the updater.
+3. **`macos/release.sh`.** Refuses a changed tree and a commit without the tag of
+   the version. Signs from the inside out with the hardened runtime and a time
+   stamp (never `--deep`), makes a disk image with a link to "Programme", signs
+   it, has it notarized, staples the ticket and checks the result as Gatekeeper
+   does. Then it writes the signed feed to `site/public/appcast.xml` and prints
+   the commands that publish. It does not publish by itself. The order
+   matters: first the disk image into the GitHub release, then the feed. A dry
+   run without certificate and Apple goes through all other steps.
+4. **Trying an update.** With throw-away copies (identifier `….marie.check`), a
+   throw-away key in a file and a feed on `127.0.0.1`: found, loaded, installed
+   at quitting, settings and tabs still there; refused with a wrong signature of
+   the image, a wrong signature of the feed and an older build number; put off
+   while a command runs.
+5. **Completion.** Handbook (installing from the disk image, updates),
+   `macos/README.md`, "Versions and releases" in `CONTRIBUTING.md`, the download
+   on the website, a build of the bundle in the CI.
+
+Decided while working it out:
+
+- **The feed is signed too** (`SURequireSignedFeed`,
+  `SUVerifyUpdateBeforeExtraction`, `SURequireFeedBundleIdentifier`). The app can
+  start shell commands, so whoever gets into the website must not be able to
+  offer an update or to write its text. If the key is lost, Sparkle accepts a
+  feed without a valid signature after 20 days, and the key can be changed
+  with a notarized disk image signed with the same certificate.
+- **No differences between versions** (delta updates): the app has a few
+  megabytes.
+- **A release of MARIE without a change of the app brings no version of the app.**
+  Otherwise people would get updates in which nothing is new. If there is one,
+  it carries the version of MARIE.
+- **One feed for all.** All releases are pre-releases so far. A channel of its own
+  for them comes with the first release that is none.
+
+What only the owner can do, after step 4:
+
+1. Create the certificate "Developer ID Application": Xcode, "Settings",
+   "Accounts", or the developer account on the web. Only the account holder can.
+   There is none on the owner's Mac (2026-12-27), only one for development.
+2. Store an app-specific password for the notarization in the keychain
+   (`xcrun notarytool store-credentials`).
+3. Make the key for updates (`generate_keys`, a tool of Sparkle), keep a copy
+   outside the Mac, and hand over the public part.
+4. Run `release.sh`, then install the disk image on a second Mac or in a second
+   account of macOS, where nothing of MARIE is known.
+5. Give the word for the first publication.
+
+Slice 2 is done when a notarized version updated itself to a newer one on a Mac
+that did not build it. Until then nobody else gets the app.
+
+Not known before it is tried: whether the sign-ins and settings of a build of
+one's own stay when the published version takes its place (same identifier,
+another signature), and whether the app works on an Intel Mac.
+
 ## Risks
 
-- **Passwords.** No filling by itself (slice 0). Without a shortcut that works
-  the sign-in is typed in, at "Angemeldet bleiben" every 30 days. Passkeys,
-  which MARIE does not have, would need a permission from Apple.
+- **Passwords.** No filling by itself (slice 0), only with the shortcut of the
+  password manager. Passkeys, which MARIE does not have, would need a
+  permission from Apple.
+- **A revoked certificate** stops every copy that was signed with it from
+  starting. An expired one does not: installed apps go on, only a new
+  version needs a new certificate.
 - **The lent menu entry** is not documented by Apple; an update of macOS can
   end it. The entry in "Ablage" is the documented way and stays.
 - **A web view is not Safari.** What the e2e tests cover runs in Chromium.
@@ -310,6 +396,10 @@ Limits:
    "Ablehnen"? Proposed: yes.
 2. Which global shortcut? Proposed: none is set, the person chooses one.
 3. Should the app start at login? Proposed: a switch, off.
+4. Slice 2: should updates be installed by themselves from the start, with a
+   switch to turn it off? Proposed: yes ("Updates: by themselves").
+5. When does the app appear for others? Proposed: with the first release of
+   MARIE after slice 2, not only after scanning (slice 3).
 
 ## Alternatives considered
 
@@ -332,3 +422,7 @@ Limits:
 - [SwiftUI Breaks Continuity Camera](https://mjtsai.com/blog/2024/08/30/swiftui-breaks-continuity-camera/) (Michael Tsai, 2024; not tried on macOS 27)
 - [WKWebView password autofill](https://developer.apple.com/forums/thread/654338) (Apple forum, known from a search result only)
 - [Publishing an update](https://sparkle-project.org/documentation/publishing/) (Sparkle)
+- [Basic setup](https://sparkle-project.org/documentation/), [settings](https://sparkle-project.org/documentation/customization/), [signing without Xcode's export and removing the XPC services](https://sparkle-project.org/documentation/sandboxing/), [reminders for apps without a Dock symbol](https://sparkle-project.org/documentation/gentle-reminders/) (Sparkle, read on 2026-12-27)
+- [Notarizing macOS software before distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), [customizing the notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) (Apple, read on 2026-12-27)
+- [Creating distribution-signed code for the Mac](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac), [packaging Mac software for distribution](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) (Apple, read on 2026-12-27)
+- [Create Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) (Apple, read on 2026-12-27: who can, expiry, revocation)
