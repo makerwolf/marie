@@ -28,7 +28,6 @@ land in the wrong field ("Fixed").
   (`bank_transaction.book`, `bank_transaction.settle`).
 - An asset can be returned to the supplier: `asset.dispose` and "Ausscheiden"
   know the kind "Zurückgegeben". Migration 0126.
-
 - Bank fetch through Erste Connect (ADR-0077), the bank's own API for business
   accounts at Erste Bank and Sparkassen in Austria, beside YAXI: credentials
   and client certificate per organization under "Einstellungen, Bankabruf",
@@ -68,6 +67,8 @@ land in the wrong field ("Fixed").
   prepared and not posted; "Bereit" holds those still to be booked.
   `receipt.list` takes `bookingDraft`, and `receiptsToBook` of `overview.get`
   no longer counts receipts with a draft.
+- The receipt list shows for a rejected receipt why it was rejected, in at most
+  two lines; the receipt itself shows the whole text.
 - **An app for the Mac** (ADR-0072, macOS 14 or later), as a download of this
   release: MARIE in a window of its own with the tabs of macOS, several
   installations with a sign-in each, downloads, and a question before unsaved
