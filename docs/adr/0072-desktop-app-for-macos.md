@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-25), slice 1 built (2026-12-26, "As built (slice
   1)") and tried by the owner (2026-12-27). Slice 0 was tried before ("What
   slice 0 showed"). Slice 2 is built and tried on the
-  owner's Mac, nothing published ("As built (slice 2, 2026-12-27)"). The share menu
+  owner's Mac, first published with `2026.12.0-alpha.8` on 2026-12-27 ("As built (slice 2, 2026-12-27)"). The share menu
   (slice 5) was built before it on the owner's request ("As built (share menu,
   2026-12-27)").
 - Slice 3 is built ("As built (slice 3, 2026-12-27)"); the owner scanned with it on
