@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ersteConnectionFactory, gatedProviderCalls, startBankFetch, yaxiCheckFactory, yaxiConnectionFactory } from './bank-connection.js';
+import { ersteConnectionFactory, gatedProviderCalls, startBankFetch, yaxiCheckFactory, yaxiConnectionFactory, yaxiFailureLine } from './bank-connection.js';
 import { ExternalCallGate } from './external-calls.js';
 
 describe('the bank fetch of the installation (ADR-0032)', () => {
@@ -56,6 +56,18 @@ describe('the bank fetch of the installation (ADR-0032)', () => {
     const second = factory({ keyId: 'key-2', secret, organizationId: 'org-1' });
     expect(second).not.toBe(first);
     expect(factory({ keyId: 'key-2', secret, organizationId: 'org-1' })).toBe(second);
+  });
+
+  it('writes a failed call to YAXI as one line of fixed words and ids', () => {
+    const failure = { step: 'confirm', reason: 'provider_error', error: 'ProviderErrorException', code: 'MAINTENANCE', ticketId: 't-1', traceId: 'ab01' } as const;
+    expect(yaxiFailureLine(failure, 'org-1')).toBe('[bank-yaxi] organization org-1, confirm: ProviderErrorException MAINTENANCE (provider_error), ticket t-1, trace ab01');
+    expect(yaxiFailureLine({ ...failure, code: null, traceId: null }, undefined)).toBe('[bank-yaxi] confirm: ProviderErrorException (provider_error), ticket t-1');
+    // the factories hand the log to the adapter
+    const lines: string[] = [];
+    const create = ((input: { onFailure?: (told: typeof failure) => void }) => (input.onFailure?.(failure), {} as never)) as never;
+    yaxiConnectionFactory('integration', create, (line) => void lines.push(line))({ keyId: 'k', secret: 'cw==', organizationId: 'org-1' });
+    yaxiCheckFactory('integration', create, (line) => void lines.push(line))({ keyId: 'k', secret: 'cw==', organizationId: 'org-1' });
+    expect(lines).toHaveLength(2);
   });
 
   it('offers Erste Connect and keeps one adapter per organization while its credentials stay the same (ADR-0077)', () => {

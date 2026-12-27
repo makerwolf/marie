@@ -180,6 +180,11 @@ abgelaufen**. Verlangt die Bank vorher Ihre Bestätigung, steht **Die Verbindung
 Abruf pausiert. **Verbindung erneuern** führt wieder zur Seite der Bank; die Verbindung bleibt dieselbe.
 Kontoauszüge als Datei decken die Zeit dazwischen ab.
 
+**Mehrere Konten bei derselben Bank über YAXI:** Eine neue Bestätigung bei der Bank kann die frühere ersetzen. MARIE
+übernimmt sie deshalb auch für Ihre anderen Verbindungen zu dieser Bank, sofern die Bank deren Konten mitmeldet, und
+zwar auch dann, wenn das neue Konto selbst nicht verbunden werden kann. Bei der anderen Verbindung steht dann unter
+**Letzter Abruf**, dass sie erneuert wurde. Geben Sie bei der Bank deshalb immer alle Konten frei, die MARIE abrufen soll.
+
 ## Verbindung beenden
 
 **Verbindung beenden** fragt nach dem **Letzten Tag des Abrufs**; ab dem Tag danach übernehmen wieder Dateien. Das
@@ -229,6 +234,7 @@ Siehe [befehle/bank_connection.md](befehle/bank_connection.md),
 - Der Aufruf bei YAXI läuft innerhalb der Transaktion des Befehls (Frist 45 Sekunden); höchstens drei solcher
   Aufrufe zugleich, geteilt mit E-Mail-Versand und Firmenabruf. Zwei Abrufe derselben Verbindung halten sich nur
   innerhalb eines Serverprozesses auseinander.
+- Mehrere Konten mit einer gemeinsamen Zustimmung sind nur mit Tests geprüft, nicht mit einer echten Bank.
 - Nicht ausprobiert: Erneuerung gegen eine echte Bank, die Seite **Bankabruf** auf dem Telefon.
 
 ## Siehe auch

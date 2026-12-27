@@ -26,7 +26,7 @@ function connection(overrides: Record<string, unknown> = {}) {
   return { id: 'bc-1', bankAccountId: 'ba-1', provider: 'yaxi', bankName: 'Muster Bank', status: 'active', fetchedFrom: '2026-04-01', consentUntil: '2027-05-30', lastDay: null, lastFetchAt: null, lastFetchResult: null, lastBookingDate: null, ...overrides };
 }
 
-const step = (overrides: Record<string, unknown>) => ({ status: 'failed', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: null, failure: null, ...overrides });
+const step = (overrides: Record<string, unknown>) => ({ status: 'failed', renewed: false, personReturns: true, redirectUrl: null, retryAfterSeconds: null, connection: null, alsoRenewed: [], failure: null, ...overrides });
 
 function routes(list: { available: boolean; connection?: Record<string, unknown> | null }, overrides: Record<string, Handler> = {}): Record<string, Handler> {
   return signedInRoutes({

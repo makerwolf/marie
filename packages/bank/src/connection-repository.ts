@@ -86,6 +86,11 @@ export interface BankConnectionRepository {
    * the consent, and the result `renewed` (so that the schedule asks at once). The first day and everything else stay. The connection must not be ended.
    */
   renew(id: string, renewal: BankRenewal): Promise<BankConnectionRecord>;
+  /**
+   * Replaces the connection data where it still is `expected` (a connection that shares the data of another one, whose fetch got newer data).
+   * Data that changed meanwhile and an ended connection stay as they are.
+   */
+  replaceData(id: string, expected: Uint8Array, connectionSealed: Uint8Array): Promise<void>;
   /** Sets the newest fetched booking date (also back: the discard of the newest fetched statement). The connection must not be ended. */
   setLastBookingDate(id: string, date: string | null): Promise<BankConnectionRecord>;
   /** Ends the connection (final) with its last day and clears the connection data. */
@@ -153,6 +158,13 @@ export class InMemoryBankConnectionRepository implements BankConnectionRepositor
     };
     this.#records[index] = updated;
     return updated;
+  }
+
+  async replaceData(id: string, expected: Uint8Array, connectionSealed: Uint8Array): Promise<void> {
+    const index = this.#records.findIndex((record) => record.id === id);
+    const found = this.#records[index];
+    if (found === undefined || found.connectionSealed === null || Buffer.compare(found.connectionSealed, expected) !== 0) return;
+    this.#records[index] = { ...found, connectionSealed, updatedAt: this.now().toISOString() };
   }
 
   async setLastBookingDate(id: string, date: string | null): Promise<BankConnectionRecord> {

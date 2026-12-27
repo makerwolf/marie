@@ -147,7 +147,7 @@ const SCOPES = ['ledger:read', 'bank:read', 'bank:write', 'bank_connections:writ
 const ACCOUNT = { id: 'ba-1', name: 'Girokonto', iban: 'AT611904300234573201', currency: 'EUR', ledgerAccountId: 'a-bank', startDate: '2026-01-01', seamDate: null, csvMapping: null, active: true, createdAt: '2026-01-02T08:00:00.000Z' };
 const SUMMARY = { bankAccountId: 'ba-1', openCredits: { count: 0, sum: 0 }, openDebits: { count: 0, sum: 0 }, draftedCredits: { count: 0, sum: 0 }, draftedDebits: { count: 0, sum: 0 }, firstBookingDate: null, lastBookingDate: null };
 const connection = (overrides: Record<string, unknown> = {}) => ({ id: 'bc-1', bankAccountId: 'ba-1', provider: 'erste_connect', bankName: 'Erste Bank und Sparkassen', status: 'active', fetchedFrom: '2026-04-01', consentUntil: '2099-01-01', lastDay: null, lastFetchAt: null, lastFetchResult: null, lastBookingDate: null, ...overrides });
-const step = (overrides: Record<string, unknown>) => ({ status: 'failed', renewed: false, personReturns: false, redirectUrl: null, retryAfterSeconds: null, connection: null, failure: null, ...overrides });
+const step = (overrides: Record<string, unknown>) => ({ status: 'failed', renewed: false, personReturns: false, redirectUrl: null, retryAfterSeconds: null, connection: null, alsoRenewed: [], failure: null, ...overrides });
 
 function bankRoutes(providers: string[], current: Record<string, unknown> | null, extra: Record<string, Handler> = {}) {
   return signedInRoutes({

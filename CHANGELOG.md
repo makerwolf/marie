@@ -102,6 +102,11 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- Bank fetch through YAXI: confirming a second account at the same bank could
+  stop the fetch of the first one. Its connection now takes over the new
+  consent, also when the second account cannot be connected
+  (`alsoRenewed` in `bank_connection.continue`). A failed call to YAXI leaves
+  a line `[bank-yaxi]` with the kind of the error in the server log.
 - CSV bank statements: the columns of the George export (Erste Bank) are
   suggested rightly, and a file whose column of the own IBAN names another
   account is refused.

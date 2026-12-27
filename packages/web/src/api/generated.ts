@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "0dd1788e5663f038";
+export const GENERATED_COMMANDS_VERSION = "1593613a398007c4";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -880,7 +880,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** Continue a started connection after the person came back from the bank (people only, the person who started it). Returns status waiting (call again after retryAfterSeconds), redirect (send the person to the address again), connected (the connection is stored; the account is the one of this bank account by IBAN and currency) or failed (failure.reason and failure.message). With no matching account the reason is account_not_found and nothing is kept. It also finishes a renewal started with bank_connection.renew (the output then has renewed true). A connection that was not started, took longer than 15 minutes or was lost by a restart is failed with reason expired. */
+  /** Continue a started connection after the person came back from the bank (people only, the person who started it). Returns status waiting (call again after retryAfterSeconds), redirect (send the person to the address again), connected (the connection is stored; the account is the one of this bank account by IBAN and currency) or failed (failure.reason and failure.message). With no matching account the reason is account_not_found and nothing is kept for it. Other connections to the same bank whose accounts the bank reported take over the new consent where it may replace theirs (YAXI): alsoRenewed names their bank accounts, also after account_not_found. It also finishes a renewal started with bank_connection.renew (the output then has renewed true). A connection that was not started, took longer than 15 minutes or was lost by a restart is failed with reason expired. */
   "bank_connection.continue": {
     input: {
       bankAccountId: string;
@@ -904,6 +904,7 @@ export interface CommandTypes {
         lastFetchResult: string | null;
         lastBookingDate: string | null;
       } | null;
+      alsoRenewed: string[];
       failure: {
         reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "credentials_refused" | "provider_error" | "busy" | "deadline" | "account_not_found";
         message: string | null;
@@ -1031,6 +1032,7 @@ export interface CommandTypes {
         lastFetchResult: string | null;
         lastBookingDate: string | null;
       } | null;
+      alsoRenewed: string[];
       failure: {
         reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "credentials_refused" | "provider_error" | "busy" | "deadline" | "account_not_found";
         message: string | null;
@@ -1084,6 +1086,7 @@ export interface CommandTypes {
         lastFetchResult: string | null;
         lastBookingDate: string | null;
       } | null;
+      alsoRenewed: string[];
       failure: {
         reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "credentials_refused" | "provider_error" | "busy" | "deadline" | "account_not_found";
         message: string | null;

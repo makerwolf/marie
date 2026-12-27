@@ -10,7 +10,7 @@ import {
 } from 'routex-client';
 import { describe, expect, it, vi } from 'vitest';
 import type { YaxiApi, YaxiBankInfo, YaxiRefresh, YaxiStep } from './api.js';
-import { createYaxiConnection } from './connection.js';
+import { createYaxiConnection, type YaxiFailure } from './connection.js';
 
 const SECRET_B64 = Buffer.from('a-test-secret-of-some-length').toString('base64');
 const secret = new Uint8Array(Buffer.from(SECRET_B64, 'base64'));
@@ -97,7 +97,9 @@ function fakeApi(queue: Array<YaxiStep | Error> = [], banks: YaxiBankInfo[] = [r
 
 function setup(api: Fake, clock: { ms: number } = { ms: 1_800_000_000_000 }) {
   let counter = 0;
+  const failures: YaxiFailure[] = [];
   const connection = createYaxiConnection({
+    onFailure: (failure) => void failures.push(failure),
     keyId: 'key-1',
     secret: SECRET_B64,
     environment: 'integration',
@@ -105,7 +107,7 @@ function setup(api: Fake, clock: { ms: number } = { ms: 1_800_000_000_000 }) {
     now: () => clock.ms,
     randomId: () => `id-${++counter}`,
   });
-  return { connection, clock };
+  return { connection, clock, failures };
 }
 
 const accountsResult = (api: Fake, data: unknown, connectionData?: string): YaxiStep => {
@@ -419,5 +421,60 @@ describe('the options', () => {
     await connection.fetchBalance({ bankId: 'bank-1', connectionData: b64('old'), account: { iban: 'AT00', currency: 'EUR' }, userPresent: false });
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
     vi.restoreAllMocks();
+  });
+});
+
+describe('what the log is told about a failure', () => {
+  const start = { bankId: 'bank-1', returnUrl: 'http://127.0.0.1:1/r' };
+  const redirect: YaxiStep = { kind: 'redirect', url: 'https://b/x', context: bytes('c') };
+  const confirmWith = async (make: (api: Fake) => YaxiStep | Error) => {
+    const api = fakeApi([redirect]);
+    api.traceId = () => new Uint8Array([0xab, 0x01]);
+    const { connection, failures } = setup(api);
+    const { flow } = (await connection.startConnection(start)) as { flow: string };
+    api.queue.push(make(api));
+    const outcome = await connection.continueConnection(flow);
+    return { outcome, failures, ticketId: ticketPayload(api.tickets.at(-1) as string).data.id };
+  };
+
+  it('names the exception, its code, the step, the ticket id and the trace, never the text of the bank', async () => {
+    const { outcome, failures, ticketId } = await confirmWith(() => new ProviderErrorException('Maintenance', 'Konto AT611904300234573201 gesperrt'));
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'provider_error' });
+    expect(failures).toEqual([{ step: 'confirm', reason: 'provider_error', error: 'ProviderErrorException', code: 'MAINTENANCE', ticketId, traceId: 'ab01' }]);
+    expect(JSON.stringify(failures)).not.toContain('AT61');
+  });
+
+  it('tells apart the answers MARIE itself refuses', async () => {
+    const kinds: Array<[(api: Fake) => YaxiStep | Error, string, string | null]> = [
+      [(api) => accountsResult(api, [{ iban: 'AT00', currency: 'EUR' }]), 'NoConnectionData', null],
+      [(api) => ({ kind: 'result', jwt: resultFor(api.tickets.at(-1) as string, [], { ticketId: 'other' }), connectionData: bytes('cd') }), 'ResultVerificationError', 'ticket_id'],
+      [(api) => ({ kind: 'result', jwt: resultFor(api.tickets.at(-1) as string, [], { exp: 1 }), connectionData: bytes('cd') }), 'ResultVerificationError', 'expired'],
+      [(api) => accountsResult(api, 'no list', 'cd'), 'MappingError', 'bad_shape'],
+      [() => ({ kind: 'input' }), 'InputRequired', null],
+      [() => ({ kind: 'redirect', url: 'http://bank.example/x', context: bytes('c') }), 'UnsafeRedirect', null],
+    ];
+    for (const [make, error, code] of kinds) expect((await confirmWith(make)).failures).toMatchObject([{ step: 'confirm', error, code }]);
+  });
+
+  it('covers the search, the start and the fetches, and says nothing when a call works', async () => {
+    const api = fakeApi([new CanceledException()]);
+    const { connection, failures } = setup(api);
+    await connection.searchBanks('demo');
+    expect(failures).toEqual([]);
+    await connection.startConnection(start);
+    await connection.startConnection({ ...start, bankId: 'nope' });
+    api.refreshQueue.push(new UnauthorizedException(), new InterruptErrorException());
+    const account = { iban: 'AT00', currency: 'EUR' };
+    await connection.fetchTransactions({ bankId: 'bank-1', connectionData: b64('d'), account, from: '2026-10-01', userPresent: false });
+    await connection.fetchBalance({ bankId: 'bank-1', connectionData: b64('d'), account, userPresent: false });
+    api.search = async () => Promise.reject(new Error('down'));
+    await expect(connection.searchBanks('demo')).rejects.toThrow();
+    expect(failures.map(({ step, reason, error, traceId }) => [step, reason, error, traceId])).toEqual([
+      ['accounts', 'canceled', 'CanceledException', null],
+      ['info', 'provider_error', 'Error', null],
+      ['transactions', 'needs_person', 'UnauthorizedException', null],
+      ['balances', 'needs_person', 'InterruptErrorException', null],
+      ['search', 'provider_error', 'Error', null],
+    ]);
   });
 });

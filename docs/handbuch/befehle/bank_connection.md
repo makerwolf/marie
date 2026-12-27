@@ -16,7 +16,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Bankabruf](../bankabruf.md)
 
 ## bank_connection.continue
 
-Continue a started connection after the person came back from the bank (people only, the person who started it). Returns status waiting (call again after retryAfterSeconds), redirect (send the person to the address again), connected (the connection is stored; the account is the one of this bank account by IBAN and currency) or failed (failure.reason and failure.message). With no matching account the reason is account_not_found and nothing is kept. It also finishes a renewal started with bank_connection.renew (the output then has renewed true). A connection that was not started, took longer than 15 minutes or was lost by a restart is failed with reason expired.
+Continue a started connection after the person came back from the bank (people only, the person who started it). Returns status waiting (call again after retryAfterSeconds), redirect (send the person to the address again), connected (the connection is stored; the account is the one of this bank account by IBAN and currency) or failed (failure.reason and failure.message). With no matching account the reason is account_not_found and nothing is kept for it. Other connections to the same bank whose accounts the bank reported take over the new consent where it may replace theirs (YAXI): alsoRenewed names their bank accounts, also after account_not_found. It also finishes a renewal started with bank_connection.renew (the output then has renewed true). A connection that was not started, took longer than 15 minutes or was lost by a restart is failed with reason expired.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -52,6 +52,7 @@ Eingabe:
     lastFetchResult: string | null;
     lastBookingDate: string | null;
   } | null;
+  alsoRenewed: string[];
   failure: {
     reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "credentials_refused" | "provider_error" | "busy" | "deadline" | "account_not_found";
     message: string | null;
@@ -247,6 +248,7 @@ Eingabe:
     lastFetchResult: string | null;
     lastBookingDate: string | null;
   } | null;
+  alsoRenewed: string[];
   failure: {
     reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "credentials_refused" | "provider_error" | "busy" | "deadline" | "account_not_found";
     message: string | null;
@@ -334,6 +336,7 @@ Eingabe:
     lastFetchResult: string | null;
     lastBookingDate: string | null;
   } | null;
+  alsoRenewed: string[];
   failure: {
     reason: "canceled" | "unsupported_bank" | "expired" | "needs_person" | "limit_reached" | "period_out_of_bounds" | "credentials_refused" | "provider_error" | "busy" | "deadline" | "account_not_found";
     message: string | null;

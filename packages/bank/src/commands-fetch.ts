@@ -223,6 +223,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
       } catch {
         // Nothing more can be done here; the outcome of the fetch is still returned.
       }
+      if (sealed !== undefined && on.connection.newConsentMayReplaceOld === true) await shareData(on, context, connection, opened, extra.data as string);
     };
 
     try {
@@ -268,6 +269,31 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
     if (result.status !== 'failed') result = { ...result, ...(await autoBookAfter(context, countries, account.id)) };
     await settle(result.status === 'failed' ? (result.failure?.reason ?? 'store_failed') : result.status, { data: latest, ...(newest !== undefined && { lastBookingDate: newest }) });
     return result;
+  }
+
+  /**
+   * Connections of one bank may share one consent (`renewOthers` in commands-connection.ts), and only its newest connection data is sure to work: the
+   * others that still hold the data this fetch was made with get the new one. Never throws.
+   */
+  async function shareData(on: ResolvedBankFetch, context: HandlerContext, connection: BankConnectionRecord, old: string, data: string): Promise<void> {
+    try {
+      await attempt(context, async () => {
+        const connections = context.tx.get(BANK_CONNECTION_STORE);
+        for (const other of await connections.list()) {
+          if (other.id === connection.id || other.status === 'ended' || other.connectionSealed === null || other.provider !== connection.provider || other.providerBankId !== connection.providerBankId) continue;
+          const scope = { organizationId: context.organizationId, bankAccountId: other.bankAccountId };
+          let held: string;
+          try {
+            held = on.sealer.open(other.connectionSealed, scope);
+          } catch {
+            continue;
+          }
+          if (held === old) await connections.replaceData(other.id, other.connectionSealed, on.sealer.seal(data, scope));
+        }
+      });
+    } catch {
+      // The other connection then asks the person again at its next fetch; the outcome of this one stands.
+    }
   }
 
   /** Everything after a successful answer: classify, count, ask the balance, store. May throw: the caller turns it into `store_failed`. */

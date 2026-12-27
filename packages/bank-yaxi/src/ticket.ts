@@ -16,7 +16,8 @@ export interface IssuedTicket {
 }
 
 export class ResultVerificationError extends Error {
-  constructor() {
+  /** Which check failed; a fixed word, never a value of the token. */
+  constructor(readonly code: 'format' | 'signature' | 'algorithm' | 'expired' | 'content' | 'ticket_id') {
     super('The result of the provider could not be verified.');
     this.name = 'ResultVerificationError';
   }
@@ -53,26 +54,26 @@ export function issueTicket(input: {
  */
 export function verifyResult(input: { jwt: string; secret: Uint8Array; ticketId: string; nowSeconds: number }): unknown {
   const parts = input.jwt.split('.');
-  if (parts.length !== 3) throw new ResultVerificationError();
+  if (parts.length !== 3) throw new ResultVerificationError('format');
   const [header, body, given] = parts as [string, string, string];
   const wanted = signature(input.secret, `${header}.${body}`);
   const got = Buffer.from(given, 'base64url');
-  if (got.length !== wanted.length || !timingSafeEqual(got, wanted)) throw new ResultVerificationError();
+  if (got.length !== wanted.length || !timingSafeEqual(got, wanted)) throw new ResultVerificationError('signature');
   let head: unknown;
   let payload: unknown;
   try {
     head = JSON.parse(Buffer.from(header, 'base64url').toString('utf8'));
     payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
   } catch {
-    throw new ResultVerificationError();
+    throw new ResultVerificationError('format');
   }
-  if (typeof head !== 'object' || head === null || (head as { alg?: unknown }).alg !== 'HS256') throw new ResultVerificationError();
-  if (typeof payload !== 'object' || payload === null) throw new ResultVerificationError();
+  if (typeof head !== 'object' || head === null || (head as { alg?: unknown }).alg !== 'HS256') throw new ResultVerificationError('algorithm');
+  if (typeof payload !== 'object' || payload === null) throw new ResultVerificationError('content');
   const { exp, data } = payload as { exp?: unknown; data?: unknown };
   // A result without `exp` is accepted: whether YAXI always sets it is not documented where this was written. When it is there it must hold.
-  if (exp !== undefined && (typeof exp !== 'number' || exp <= input.nowSeconds)) throw new ResultVerificationError();
-  if (typeof data !== 'object' || data === null) throw new ResultVerificationError();
+  if (exp !== undefined && (typeof exp !== 'number' || exp <= input.nowSeconds)) throw new ResultVerificationError('expired');
+  if (typeof data !== 'object' || data === null) throw new ResultVerificationError('content');
   const { ticketId, data: content } = data as { ticketId?: unknown; data?: unknown };
-  if (ticketId !== input.ticketId) throw new ResultVerificationError();
+  if (ticketId !== input.ticketId) throw new ResultVerificationError('ticket_id');
   return content;
 }
