@@ -699,8 +699,10 @@ die Seite aus wie früher.
 Bei einem offenen Beleg (Eingang, Zu prüfen, Bereit zum Buchen; nicht abgelehnt) steht neben der Leiste
 **Datei hinzufügen**. Das Fenster fragt zuerst, was die Datei ist (**Weitere Seite** oder **Anlage**), dann, woher sie kommt:
 
-- **Neue Datei.** Sie wählen eine oder mehrere Dateien (PDF, JPEG, PNG, XML). Sie gehen in der Reihenfolge der Auswahl
-  nacheinander hoch. Misslingt eine, sagt das Fenster, welche schon dabei sind und welche nicht. Gehört die Datei
+- **Neue Datei.** Ziehen Sie eine oder mehrere Dateien (PDF, JPEG, PNG, XML) auf die Fläche **Dateien hierher ziehen**,
+  oder wählen Sie sie mit **Dateien auswählen**. Beides geht auch mehrmals: Die Dateien sammeln sich in einer Liste, und
+  **Entfernen** nimmt eine wieder heraus. Eine Datei anderer Art nimmt MARIE nicht und nennt ihren Namen. Erst
+  **Hinzufügen** lädt die Dateien hoch, nacheinander in der Reihenfolge der Liste. Misslingt eine, sagt das Fenster, welche schon dabei sind und welche nicht. Gehört die Datei
   schon zu einem anderen Beleg (**Die Datei … gehört schon zu einem anderen Beleg**), nimmt sie dieser nicht ein
   zweites Mal: Wählen Sie dann **Anderen Beleg übernehmen**.
 - **Anderen Beleg übernehmen.** Die zweite Seite wurde schon als eigener Beleg hochgeladen. Das Fenster zeigt die offenen
@@ -716,6 +718,9 @@ Bei einem offenen Beleg (Eingang, Zu prüfen, Bereit zum Buchen; nicht abgelehnt
   Eine Notiz des anderen Belegs wird an die Notiz dieses Belegs angehängt, solange beide zusammen höchstens 2000 Zeichen haben.
 
 Nichts wird dabei gelesen und kein Wert ändert sich; ungespeicherte Eingaben im Formular bleiben stehen.
+
+Hat ein offener Beleg noch gar kein Dokument (zum Beispiel ein Beleg aus einer Serie), steht die Fläche dort, wo sonst das
+Dokument ist. Hier geht eine Datei auf einmal, und sie wird sofort hochgeladen.
 
 ### Dateien ordnen und abtrennen
 

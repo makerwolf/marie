@@ -2,6 +2,7 @@
  * Several files of a receipt in a real browser (ADR-0065): the second page taken over from a receipt of its own, the strip and the keys that turn from one file to the next,
  * a file added from the disk, arranging, splitting a file off, a file handed in after the booking, and a phone. Its own server and database.
  */
+import { writeFileSync } from 'node:fs';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
@@ -65,7 +66,7 @@ test('the second page is taken over from a receipt of its own: strip, keys, read
   await expect(dialog.getByTestId(`take-${firstId}`)).toHaveCount(0);
   await dialog.getByTestId(`take-${secondId}`).check();
   await captureScreen(page, 'files-30-take-over');
-  await dialog.getByTestId('add-file-confirm').click();
+  await page.getByTestId('add-file-confirm').click();
 
   const strip = page.getByTestId('file-strip');
   await expect(strip.getByRole('button')).toHaveText(['Seite 1', 'Seite 2']);
@@ -114,11 +115,38 @@ test('a file from the disk: several at once, an attachment, a file that exists a
 
   // The bytes of the page that was taken over: refused, with the way out.
   await dialog.getByTestId('add-file-input').setInputFiles([{ name: 'nochmal.pdf', mimeType: 'application/pdf', buffer: secondPage }]);
-  await dialog.getByTestId('add-file-confirm').click();
+  await page.getByTestId('add-file-confirm').click();
   await expect(dialog.getByTestId('add-duplicate')).toContainText('gehört schon zu einem anderen Beleg');
   await expect(dialog.getByTestId('add-duplicate')).toContainText('Anderen Beleg übernehmen');
 
-  // Two new files as attachments, sent one after the other.
+  // The refused file goes out of the list; two new files as attachments, sent one after the other.
+  await dialog.getByRole('button', { name: 'Entfernen: nochmal.pdf' }).click();
+  await expect(dialog.getByTestId('add-file-pick')).toBeFocused();
+
+  // A drag from the desktop, made by the browser itself: the area shows it and takes the file; beside the area nothing happens, the page stays.
+  const onDisk = test.info().outputPath('gezogen.pdf');
+  writeFileSync(onDisk, makePdf(['Gezogene Datei']));
+  const devtools = await page.context().newCDPSession(page);
+  const drag = async (type: 'dragEnter' | 'dragOver' | 'drop', x: number, y: number): Promise<void> => {
+    await devtools.send('Input.dispatchDragEvent', { type, x, y, data: { items: [], files: [onDisk], dragOperationsMask: 1 } });
+  };
+  const area = dialog.getByTestId('add-file-area');
+  await area.scrollIntoViewIfNeeded();
+  const box = await area.boundingBox();
+  if (box === null) throw new Error('the area is not shown');
+  const [x, y] = [box.x + 30, box.y + 30];
+  await drag('dragEnter', 5, 5);
+  await drag('dragOver', 5, 5);
+  await expect(area).toHaveAttribute('data-over', 'false');
+  await drag('drop', 5, 5);
+  await expect(dialog.getByTestId('add-picked-row')).toHaveCount(0);
+  await drag('dragEnter', x, y);
+  await drag('dragOver', x, y);
+  await expect(area).toHaveAttribute('data-over', 'true');
+  await captureScreen(page, 'files-37-drag-over', { locales: ['de-AT'], accessibility: false });
+  await drag('drop', x, y);
+  await expect(dialog.getByTestId('add-picked-row')).toHaveText([/gezogen\.pdf/u]);
+  await dialog.getByRole('button', { name: 'Entfernen: gezogen.pdf' }).click();
   await dialog.getByTestId('add-role-attachment').check();
   await dialog.getByTestId('add-file-input').setInputFiles([
     { name: 'lieferschein.pdf', mimeType: 'application/pdf', buffer: makePdf(['Lieferschein 5512', 'Papier A4, 5 Pakete']) },
@@ -126,7 +154,7 @@ test('a file from the disk: several at once, an attachment, a file that exists a
   ]);
   await expect(dialog.getByTestId('add-picked')).toContainText('2 Dateien gewählt');
   await captureScreen(page, 'files-33-add-dialog', { locales: ['de-AT'] });
-  await dialog.getByTestId('add-file-confirm').click();
+  await page.getByTestId('add-file-confirm').click();
   await expect(page.getByTestId('file-strip').getByRole('button')).toHaveText(['Seite 1', 'Seite 2', 'Anlage 1', 'Anlage 2']);
   // Adding files did not rebuild the form.
   await expect(supplier).toHaveValue('Papier Hofer (geändert)');
@@ -180,7 +208,7 @@ test('a file handed in after the booking: the booking stays, the file says when 
   await expect(dialog.getByTestId('late-note')).toContainText('Die Buchung ändert sich dadurch nicht');
   await dialog.getByTestId('add-file-input').setInputFiles([{ name: 'seite-zwei.pdf', mimeType: 'application/pdf', buffer: makePdf(['Buero Plus GmbH', 'Rechnung B-1, Seite 2']) }]);
   await captureScreen(page, 'files-35-late-dialog', { locales: ['de-AT'] });
-  await dialog.getByTestId('add-file-confirm').click();
+  await page.getByTestId('add-file-confirm').click();
   const strip = page.getByTestId('file-strip');
   await expect(strip.getByRole('button')).toHaveText(['Seite 1', 'Seite 2']);
   await expect(strip.getByTestId('file-late')).toContainText(/nachgereicht am \d\d\.\d\d\.\d{4}/u);

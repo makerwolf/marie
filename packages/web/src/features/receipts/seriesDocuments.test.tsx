@@ -1,5 +1,5 @@
 /** Slice 3 of ADR-0044 in the web app: a document for a receipt that has none, a captured receipt that takes a period, and the hints. */
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, ok, sessionView, signedInRoutes } from '../../test/mockApi';
@@ -130,6 +130,18 @@ describe('a document for a receipt that has none', () => {
     expect(body.receiptId).toBe('r-7');
     expect(body.file.fileName).toBe('rechnung.pdf');
     expect(body.file.contentBase64).toBe('JVBERi0=');
+  });
+
+  it('takes a dropped file, and only one', async () => {
+    const mock = mockApi(routes({ ...RECEIPT, files: [] }, { 'POST /api/commands/receipt.attach_file': ok({ ...RECEIPT, files: [FILE] }) }));
+    renderApp('/receipts/r-7');
+    const area = await screen.findByTestId('attach-document-area');
+    const file = (name: string) => new File(['%PDF-'], name, { type: 'application/pdf' });
+    fireEvent.drop(area, { dataTransfer: { types: ['Files'], files: [file('a.pdf'), file('b.pdf')] } });
+    expect(screen.getByTestId('attach-document-too-many')).toBeInTheDocument();
+    expect(mock.callsTo('POST /api/commands/receipt.attach_file')).toHaveLength(0);
+    fireEvent.drop(area, { dataTransfer: { types: ['Files'], files: [file('a.pdf')] } });
+    await waitFor(() => expect(mock.callsTo('POST /api/commands/receipt.attach_file')).toHaveLength(1));
   });
 
   it('is not offered for a receipt that has a file, is rejected or booked, or to a reader', async () => {
