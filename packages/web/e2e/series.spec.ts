@@ -392,6 +392,7 @@ test('a receipt of a series that waits for its document: the series page marks i
   await page.goto(`/receipts/series/${seriesId}`);
   await page.getByTestId('series-period').filter({ hasText: firstOfMonth(1).typed }).getByRole('link', { name: 'Beleg ansehen' }).click();
   await expect(page.getByTestId('attach-document')).toHaveText('Dokument hinzufügen');
+  await captureScreen(page, 'series-40-no-document', { locales: ['de-AT'] });
   await page.getByTestId('attach-document-input').setInputFiles({ name: 'hosting-neu.pdf', mimeType: 'application/pdf', buffer: makePdf(['Hosting GmbH', 'Rechnung', `Periode ${firstOfMonth(1).iso}`, String(Date.now() + 1)]) });
   await expect(page.getByRole('region', { name: /Dokument hosting-neu\.pdf/u })).toBeVisible();
   await expect(page.getByTestId('attach-document')).toHaveCount(0);

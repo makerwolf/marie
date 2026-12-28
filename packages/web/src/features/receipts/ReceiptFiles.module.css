@@ -236,3 +236,57 @@
   background: var(--accent-soft);
   border-color: var(--accent);
 }
+
+/* The area that takes dropped files, with the button of the file picker in it (FileDrop.tsx). */
+.fileDrop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 11rem;
+  padding: var(--space-4);
+  text-align: center;
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.fileDrop[data-over='true'] {
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--accent-soft);
+}
+
+/* A phone has nothing to drag: the button alone, and no tall empty area. */
+@media (hover: none) and (pointer: coarse) {
+  .fileDrop {
+    min-height: 0;
+  }
+
+  .fileDropWords {
+    display: none;
+  }
+}
+
+.pickedList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pickedRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pickedRow > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

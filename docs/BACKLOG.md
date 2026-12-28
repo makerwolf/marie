@@ -1024,6 +1024,11 @@ project is written down".
   code. A real drag from the desktop was tried in no browser (dispatched events in tests only); the areas one above the other in a narrow
   window were not seen; the sentences, also of the handbook, were not read by the owner.
 
+- An area for dropped files in "Datei hinzufügen" / "Datei nachreichen" and in the document pane of a receipt without a file (built
+  2026-12-28, web only, `FileDrop.tsx`). While the area is shown, a file dropped beside it does nothing; elsewhere on the review page
+  (dialog closed, or "Anderen Beleg übernehmen" chosen) the browser still opens a dropped file, as before. The drag was
+  tested in Chromium only (the e2e test drags through the browser's own drag events), not by hand and not in Safari or the app for macOS. The file fields of a series, the bank, the layouts and the settings are unchanged.
+
 - "Beleg buchen" after a discarded draft (2026-12-23, web only): the e2e test "case 9" of `bank-settle.spec.ts` failed in every run since it
   was written (not seen because the full e2e run had not been repeated after it). After "Entwurf verwerfen" the form showed the answer about
   the movements from before the draft, with the bank account chosen, and the movement took the choice over once the new answer arrived; the

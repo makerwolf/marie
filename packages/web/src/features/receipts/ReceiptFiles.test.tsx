@@ -96,7 +96,7 @@ describe('adding a file to an open receipt', () => {
     await user.click(within(dialog).getByTestId('add-role-attachment'));
     await user.upload(within(dialog).getByTestId('add-file-input'), [pdf('eins.pdf'), pdf('zwei.pdf'), pdf('drei.pdf')]);
     expect(within(dialog).getByTestId('add-picked')).toHaveTextContent('3 Dateien gewählt');
-    await user.click(within(dialog).getByTestId('add-file-confirm'));
+    await user.click(screen.getByTestId('add-file-confirm'));
     const failed = await within(dialog).findByTestId('add-failed');
     expect(failed).toHaveTextContent('Schon hinzugefügt: eins.pdf. Nicht hinzugefügt: zwei.pdf, drei.pdf.');
     expect(within(dialog).getByTestId('add-duplicate')).toHaveTextContent('Die Datei „zwei.pdf“ gehört schon zu einem anderen Beleg');
@@ -107,6 +107,35 @@ describe('adding a file to an open receipt', () => {
     // The form was not rebuilt by the new file.
     expect(screen.getByDisplayValue('Neuer Name')).toBeInTheDocument();
     expect(screen.getByTestId('file-f-4')).toBeInTheDocument();
+  });
+
+  it('takes dropped files: several drops add up, a wrong type is named, a file can be removed, a drop beside the area does nothing', async () => {
+    const user = userEvent.setup();
+    const mock = mockApi(routes(RECEIPT, { 'POST /api/commands/receipt.attach_file': (() => ok({ ...RECEIPT, files: [F1, F2, file('f-4', 'zwei.pdf')] })) as never }));
+    renderApp('/receipts/r-7');
+    await user.click(await screen.findByTestId('add-file'));
+    const dialog = await screen.findByTestId('add-file-dialog');
+    const area = within(dialog).getByTestId('add-file-area');
+    const dragged = (...files: File[]) => ({ dataTransfer: { types: ['Files'], files } });
+    const one = pdf('eins.pdf');
+
+    fireEvent.dragOver(area, dragged(one));
+    expect(area).toHaveAttribute('data-over', 'true');
+    fireEvent.drop(area, dragged(one, new File(['x'], 'brief.docx', { type: 'application/msword' })));
+    expect(area).toHaveAttribute('data-over', 'false');
+    expect(within(dialog).getByTestId('add-file-skipped')).toHaveTextContent('brief.docx');
+    fireEvent.drop(area, dragged(one, pdf('zwei.pdf')));
+    expect(within(dialog).getAllByTestId('add-picked-row').map((row) => row.querySelector('span')?.textContent)).toEqual(['1. eins.pdf', '2. zwei.pdf']);
+    expect(within(dialog).queryByTestId('add-file-skipped')).not.toBeInTheDocument();
+
+    // fireEvent answers false when the default action (the browser opens the file) was prevented.
+    expect(fireEvent.drop(document.body, dragged(pdf('daneben.pdf')))).toBe(false);
+    expect(within(dialog).getAllByTestId('add-picked-row')).toHaveLength(2);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Entfernen: eins.pdf' }));
+    expect(within(dialog).getByRole('button', { name: 'Entfernen: zwei.pdf' })).toHaveFocus();
+    await user.click(screen.getByTestId('add-file-confirm'));
+    await waitFor(() => expect(mock.callsTo('POST /api/commands/receipt.attach_file').map((call) => call.body.file.fileName)).toEqual(['zwei.pdf']));
   });
 
   it('takes the files of another receipt over: lists open receipts of the same direction, finds a rejected one only by search, and says what happens to the other receipt', async () => {
@@ -135,7 +164,7 @@ describe('adding a file to an open receipt', () => {
     expect(within(within(dialog).getByTestId('take-r-30').closest('label') as HTMLElement).getByText(/abgelehnt/u)).toBeInTheDocument();
     await user.clear(within(dialog).getByTestId('take-search'));
     await user.click(await within(dialog).findByTestId('take-r-20'));
-    await user.click(within(dialog).getByTestId('add-file-confirm'));
+    await user.click(screen.getByTestId('add-file-confirm'));
     await waitFor(() => expect(mock.callsTo('POST /api/commands/receipt.merge')).toHaveLength(1));
     expect(mock.callsTo('POST /api/commands/receipt.merge')[0]?.body).toEqual({ receiptId: 'r-7', fromReceiptId: 'r-20', role: 'page' });
     expect(mock.callsTo('POST /api/commands/receipt.list').every((call) => call.body.direction === undefined || call.body.direction === 'expense')).toBe(true);
@@ -154,7 +183,7 @@ describe('adding a file to an open receipt', () => {
     const dialog = await screen.findByTestId('add-file-dialog');
     await user.click(within(dialog).getByTestId('add-source-existing'));
     await user.click(await within(dialog).findByTestId('take-r-20'));
-    await user.click(within(dialog).getByTestId('add-file-confirm'));
+    await user.click(screen.getByTestId('add-file-confirm'));
     expect(await within(dialog).findByText(/gehört zu einer Belegserie/u)).toBeInTheDocument();
   });
 
@@ -183,7 +212,7 @@ describe('a file handed in after the booking', () => {
     expect(within(dialog).getByTestId('late-note')).toHaveTextContent('Die Buchung ändert sich dadurch nicht');
     expect(within(dialog).getByTestId('late-note')).toHaveTextContent('Solange der Beleg gebucht ist, lässt sie sich nicht mehr entfernen oder verschieben');
     await user.upload(within(dialog).getByTestId('add-file-input'), pdf('nachtrag.pdf'));
-    await user.click(within(dialog).getByTestId('add-file-confirm'));
+    await user.click(screen.getByTestId('add-file-confirm'));
     await waitFor(() => expect(mock.callsTo('POST /api/commands/receipt.add_late_file')).toHaveLength(1));
     expect(mock.callsTo('POST /api/commands/receipt.attach_file')).toHaveLength(0);
     expect((await screen.findByTestId('file-late')).textContent).toBe('nachgereicht am 20.12.2026');

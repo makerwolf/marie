@@ -5,12 +5,16 @@ import { ApiError } from '../../api/errors';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
+import { FileDrop } from './FileDrop';
 import { refreshAfterFiles, type FileRole, type FileMode } from './receiptFilesModel';
 import type { ReceiptDetail, ReceiptListItem } from './receiptModel';
 import { readPickedFile } from './seriesForm';
 import styles from './ReceiptFiles.module.css';
 
 type Source = 'new' | 'existing';
+
+/** The same file chosen or dropped twice is one file. */
+const fileKey = (file: File): string => `${file.name}/${file.size}/${file.lastModified}`;
 
 /** The words a search matches: lower case, without accents. */
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -36,7 +40,6 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
   const { t, date, money } = i18n;
   const client = useQueryClient();
   const titleId = useId();
-  const pickId = useId();
   const searchId = useId();
   const late = mode === 'late';
   const hasFiles = receipt.files.length > 0;
@@ -47,7 +50,10 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   const [progress, setProgress] = useState<{ current: number; total: number } | undefined>(undefined);
   const [outcome, setOutcome] = useState<{ done: string[]; failed: string[]; error: unknown; duplicate?: string } | undefined>(undefined);
-  const input = useRef<HTMLInputElement>(null);
+  const pickButton = useRef<HTMLButtonElement>(null);
+  const pickedList = useRef<HTMLOListElement>(null);
+  const refocus = useRef<number | undefined>(undefined);
+  const failure = useRef<HTMLDivElement>(null);
   const command = late ? 'receipt.add_late_file' : 'receipt.attach_file';
 
   // Every opening starts clean.
@@ -90,7 +96,6 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
           const duplicate = error instanceof ApiError && error.code === 'duplicate_file' ? file.name : undefined;
           // What is in is in: a second attempt sends only the rest.
           setPicked(picked.slice(index));
-          if (input.current !== null) input.current.value = '';
           setOutcome({ done, failed: picked.slice(index).map((rest) => rest.name), error, ...(duplicate !== undefined && { duplicate }) });
           return false;
         }
@@ -113,7 +118,30 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
     },
   });
 
+  // The buttons stay in view while the content scrolls: a refusal must come into view by itself.
+  useEffect(() => {
+    if (outcome !== undefined || take.error !== null) failure.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [outcome, take.error]);
+
   const busy = sendFiles.isPending || take.isPending;
+  // Several drops and choices add up, in their order; a wrong file goes again with its button.
+  const addPicked = (files: File[]): void => {
+    setOutcome(undefined);
+    setPicked((current) => [...new Map([...current, ...files].map((file) => [fileKey(file), file])).values()]);
+  };
+  const removePicked = (index: number): void => {
+    setOutcome(undefined);
+    refocus.current = index;
+    setPicked(picked.filter((_, at) => at !== index));
+  };
+  // The button that was pressed is gone: the focus goes to the next file, or to the choice when none is left.
+  useEffect(() => {
+    const index = refocus.current;
+    if (index === undefined) return;
+    refocus.current = undefined;
+    const rest = pickedList.current?.querySelectorAll<HTMLButtonElement>('button') ?? [];
+    (rest[Math.min(index, rest.length - 1)] ?? pickButton.current)?.focus();
+  }, [picked]);
   const submit = (): void => {
     if (source === 'new') {
       setOutcome(undefined);
@@ -124,8 +152,31 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
   };
   const canSubmit = !busy && (source === 'new' ? picked.length > 0 : chosen !== undefined && chosenItem !== undefined);
 
+  const footer = (
+    <div className="stack-sm">
+      {progress !== undefined && (
+        <p role="status" data-testid="add-progress">
+          {t('rfiles.add.busy', progress)}
+        </p>
+      )}
+      {take.isPending && (
+        <p role="status" data-testid="add-progress">
+          {t('rfiles.add.busyTake')}
+        </p>
+      )}
+      <div className="cluster">
+        <button type="button" className="btn btn-primary" disabled={!canSubmit} onClick={submit} data-testid="add-file-confirm">
+          {t(source === 'existing' ? 'rfiles.add.confirmTake' : late ? 'rfiles.add.confirmLate' : 'rfiles.add.confirm')}
+        </button>
+        <button type="button" className="btn" disabled={busy} onClick={onClose}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <Dialog open={open} onClose={() => !busy && onClose()} labelledBy={titleId} wide>
+    <Dialog open={open} onClose={() => !busy && onClose()} labelledBy={titleId} footer={footer} wide>
       <div className="stack" data-testid="add-file-dialog">
         <h2 id={titleId}>{t(late ? 'rfiles.addLate.title' : 'rfiles.add.title')}</h2>
         {late && (
@@ -170,26 +221,23 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
 
         {source === 'new' ? (
           <div className="stack-sm">
-            <label htmlFor={pickId}>{t('rfiles.add.pick')}</label>
-            <input
-              ref={input}
-              id={pickId}
-              type="file"
-              multiple
-              accept="application/pdf,image/jpeg,image/png,application/xml,text/xml,.pdf,.jpg,.jpeg,.png,.xml"
-              data-testid="add-file-input"
-              onChange={(event) => {
-                setPicked([...(event.target.files ?? [])]);
-                setOutcome(undefined);
-              }}
-            />
+            <FileDrop multiple disabled={busy} buttonLabel={t('rfiles.add.pick')} onFiles={addPicked} buttonRef={pickButton} testId="add-file" />
             <p className="muted">{t('rfiles.add.picked.hint')}</p>
             {picked.length > 0 && (
               <>
-                <p data-testid="add-picked">{t('rfiles.add.picked', { count: picked.length })}</p>
-                <ol>
+                <p role="status" data-testid="add-picked">
+                  {t('rfiles.add.picked', { count: picked.length })}
+                </p>
+                <ol ref={pickedList} className={styles['pickedList']}>
                   {picked.map((file, index) => (
-                    <li key={`${file.name}-${index}`}>{file.name}</li>
+                    <li key={fileKey(file)} className={styles['pickedRow']} data-testid="add-picked-row">
+                      <span>
+                        {index + 1}. {file.name}
+                      </span>
+                      <button type="button" className="btn btn-sm" disabled={busy} aria-label={t('rfiles.add.remove.for', { name: file.name })} onClick={() => removePicked(index)} data-testid="add-picked-remove">
+                        {t('rfiles.add.remove')}
+                      </button>
+                    </li>
                   ))}
                 </ol>
               </>
@@ -246,39 +294,22 @@ export function AddFileDialog({ receipt, mode, open, onClose }: { receipt: Recei
           </div>
         )}
 
-        {progress !== undefined && (
-          <p role="status" data-testid="add-progress">
-            {t('rfiles.add.busy', progress)}
-          </p>
-        )}
-        {take.isPending && (
-          <p role="status" data-testid="add-progress">
-            {t('rfiles.add.busyTake')}
-          </p>
-        )}
-        {outcome !== undefined && (
-          <div className="stack-sm" data-testid="add-failed">
-            <Alert kind="error">
-              <span>{outcome.done.length === 0 ? t('rfiles.add.partial.none') : t('rfiles.add.partial', { done: outcome.done.join(', '), failed: outcome.failed.join(', ') })}</span>
-            </Alert>
-            {outcome.duplicate !== undefined ? (
-              <Alert kind="warn">
-                <span data-testid="add-duplicate">{t('rfiles.add.duplicate', { name: outcome.duplicate })}</span>
+        <div ref={failure} className="stack-sm">
+          {outcome !== undefined && (
+            <div className="stack-sm" data-testid="add-failed">
+              <Alert kind="error">
+                <span>{outcome.done.length === 0 ? t('rfiles.add.partial.none') : t('rfiles.add.partial', { done: outcome.done.join(', '), failed: outcome.failed.join(', ') })}</span>
               </Alert>
-            ) : (
-              <ErrorNotice error={outcome.error} />
-            )}
-          </div>
-        )}
-        {take.error !== null && <ErrorNotice error={take.error} />}
-
-        <div className="cluster">
-          <button type="button" className="btn btn-primary" disabled={!canSubmit} onClick={submit} data-testid="add-file-confirm">
-            {t(source === 'existing' ? 'rfiles.add.confirmTake' : late ? 'rfiles.add.confirmLate' : 'rfiles.add.confirm')}
-          </button>
-          <button type="button" className="btn" disabled={busy} onClick={onClose}>
-            {t('common.cancel')}
-          </button>
+              {outcome.duplicate !== undefined ? (
+                <Alert kind="warn">
+                  <span data-testid="add-duplicate">{t('rfiles.add.duplicate', { name: outcome.duplicate })}</span>
+                </Alert>
+              ) : (
+                <ErrorNotice error={outcome.error} />
+              )}
+            </div>
+          )}
+          {take.error !== null && <ErrorNotice error={take.error} />}
         </div>
       </div>
     </Dialog>

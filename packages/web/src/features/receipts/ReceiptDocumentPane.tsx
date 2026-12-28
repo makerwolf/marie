@@ -78,7 +78,7 @@ export function ReceiptDocumentPane({ receipt, canWrite, canFiles, unsaved }: { 
     body = (
       <div className="card stack">
         <p>{t(mergedInto !== null ? 'rfiles.merged.body' : 'review.noFile')}</p>
-        {canWrite && mode === 'open' && <AttachDocument receiptId={receipt.id} label={t('attach.action')} />}
+        {canWrite && mode === 'open' && <AttachDocument receiptId={receipt.id} label={t('attach.action')} area />}
         {mode === 'late' && <p className="muted">{t('rfiles.noFile.late')}</p>}
         {mode === 'late' && canWrite && (
           <p>
