@@ -769,7 +769,8 @@ project is written down".
 
 - Client and bench for an OpenAI-compatible API (ADR-0063 "As built (2026-12-19, tickets 1 and 2)", no migration,
   nothing in the server, limits there): in the first full `pnpm check` (load average 57) six web component tests hit
-  their 1 s wait (bank connection, three import pages, advance editor, BookDialog); all passed in the next run.
+  their 1 s wait (bank connection, three import pages, advance editor, BookDialog); all passed in the next run. The same
+  made CI red on 2026-12-27 (BookDialog); the wait is 10 s since 2026-12-28 (`packages/web/src/test/setup.ts`).
 
 - Export of booked receipts into a bench set and the host exception of the bench guard (ADR-0063 "Stage B allowed",
   built 2026-12-19, limits there).
