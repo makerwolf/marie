@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// `findBy…` and `waitFor` give up after 1 s by default. The first page of a test file loads its modules in that time, and on a busy
+// machine (CI, 2026-12-27) that took longer. A test that passes does not wait longer because of this.
+configure({ asyncUtilTimeout: 10_000 });
 
 afterEach(() => cleanup());
 
