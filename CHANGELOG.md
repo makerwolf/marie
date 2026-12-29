@@ -12,6 +12,16 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   <dir>` copies all of them out on the server. MARIE sends them to nobody. A new volume `diagnostics` (`MARIE_DIAGNOSTICS_DIR`), created by
   the update; it is not part of the backups.
 
+### Fixed
+
+- "Einstellungen, Aktualisierung" could not start an update on a server where
+  the folder shared with the update service belonged to root. That happened
+  when an installation was updated from a version without that folder. The
+  next update on the server (`ship.sh`, `update.sh` or `deploy/marie update`)
+  corrects it, and every start checks all data folders (service
+  `data-folders`). Until then the page names the reason and the command for
+  the server instead of offering the button.
+
 ## 2026.12.0-alpha.8 (2026-12-27)
 
 The eighth alpha: an app for the Mac that scans receipts with the iPhone,

@@ -40,6 +40,7 @@ export const updateEn: Record<keyof typeof updateDe, string> = {
   'update.action.lead': 'MARIE first makes a backup, then builds the new version and restarts. This takes a few minutes.',
   'update.action.button': 'Update to {tag}',
   'update.action.nohost': 'No update service runs on this server. MARIE itself may not change the server; a service of its own on the machine does that. Install the new version on the server with this command:',
+  'update.action.notWritable': 'The update service is running, but MARIE may not write into its folder and so cannot give it a request. Install the new version on the server with this command. It also corrects the permissions of the folder:',
 
   'update.start.title': 'Update to {tag}',
   'update.start.warn.title': 'Good to know',
@@ -79,6 +80,7 @@ export const updateEn: Record<keyof typeof updateDe, string> = {
 
   'update.error.not_installation_owner': 'Only the person who set up this installation can do that.',
   'update.error.host_unavailable': 'The update service on the server does not answer at the moment.',
+  'update.error.update_folder_not_writable': 'MARIE may not write into the folder of the update service. Nothing was started. Reload the page: it then shows the command for the server.',
   'update.error.release_unknown': 'No new version is known yet. Look first.',
   'update.error.tag_not_newest': 'There is another newest version by now. Look again.',
   'update.error.not_newer': 'This version is not newer than the installed one.',

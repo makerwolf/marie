@@ -18,6 +18,7 @@ const VIEW = {
   release: RELEASE,
   comparison: 'newer',
   host: { available: true, installed: 'v2026.12.0-alpha.4' },
+  folderWritable: true,
   request: null,
   state: null,
   requestExpired: false,
@@ -97,6 +98,14 @@ describe('the update page', () => {
     mockApi(routes({ ...VIEW, host: { available: false, installed: null } }));
     renderApp('/settings/update');
     expect(await screen.findByTestId('update-no-host')).toHaveTextContent('kein Aktualisierungsdienst');
+    expect(screen.getByTestId('update-host-command')).toHaveTextContent('sudo /opt/marie/current/deploy/proxmox/update.sh');
+    expect(screen.queryByTestId('update-start')).not.toBeInTheDocument();
+  });
+
+  it('shows the command and the reason where MARIE may not write into the folder of the update service', async () => {
+    mockApi(routes({ ...VIEW, folderWritable: false }));
+    renderApp('/settings/update');
+    expect(await screen.findByTestId('update-no-host')).toHaveTextContent('darf in seinem Ordner nicht schreiben');
     expect(screen.getByTestId('update-host-command')).toHaveTextContent('sudo /opt/marie/current/deploy/proxmox/update.sh');
     expect(screen.queryByTestId('update-start')).not.toBeInTheDocument();
   });

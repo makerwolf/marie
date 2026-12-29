@@ -306,9 +306,23 @@ step "a damaged archive is refused"
 printf 'x' > "$tmp/broken.tar"
 if "$here/marie" restore "$tmp/broken.tar" --yes >/dev/null 2>&1; then fail "damaged archive accepted"; fi
 
-step "update and password reset command"
+step "volumes that the image before the update does not know"
+# What happened to the folder of the update service (ADR-0064): the backup of an update runs with the old image, which has no such folder, so Docker makes
+# the volume for root; then the service of the host writes into it, and the new image cannot set the owner any more.
 "$here/marie" down >/dev/null 2>&1
+docker volume rm "${MARIE_PROJECT}_update" "${MARIE_PROJECT}_diagnostics" >/dev/null || fail "removing two volumes of the test"
+smoke_image="$(sed -n 's/^MARIE_IMAGE=//p' "$MARIE_ENV_FILE" | tail -n 1)"
+printf 'FROM %s\nUSER root\nRUN rmdir /data/update /data/diagnostics\nUSER node\n' "$smoke_image" | docker build -q -t "$smoke_image" - >/dev/null || fail "building the older image"
+"$here/marie" backup "$tmp/backups" --no-import >/dev/null 2>&1 || fail "backup with the older image"
+compose run --rm --no-deps -T --user 0:0 --entrypoint sh marie -c 'echo "{}" > /data/update/host.json && echo x > /data/diagnostics/x' >/dev/null 2>&1 || fail "writing into the volumes as the host does"
+owner_of() { compose run --rm --no-deps -T --entrypoint stat marie -c '%u:%a' "$1" 2>/dev/null; }
+[ "$(owner_of /data/update)" = 0:755 ] || fail "the test does not show the fault: /data/update does not belong to root ($(owner_of /data/update))"
+
+step "update and password reset command"
 out="$("$here/marie" update 2>/dev/null)" || fail "update"
+in_app 'for d in /data/*; do touch "$d/.smoke" && rm "$d/.smoke" || exit 1; done' || fail "the server cannot write in one of its folders after the update"
+[ "$(owner_of /data/update)" = 1000:755 ] && [ "$(owner_of /data/diagnostics)" = 1000:700 ] || fail "owner or mode of the repaired folders"
+[ "$(owner_of /data/update/host.json | cut -d: -f1)" = 0 ] || fail "the repair changed a file inside the volume"
 echo "$out" | grep -q 'Backup before the update: .*marie-backup-.*\.tar\.enc$' || fail "update made no encrypted backup after down"
 [ "$(sql 'SELECT value FROM smoke_marker')" = before ] || fail "data lost by the update"
 if out="$("$here/marie" reset-user nobody@example.test 2>&1)"; then fail "reset of an unknown user succeeded"; fi

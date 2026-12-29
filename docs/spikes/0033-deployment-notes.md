@@ -157,7 +157,9 @@ Parts:
 
 - Volume `update` (`deploy/compose.yaml`), mounted into `marie` only at
   `/data/update` (`MARIE_UPDATE_DIR`); the Dockerfile creates the directory
-  owned by `node`, mode 755 (the host reads, the server writes). `deploy/marie
+  owned by `node`, mode 755 (the host reads, the server writes); where the
+  volume got root as its owner, the service `data-folders` corrects it
+  (ADR-0064, "The owner of the folder"). `deploy/marie
   update-dir` prints its mount point on the host (`docker volume inspect`),
   status 1 without output when the volume is missing.
 - `update-agent.sh` (root, every minute, `flock` on `/run/marie-update.lock`):

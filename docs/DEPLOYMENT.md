@@ -15,6 +15,7 @@ tested and what was not is listed in
 | `postgres` | PostgreSQL 18 |
 | `migrate` | applies new migrations at every start, then ends |
 | `reseal` | at every start after `migrate`: checks the stored authenticator secrets and mail passwords against the secret keys and seals or re-seals them, then ends; `marie` starts only after it succeeded |
+| `data-folders` | at every start: gives data folders (volumes) that belong to root to the user of the server, then ends ([ADR-0064](adr/0064-updates-from-the-web-app.md), "The owner of the folder") |
 | `marie` | web app, API, MCP endpoint; port 3950 on this host only (inside: 3940) |
 | `caddy` | HTTPS, only when set up with `--domain` |
 

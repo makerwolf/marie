@@ -722,6 +722,41 @@ else
 fi
 unset STUB_UPDATE_DIR
 
+# ------------------------------------------------------------------ data-folders (compose.yaml)
+# The script of the service, taken out of the Compose file, with stand-ins for stat, chmod and chown (a test has no root). What Docker does with the
+# owner of a volume is shown by deploy/smoke-test.sh.
+group "data-folders: the owner of the data folders"
+OWN="$T/own"; mkdir -p "$OWN"
+awk '/^  data-folders:/ { s=1 } s && /^      - \|$/ { p=1; next } p && !/^        / { exit } p { print substr($0, 9) }' "$here/../compose.yaml" | sed 's/\$\$/$/g' > "$T/data-folders.sh"
+expect "the script is in the Compose file" grep -q 'chown node:node' "$T/data-folders.sh"
+cat >"$OWN/stat" <<'EOF'
+#!/usr/bin/env bash
+# stat -c %u PATH: root owns what STUB_ROOTED names, the server the rest
+case " $STUB_ROOTED " in *" $(basename "$3") "*) echo 0 ;; *) echo 1000 ;; esac
+EOF
+printf '#!/usr/bin/env bash\necho "chmod $*" >> "$STUB_LOG"\n' >"$OWN/chmod"
+printf '#!/usr/bin/env bash\necho "chown $*" >> "$STUB_LOG"\n[ -z "${STUB_FAIL_CHOWN:-}" ] || exit 1\n' >"$OWN/chown"
+chmod +x "$OWN"/*
+folders() { PATH="$OWN:$PATH" DATA_ROOT="$DR" sh "$T/data-folders.sh" >"$OUT" 2>&1 </dev/null; RC=$?; }
+folder_case() { new_case; DR="$T/data$case_no"; mkdir -p "$DR/files" "$DR/update/sub" "$DR/later"; echo '{}' > "$DR/update/host.json"; ln -s /etc "$DR/update/link"; }
+
+folder_case; export STUB_ROOTED="update host.json sub link"
+folders
+[ "$RC" = 0 ] && ok "the run succeeds" || bad "the run succeeds" "$(cat "$OUT")"
+[ "$(cat "$STUB_LOG")" = "chmod 755 $DR/update
+chown node:node $DR/update" ] && ok "the folder of root is given to the server, and nothing in it is touched (no -R, no link followed)" || bad "only the folder itself" "$(cat "$STUB_LOG")"
+folder_case; export STUB_ROOTED="later"
+folders
+[ "$(cat "$STUB_LOG")" = "chmod 700 $DR/later
+chown node:node $DR/later" ] && ok "a volume of a later version is covered, closed to others" || bad "a volume of a later version" "$(cat "$STUB_LOG")"
+folder_case; export STUB_ROOTED="linked"; ln -s /etc "$DR/linked"
+folders
+[ "$RC" = 0 ] && [ ! -s "$STUB_LOG" ] && ok "right owners and a link in the place of a folder: nothing is done" || bad "nothing to do" "$(cat "$STUB_LOG")"
+folder_case; export STUB_ROOTED="files update" STUB_FAIL_CHOWN=1
+folders
+[ "$RC" = 0 ] && [ "$(grep -c 'could not be given to the server' "$OUT")" = 2 ] && ok "a failure is said for each folder and does not stop the start" || bad "a failure does not stop the start (rc $RC)" "$(cat "$OUT")"
+unset STUB_ROOTED STUB_FAIL_CHOWN
+
 group "user-data and network-config in the seed are YAML"
 if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' 2>/dev/null; then
   new_case; cvm --yes --access tailscale --ssh-key 'ssh-ed25519 AAAAC3Nza user@example'

@@ -23,6 +23,7 @@ Dort steht auch, was getestet wurde und was nicht ([../spikes/0033-deployment-no
 | `postgres` | die Datenbank (PostgreSQL 18) |
 | `migrate` | wendet bei jedem Start neue Datenbankänderungen an und endet |
 | `reseal` | prüft bei jedem Start die gespeicherten Authenticator-Geheimnisse und Mail-Passwörter gegen die Schlüssel und versiegelt sie neu; `marie` startet erst, wenn es erfolgreich war |
+| `data-folders` | gibt bei jedem Start Datenordner, die `root` gehören, dem Server, damit er darin schreiben kann, und endet |
 | `marie` | Web-App, API und MCP-Zugang; Port 3950 nur auf diesem Rechner (im Container 3940) |
 | `caddy` | HTTPS, nur wenn mit `--domain` eingerichtet |
 
@@ -145,6 +146,13 @@ eingerichtet hat, ob es eine neuere Version von MARIE gibt, was in ihr neu ist, 
   dem Rechner ausführen.
 - **Ohne Dienst auf dem Rechner** (Entwicklung, einfache Docker-Installation, eine VM, die den Dienst noch
   nicht hat) zeigt die Seite statt des Knopfes den Befehl `sudo /opt/marie/current/deploy/proxmox/update.sh`.
+- **„MARIE darf in seinem Ordner nicht schreiben“:** Der Dienst läuft, aber der gemeinsame Ordner gehört
+  `root`, und MARIE kann keinen Auftrag hineinlegen. Auch dann zeigt die Seite den Befehl statt des Knopfes.
+  Ein `deploy/marie up` oder das nächste Update auf dem Rechner berichtigt den Ordner;
+  `deploy/marie logs data-folders` zeigt, ob es geklappt hat.
+- **Kam der Quellcode mit `ship.sh`,** ist die installierte Version keine veröffentlichte. Bestätigen Sie die
+  Aktualisierung nur, wenn die angebotene Version wirklich neuer ist als der übertragene Stand: Sonst spielen Sie
+  einen älteren ein.
 - **Zurück** gibt es nicht mit einem Knopf: Die Datenbank wird nur vorwärts migriert. Der Weg zurück ist das
   Backup, das vorher gemacht wurde, eingespielt mit der älteren Version (siehe [sicherung.md](sicherung.md)).
 

@@ -200,3 +200,51 @@ Limits:
 - The page was seen in component tests only: not in a browser, on a phone,
   in dark mode or in English. The sentences were not read by the owner.
 - No e2e; `shellcheck` was not run (not installed).
+
+## The owner of the folder (2026-12-29)
+
+On the first real server `/data/update` belonged to root, so the server
+(`node`) could not have written `request.json`. No update was tried there;
+the state of the folder was read.
+
+**The cause**, shown with a Compose project of its own: Docker gives a volume
+the owner of the folder in the image only while the volume is empty and only
+if the image has the folder. `deploy/marie update` makes its backup with the
+image from before the update. That one did not have `/data/update`, so the
+volume was made for root. The host service, installed just before, then wrote
+`host.json` into it while the new image was built, and the new image could
+not set the owner any more. Without that file the owner is corrected at the
+first start of the new image (as with `diagnostics` on the same server).
+
+**The repair** is a service `data-folders` in `deploy/compose.yaml`. It runs
+at every start, before `marie` and `backup`, as root with the capability
+`CHOWN` alone and without a network, and gives every folder under `/data`
+that belongs to root to `node`. An installation that has the fault is
+repaired by its next update, whichever way it is started on the host
+(`ship.sh`, `update.sh`, `deploy/marie update`), because all of them end in
+`deploy/marie update` of the new source. `marie` and `data-folders` mount the
+same list (`x-data-volumes`), so a volume added later is covered without a
+further step.
+
+- It changes the mount points and nothing in them: no `-R`. The container
+  can write into the volumes and could leave a link there, but it cannot
+  replace a mount point.
+- Not in `update-agent.sh`: that runs on a VM with systemd only, would have
+  to know the uid of the image, and knows this one folder only.
+- Not by another order of the update (build first, then the backup): the
+  backup would then run with the new program on a database that is not
+  migrated yet.
+- A failure is a line in `deploy/marie logs data-folders` and does not stop
+  the start.
+
+**What the person sees** where the server may not write into the folder: the
+page shows the command for the host and the reason instead of the button
+(`folderWritable` in the view), and a start is refused with 409
+`update_folder_not_writable` before the password is asked for and before the
+audit event. Before, the start would have ended in a general internal error
+after both.
+
+`deploy/smoke-test.sh` makes the fault with an image that lacks two folders
+and updates from it; `test-installer.sh` runs the script with stand-ins. The
+whole way from the click to the new version still has not run on a real
+installation.
