@@ -597,7 +597,9 @@ None is met yet.
   invoices and estimates
 - A calculator: a project told in words becomes an estimate draft, with the
   configured local model or a server of the operator's choice; a command of
-  the server, for the app, the web app and agents (ADR-0078, 6)
+  the server, for the app, the web app and agents. Proposed in
+  [ADR-0079](adr/0079-calculator-from-a-told-project-to-an-estimate-draft.md);
+  first more units (m², m, kg, …) and a benchmark
 - A native app for Android (scan with edge detection, offline queue)
 - Private bookings broken down by purpose (living, insurance, tax
   payments, savings, ...), so the owner sees where private withdrawals go.
