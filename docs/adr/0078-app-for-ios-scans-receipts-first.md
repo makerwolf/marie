@@ -93,7 +93,13 @@ which data the model may see at which host, how good it is on test projects, wha
 
 ### Limits
 
-- Scanning with a real camera, a server with a certificate of its own, Tailscale and password managers are not tried.
+- Scanning with a real camera, a server with a certificate of its own, Tailscale and the way of other password managers to the code are not tried.
+- iOS does not offer the one-time code above the keyboard (the owner with 1Password on 2026-12-29; shown in the simulator, iOS 27.3,
+  with Apple's Passwords app: the same page with the same entry gets the offer in Safari and not in the app, whatever the markup of
+  the field). E-mail address and password are offered. The code can be filled by hand through the field's menu ("Automatisch
+  ausfüllen", "Passwörter"; tried with Apple's app only). Two ways to repair it, neither built or tried: signing in through the sheet of the system browser
+  (`ASWebAuthenticationSession`), which needs a one-time handover of the session from the server to the app; or an associated
+  domain, which ties a build of the app to one server and so does not suit an app for everybody's own server.
 - A photo that was chosen is not straightened or cropped; only the scanner does that.
 - Every scan is an expense; "Als Einnahme behandeln" on the receipt's page changes it.
 - With the app in the background, sending goes on only for the short time iOS gives. The rest goes when the app is opened again.
