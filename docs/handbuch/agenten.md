@@ -226,7 +226,16 @@ Eingabe noch einmal, bei einem abgelehnten auch **Ihre Begründung**.
 Die Seite **Verbundene Agenten** hat eine Zeile je Zugang: Name des Programms, **Zuletzt benutzt** (oder "Noch nie
 benutzt") und Zustand (**Aktiv**, **Beendet**, **Abgelaufen**). Ein Klick auf die Zeile (mit der Tastatur `Enter`)
 klappt den Rest auf und wieder zu: "Verbunden am", Ablauf, "Verbunden von", die Schaltflächen **Aktivität anzeigen**
-und **Zugriff beenden** und "Was dieser Agent darf" in den Worten der Zustimmungsseite, mit **Befehle anzeigen (n)**.
+und **Zugriff beenden** und **Was dieser Agent darf**.
+
+Die Berechtigungen stehen dort in drei Gruppen, je eine Zeile in den Worten der Zustimmungsseite:
+
+- **Ändern:** Was in die Bücher schreibt oder endgültig ist, wartet auf Ihre Freigabe. Die Zeile sagt, wie viele der
+  Befehle das betrifft ("9 von 13 mit Freigabe"); die übrigen bereiten nur vor oder lesen.
+- **Vorbereiten:** lässt sich zurücknehmen und läuft ohne Freigabe.
+- **Ansehen:** verändert nichts.
+
+Ein Klick auf eine Berechtigung klappt ihre Erklärung auf, darin **Befehle anzeigen (n)** die einzelnen Befehle.
 
 Den Namen nennt das Programm selbst, sobald es das erste Mal mit MARIE spricht ("Claude Code", "OpenCode"). Bis dahin,
 und auf der Zustimmungsseite, steht "Local agent": Alle lokalen Programme melden sich mit derselben Client-ID an.
