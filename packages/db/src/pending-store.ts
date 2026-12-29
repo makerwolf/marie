@@ -9,6 +9,8 @@ interface StoredActor {
   grantId?: string;
   scopes: string[];
   autoApprove?: string[];
+  program?: string;
+  model?: string;
 }
 
 function toStored(actor: Actor): StoredActor {
@@ -19,6 +21,8 @@ function toStored(actor: Actor): StoredActor {
     ...(actor.grantId !== undefined && { grantId: actor.grantId }),
     scopes: [...actor.scopes].sort(),
     ...(actor.autoApprove !== undefined && { autoApprove: [...actor.autoApprove].sort() }),
+    ...(actor.program !== undefined && { program: actor.program }),
+    ...(actor.model !== undefined && { model: actor.model }),
   };
 }
 
@@ -30,6 +34,8 @@ function fromStored(stored: StoredActor): Actor {
     ...(stored.grantId !== undefined && { grantId: stored.grantId }),
     scopes: new Set(stored.scopes),
     ...(stored.autoApprove !== undefined && { autoApprove: new Set(stored.autoApprove) }),
+    ...(stored.program !== undefined && { program: stored.program }),
+    ...(stored.model !== undefined && { model: stored.model }),
   };
 }
 

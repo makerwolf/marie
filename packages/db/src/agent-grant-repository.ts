@@ -131,6 +131,22 @@ export async function recordAgentGrant(db: Kysely<Database>, grant: NewAgentGran
   });
 }
 
+/** How many programs of one grant are kept: they come from the programs themselves. */
+export const GRANT_PROGRAMS_MAX = 5;
+
+/**
+ * Notes a program that uses the grant, as it calls itself. The grant is then named after its programs instead of the client id they share:
+ * two programs connected from one browser session have one grant.
+ */
+export async function recordAgentProgram(db: Kysely<Database>, grant: { readonly id: string; readonly organizationId: string; readonly userId: string }, program: string): Promise<void> {
+  await db.transaction().execute(async (trx) => {
+    await bindTransaction(trx, grant.organizationId, { type: 'user', id: grant.userId, scopes: new Set() });
+    await sql`
+      UPDATE agent_grant SET programs = array_append(programs, ${program}::text), client_name = array_to_string(array_append(programs, ${program}::text), ', ')
+      WHERE id = ${grant.id} AND NOT (${program}::text = ANY (programs)) AND cardinality(programs) < ${GRANT_PROGRAMS_MAX}`.execute(trx);
+  });
+}
+
 export interface ResolvedGrant {
   readonly id: string;
   readonly organizationId: string;

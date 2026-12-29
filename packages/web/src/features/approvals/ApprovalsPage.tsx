@@ -20,12 +20,12 @@ export type ApprovalsTab = 'pending' | 'history';
 export const APPROVALS_TABS: readonly ApprovalsTab[] = ['pending', 'history'];
 const HISTORY_PAGE = 25;
 
-/** Names of the agents by grant, so a request says who asked ("Claude Code"), not an id. Missing names fall back to a generic word. */
-function useAgentNames(): (grantId: string | null) => string {
+/** The program that asked ("Claude Code"), else the name of its grant, not an id. Missing names fall back to a generic word. */
+function useAgentNames(): (requestedBy: PendingActionView['requestedBy']) => string {
   const { t } = useI18n();
   const grants = useQuery(commandQuery('agent.list_grants', { includeRevoked: true }, 60_000));
   const names = new Map(grants.data?.grants.map((grant) => [grant.id, grant.clientName]));
-  return (grantId) => (grantId === null ? t('approvals.agent.unknown') : (names.get(grantId) ?? t('approvals.agent.unknown')));
+  return ({ grantId, program }) => program ?? (grantId === null ? undefined : names.get(grantId)) ?? t('approvals.agent.unknown');
 }
 
 /** Why the agent asks, in its own words and marked as such: MARIE does not check them, unlike the preview below. */
@@ -148,6 +148,9 @@ function PendingCard({
         <p className={styles['meta']}>
           <span>
             {t('approvals.agent')}: <strong>{agentName}</strong>
+          </span>
+          <span>
+            {t('approvals.model')}: {typeof action.requestedBy.model === 'string' ? <strong>{action.requestedBy.model}</strong> : t('approvals.model.none')}
           </span>
           <span>{t('approvals.onBehalf', { name: userName })}</span>
           <span>{t(action.origin === 'draft' ? 'approvals.preparedAt' : 'approvals.requestedAt', { time: dateTime(action.requestedAt) })}</span>
@@ -345,7 +348,7 @@ function PendingList({ search, onClearSearch }: SearchProps) {
               <PendingCard
                 key={action.id}
                 action={action}
-                agentName={agentName(action.requestedBy.grantId)}
+                agentName={agentName(action.requestedBy)}
                 userName={session.user.displayName}
                 busy={busy.has(action.id)}
                 error={errors.get(action.id)}
@@ -429,7 +432,10 @@ function History({ search, onClearSearch }: SearchProps) {
                         </div>
                       </details>
                     </th>
-                    <td>{agentName(action.requestedBy.grantId)}</td>
+                    <td>
+                      {agentName(action.requestedBy)}
+                      {typeof action.requestedBy.model === 'string' && <div className="muted">{action.requestedBy.model}</div>}
+                    </td>
                     <td>
                       <span className={`status ${approved ? 'status-posted' : 'status-r-rejected'}`}>{t(approved ? 'approvals.decision.approved' : 'approvals.decision.rejected')}</span>
                     </td>

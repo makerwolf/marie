@@ -4,7 +4,12 @@
  * knows nothing of journal entries.
  */
 import { AGENT_GRANT_STORE, PENDING_ACTION_STORE, type CommandContext, type CommandExecutor, type DecisionResult, type PendingAction, type UnitScope } from '@marie/core';
-import { LEDGER_STORE, asksToPost, isAgentDraft, postPreview } from '@marie/ledger';
+import { LEDGER_STORE, asksToPost, isAgentDraft, postPreview, type EntryMaker } from '@marie/ledger';
+
+const labelsOf = ({ program, model }: EntryMaker): { readonly program?: string; readonly model?: string } => ({
+  ...(program !== null && { program }),
+  ...(model !== null && { model }),
+});
 
 /** An item of the list of approvals: a pending action, or a draft that looks like one. */
 export interface ApprovalItem extends PendingAction {
@@ -35,7 +40,7 @@ export async function withAgentDrafts(scope: UnitScope, context: CommandContext,
       command: 'journal.post',
       input: { id: entry.id },
       preview: postPreview(entry),
-      requestedBy: { type: 'agent', id: maker.actorId ?? '', onBehalfOfUserId: userId, ...(maker.grantId !== null && { grantId: maker.grantId }), scopes: new Set() },
+      requestedBy: { type: 'agent', id: maker.actorId ?? '', onBehalfOfUserId: userId, ...(maker.grantId !== null && { grantId: maker.grantId }), scopes: new Set(), ...labelsOf(maker) },
       requestedAt: maker.createdAt,
       channel: 'mcp',
       status: 'pending',
@@ -69,7 +74,7 @@ export function decideAgentDraft(
       const grant = await tx.get(AGENT_GRANT_STORE).get(maker.grantId);
       if (grant === undefined) return undefined;
       return {
-        requestedBy: { type: 'agent', id: maker.actorId ?? grant.clientId, onBehalfOfUserId: grant.grantedByUserId, grantId: grant.id, scopes: new Set() },
+        requestedBy: { type: 'agent', id: maker.actorId ?? grant.clientId, onBehalfOfUserId: grant.grantedByUserId, grantId: grant.id, scopes: new Set(), ...labelsOf(maker) },
         requestedAt: maker.createdAt,
         channel: 'mcp',
       };

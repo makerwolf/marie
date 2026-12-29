@@ -12,8 +12,9 @@
  * challenge, Protected Resource Metadata, and the 403 `insufficient_scope`
  * step-up challenge for a call to a tool the token has no scope for.
  */
-import { HUMAN_ONLY_SCOPES, type CommandExecutor, type CommandRegistry } from '@marie/core';
+import { HUMAN_ONLY_SCOPES, agentLabel, type CommandExecutor, type CommandRegistry } from '@marie/core';
 import {
+  CLIENT_INFO_META_KEY,
   OAuthError,
   OAuthErrorCode,
   bearerAuthChallengeResponse,
@@ -26,7 +27,8 @@ import {
 } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { marieAuthOf, verifierFrom, type Authenticate } from './auth.js';
+import { marieAuthOf, verifierFrom, withProgram, type Authenticate, type McpAuthInfo } from './auth.js';
+import { programNameOf } from './program.js';
 import { createToolServer, scopesSupported, type CommandErrorReport } from './tools.js';
 
 export interface McpHandlerOptions {
@@ -56,6 +58,11 @@ export interface McpHandlerOptions {
   readonly serverName?: string;
   readonly serverVersion?: string;
   readonly clock?: () => Date;
+  /**
+   * Called with the name the calling program gives itself (`clientInfo`, not checked). What it returns becomes the actor's `program`;
+   * undefined leaves the caller without one. Absent: the name is not used.
+   */
+  readonly programOf?: (caller: McpAuthInfo, reported: string) => Promise<string | undefined>;
   /** Receives errors the SDK handled itself (reporting only). */
   readonly onError?: (error: Error) => void;
   /** Unexpected errors of command handlers, with command name and the reference the agent was given. */
@@ -87,6 +94,12 @@ function calledTools(body: unknown): string[] {
     if (method === 'tools/call' && typeof params?.name === 'string') names.push(params.name);
   }
   return names;
+}
+
+/** The program that sent the body, from the envelope every request of revision 2026-07-28 carries (`_meta`). */
+function reportedProgram(body: unknown): string | undefined {
+  const meta = (body as { params?: { _meta?: Record<string, unknown> } } | null | undefined)?.params?._meta;
+  return agentLabel(programNameOf(meta?.[CLIENT_INFO_META_KEY]));
 }
 
 export function createMarieMcpEndpoint(options: McpHandlerOptions): McpHttpEndpoint {
@@ -192,7 +205,9 @@ export function createMarieMcpEndpoint(options: McpHandlerOptions): McpHttpEndpo
     }
 
     const forwarded = new Request(request.url, { method: 'POST', headers: request.headers, body: bodyText });
-    return sdkHandler.fetch(forwarded, { authInfo: authenticated });
+    const reported = options.programOf === undefined ? undefined : reportedProgram(parsed);
+    const program = reported === undefined ? undefined : await options.programOf?.(marie, reported);
+    return sdkHandler.fetch(forwarded, { authInfo: program === undefined ? authenticated : withProgram(authenticated, program) });
   }
 
   const nodeHandler = toNodeHandler(

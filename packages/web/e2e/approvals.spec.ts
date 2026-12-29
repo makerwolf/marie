@@ -17,7 +17,9 @@ import { startHarness, type Harness } from './harness.ts';
 test.describe.configure({ mode: 'serial' });
 
 const CLIENT_ID = 'marie-local-agent';
-const AGENT_NAME = 'Local agent';
+/** The consent page knows the client id only; from the first request on the program's own name counts. */
+const CLIENT_NAME = 'Local agent';
+const AGENT_NAME = 'marie-e2e-agent';
 
 let harness: Harness;
 let owner: Owner;
@@ -188,7 +190,7 @@ test('the sign-in pages of the authorization server: German and English, light a
 
   await oauth.goto(authorizeUrl(challenge));
   await expect(oauth.getByRole('heading', { level: 1, name: 'Bei MARIE anmelden' })).toBeVisible();
-  await expect(oauth.getByText(AGENT_NAME)).toBeVisible();
+  await expect(oauth.getByText(CLIENT_NAME)).toBeVisible();
   // Same-origin stylesheets only, nothing inline, a policy that allows nothing else.
   expect(await oauth.locator('style').count()).toBe(0);
   expect(await oauth.locator('[style]').count()).toBe(0);

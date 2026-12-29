@@ -70,7 +70,7 @@ export async function searchApprovals<T extends PendingAction>(scope: UnitScope,
     : undefined;
   return actions.filter((action) => {
     const found: Found = { texts: [search.titles[action.origin === 'draft' ? 'draft' : action.command] ?? action.command], amounts: new Set() };
-    found.texts.push(agents.get(action.requestedBy.grantId ?? '') ?? '', action.reason ?? '', action.declineNote ?? '');
+    found.texts.push(action.requestedBy.program ?? agents.get(action.requestedBy.grantId ?? '') ?? '', action.requestedBy.model ?? '', action.reason ?? '', action.declineNote ?? '');
     collect(action.input, '', found);
     collect(action.preview, '', found);
     const entry = entries.get(action.id);

@@ -243,7 +243,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     };
     this.#entries.push(entry);
     const actor = this.#currentActor?.();
-    this.#makers.set(entry.id, { actorType: actor?.type ?? null, actorId: actor?.id ?? null, grantId: actor?.grantId ?? null, createdAt: new Date().toISOString() });
+    this.#makers.set(entry.id, { actorType: actor?.type ?? null, actorId: actor?.id ?? null, grantId: actor?.grantId ?? null, program: actor?.program ?? null, model: actor?.model ?? null, createdAt: new Date().toISOString() });
     return entry;
   }
 

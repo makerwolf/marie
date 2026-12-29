@@ -119,6 +119,9 @@ export interface EntryMaker {
   readonly actorType: string | null;
   readonly actorId: string | null;
   readonly grantId: string | null;
+  /** The agent's program and language model as they called themselves; null when not told. */
+  readonly program: string | null;
+  readonly model: string | null;
   readonly createdAt: string;
 }
 

@@ -97,3 +97,32 @@ Since the same day the movement stands behind a button "Kontobewegung" with
 date, amount and counterparty beside it; it folds out everything the bank
 sent and a link to the bank list (the owner asked for both). The receipt
 stands below it, no longer beside it.
+
+## As built (2026-12-29, the program and the model of an agent)
+
+Every local program uses the one pre-registered client id, so each of them was
+called "Local agent". The owner also wanted to see which model asks.
+
+- **Program.** Every request of revision 2026-07-28 carries `clientInfo`. For
+  the shared client id MARIE takes the name from there (the title, else a
+  known technical name in words, else the name as sent) and names the grant
+  after it. A client with a registration of its own keeps the name the person
+  saw at the consent.
+- **Two programs, one grant.** Programs connected from the same browser
+  session share a grant, because the authorization server finds the grant by
+  client id. The grant then lists its programs (at most five), and a request
+  or a draft entry stores the one it came from.
+- **Model.** MCP does not transmit it. The tools whose work can stand under
+  "Freigaben" (risk `book` and `irreversible`, and those that leave a draft
+  entry) take `agentModel`, which the MCP adapter takes out of the arguments
+  like `approvalReason`. It is optional.
+- Migration 0127: `agent_grant.programs`, `journal_entry.created_by_agent_program`
+  and `created_by_agent_model` (frozen). A pending action holds both in
+  `requested_by`.
+
+Limits: both are statements of the agent, not checked, and no control rests on
+them; an agent that is not told its model leaves it out or may name a wrong
+one; the consent page still says "Local agent", because the name comes with the
+first request; the model is not in the audit log, so a command that runs without
+approval does not show it; an agent with an older tool list names no model until
+it reads the list again; not yet tried with OpenCode, ChatGPT or a model on Ollama.

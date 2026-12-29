@@ -45,7 +45,9 @@ export async function bindTransaction(trx: Transaction<Database> | Kysely<Databa
     SELECT set_config('app.organization_id', ${organizationId}, true),
            set_config('app.actor_type', ${actor.type}, true),
            set_config('app.actor_id', ${actor.id}, true),
-           set_config('app.grant_id', ${actor.grantId ?? ''}, true)`.execute(trx);
+           set_config('app.grant_id', ${actor.grantId ?? ''}, true),
+           set_config('app.agent_program', ${actor.program ?? ''}, true),
+           set_config('app.agent_model', ${actor.model ?? ''}, true)`.execute(trx);
 }
 
 /**
