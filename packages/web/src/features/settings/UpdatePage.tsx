@@ -163,7 +163,7 @@ function StartDialog({ view, tag, onClose, onStarted }: { view: UpdateOwnerView;
   );
 }
 
-/** The way to an update: the button where the service of the host answers, else the command and why. */
+/** The way to an update: the button where the service of the host answers and can be given a request, else the command and why. */
 function ActionCard({ view, onStarted }: { view: UpdateOwnerView; onStarted: () => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -180,7 +180,7 @@ function ActionCard({ view, onStarted }: { view: UpdateOwnerView; onStarted: () 
           <span data-testid="update-expired">{t('update.action.expired')}</span>
         </Alert>
       )}
-      {view.host.available ? (
+      {view.host.available && view.folderWritable ? (
         <>
           <p>{t('update.action.lead')}</p>
           <div>
@@ -192,7 +192,7 @@ function ActionCard({ view, onStarted }: { view: UpdateOwnerView; onStarted: () 
         </>
       ) : (
         <div className="stack-sm" data-testid="update-no-host">
-          <p>{t('update.action.nohost')}</p>
+          <p>{t(view.host.available ? 'update.action.notWritable' : 'update.action.nohost')}</p>
           <Command text={HOST_COMMAND} testId="update-host-command" />
         </div>
       )}

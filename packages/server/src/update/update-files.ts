@@ -4,7 +4,8 @@
  * Everything read here is data of a neighbour that may be broken or hostile: the size is bounded, the shape checked, anything unknown is ignored.
  */
 import { randomUUID } from 'node:crypto';
-import { open, rename, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, open, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isReleaseTag } from './versions.js';
 
@@ -105,6 +106,21 @@ export async function readHost(dir: string, now: Date): Promise<{ available: boo
 
 export async function readState(dir: string): Promise<UpdateState | undefined> {
   return asUpdateState(await readSmallJson(stateFile(dir)));
+}
+
+const NOT_PERMITTED = new Set(['EACCES', 'EPERM', 'EROFS']);
+
+/** Whether a failed write says that the server may not write in the folder (and not, for example, that the disk is full). */
+export const isNotPermitted = (error: unknown): boolean => NOT_PERMITTED.has((error as NodeJS.ErrnoException | null)?.code ?? '');
+
+/** Whether the server may leave a request in the folder. False for a volume that belongs to root (ADR-0064, "The owner of the folder"). */
+export async function canWriteRequest(dir: string): Promise<boolean> {
+  try {
+    await access(dir, constants.W_OK | constants.X_OK);
+    return true;
+  } catch (error) {
+    return !isNotPermitted(error);
+  }
 }
 
 /** A write through a temporary file and a rename, so a reader never sees half a file. */

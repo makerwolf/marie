@@ -24,6 +24,8 @@ export interface UpdateOwnerView {
   readonly release: { readonly tag: string; readonly name: string; readonly notes: string; readonly url: string | null } | null;
   readonly comparison: Comparison;
   readonly host: { readonly available: boolean; readonly installed: string | null };
+  /** False: the update service may answer, but the server may not leave a request in its folder. */
+  readonly folderWritable: boolean;
   readonly request: { readonly id: string; readonly tag: string; readonly requestedAt: string } | null;
   readonly state: UpdateState | null;
   readonly requestExpired: boolean;

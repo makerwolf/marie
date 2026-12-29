@@ -38,6 +38,7 @@ export const updateDe = {
   'update.action.lead': 'MARIE macht zuerst ein Backup, baut dann die neue Version und startet neu. Das dauert einige Minuten.',
   'update.action.button': 'Auf {tag} aktualisieren',
   'update.action.nohost': 'Auf diesem Server läuft kein Aktualisierungsdienst. MARIE selbst darf den Server nicht verändern, das macht ein eigener Dienst auf dem Rechner. Spielen Sie die neue Version auf dem Server mit diesem Befehl ein:',
+  'update.action.notWritable': 'Der Aktualisierungsdienst läuft, aber MARIE darf in seinem Ordner nicht schreiben und kann ihm deshalb keinen Auftrag geben. Spielen Sie die neue Version auf dem Server mit diesem Befehl ein. Dabei werden auch die Rechte des Ordners berichtigt:',
 
   'update.start.title': 'Auf {tag} aktualisieren',
   'update.start.warn.title': 'Das sollten Sie wissen',
@@ -77,6 +78,7 @@ export const updateDe = {
 
   'update.error.not_installation_owner': 'Das kann nur die Person, die diese Installation eingerichtet hat.',
   'update.error.host_unavailable': 'Der Aktualisierungsdienst auf dem Server meldet sich gerade nicht.',
+  'update.error.update_folder_not_writable': 'MARIE darf im Ordner des Aktualisierungsdienstes nicht schreiben. Es wurde nichts gestartet. Laden Sie die Seite neu: Dann steht dort der Befehl für den Server.',
   'update.error.release_unknown': 'Es ist noch keine neue Version bekannt. Prüfen Sie zuerst.',
   'update.error.tag_not_newest': 'Es gibt inzwischen eine andere neueste Version. Prüfen Sie noch einmal.',
   'update.error.not_newer': 'Diese Version ist nicht neuer als die installierte.',

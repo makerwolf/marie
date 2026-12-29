@@ -10,7 +10,7 @@ import type { UnitOfWork } from '@marie/core';
 import type { AuthService, SignedInContext } from '../web/auth-service.js';
 import { HttpError } from '../web/http.js';
 import type { CheckOutcome, ReleaseChecker, ReleaseInfo } from './release-checker.js';
-import { readHost, readUpdateFiles, writeRequest, type UpdateRequest, type UpdateState } from './update-files.js';
+import { canWriteRequest, isNotPermitted, readHost, readUpdateFiles, writeRequest, type UpdateRequest, type UpdateState } from './update-files.js';
 import { compareRelease, isReleaseTag, type Comparison } from './versions.js';
 
 export interface UpdateStore {
@@ -40,6 +40,8 @@ export interface UpdateView {
   readonly comparison: Comparison;
   /** `available`: the host service answered in the last three minutes. `installed`: the release name it reports. */
   readonly host: { readonly available: boolean; readonly installed: string | null };
+  /** Whether the server may write its request into the folder; if not, the page shows the command for the host instead of the button. */
+  readonly folderWritable: boolean;
   readonly request: { readonly id: string; readonly tag: string; readonly requestedAt: string } | null;
   readonly state: UpdateState | null;
   /** A request was never taken by the host and has been removed. */
@@ -84,9 +86,10 @@ export class UpdateService {
   async #view(): Promise<UpdateView> {
     const now = this.#o.clock();
     const dir = this.#o.directory;
-    const [checkEnabled, host, files] = await Promise.all([
+    const [checkEnabled, host, folderWritable, files] = await Promise.all([
       this.#o.store.checkEnabled(),
       dir === undefined ? { available: false, installed: null } : readHost(dir, now),
+      dir === undefined ? false : canWriteRequest(dir),
       dir === undefined ? { pending: null, state: null, expiredRequest: null, busy: false } : readUpdateFiles(dir, now),
     ]);
     const check = this.#o.checker.state;
@@ -99,6 +102,7 @@ export class UpdateService {
       release,
       comparison: compareRelease(installedForComparison(this.#o.installedVersion, host), release?.tag),
       host,
+      folderWritable,
       request: files.pending === null ? null : { id: files.pending.id, tag: files.pending.tag, requestedAt: files.pending.requestedAt },
       state: files.state,
       requestExpired: files.expiredRequest !== null,
@@ -127,6 +131,7 @@ export class UpdateService {
 
   /**
    * Asks the host service to install `tag`. 403 `not_installation_owner`; 409 `update_service_unavailable` (no folder), `host_unavailable`,
+   * `update_folder_not_writable` (checked before the password is asked for and before the audit event),
    * `release_unknown`, `tag_not_newest`, `not_newer`, `uncomparable_needs_confirmation`, `update_busy`; 403 `reauthentication_failed` for a wrong password or code.
    */
   async start(
@@ -145,6 +150,7 @@ export class UpdateService {
       const now = this.#o.clock();
       const host = await readHost(directory, now);
       if (!host.available) throw new HttpError(409, 'host_unavailable', 'The update service of the host does not answer.');
+      if (!(await canWriteRequest(directory))) throw folderNotWritable();
       const comparison = compareRelease(installedForComparison(this.#o.installedVersion, host), known.tag);
       if (comparison === 'uncomparable') {
         if (!input.allowUncomparable) throw new HttpError(409, 'uncomparable_needs_confirmation', 'The installed version cannot be compared with the release; confirm to go on.');
@@ -155,8 +161,13 @@ export class UpdateService {
       await this.#o.auth.reauthenticate(context, { currentPassword: input.currentPassword, code: input.code, address: input.address });
       const request: UpdateRequest = { id: randomUUID(), tag: known.tag, requestedAt: this.#o.clock().toISOString(), allowUncomparable: comparison === 'uncomparable' };
       await this.#audit(context, 'installation.update_start', { tag: known.tag, installedVersion: this.#o.installedVersion ?? null }, { requestId: request.id });
-      await mkdir(directory, { recursive: true });
-      await writeRequest(directory, request);
+      try {
+        await mkdir(directory, { recursive: true });
+        await writeRequest(directory, request);
+      } catch (error) {
+        if (isNotPermitted(error)) throw folderNotWritable();
+        throw error;
+      }
       return { id: request.id, tag: request.tag, requestedAt: request.requestedAt };
     } finally {
       this.#starting = false;
@@ -186,4 +197,5 @@ export class UpdateService {
   }
 }
 
+const folderNotWritable = (): HttpError => new HttpError(409, 'update_folder_not_writable', 'The server may not write into the folder of the update service.');
 const busy = (): HttpError => new HttpError(409, 'update_busy', 'An update is already waiting or running.');

@@ -264,9 +264,11 @@ only what it needs beyond it:
 - Updates from the web app (ADR-0064, 2026-12-20): Look at "Einstellungen, Aktualisierung" (it shows the newest release
   and the command for the host, no button: the first real request to GitHub). The VM: `deploy/proxmox/ship.sh root@<vm>`
   (it installs the timer); then `systemctl list-timers marie-update.timer` on the VM, and the page there should offer
-  the button once a release newer than the installed source exists (the VM came from `ship.sh`, so the page asks for the
-  confirmation that the version cannot be compared). Press it once, watch the steps, and look at
-  `/var/log/marie-update.log`. Read the sentences. Say whether updates at night without a click should follow (ADR-0064
+  the button. On that VM do not press it before a release exists that is newer than the source `ship.sh` sent: the page
+  cannot compare the two, and with the confirmation it would install an older one. The safe first try is a throw-away
+  VM without data, one release behind (`create-vm.sh --version v2026.12.0-alpha.7`, then the button to alpha.8): watch
+  the steps and look at `/var/log/marie-update.log`. After the next `ship.sh` the folder of the service belongs to the
+  server (`docker exec marie-app-marie-1 stat -c %u /data/update` says 1000). Read the sentences. Say whether updates at night without a click should follow (ADR-0064
   wants signed releases first).
 
 - Proxmox installer (2026-12-20): on the Proxmox host download `deploy/proxmox/create-vm.sh` (or copy it), run it with

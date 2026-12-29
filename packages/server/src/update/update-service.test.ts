@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { UnitOfWork } from '@marie/core';
@@ -130,6 +130,27 @@ describe('UpdateService', () => {
     await bare.service.check(context(OWNER));
     expect(await code(bare.service.start(context(OWNER), input()))).toBe('409 update_service_unavailable');
     expect(await readdir(dir)).not.toContain('request.json');
+  });
+
+  // Root may write anywhere, whatever the mode says.
+  it.skipIf(process.getuid?.() === 0)('says that it may not write into the folder, before it asks for the password and before the audit event', async () => {
+    const { service } = make();
+    await host();
+    await service.check(context(OWNER));
+    expect(await service.view(context(OWNER))).toMatchObject({ folderWritable: true });
+    await chmod(dir, 0o555);
+    try {
+      expect(await service.view(context(OWNER))).toMatchObject({ host: { available: true }, folderWritable: false });
+      expect(await code(service.start(context(OWNER), input()))).toBe('409 update_folder_not_writable');
+      expect(order).toEqual([]);
+      // The folder changes between the look and the write: the same answer, no internal error.
+      await chmod(dir, 0o755);
+      reauth = async () => chmod(dir, 0o555);
+      expect(await code(service.start(context(OWNER), input()))).toBe('409 update_folder_not_writable');
+    } finally {
+      await chmod(dir, 0o755);
+    }
+    expect(await readdir(dir)).toEqual(['host.json']);
   });
 
   it('installs only a newer release; an installation that is no tag needs the confirmation', async () => {
