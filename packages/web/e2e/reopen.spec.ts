@@ -408,6 +408,7 @@ test('an agent: reopening and a change of the policy wait for a person, the prev
   expect((await detail(ids['f'] as string)).policy).toBe('with_warning');
 
   await page.goto('/agents');
+  await page.locator('[data-grant-id] h2 button').first().click();
   await page.getByRole('button', { name: 'Aktivität anzeigen' }).click();
   await expect(page.getByRole('link', { name: 'Rechnung ansehen' }).first()).toHaveAttribute('href', new RegExp(`/invoices/${ids['f']}$`, 'u'));
   // The agent cannot restore without a person either; the person puts the invoice back.

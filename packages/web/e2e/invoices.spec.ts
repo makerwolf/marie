@@ -438,6 +438,7 @@ test('an agent issues an invoice: the action waits, the preview shows number, re
   expect(issued.document).toMatchObject({ status: 'issued', number: `${YEAR}-0005` });
 
   await page.goto('/agents');
+  await page.locator('[data-grant-id] h2 button').first().click();
   await page.getByRole('button', { name: 'Aktivität anzeigen' }).click();
   await expect(page.getByRole('link', { name: 'Rechnung ansehen' }).first()).toHaveAttribute('href', new RegExp(`/invoices/${ids['agentInvoice']}$`, 'u'));
   // The same words as the consent page: the level most commands have, and how many wait for a person.

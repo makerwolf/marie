@@ -377,6 +377,9 @@ test('connected agents: scopes in words, last use, activity with links, the line
   await expect(grant.getByRole('heading', { level: 2, name: AGENT_NAME })).toBeVisible();
   await expect(grant.getByText('Aktiv', { exact: true })).toBeVisible();
   await expect(grant.getByTestId('last-used')).toContainText(/Zuletzt benutzt: \d{2}\.\d{2}\.\d{4}/u);
+  await expect(grant.getByText('Buchhaltung ansehen')).toHaveCount(0);
+  await captureScreen(page, '66-agents-closed');
+  await grant.getByRole('button', { name: AGENT_NAME, exact: true }).click();
   await expect(grant).toContainText(/Verbunden am/u);
   await expect(grant).toContainText(/Läuft ab am/u);
   await expect(grant).toContainText('Buchhaltung ansehen');
@@ -418,6 +421,8 @@ test('connected agents, keyboard only: the revoke dialog opens, closes with Esca
   await page.goto('/agents');
   await expect(page.locator('[data-grant-id]')).toHaveCount(1);
   await page.locator('body').click({ position: { x: 2, y: 2 } });
+  await tabsTo(page, (name) => name === AGENT_NAME);
+  await page.keyboard.press('Enter');
   await tabsTo(page, (name) => name === `Zugriff beenden: ${AGENT_NAME}`);
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
@@ -449,6 +454,8 @@ test('connected agents, keyboard only: the revoke dialog opens, closes with Esca
   await page.getByRole('checkbox', { name: 'Beendete Zugänge anzeigen' }).check();
   const ended = page.locator('[data-grant-id]').first();
   await expect(ended.getByText('Beendet', { exact: true })).toBeVisible();
+  await ended.getByRole('button', { name: AGENT_NAME, exact: true }).click();
+  await expect(ended.getByRole('button', { name: 'Aktivität anzeigen' })).toBeVisible();
   await expect(ended.getByRole('button', { name: /Zugriff beenden/u })).toHaveCount(0);
   await captureScreen(page, '68-agents-ended');
 });

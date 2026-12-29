@@ -29,8 +29,15 @@ describe('the connected agents screen', () => {
     renderApp('/agents');
     const card = (await screen.findByRole('heading', { level: 2, name: 'Claude Code' })).closest('li') as HTMLElement;
     expect(within(card).getByText('Aktiv')).toBeInTheDocument();
-    expect(within(card).getByText(/Verbunden am .*2026/)).toBeInTheDocument();
     expect(within(card).getByTestId('last-used')).toHaveTextContent(/Zuletzt benutzt: .*2026/);
+    // Closed, the card is one line: the permissions fold out on demand.
+    const toggle = within(card).getByRole('button', { name: 'Claude Code' });
+    expect(within(card).getAllByRole('button')).toEqual([toggle]);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(card).queryByText('Buchhaltung ansehen')).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card).getByText(/Verbunden am .*2026/)).toBeInTheDocument();
     expect(within(card).getByText(/Läuft ab am .*2099/)).toBeInTheDocument();
     // Words first, technical names only on demand.
     expect(within(card).getByText('Buchhaltung ansehen')).toBeInTheDocument();
@@ -39,12 +46,16 @@ describe('the connected agents screen', () => {
     const toggles = within(card).getAllByText(/Befehle anzeigen \(\d+\)/);
     await user.click(toggles[toggles.length - 1] as HTMLElement);
     expect(within(card).getByText('journal.post')).toBeVisible();
+    await user.click(toggle);
+    expect(within(card).queryByText('Buchhaltung ansehen')).not.toBeInTheDocument();
     // Ended connections only when asked for.
     expect(screen.queryByText('Alter Agent')).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Beendete Zugänge anzeigen' }));
     const old = (await screen.findByRole('heading', { level: 2, name: 'Alter Agent' })).closest('li') as HTMLElement;
     expect(within(old).getByText('Beendet')).toBeInTheDocument();
     expect(within(old).getByText('Noch nie benutzt')).toBeInTheDocument();
+    await user.click(within(old).getByRole('button', { name: 'Alter Agent' }));
+    expect(within(old).getByRole('button', { name: 'Aktivität anzeigen' })).toBeInTheDocument();
     expect(within(old).queryByRole('button', { name: /Zugriff beenden/ })).not.toBeInTheDocument();
   });
 
@@ -61,7 +72,8 @@ describe('the connected agents screen', () => {
     );
     const user = userEvent.setup();
     renderApp('/agents');
-    await user.click(await screen.findByRole('button', { name: 'Zugriff beenden: Claude Code' }));
+    await user.click(await screen.findByRole('button', { name: 'Claude Code' }));
+    await user.click(screen.getByRole('button', { name: 'Zugriff beenden: Claude Code' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'Zugriff von Claude Code beenden?' })).toBeInTheDocument();
     expect(within(dialog).getByText(/Das lässt sich nicht rückgängig machen/)).toBeInTheDocument();
@@ -76,7 +88,8 @@ describe('the connected agents screen', () => {
     mockApi(routes({ 'POST /api/commands/agent.revoke_grant': () => fail(422, 'domain_error', 'The grant was revoked already.', { code: 'grant_already_revoked' }) }));
     const user = userEvent.setup();
     renderApp('/agents');
-    await user.click(await screen.findByRole('button', { name: 'Zugriff beenden: Claude Code' }));
+    await user.click(await screen.findByRole('button', { name: 'Claude Code' }));
+    await user.click(screen.getByRole('button', { name: 'Zugriff beenden: Claude Code' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Zugriff beenden' }));
     expect((await within(screen.getByRole('dialog')).findAllByText(/grant_already_revoked/)).length).toBeGreaterThan(0);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -99,7 +112,8 @@ describe('the connected agents screen', () => {
     );
     const user = userEvent.setup();
     renderApp('/agents');
-    await user.click(await screen.findByRole('button', { name: 'Aktivität anzeigen' }));
+    await user.click(await screen.findByRole('button', { name: 'Claude Code' }));
+    await user.click(screen.getByRole('button', { name: 'Aktivität anzeigen' }));
     const table = await screen.findByRole('table', { name: 'Aktivität von Claude Code' });
     expect(within(table).getByRole('link', { name: 'Buchung ansehen' })).toHaveAttribute('href', '/journal/e-1');
     expect(within(table).getByRole('link', { name: 'Beleg ansehen' })).toHaveAttribute('href', '/receipts/r-1');
@@ -131,8 +145,10 @@ describe('the connected agents screen', () => {
 
   it('is hidden for a read-only accountant and works in English', async () => {
     mockApi(routes());
+    const user = userEvent.setup();
     renderApp('/agents', { locale: 'en' });
     expect(await screen.findByRole('heading', { level: 1, name: 'Connected agents' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Claude Code' }));
     expect(await screen.findByText('View the books')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'End access: Claude Code' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'How to connect an agent' })).toBeInTheDocument();
