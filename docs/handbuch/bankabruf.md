@@ -185,6 +185,22 @@ Kontoauszüge als Datei decken die Zeit dazwischen ab.
 zwar auch dann, wenn das neue Konto selbst nicht verbunden werden kann. Bei der anderen Verbindung steht dann unter
 **Letzter Abruf**, dass sie erneuert wurde. Geben Sie bei der Bank deshalb immer alle Konten frei, die MARIE abrufen soll.
 
+## Wenn das Verbinden über YAXI scheitert
+
+Meldet YAXI beim Verbinden oder Erneuern einen Fehler, holt MARIE im Hintergrund das Diagnosearchiv dieses Aufrufs, das der
+Support von YAXI für die Suche braucht, und legt es auf dem Server ab. Das Protokoll nennt den Dateinamen
+(`[bank-yaxi] ticket …: diagnostic archive kept as …`).
+
+1. Versuchen Sie es zuerst später noch einmal: Störungen und Wartungen der Bank gehen meist vorüber.
+2. Scheitert es weiter, holt die Person, die den Server betreibt, die Archive mit
+   `deploy/marie yaxi-archives <Ordner>` ([betrieb.md](betrieb.md)).
+3. Senden Sie die Datei unverändert an den Support von YAXI (support@yaxi.tech oder der Chat im Portal).
+
+Nur YAXI kann ein Archiv entschlüsseln. Es kann personenbezogene Daten enthalten; MARIE sendet es deshalb niemandem und
+sichert es nicht im Backup. Archive, die älter als 30 Tage sind, und alle bis auf die 20 neuesten löscht MARIE beim nächsten
+Archiv oder Start. Kein Archiv gibt es für den Abruf der Bewegungen selbst, wenn YAXI gar nicht geantwortet hat und wenn
+Sie bei der Bank abgebrochen haben.
+
 ## Verbindung beenden
 
 **Verbindung beenden** fragt nach dem **Letzten Tag des Abrufs**; ab dem Tag danach übernehmen wieder Dateien. Das

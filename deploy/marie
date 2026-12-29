@@ -23,6 +23,8 @@ deploy/marie <command>
   restore <archive> [--yes]     replace database and files with a backup, and the exports if it holds some (may ask for the backup key of the recovery sheet)
   update-dir          the folder on this host where the volume of the update service of the web app lives (ADR-0064); fails quietly when the
                       volume does not exist yet
+  yaxi-archives <dir> copy the encrypted diagnostic archives of failed calls to YAXI into <dir>, for YAXI's support (they may hold
+                      personal data; MARIE sends them to nobody)
   reset-user <email>  new password, authenticator key and recovery codes
 USAGE
 }
@@ -491,6 +493,19 @@ case "$command" in
     # Best effort: while there is no first user, the log holds a token; no token, no line.
     token="$(setup_token || true)"
     [ -z "$token" ] || { echo "First setup: open $(setup_link "$token")"; } ;;
+  yaxi-archives)
+    [ $# -eq 1 ] || die "Usage: deploy/marie yaxi-archives <directory>"
+    umask 077
+    mkdir -p "$1"
+    work="$(mktemp -d "${TMPDIR:-/tmp}/marie-yaxi-XXXXXX")"
+    found=0
+    compose run --rm --no-deps -T --entrypoint sh marie -c \
+      'cd /data/diagnostics && set -- yaxi-*.txt && { [ -e "$1" ] || exit 3; } && tar -cf - "$@"' > "$work/archives.tar" || found=$?
+    case "$found" in
+      0) tar -C "$1" -xvf "$work/archives.tar" ;;
+      3) echo "No diagnostic archives are kept." >&2 ;;
+      *) die "The diagnostic archives could not be read (status $found)." ;;
+    esac ;;
   update-dir) docker volume inspect -f '{{.Mountpoint}}' "${project}_update" 2>/dev/null || exit 1 ;;
   update)
     # With MARIE_UPDATE_STEP_FILE set (by deploy/proxmox/update.sh for the update service) the name of each part is written to that file.

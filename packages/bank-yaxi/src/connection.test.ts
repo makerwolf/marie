@@ -10,7 +10,7 @@ import {
 } from 'routex-client';
 import { describe, expect, it, vi } from 'vitest';
 import type { YaxiApi, YaxiBankInfo, YaxiRefresh, YaxiStep } from './api.js';
-import { createYaxiConnection, type YaxiFailure } from './connection.js';
+import { createYaxiConnection, type FetchYaxiArchive, type YaxiFailure } from './connection.js';
 
 const SECRET_B64 = Buffer.from('a-test-secret-of-some-length').toString('base64');
 const secret = new Uint8Array(Buffer.from(SECRET_B64, 'base64'));
@@ -98,8 +98,12 @@ function fakeApi(queue: Array<YaxiStep | Error> = [], banks: YaxiBankInfo[] = [r
 function setup(api: Fake, clock: { ms: number } = { ms: 1_800_000_000_000 }) {
   let counter = 0;
   const failures: YaxiFailure[] = [];
+  const archives: Array<FetchYaxiArchive | null> = [];
   const connection = createYaxiConnection({
-    onFailure: (failure) => void failures.push(failure),
+    onFailure: (failure, archive) => {
+      failures.push(failure);
+      archives.push(archive);
+    },
     keyId: 'key-1',
     secret: SECRET_B64,
     environment: 'integration',
@@ -107,7 +111,7 @@ function setup(api: Fake, clock: { ms: number } = { ms: 1_800_000_000_000 }) {
     now: () => clock.ms,
     randomId: () => `id-${++counter}`,
   });
-  return { connection, clock, failures };
+  return { connection, clock, failures, archives };
 }
 
 const accountsResult = (api: Fake, data: unknown, connectionData?: string): YaxiStep => {
@@ -442,6 +446,27 @@ describe('what the log is told about a failure', () => {
     expect(outcome).toMatchObject({ kind: 'failed', reason: 'provider_error' });
     expect(failures).toEqual([{ step: 'confirm', reason: 'provider_error', error: 'ProviderErrorException', code: 'MAINTENANCE', ticketId, traceId: 'ab01' }]);
     expect(JSON.stringify(failures)).not.toContain('AT61');
+  });
+
+  it('hands over the diagnostic archive of the call with its own ticket, except when the person canceled', async () => {
+    const run = async (error: Error, withTrace = true) => {
+      const api = fakeApi([redirect, error]);
+      const asked: Array<[string, Uint8Array]> = [];
+      api.traceId = () => (withTrace ? new Uint8Array([0xab, asked.length]) : undefined);
+      api.trace = async (ticket, traceId) => (asked.push([ticket, traceId]), 'sealed');
+      const { connection, archives } = setup(api);
+      const { flow } = (await connection.startConnection(start)) as { flow: string };
+      await connection.continueConnection(flow);
+      expect(asked).toEqual([]);
+      return { api, asked, archives };
+    };
+    const { api, asked, archives } = await run(new ProviderErrorException());
+    expect(archives).toHaveLength(1);
+    // twice: a second try asks for the same trace, although the client meanwhile holds the id of the first try
+    expect([await archives[0]?.(), await archives[0]?.()]).toEqual(['sealed', 'sealed']);
+    expect(asked).toEqual([0, 1].map(() => [api.tickets.at(-1), new Uint8Array([0xab, 0])]));
+    expect((await run(new CanceledException())).archives).toEqual([null]);
+    expect((await run(new ProviderErrorException(), false)).archives).toEqual([null]);
   });
 
   it('tells apart the answers MARIE itself refuses', async () => {

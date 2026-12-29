@@ -7,12 +7,13 @@
 import { createHash } from 'node:crypto';
 import { PROVIDER_DEADLINE_MS, type BankConnection, type BankConnectionCommandOptions, type BankConnectionSealer, type BankFetchKey, type BankFetchKeySealer, type ErsteConnectOptions, type ErsteConnectSealer, type ExternalCallRunner, type StoredErsteConnect } from '@marie/bank';
 import { createErsteChecker, createErsteConnection } from '@marie/bank-erste';
-import { createYaxiConnection, type YaxiFailure } from '@marie/bank-yaxi';
+import { createYaxiConnection, type FetchYaxiArchive, type YaxiFailure } from '@marie/bank-yaxi';
 import { externalCalls, type ExternalCallGate } from './external-calls.js';
 import { bankConnectionAad, bankFetchKeyAad, ersteConnectAad, extractionTokenAad } from './web/keys.js';
 import type { ExtractionTokenSealer } from '@marie/receipts';
 import type { BankFetchSetting } from './web/config.js';
 import type { SecretBox } from './web/secret-box.js';
+import type { YaxiArchives } from './yaxi-archives.js';
 
 export class SecretBoxBankFetchKeySealer implements BankFetchKeySealer {
   readonly #secrets: SecretBox;
@@ -106,8 +107,16 @@ export function yaxiFailureLine(failure: YaxiFailure, organizationId: string | u
   return `[bank-yaxi]${where} ${failure.step}: ${failure.error}${code} (${failure.reason}), ticket ${failure.ticketId}${trace}`;
 }
 
-const failureLogger = (log: BankFetchLog | undefined, key: BankFetchKey): { onFailure?: (failure: YaxiFailure) => void } =>
-  log === undefined ? {} : { onFailure: (failure) => log(yaxiFailureLine(failure, key.organizationId)) };
+/** The log line at once; the diagnostic archive (where the server keeps them) in the background, so that nobody waits for it. */
+const failureLogger = (log: BankFetchLog | undefined, key: BankFetchKey, archives?: YaxiArchives): { onFailure?: (failure: YaxiFailure, archive: FetchYaxiArchive | null) => void } =>
+  log === undefined
+    ? {}
+    : {
+        onFailure: (failure, archive) => {
+          log(yaxiFailureLine(failure, key.organizationId));
+          if (archive !== null) void archives?.keep(failure.ticketId, archive);
+        },
+      };
 
 /** Adapters kept at most (one per organization that has a key); only a key that was saved gets a slot. */
 const CACHE_LIMIT = 500;
@@ -117,14 +126,14 @@ const CACHE_LIMIT = 500;
  * give the same adapter. One slot per organization (a hash of the secret tells whether the key is still the same; the secret itself is not kept as a
  * key): a replaced key takes the slot over. A key without an organization is kept by key id and hash. Only keys that are stored come here.
  */
-export function yaxiConnectionFactory(environment: 'production' | 'integration', create: typeof createYaxiConnection = createYaxiConnection, log?: BankFetchLog): (key: BankFetchKey) => BankConnection {
+export function yaxiConnectionFactory(environment: 'production' | 'integration', create: typeof createYaxiConnection = createYaxiConnection, log?: BankFetchLog, archives?: YaxiArchives): (key: BankFetchKey) => BankConnection {
   const built = new Map<string, { readonly hash: string; readonly connection: BankConnection }>();
   return (key) => {
     const hash = `${key.keyId}\n${createHash('sha256').update(key.secret).digest('hex')}`;
     const slot = key.organizationId ?? hash;
     const known = built.get(slot);
     if (known !== undefined && known.hash === hash) return known.connection;
-    const connection = create({ keyId: key.keyId, secret: key.secret, environment, ...failureLogger(log, key) });
+    const connection = create({ keyId: key.keyId, secret: key.secret, environment, ...failureLogger(log, key, archives) });
     built.delete(slot);
     if (built.size >= CACHE_LIMIT) {
       const oldest = built.keys().next().value;
@@ -136,8 +145,8 @@ export function yaxiConnectionFactory(environment: 'production' | 'integration',
 }
 
 /** An adapter that nothing keeps: for the one call that checks a key before it is saved (a failing key must not push others out of the cache). */
-export function yaxiCheckFactory(environment: 'production' | 'integration', create: typeof createYaxiConnection = createYaxiConnection, log?: BankFetchLog): (key: BankFetchKey) => BankConnection {
-  return (key) => create({ keyId: key.keyId, secret: key.secret, environment, ...failureLogger(log, key) });
+export function yaxiCheckFactory(environment: 'production' | 'integration', create: typeof createYaxiConnection = createYaxiConnection, log?: BankFetchLog, archives?: YaxiArchives): (key: BankFetchKey) => BankConnection {
+  return (key) => create({ keyId: key.keyId, secret: key.secret, environment, ...failureLogger(log, key, archives) });
 }
 
 /** The adapter of Erste Connect for stored credentials: one slot per organization, kept as long as the credentials stay the same (see `yaxiConnectionFactory`). */
@@ -185,10 +194,10 @@ export interface BankFetchStart {
 }
 
 /** The setup of the fetch from the setting of the installation. The key of an organization is not here: a person enters it (bank_fetch_key.set). */
-export function startBankFetch(setting: BankFetchSetting, log: BankFetchLog = (line) => console.warn(line)): BankFetchStart {
+export function startBankFetch(setting: BankFetchSetting, log: BankFetchLog = (line) => console.warn(line), archives?: YaxiArchives): BankFetchStart {
   if (setting.state === 'invalid') return { setup: undefined, line: `Bank fetch: off. ${setting.reason}`, warning: true, ignoredVariables: setting.ignoredVariables };
   return {
-    setup: { connectionFor: yaxiConnectionFactory(setting.environment, createYaxiConnection, log), checkConnectionFor: yaxiCheckFactory(setting.environment, createYaxiConnection, log), environment: setting.environment, ersteConnect: { check: createErsteChecker(), connectionFor: ersteConnectionFactory() } },
+    setup: { connectionFor: yaxiConnectionFactory(setting.environment, createYaxiConnection, log, archives), checkConnectionFor: yaxiCheckFactory(setting.environment, createYaxiConnection, log, archives), environment: setting.environment, ersteConnect: { check: createErsteChecker(), connectionFor: ersteConnectionFactory() } },
     line: `Bank fetch: YAXI key or Erste Connect credentials per organization (settings); YAXI environment ${setting.environment}`,
     warning: false,
     ignoredVariables: setting.ignoredVariables,
