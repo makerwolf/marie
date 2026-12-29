@@ -27,7 +27,7 @@ const DRAFT_ENTRY = { ...ENTRY, id: 'e-9', status: 'draft', sequenceNo: null, po
 function pending(id: string, command: string, input: unknown, preview: unknown, extra: Record<string, unknown> = {}) {
   return {
     id, command, input, preview, status: 'pending', requestedAt: '2026-11-26T08:00:00.000Z', decidedAt: null, decidedByUserId: null, channel: 'mcp', reason: null, declineNote: null,
-    requestedBy: { type: 'agent', id: 'agent-1', grantId: GRANT_ID }, origin: 'request', discardsDraft: false, ...extra,
+    requestedBy: { type: 'agent', id: 'agent-1', grantId: GRANT_ID, program: null, model: null }, origin: 'request', discardsDraft: false, ...extra,
   };
 }
 
@@ -60,6 +60,21 @@ describe('the approvals screen', () => {
     expect(within(card).queryByText(/"id": "e-9"/)).not.toBeVisible();
     await user.click(disclosure);
     expect(within(card).getByText(/"id": "e-9"/)).toBeVisible();
+  });
+
+  it('names the program and the model of the request itself, and says when no model was named', async () => {
+    mockApi(
+      routes(() => [
+        { ...POST_ACTION, requestedBy: { ...POST_ACTION.requestedBy, program: 'OpenCode', model: 'Claude Sonnet 5.6' } },
+        pending('p-2', 'journal.post', { id: 'e-9' }, { wouldPost: DRAFT_ENTRY }),
+      ]),
+    );
+    renderApp('/approvals');
+    const [first, second] = (await screen.findAllByRole('heading', { level: 2, name: 'Buchung festschreiben' })).map((heading) => heading.closest('li') as HTMLElement);
+    expect(within(first as HTMLElement).getByText('OpenCode')).toBeInTheDocument();
+    expect(within(first as HTMLElement).getByText('Claude Sonnet 5.6')).toBeInTheDocument();
+    expect(await within(second as HTMLElement).findByText('Claude Code')).toBeInTheDocument();
+    expect(within(second as HTMLElement).getByText('Modell laut Agent: nicht genannt')).toBeInTheDocument();
   });
 
   it('renders the previews of reversing, setting up a chart and the two VAT commands', async () => {

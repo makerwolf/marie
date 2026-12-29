@@ -20,7 +20,8 @@ export interface PendingActionView {
   readonly decidedAt: string | null;
   readonly decidedByUserId: string | null;
   readonly channel: string;
-  readonly requestedBy: { readonly type: string; readonly id: string; readonly grantId: string | null };
+  /** `program` and `model` as the agent named them; null when it did not. */
+  readonly requestedBy: { readonly type: string; readonly id: string; readonly grantId: string | null; readonly program: string | null; readonly model: string | null };
   /** `draft`: the agent did not ask; the card stands for a draft entry and its id is the entry's. */
   readonly origin: 'request' | 'draft';
   /** Declining also discards the draft of the booking; only said for waiting ones. */

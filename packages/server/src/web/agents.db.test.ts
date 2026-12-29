@@ -309,7 +309,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       );
       const entryId = booked['entry'].id as string;
       expect(booked['entry'].status).toBe('draft');
-      const held = structured(await client.callTool({ name: 'journal.post', arguments: { id: entryId } }));
+      const held = structured(await client.callTool({ name: 'journal.post', arguments: { id: entryId, agentModel: 'Claude Opus 5.6' } }));
       expect(held['status']).toBe('confirmation_required');
       expect(structured(await client.callTool({ name: 'journal.get', arguments: { id: entryId } }))['status']).toBe('draft');
 
@@ -317,11 +317,11 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       const api = new Api(app.origin);
       await signIn(api, owner);
       const grant = (await api.command('agent.list_grants')).json.grants[0];
-      expect(grant).toMatchObject({ clientId: CLIENT_ID, clientName: 'Local agent', grantedByUserId: owner.userId, revokedAt: null });
+      expect(grant).toMatchObject({ clientId: CLIENT_ID, clientName: 'marie-agent-test', grantedByUserId: owner.userId, revokedAt: null });
       expect([...grant.scopes].sort()).toEqual(['ledger:post', 'ledger:read', 'ledger:write']);
       const pending = (await api.get('/api/pending-actions')).json.pendingActions;
       expect(pending).toHaveLength(1);
-      expect(pending[0]).toMatchObject({ id: held['pendingActionId'], command: 'journal.post', requestedBy: { type: 'agent', id: CLIENT_ID, grantId: grant.id }, status: 'pending', decidedAt: null, decidedByUserId: null });
+      expect(pending[0]).toMatchObject({ id: held['pendingActionId'], command: 'journal.post', requestedBy: { type: 'agent', id: CLIENT_ID, grantId: grant.id, program: 'marie-agent-test', model: 'Claude Opus 5.6' }, status: 'pending', decidedAt: null, decidedByUserId: null });
       // the history is empty before the decision; the connection details are what a person needs to connect an agent
       expect((await api.get('/api/pending-actions?status=decided')).json).toEqual({ pendingActions: [], nextBefore: null });
       expect((await api.get('/api/agent-connection')).json).toEqual({ mcpUrl: app.resourceUrl, issuer: app.issuer, clientId: CLIENT_ID });
@@ -1163,6 +1163,25 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
     });
   });
 
+  describe('the program behind the shared client id', () => {
+    it('names a grant after the programs that use it, five at most', async () => {
+      const { tokens: issued } = await agent(app, owner, ['ledger:read']);
+      const as = async (clientInfo: { name: string; title?: string }) => {
+        const client = new Client({ version: '1', ...clientInfo }, { versionNegotiation: { mode: 'auto' } });
+        await client.connect(new StreamableHTTPClientTransport(new URL(app.resourceUrl), { requestInit: { headers: { Authorization: `Bearer ${issued.access}` } } }));
+        cleanups.push(() => client.close());
+        await client.listTools();
+      };
+      const newest = async () => (await grantRows()).at(-1) as Record<string, any>;
+      await as({ name: 'claude-code', title: 'Claude Code' });
+      await as({ name: 'opencode' });
+      await as({ name: 'claude-code', title: 'Claude Code' });
+      expect(await newest()).toMatchObject({ client_id: CLIENT_ID, client_name: 'marie-agent-test, Claude Code, OpenCode' });
+      for (const name of ['four', 'five', 'six']) await as({ name });
+      expect((await newest())['programs']).toEqual(['marie-agent-test', 'Claude Code', 'OpenCode', 'four', 'five']);
+    });
+  });
+
   describe('a draft the agent did not ask to post (ADR-0074)', () => {
     it('stands under approvals, is posted or discarded by the person and is read back by the agent', async () => {
       const { client } = await agent(app, owner, ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write']);
@@ -1188,7 +1207,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       const ready = await api.command('receipt.mark_ready', { id: receiptId });
       expect(ready.status, JSON.stringify(ready.json)).toBe(200);
       const book = async (): Promise<string> => {
-        const booked = await client.callTool({ name: 'receipt.book', arguments: { id: receiptId, paymentDate: '2026-04-15', paymentAccount: 'bank' } });
+        const booked = await client.callTool({ name: 'receipt.book', arguments: { id: receiptId, paymentDate: '2026-04-15', paymentAccount: 'bank', agentModel: 'Claude Sonnet 5.6' } });
         expect(booked.isError, JSON.stringify(booked.content)).toBeFalsy();
         return (await t.admin.query<{ id: string }>(`SELECT id FROM journal_entry WHERE status = 'draft' AND source_id = $1`, [receiptId])).rows[0]?.id as string;
       };
@@ -1198,11 +1217,12 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       const list = async () => (await all()).filter((item) => !before.has(item['id']));
 
       const first = await book();
-      expect(await list()).toMatchObject([{ id: first, command: 'journal.post', origin: 'draft', discardsDraft: true, reason: null, preview: { wouldPost: { id: first } } }]);
+      expect(await list()).toMatchObject([{ id: first, command: 'journal.post', origin: 'draft', discardsDraft: true, reason: null, preview: { wouldPost: { id: first } }, requestedBy: { program: 'marie-agent-test', model: 'Claude Sonnet 5.6' } }]);
       // The search reads the receipt behind the entry, which the stored action does not name; the titles come from the page.
       const hits = async (text: string, status = 'pending', extra: Record<string, unknown> = {}) =>
         ((await api.post('/api/pending-actions/search', { status, text, titles: { draft: 'Vorbereitete Buchung' }, ...extra })).json.pendingActions as Array<{ id: string }>).map((item) => item.id);
       expect(await hits('huber vorbereitete 120,00')).toEqual([first]);
+      expect(await hits('huber marie-agent-test sonnet')).toEqual([first]);
       expect(await hits('huber nobody')).toEqual([]);
       expect((await api.post('/api/pending-actions/search', { status: 'pending' })).status).toBe(400);
       expect((await api.post('/api/pending-actions/search', { status: 'pending', text: 'a', titles: { draft: 1 } })).status).toBe(400);
@@ -1210,7 +1230,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect((await api.post(`/api/agent-drafts/${first}/decline`, { note: 'not yet' })).status).toBe(200);
       expect(await hits('huber')).toEqual([]);
       expect(await hits('"not', 'decided')).toEqual([]);
-      expect(await hits('not yet', 'decided')).toHaveLength(1);
+      expect(await hits('not yet sonnet', 'decided')).toHaveLength(1);
       expect(await list()).toEqual([]);
       expect((await api.command('receipt.get', { id: receiptId })).json.status).toBe('ready');
       const status = structured(await client.callTool({ name: 'approval.status', arguments: { status: 'rejected' } }))['actions'];

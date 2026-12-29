@@ -41,6 +41,10 @@ export interface Actor {
   readonly scopes: ReadonlySet<string>;
   /** For agents: names of `book` commands the user allowed without confirmation. */
   readonly autoApprove?: ReadonlySet<string>;
+  /** For agents: the program behind a client id that several programs share ("Claude Code"), as it calls itself. Not checked. */
+  readonly program?: string;
+  /** For agents: the language model, as the agent itself names it. Not checked. */
+  readonly model?: string;
 }
 
 /** What a caller (an adapter) supplies to the executor. */
@@ -123,6 +127,16 @@ export interface UnrequestedProposal {
 
 /** Longest reason of an agent and longest note of the person who declines, in characters. */
 export const APPROVAL_TEXT_MAX = 500;
+
+/** Longest name of a program or a model, in characters. */
+export const AGENT_LABEL_MAX = 100;
+
+/** A name an agent gives for its program or its model: one line, without control characters, cut to `AGENT_LABEL_MAX`; undefined when nothing is left. */
+export function agentLabel(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = [...value.replace(/[\p{C}\p{Z}]+/gu, ' ').trim()].slice(0, AGENT_LABEL_MAX).join('').trim();
+  return text === '' ? undefined : text;
+}
 
 /** Trimmed; empty counts as none. `tooLong` above `APPROVAL_TEXT_MAX`. */
 function approvalText(value: string | undefined): { readonly text?: string; readonly tooLong?: true } {

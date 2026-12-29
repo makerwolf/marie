@@ -49,3 +49,9 @@ export function verifierFrom(authenticate: Authenticate): OAuthTokenVerifier {
 export function marieAuthOf(authInfo: AuthInfo | undefined): McpAuthInfo | undefined {
   return authInfo?.extra?.[EXTRA_KEY] as McpAuthInfo | undefined;
 }
+
+/** The same caller with the name of its program. */
+export function withProgram(authInfo: AuthInfo, program: string): AuthInfo {
+  const info = marieAuthOf(authInfo);
+  return info === undefined ? authInfo : { ...authInfo, extra: { ...authInfo.extra, [EXTRA_KEY]: { ...info, actor: { ...info.actor, program } } } };
+}

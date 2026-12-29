@@ -1186,3 +1186,7 @@ project is written down".
 
 - Search over "Freigaben" (built 2026-12-29, no migration, ADR-0055 "As built (2026-12-29)", limits there): the sentences were not read by the
   owner; the bar was looked at in the test captures only, never with a real agent's requests.
+
+- Program and model of an agent under "Freigaben" and "Agenten" (built 2026-12-29, migration 0127, limits in ADR-0012, "As built (2026-12-29)"):
+  tried with test clients only, not with a real agent; the sentences were not read by the owner. Programs that share the client id share a grant when
+  they connect from one browser session; a grant per program was not built.

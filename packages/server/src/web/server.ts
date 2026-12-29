@@ -12,10 +12,10 @@ import { CommandExecutor, DOCUMENT_AVAILABLE_HOOK, HUMAN_ONLY_SCOPES } from '@ma
 import { documentAvailableHook } from '@marie/bank';
 import { OWED_TAX_PORT } from '@marie/ledger';
 import { owedTaxPort } from '@marie/receipts';
-import { PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
+import { GRANT_PROGRAMS_MAX, PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, recordAgentProgram, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
-import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
+import { createMarieMcpEndpoint, type McpAuthInfo, type McpHttpEndpoint } from '@marie/mcp-server';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { bankConnectionOptions, SecretBoxExtractionTokenSealer, type BankFetchSetup } from '../bank-connection.js';
@@ -309,6 +309,24 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
 
   const hostname = new URL(origin).hostname;
   const loopback = hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]';
+  // Local programs share one client id, so its name says nothing; the program names itself with every request. A client registered under
+  // its own name keeps the name the person saw when they agreed.
+  const seenPrograms = new Map<string, Set<string>>();
+  const programOf = async (caller: McpAuthInfo, reported: string): Promise<string | undefined> => {
+    const { grantId, onBehalfOfUserId: userId } = caller.actor;
+    if (caller.clientId !== client.clientId || grantId === undefined || userId === undefined) return undefined;
+    const seen = seenPrograms.get(grantId) ?? new Set<string>();
+    seenPrograms.set(grantId, seen);
+    if (!seen.has(reported) && seen.size < GRANT_PROGRAMS_MAX) {
+      try {
+        await recordAgentProgram(options.db, { id: grantId, organizationId: caller.organizationId, userId }, reported);
+        seen.add(reported);
+      } catch (error) {
+        log(`[mcp] the program of a grant was not recorded: ${String(error)}`);
+      }
+    }
+    return reported;
+  };
   const mcp: McpHttpEndpoint = createMarieMcpEndpoint({
     registry,
     executor,
@@ -318,6 +336,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     allowedOrigins: loopback ? [hostname, 'localhost', '127.0.0.1'] : [hostname],
     scopesSupported: grantable,
     authenticate: authorizationServer.authenticate,
+    programOf,
     clock,
     onError: (error) => log(`[mcp] ${error.message}`),
     onCommandError: (report) => log(formatCommandError(report)),

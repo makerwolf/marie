@@ -105,7 +105,8 @@ An OAuth grant given by a user to an MCP client for one organization.
 
 | Field | Notes |
 |---|---|
-| `client_id`, `client_name` | the MCP client |
+| `client_id`, `client_name` | the MCP client; for the client id that local programs share, `client_name` becomes the names in `programs` |
+| `programs` | names the programs using the grant gave themselves, at most five (migration 0127) |
 | `granted_by_user_id` | the human on whose behalf the agent acts |
 | `scopes` | e.g. `receipts:read`, `receipts:write`, `ledger:post` |
 | `confirmation_policy` | which command classes need human confirmation |
@@ -394,6 +395,7 @@ transactions.
 | `reverses_entry_id` | set on reversal entries |
 | `fiscal_period_id` | |
 | `posted_at`, `posted_by_actor` | |
+| `created_by_actor_type`, `created_by_grant_id`, `created_by_agent_program`, `created_by_agent_model` | who made it; program and model are an agent's own statement (migrations 0121, 0127); frozen |
 | `sequence_no` | gapless per organization, assigned at posting |
 
 ### journal_line

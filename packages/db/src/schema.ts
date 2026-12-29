@@ -157,6 +157,7 @@ export interface AgentGrantTable {
   oidc_grant_id: string | null;
   last_used_at: Date | null;
   auto_approve: Generated<string[]>;
+  programs: Generated<string[]>;
 }
 
 export interface AgentUploadTable {
@@ -252,6 +253,8 @@ export interface JournalEntryTable {
   created_by_actor_id: Generated<string | null>;
   created_by_actor_type: Generated<string | null>;
   created_by_grant_id: Generated<string | null>;
+  created_by_agent_program: Generated<string | null>;
+  created_by_agent_model: Generated<string | null>;
   created_at: Created;
 }
 

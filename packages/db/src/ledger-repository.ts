@@ -154,8 +154,22 @@ function journalSortKey(sort: NonNullable<EntryFilter['sort']>): { key: RawBuild
   };
 }
 
-function toMaker(row: { created_by_actor_type: string | null; created_by_actor_id: string | null; created_by_grant_id: string | null; created_at: Date }): EntryMaker {
-  return { actorType: row.created_by_actor_type, actorId: row.created_by_actor_id, grantId: row.created_by_grant_id, createdAt: row.created_at.toISOString() };
+function toMaker(row: {
+  created_by_actor_type: string | null;
+  created_by_actor_id: string | null;
+  created_by_grant_id: string | null;
+  created_by_agent_program: string | null;
+  created_by_agent_model: string | null;
+  created_at: Date;
+}): EntryMaker {
+  return {
+    actorType: row.created_by_actor_type,
+    actorId: row.created_by_actor_id,
+    grantId: row.created_by_grant_id,
+    program: row.created_by_agent_program,
+    model: row.created_by_agent_model,
+    createdAt: row.created_at.toISOString(),
+  };
 }
 
 /**
@@ -424,7 +438,7 @@ export class PgLedgerRepository implements LedgerRepository {
   }
 
   async getEntryMaker(id: string, options: { readonly forUpdate?: boolean } = {}): Promise<EntryMaker | undefined> {
-    let query = this.#db.selectFrom('journal_entry').select(['created_by_actor_type', 'created_by_actor_id', 'created_by_grant_id', 'created_at']).where('id', '=', id);
+    let query = this.#db.selectFrom('journal_entry').select(['created_by_actor_type', 'created_by_actor_id', 'created_by_grant_id', 'created_by_agent_program', 'created_by_agent_model', 'created_at']).where('id', '=', id);
     if (options.forUpdate === true) query = query.forUpdate();
     const row = await query.executeTakeFirst();
     return row === undefined ? undefined : toMaker(row);

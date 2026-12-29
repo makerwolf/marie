@@ -10,6 +10,7 @@ import { DEMO_ORG, DEMO_USER, createDemoNotes } from './test-notes.js';
 import { createMarieMcpEndpoint, toToolResult, type CommandErrorReport, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
 import { createToolServer, inputSchemaFor, toolSchemasOf } from './tools.js';
 import { guideSet } from './guides.js';
+import { programNameOf } from './program.js';
 
 // Tokens are random per run and obviously fake; nothing here is a secret.
 const fakeToken = (label: string) => `fake-${label}-${randomUUID()}`;
@@ -38,7 +39,7 @@ function agent(id: string, scopes: string[], autoApprove: string[] = []): Actor 
   };
 }
 
-async function start(errorHooks: { onError?: (error: Error) => void; onCommandError?: (report: CommandErrorReport) => void } = {}): Promise<Harness> {
+async function start(errorHooks: { onError?: (error: Error) => void; onCommandError?: (report: CommandErrorReport) => void; programOf?: (caller: McpAuthInfo, reported: string) => Promise<string | undefined> } = {}): Promise<Harness> {
   const demo = createDemoNotes();
   let endpoint: McpHttpEndpoint | undefined;
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => endpoint?.listener(req, res));
@@ -630,11 +631,43 @@ describe('approval dialogue', () => {
     for (const name of ['demo.notes.list', 'demo.notes.add']) expect((await inputOf(client, name)).properties?.['approvalReason']).toBeUndefined();
   });
 
+  it('takes the model and the program beside the input: the model from the agent, the program from the request', async () => {
+    const h = await start({ programOf: async (_caller, reported) => reported });
+    const client = await connect(h, h.tokens.write);
+    expect((await inputOf(client, 'demo.notes.post')).properties?.['agentModel']).toMatchObject({ type: 'string', maxLength: 100 });
+    for (const name of ['demo.notes.list', 'demo.notes.add']) expect((await inputOf(client, name)).properties?.['agentModel']).toBeUndefined();
+    await client.callTool({ name: 'demo.notes.add', arguments: { text: 'to post' } });
+    const post = async (more: Record<string, unknown>) => {
+      const held = await client.callTool({ name: 'demo.notes.post', arguments: { id: 1, ...more } });
+      return h.demo.pending.get((held.structuredContent as { pendingActionId: string }).pendingActionId);
+    };
+    const named = await post({ agentModel: ' Claude\nOpus 5.6 ' });
+    expect(named?.requestedBy).toMatchObject({ program: 'marie-test', model: 'Claude Opus 5.6' });
+    expect(named?.input).toEqual({ id: 1 });
+    expect((await post({}))?.requestedBy.model).toBeUndefined();
+  });
+
+  it('asks the model also where a draft entry is left behind, and beside a reason field of the command', () => {
+    const properties = (more: Record<string, unknown>) =>
+      Object.keys((inputSchemaFor({ name: 'demo.x', input: z.object({ id: z.string() }), output: z.object({}), ...more } as unknown as CommandDefinition) as { properties: object }).properties);
+    expect(properties({ risk: 'draft', inverse: 'journal.draft.discard' })).toEqual(['id', 'agentModel']);
+    expect(properties({ risk: 'draft', inverse: 'demo.undo' })).toEqual(['id']);
+    expect(properties({ risk: 'irreversible', approvalReasonField: 'id' })).toEqual(['id', 'agentModel']);
+  });
+
+  it('knows a program by its title, by a technical name and behind the bridge', () => {
+    expect(programNameOf({ name: 'claude-code', title: 'Claude Code' })).toBe('Claude Code');
+    expect(programNameOf({ name: 'claude-code' })).toBe('Claude Code');
+    expect(programNameOf({ name: 'claude-ai (via mcp-remote 0.18.1)' })).toBe('Claude');
+    expect(programNameOf({ name: 'My tool' })).toBe('My tool');
+    expect(programNameOf(undefined)).toBeUndefined();
+  });
+
   it('leaves a command with a reason field of its own alone, and refuses one that uses the name otherwise', () => {
     const command = (name: string, more: Record<string, unknown>) =>
       ({ name, risk: 'book', input: z.object({ id: z.string(), description: z.string().optional() }), output: z.object({}), ...more }) as unknown as CommandDefinition;
     const properties = (definition: CommandDefinition) => Object.keys((inputSchemaFor(definition) as { properties: object }).properties);
-    expect(properties(command('journal.reverse', { approvalReasonField: 'description' }))).toEqual(['id', 'description']);
+    expect(properties(command('journal.reverse', { approvalReasonField: 'description' }))).toEqual(['id', 'description', 'agentModel']);
     expect(properties(command('journal.post', {}))).toContain('approvalReason');
     expect(() => inputSchemaFor(command('demo.clash', { input: z.object({ approvalReason: z.string() }) }))).toThrow(/approvalReason/);
   });

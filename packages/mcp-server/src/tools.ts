@@ -8,7 +8,9 @@
  * help the host; they are not a control (docs/adr/0012).
  */
 import {
+  AGENT_LABEL_MAX,
   APPROVAL_TEXT_MAX,
+  agentLabel,
   type CommandDefinition,
   type CommandExecutor,
   type CommandRegistry,
@@ -163,29 +165,51 @@ export function asksApprovalReason(command: CommandDefinition): boolean {
   return (command.risk === 'book' || command.risk === 'irreversible') && command.approvalReasonField === undefined;
 }
 
+export const AGENT_MODEL_PROPERTY = 'agentModel';
+
+const AGENT_MODEL_SCHEMA: JsonSchema = {
+  type: 'string',
+  minLength: 1,
+  maxLength: AGENT_LABEL_MAX,
+  description:
+    'Always fill it if you know it: the language model you run on, name and version as your instructions state them (e.g. "Claude Opus 5.6"). ' +
+    'Leave it out if they do not; never guess. It is shown on the approval card.',
+};
+
+/** The inverse of the commands that leave a draft entry, which waits for a person like a request (ADR-0074). */
+const DRAFT_ENTRY_INVERSE = 'journal.draft.discard';
+
+/** Whether the tool of a command takes `agentModel`: what it does can stand under the approvals. */
+export function asksAgentModel(command: CommandDefinition): boolean {
+  return command.risk === 'book' || command.risk === 'irreversible' || command.inverse === DRAFT_ENTRY_INVERSE;
+}
+
 /**
- * The input schema advertised for a command. A command that can wait for a person takes `approvalReason` beside its own
- * fields; the tool handler takes it out again, so the command's schema, the stored input and the audit log never see it.
+ * The input schema advertised for a command. A command that can wait for a person takes `approvalReason` and `agentModel` beside its
+ * own fields; the tool handler takes them out again, so the command's schema, the stored input and the audit log never see them.
  */
 export function inputSchemaFor(command: CommandDefinition): JsonSchema {
   const own = jsonSchemaOf(command.input, 'input');
-  if (!asksApprovalReason(command)) return own;
-  const withReason = (object: JsonSchema): JsonSchema => {
+  const added: JsonSchema = {
+    ...(asksApprovalReason(command) && { [APPROVAL_REASON_PROPERTY]: APPROVAL_REASON_SCHEMA }),
+    ...(asksAgentModel(command) && { [AGENT_MODEL_PROPERTY]: AGENT_MODEL_SCHEMA }),
+  };
+  if (Object.keys(added).length === 0) return own;
+  const withAdded = (object: JsonSchema): JsonSchema => {
     if (object['type'] !== 'object' || object['allOf'] !== undefined) {
-      throw new Error(`The input of "${command.name}" is not an object, so ${APPROVAL_REASON_PROPERTY} cannot be added to it`);
+      throw new Error(`The input of "${command.name}" is not an object, so ${Object.keys(added).join(', ')} cannot be added to it`);
     }
     const properties = object['properties'] as JsonSchema | undefined;
-    if (properties?.[APPROVAL_REASON_PROPERTY] !== undefined) {
-      throw new Error(`Command "${command.name}" already has an input field named ${APPROVAL_REASON_PROPERTY}`);
-    }
-    return { ...object, properties: { ...properties, [APPROVAL_REASON_PROPERTY]: APPROVAL_REASON_SCHEMA } };
+    const taken = Object.keys(added).find((name) => properties?.[name] !== undefined);
+    if (taken !== undefined) throw new Error(`Command "${command.name}" already has an input field named ${taken}`);
+    return { ...object, properties: { ...properties, ...added } };
   };
-  // A discriminated union at the root (`opening.set_balance`): every branch takes the property.
+  // A discriminated union at the root (`opening.set_balance`): every branch takes the properties.
   for (const union of ['oneOf', 'anyOf']) {
     const branches = own[union] as JsonSchema[] | undefined;
-    if (branches !== undefined) return { ...own, [union]: branches.map(withReason) };
+    if (branches !== undefined) return { ...own, [union]: branches.map(withAdded) };
   }
-  return withReason(own);
+  return withAdded(own);
 }
 
 type ToolSchema = ReturnType<typeof fromJsonSchema>;
@@ -383,12 +407,18 @@ export function createToolServer(auth: McpAuthInfo | undefined, options: ToolSer
         if (asksApprovalReason(command)) {
           ({ [APPROVAL_REASON_PROPERTY]: approvalReason, ...input } = input);
         }
+        let model: string | undefined;
+        if (asksAgentModel(command)) {
+          const { [AGENT_MODEL_PROPERTY]: named, ...rest } = input;
+          model = agentLabel(named);
+          input = rest;
+        }
         let result: ExecutionResult;
         try {
           result = await options.executor.execute(
             command.name,
             input,
-            { actor: auth.actor, channel: 'mcp', organizationId: auth.organizationId, now: options.clock() },
+            { actor: model === undefined ? auth.actor : { ...auth.actor, model }, channel: 'mcp', organizationId: auth.organizationId, now: options.clock() },
             typeof approvalReason === 'string' ? { approvalReason } : {},
           );
         } catch (error) {

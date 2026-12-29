@@ -6,6 +6,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- Connected agents carry the name of their program ("Claude Code",
+  "OpenCode") instead of "Local agent", from their next request on.
+- "Freigaben" shows which language model an agent runs on, if the agent names
+  it. MARIE does not check it; older requests say "nicht genannt".
 - When connecting a bank through YAXI fails, the server keeps YAXI's encrypted
   diagnostic archive of the call for 30 days, for YAXI's support. The owner
   downloads it under "Einstellungen, Bankabruf"; `deploy/marie yaxi-archives

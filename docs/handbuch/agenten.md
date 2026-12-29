@@ -155,7 +155,7 @@ wenn er zu einem Beleg gehört, bei den Belegen unter **Entwurf**.
 ### Freigaben suchen
 
 Das Feld **Freigaben suchen** steht über beiden Ansichten und sucht in der Ansicht, die offen ist. Es findet eine
-Freigabe nach dem, was ihre Karte zeigt: dem Namen des Vorhabens ("stornieren"), dem Agenten, der Begründung, Ihrer
+Freigabe nach dem, was ihre Karte zeigt: dem Namen des Vorhabens ("stornieren"), dem Agenten, seinem Modell, der Begründung, Ihrer
 Antwort beim Ablehnen und den Texten und Beträgen der Vorschau. Bei einer Buchung sucht es auch nach den Konten, nach
 Lieferant oder Kunde und Nummer des Belegs oder der Rechnung und nach Gegenpartei, IBAN und Buchungstext der Kontobewegung.
 
@@ -168,7 +168,9 @@ den Beträgen der Vorschau, nicht mehr nach Lieferant oder Kontobewegung.
 ### Ein Vorhaben freigeben oder ablehnen
 
 1. Öffnen Sie **Freigaben**, Ansicht **Offen**. Jede Karte nennt das Vorhaben in Worten (zum Beispiel "Buchung
-   festschreiben"), den **Agenten** ("im Auftrag von ..."), und wann es angefragt wurde.
+   festschreiben"), den **Agenten** ("im Auftrag von ..."), das **Modell laut Agent** (zum Beispiel "Claude Opus 5.6") und wann es
+   angefragt wurde. Beides sind Angaben des Programms und des Agenten, MARIE prüft sie nicht: Das Modell nennt der
+   Agent selbst, und nicht jeder kennt seines. Dann steht dort "nicht genannt", wie bei älteren Vorhaben.
 2. Lesen Sie **Begründung des Agenten**: seine eigenen Worte, warum er das möchte, von MARIE nicht geprüft. Der Agent
    kann sie bei jedem Vorhaben mitschicken; fehlt sie, sagt das die Karte. Sie wird nirgends gebucht, außer bei Buchung
    stornieren, Rechnung stornieren, Rechnung wieder öffnen und beim Zurücknehmen einer anderswo eingereichten
@@ -215,7 +217,7 @@ ablehnen." Wurde es inzwischen anderswo entschieden, sagt das die Seite und aktu
 ### Entschieden
 
 Die Ansicht **Entschieden** listet alles, was freigegeben oder abgelehnt wurde, das Neueste zuerst
-(**Ältere laden**): **Entschieden** (Zeitpunkt), **Vorhaben**, **Agent**, **Entscheidung** (**Freigegeben** oder
+(**Ältere laden**): **Entschieden** (Zeitpunkt), **Vorhaben**, **Agent** (darunter das Modell, wenn es genannt wurde), **Entscheidung** (**Freigegeben** oder
 **Abgelehnt**), **Von** ("Ihnen" oder "Einer anderen Person"). Ein Klick auf das Vorhaben öffnet Begründung, Vorschau und
 Eingabe noch einmal, bei einem abgelehnten auch **Ihre Begründung**.
 
@@ -224,6 +226,12 @@ Eingabe noch einmal, bei einem abgelehnten auch **Ihre Begründung**.
 Die Seite **Verbundene Agenten** hat eine Karte je Zugang: Name des Programms, Zustand (**Aktiv**, **Beendet**,
 **Abgelaufen**), "Verbunden am", "Verbunden von", **Zuletzt benutzt** (oder "Noch nie benutzt"), Ablauf und "Was
 dieser Agent darf" in den Worten der Zustimmungsseite, mit **Befehle anzeigen (n)**.
+
+Den Namen nennt das Programm selbst, sobald es das erste Mal mit MARIE spricht ("Claude Code", "OpenCode"). Bis dahin,
+und auf der Zustimmungsseite, steht "Local agent": Alle lokalen Programme melden sich mit derselben Client-ID an.
+Ein Programm mit eigener Registrierung behält den Namen von der Zustimmung. Stehen in einer Karte mehrere Namen, benutzen
+diese Programme denselben Zugang; das geschieht, wenn Sie sie kurz nacheinander im selben Browser verbinden. **Zugriff
+beenden** gilt dann für alle.
 
 - **Aktivität anzeigen** listet, was der Agent verändert hat (reine Lesezugriffe nicht), das Neueste zuerst: Zeitpunkt,
   Befehl, Wie ("Von Ihnen freigegeben" oder "Direkt, ohne Freigabe (Entwurf oder Vorbereitung)") und Betrifft
