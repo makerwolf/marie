@@ -331,6 +331,8 @@ packages/
   shared-ui/       Design-Tokens und Texte für Anwendung und Anmeldeseiten
   bench/           Beleg-Benchmark: Schema, Metriken, synthetische Belege
 deploy/            Docker-Image, Compose-Datei, das Skript `marie`, Smoke-Test
+apple/MarieKit/    Regeln, die sich die Apps für Mac und iPhone teilen
+ios/               App für iPhone und iPad: Belege scannen, der Rest als Web-Anwendung (nicht nötig für den Betrieb)
 macos/             App für den Mac: MARIE im eigenen Fenster, Server-Steuerung (nicht nötig für den Betrieb)
 site/              die Website (GitHub Pages)
 scripts/           Prüfungen des Repositorys, Generatoren

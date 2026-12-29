@@ -1,0 +1,77 @@
+# Die App für das iPhone
+
+Mit der App "MARIE" scannen Sie Papierbelege dort, wo Sie sie bekommen, und schicken sie in den **Eingang** Ihres MARIE.
+Alles andere, von der Rechnung bis zur Bank, zeigt die App so wie der Browser. **MARIE selbst läuft weiter auf Ihrem
+Server**; die App führt keine Bücher. Sie läuft auch auf dem iPad.
+
+> Die App ist neu und wurde noch nicht mit der Kamera eines echten iPhones erprobt. Heben Sie das Papier auf, bis Sie
+> den Beleg in MARIE gesehen haben.
+
+Geplant sind eigene Seiten für Angebote und Rechnungen und ein Kalkulator, dem Sie ein Projekt ansagen; heute gibt es
+beides noch nicht.
+
+## Wo Sie es finden
+
+Sie brauchen ein iPhone oder iPad mit iOS 18 oder neuer. Im App Store gibt es die App noch nicht. Man baut sie heute
+selbst, auf einem Mac mit Xcode, dem Entwicklerprogramm von Apple; die Schritte stehen in
+[ios/README.md](../../ios/README.md) (englisch).
+
+## Der erste Start
+
+1. Die App fragt unter **Mit MARIE verbinden**: "Unter welcher Adresse läuft Ihr MARIE?" Tragen Sie die Adresse ein, unter der
+   Sie MARIE im Browser öffnen, zum Beispiel `https://marie.example`, und wählen Sie **Verbinden**.
+2. Fragt das iPhone, ob MARIE Geräte im lokalen Netzwerk finden darf, erlauben Sie es, wenn Ihr Server in Ihrem eigenen
+   Netz steht.
+3. Tippen Sie auf **Anmelden** und melden Sie sich an ([erste-schritte.md](erste-schritte.md)). Der Eintrag heißt danach
+   **Buchhaltung**. Setzen Sie das Häkchen
+   **Angemeldet bleiben**, damit Belege auch später ohne neue Anmeldung ankommen.
+
+Ohne `https://` geht es nur in privaten Netzen. Überall sonst wäre Ihr Passwort unterwegs lesbar.
+
+## Einen Beleg scannen
+
+1. Tippen Sie auf **Beleg scannen**. Beim ersten Mal fragt das iPhone nach der Kamera.
+2. Halten Sie das iPhone über den Beleg. Der Scanner von Apple findet den Rand und begradigt die Seite. Schließen Sie ihn mit
+   seiner Schaltfläche zum Sichern ab.
+3. Die App zeigt den Beleg. Ziehen Sie die Seite mit zwei Fingern größer, um zu prüfen, ob alles lesbar ist.
+4. Wählen Sie:
+   - **Speichern**: Der Beleg geht als eine PDF in den **Eingang** von MARIE.
+   - **Weitere Seite**: Der Scanner öffnet sich noch einmal, und die Seite kommt zum selben Beleg.
+
+Über das Menü mit den drei Punkten ordnen oder löschen Sie Seiten und fügen mit **Foto als Seite hinzufügen** ein Bild aus Ihren
+Fotos an. Mit **Foto wählen** auf der ersten Seite beginnen Sie gleich mit einem Foto. Fotos schneidet die App nicht zu.
+
+Unterbricht Sie etwas, bleibt der Scan auf dem iPhone, bis Sie ihn speichern oder verwerfen.
+
+## Belege auf dem Weg
+
+Unter **Belege an MARIE** steht, wo Ihre Belege sind:
+
+| Anzeige | Bedeutung |
+|---|---|
+| **Wird übertragen …** | Der Beleg ist unterwegs. |
+| **Im Eingang von MARIE** | Er ist da. **Beleg öffnen** zeigt ihn zum Prüfen und Buchen ([belege.md](belege.md)). |
+| **War schon da** | MARIE hat genau diese Datei schon. |
+| **Wartet: …** | Kein Netz, Server nicht erreichbar oder nicht angemeldet. Der Beleg geht von selbst hinaus, sobald es wieder geht. |
+| **Nicht angenommen: …** | MARIE nimmt ihn nicht, etwa weil er zu groß ist. Mit **Teilen** sichern Sie ihn anderswo. |
+
+**Verwerfen** löscht einen wartenden Beleg vom iPhone. Er ist dann noch nicht bei MARIE; die App fragt deshalb nach.
+
+Öffnen Sie die App noch einmal, wenn ein Beleg gewartet hat: Im Hintergrund lässt das iPhone sie nur kurz weiterarbeiten.
+
+## Der Rest von MARIE
+
+**Buchhaltung** öffnet MARIE wie im Browser. Oben links kommen Sie zurück zum Scannen, oben rechts stehen **Zurück** und
+**Neu laden**.
+
+## Den Server wechseln
+
+Das Zahnrad auf der ersten Seite öffnet die **Einstellungen** mit der Adresse. Ein anderer Server hat eine eigene Anmeldung. Belege, die
+noch auf den alten warten, bleiben auf dem iPhone und gehen **nicht** von selbst an den neuen; Sie können sie dort
+hinschicken oder verwerfen.
+
+## Grenzen
+
+- Jeder Scan kommt als **Ausgabe** an. Für eine Einnahme wählen Sie auf der Seite des Belegs **Als Einnahme behandeln**.
+- Die App kennt einen Server auf einmal.
+- Mitteilungen und das Teilen aus anderen Apps gibt es noch nicht. Am Mac geht das [Teilen](app-fuer-mac.md#belege-teilen).

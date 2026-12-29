@@ -29,7 +29,8 @@ movements (slice 4 of the ADR). Published since `2026.12.0-alpha.8` (2026-12-27)
 - **Updates** (`Updates.swift`): Sparkle, the only dependency, pinned exactly. Only a build of `release.sh` has the address of
   the feed. Looks once a day, loads quietly, installs at quitting; the panel and the menu say so, no window opens by itself.
 
-The rules (addresses, navigation, commands, stored settings, outbox, upload, build number) are in `MarieCore`; windows and drawing in `Marie`.
+The rules (addresses, navigation, commands, stored settings, outbox, upload, build number) are in `MarieCore`; windows and drawing in `Marie`. What the app for iOS needs too (addresses, navigation, outbox, upload)
+is in the package [`apple/MarieKit`](../apple/MarieKit), with its tests; `MarieCore` passes it on.
 
 The menu bar symbol is an `NSStatusItem` of its own (`StatusItem.swift`), not SwiftUI's `MenuBarExtra`: that one does
 nothing when it is pressed through the accessibility interface, which is how menu bar managers such as Thaw open a symbol
@@ -91,7 +92,7 @@ is `2026.12.7`, `2026.12.1` is `2026.12.1999`.
 
 ## Tests
 
-`swift test` covers `MarieCore` and, in `MarieTests`, the web view and the windows against small servers on 127.0.0.1
+`swift test` (here, and once more in `apple/MarieKit`) covers `MarieCore` and, in `MarieTests`, the web view and the windows against small servers on 127.0.0.1
 with invented pages. The windows are invisible but real, and the tests make and remove cookie stores.
 
 With the toolchain this was written with (Swift 6.4) a run prints **two** lines "Test run with … passed", one per test

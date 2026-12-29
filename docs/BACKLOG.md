@@ -1048,6 +1048,10 @@ project is written down".
   2026-12-27)"; open there: the first notarized version, the download on the website and in the handbook. Slice 3 (scanning, Dock symbol,
   "Open with") is built, limits in "As built (slice 3, 2026-12-27)"; open there: "Ablehnen" in the notice. The sentences were not read by the owner.
 
+- App for iOS (ADR-0078 slice 1, built 2026-12-29, `ios/`, limits in its "As built"): the rules it shares with the app for
+  macOS are in `apple/MarieKit`; a change there needs the tests of both. Small things open: on an iPad the first screen
+  stretches over the whole width.
+
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer
   column)", limits there): issued documents keep their footer.
 
