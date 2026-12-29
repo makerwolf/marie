@@ -506,6 +506,9 @@ project is written down".
 - YAXI, several accounts with one consent (built 2026-12-27, no migration, ADR-0032 section 5): not tried with a real bank. A fetch that is
   running while its connection is renewed (by itself or through another account) can write its older connection data over the new one; the
   person then renews again. The refresh client of YAXI gives no trace id, so a failed fetch is logged with the ticket id only.
+- Diagnostic archives of failed YAXI calls (built 2026-12-29, no migration, ADR-0032 section 5): never fetched from the real YAXI, tested with a fake
+  client only. Whether the archive is ready right after the failure is not documented (hence the second try). They are reachable from the host only; a
+  download on the page "Bankabruf" would spare people without access to the server the operator.
 - Review block 4 (built 2026-12-12, no migration): a YAXI call that is
   already running cannot be cancelled (the client libraries take no
   signal; the deadline only stops new calls); `bank_connection.fetch`

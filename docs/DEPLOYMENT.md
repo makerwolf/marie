@@ -507,11 +507,17 @@ the backups and of `pnpm secrets:reseal`. Only a signed-in person (an owner) ent
 cannot. Without a key every command of the fetch is refused with `bank_fetch_off` and the schedule skips the
 organization.
 
-The only setting of the installation (`.env.example`; `deploy/compose.yaml` passes it to the `marie` container):
+The only setting of the fetch (`.env.example`; `deploy/compose.yaml` passes it to the `marie` container):
 
 | Variable | Meaning |
 |---|---|
 | `MARIE_YAXI_ENVIRONMENT` | `production` (default). `integration` is for development with demo banks and a key of YAXI's integration environment |
+
+**When connecting fails.** A line `[bank-yaxi]` in `deploy/marie logs marie` names the step and the kind of the error. MARIE also fetches YAXI's
+diagnostic archive of that call and keeps it in the volume `diagnostics` (`MARIE_DIAGNOSTICS_DIR`), for 30 days and at most 20 of them, outside the
+backups. `deploy/marie yaxi-archives <dir>` copies them to the host. Only YAXI can decrypt an archive and it may hold personal data; MARIE sends it to
+nobody. To get help, send the file unchanged to YAXI's support (support@yaxi.tech or the chat of its portal), with the consent of the person whose
+account it is about. The fetch of transactions leaves no archive.
 
 `MARIE_BANK_FETCH`, `MARIE_YAXI_KEY_ID` and `MARIE_YAXI_SECRET` of the first version are ignored; if one of them is still
 set the start prints one warning naming it (never its value). An unknown `MARIE_YAXI_ENVIRONMENT` is reported at start and

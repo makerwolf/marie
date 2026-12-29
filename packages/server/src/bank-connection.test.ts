@@ -70,6 +70,20 @@ describe('the bank fetch of the installation (ADR-0032)', () => {
     expect(lines).toHaveLength(2);
   });
 
+  it('has the diagnostic archive of a failed call kept, where the call has one and the server has a folder', () => {
+    const failure = { step: 'confirm', reason: 'provider_error', error: 'ProviderErrorException', code: null, ticketId: 't-1', traceId: 'ab01' } as const;
+    const archive = async (): Promise<string> => 'sealed';
+    const create = ((input: { onFailure?: (told: typeof failure, archive: unknown) => void }) => (input.onFailure?.(failure, archive), input.onFailure?.(failure, null), {} as never)) as never;
+    const kept: unknown[][] = [];
+    const lines: string[] = [];
+    const archives = { keep: async (...told: unknown[]) => void kept.push(told) } as never;
+    yaxiConnectionFactory('integration', create, (line) => void lines.push(line), archives)({ keyId: 'k', secret: 'cw==', organizationId: 'org-1' });
+    expect(kept).toEqual([['t-1', archive]]);
+    expect(lines).toHaveLength(2);
+    yaxiConnectionFactory('integration', create, (line) => void lines.push(line))({ keyId: 'k', secret: 'cw==', organizationId: 'org-1' });
+    expect(lines).toHaveLength(4);
+  });
+
   it('offers Erste Connect and keeps one adapter per organization while its credentials stay the same (ADR-0077)', () => {
     expect(startBankFetch({ state: 'ready', environment: 'production', ignoredVariables: [] }).setup?.ersteConnect).toBeDefined();
     let made = 0;

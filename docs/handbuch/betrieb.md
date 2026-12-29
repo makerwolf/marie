@@ -111,6 +111,7 @@ stehen in [../DEPLOYMENT.md](../DEPLOYMENT.md), Abschnitt "Proxmox". Woran man d
 | `down` | stoppt alles; die Daten bleiben |
 | `status` | Zustand der Dienste |
 | `logs [Dienst]` | Protokoll mitlesen (zum Beispiel `logs marie` oder `logs reseal`). Scheitert ein Aufruf bei YAXI, nennt eine Zeile `[bank-yaxi]` in `logs marie` den Schritt, die Fehlerart sowie Ticket- und Trace-ID für den Support von YAXI |
+| `yaxi-archives <Ordner>` | kopiert die Diagnosearchive gescheiterter Aufrufe bei YAXI in einen Ordner auf dem Host (siehe [bankabruf.md](bankabruf.md#wenn-das-verbinden-über-yaxi-scheitert)) |
 | `setup-link` | der Link, der die Ersteinrichtung öffnet (er enthält das Token); gibt es nur, solange keine erste Person existiert |
 | `setup-token` | das einmalige Token der Ersteinrichtung zum Eintippen, falls der Link nicht geht |
 | `backup [Ordner] [--unencrypted]` | Datenbank und Dateien in ein verschlüsseltes Archiv (`.tar.enc`) |
@@ -295,6 +296,7 @@ steht (zum Beispiel `MARIE_FX_FETCH`), gilt nur bei einem Start ohne Docker.
 | `MARIE_IMPORT_DIR` | Ordner mit den Exporten des alten Systems; ohne ihn werden die Importbefehle abgelehnt. Im Docker-Volume `/data/import` gesetzt. Der Ordner enthält das ganze Konto des alten Systems im Klartext: nur für den Eigentümer lesbar halten | nicht gesetzt |
 | `MARIE_FX_FETCH` | `off`: nie die Referenzkurse der EZB abrufen, Kurse dann von Hand eintragen (nur für Organisationen in Euro) | an |
 | `MARIE_YAXI_ENVIRONMENT` | `production` oder `integration` (Demo-Banken) für den Bankabruf | production |
+| `MARIE_DIAGNOSTICS_DIR` | Ordner für die Diagnosearchive gescheiterter Aufrufe bei YAXI; ohne ihn holt MARIE keine. Im Docker-Volume `/data/diagnostics` gesetzt, nicht im Backup | nicht gesetzt |
 | `MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES` | `1` erlaubt SMTP-Ziele in privaten Netzen | aus |
 | `MARIE_MAIL_CAPTURE_DIR` | nur für Tests: Mails als `.eml` in diesen Ordner schreiben statt senden. Nie in der Produktion setzen | nicht gesetzt |
 

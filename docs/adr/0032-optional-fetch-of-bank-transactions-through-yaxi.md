@@ -229,6 +229,19 @@ is withdrawn and ADR-0031 stands unchanged.
   fixed code of the error, the id of the ticket and YAXI's trace id
   (interactive calls only), never a text of the bank, an IBAN, a ticket
   or connection data.
+- The diagnostic archive of a failed call (added 2026-12-29): YAXI's
+  support asks for the output of `trace()`
+  (https://docs.yaxi.tech/diagnostics.html). It needs the ticket of the
+  call, which lives for minutes, so the server fetches it in the
+  background right after the failure (30 s, one more try after 10 s) and
+  keeps it as a file in `MARIE_DIAGNOSTICS_DIR`; a second log line names
+  the file or the kind of the error. Only YAXI can decrypt it, and it may
+  hold personal data: MARIE sends it to nobody, does not back it up, and
+  deletes it at the next archive or start once it is 30 days old or 20
+  newer ones exist (MARIE's own figures; YAXI names no period for its
+  copy). `deploy/marie yaxi-archives <dir>` copies the files out. None
+  for a scheduled or manual fetch of transactions (the refresh client has
+  no trace), without an answer of YAXI, or when the person canceled.
 
 ### 6. The balance as a warning
 

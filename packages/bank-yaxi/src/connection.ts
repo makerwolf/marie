@@ -33,14 +33,20 @@ export interface YaxiFailure {
   traceId: string | null;
 }
 
+/**
+ * Fetches YAXI's diagnostic archive of a failed call: a text that only YAXI can decrypt and that may hold personal data. It works for the
+ * lifetime of the ticket only (minutes), so whoever wants it asks at once.
+ */
+export type FetchYaxiArchive = () => Promise<string>;
+
 export interface YaxiConnectionOptions {
   /** The id of the operator's YAXI key. */
   keyId: string;
   /** The secret of the key, base64. */
   secret: string;
   environment: YaxiEnvironment;
-  /** Told about every failed call, for the log of the server. */
-  onFailure?: (failure: YaxiFailure) => void;
+  /** Told about every failed call, for the log of the server; `archive` is null where there is none (refresh client, no answer, canceled by the person). */
+  onFailure?: (failure: YaxiFailure, archive: FetchYaxiArchive | null) => void;
   /** Tests: a client per flow or call (default: the YAXI client for the environment). */
   clientFactory?: () => YaxiApi;
   /** Tests: milliseconds since the epoch (default: the clock). */
@@ -93,7 +99,8 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
   function report(step: YaxiFailure['step'], reason: BankConnectionFailure, what: { error: string; code: string | null }, ticket: IssuedTicket, api?: YaxiApi): void {
     try {
       const trace = api?.traceId?.();
-      options.onFailure?.({ step, reason, ...what, ticketId: ticket.id, traceId: trace === undefined ? null : Buffer.from(trace).toString('hex') });
+      const archive = trace === undefined || api?.trace === undefined || reason === 'canceled' ? null : async () => (await api.trace?.(ticket.jwt, trace)) ?? '';
+      options.onFailure?.({ step, reason, ...what, ticketId: ticket.id, traceId: trace === undefined ? null : Buffer.from(trace).toString('hex') }, archive);
     } catch {
       // nothing to do
     }

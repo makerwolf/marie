@@ -51,6 +51,8 @@ export interface ServeConfig {
   readonly fxFetch: boolean;
   /** MARIE_YAXI_ENVIRONMENT: which environment of YAXI the bank fetch talks to (the key itself is entered per organization). */
   readonly bankFetch: BankFetchSetting;
+  /** Where the diagnostic archives of failed YAXI calls are kept (MARIE_DIAGNOSTICS_DIR, ADR-0032); without it none is fetched. */
+  readonly diagnosticsDirectory: string | undefined;
 }
 
 export class ConfigError extends Error {
@@ -135,6 +137,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     backupUploadMaxBytes: Math.floor(number(env, 'MARIE_BACKUP_UPLOAD_MAX_MB', 20_480, 1, 1_048_576) * 1024 * 1024),
     fxFetch: env['MARIE_FX_FETCH']?.toLowerCase() !== 'off',
     bankFetch: readBankFetchSetting(env),
+    diagnosticsDirectory: env['MARIE_DIAGNOSTICS_DIR'] === undefined || env['MARIE_DIAGNOSTICS_DIR'] === '' ? undefined : resolve(env['MARIE_DIAGNOSTICS_DIR']),
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],
   };
 }

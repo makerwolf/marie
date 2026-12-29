@@ -46,6 +46,12 @@ in_app 'mkdir -p /data/files/smoke && echo before > /data/files/smoke/marker && 
 # The exports of the old system (the import folder) are part of a backup unless it is asked otherwise.
 in_app 'mkdir -p /data/import/smoke-org/export && echo before > /data/import/smoke-org/export/marker'
 
+step "diagnostic archives of the bank fetch"
+"$here/marie" yaxi-archives "$tmp/archives" 2>&1 >/dev/null | grep -q 'No diagnostic archives' || fail "yaxi-archives without an archive"
+in_app 'echo sealed > "$MARIE_DIAGNOSTICS_DIR/yaxi-20260101T000000Z-smoke.txt"' || fail "the server cannot write to the volume of the diagnostic archives"
+"$here/marie" yaxi-archives "$tmp/archives" >/dev/null 2>&1 || fail "yaxi-archives"
+[ "$(cat "$tmp/archives/yaxi-20260101T000000Z-smoke.txt")" = sealed ] || fail "yaxi-archives did not copy the archive"
+
 step "before a backup key exists"
 if refusal="$("$here/marie" backup "$tmp/backups" 2>&1 >/dev/null)"; then fail "backup without a key was not refused"; fi
 echo "$refusal" | grep -q 'Sicherung' || fail "the refusal does not name the page: $refusal"

@@ -26,6 +26,7 @@ import { setupLink } from './setup-link.js';
 import { ConfigError, ignoredExtractionVariables, readServeConfig } from './web/config.js';
 import { SecretBox, SecretBoxError } from './web/secret-box.js';
 import { startWebServer } from './web/server.js';
+import { YaxiArchives } from './yaxi-archives.js';
 
 const fail = (message: string): never => {
   console.error(message);
@@ -71,7 +72,9 @@ try {
 }
 
 const extraction = new ExtractionJob({ log: (line) => console.log(line), ocrDirectory: settings.ocrDirectory });
-const bankFetch = startBankFetch(settings.bankFetch);
+const yaxiArchives = settings.diagnosticsDirectory === undefined ? undefined : new YaxiArchives({ directory: settings.diagnosticsDirectory, log: (line) => console.warn(line) });
+void yaxiArchives?.prune();
+const bankFetch = startBankFetch(settings.bankFetch, (line) => console.warn(line), yaxiArchives);
 const pool = createPool(settings.databaseUrl, { max: 10, applicationName: 'marie-server' });
 const db = createDatabase(pool);
 const app = await startWebServer({
