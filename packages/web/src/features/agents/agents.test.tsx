@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, mockApi, ok, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
-import { connectCommand, grantState, commandsOfScope } from './AgentsPage';
+import { connectCommand, grantState, commandsOfScope, scopeGroup } from './AgentsPage';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,8 +43,15 @@ describe('the connected agents screen', () => {
     expect(within(card).getByText('Buchhaltung ansehen')).toBeInTheDocument();
     expect(within(card).getByText('Buchungen festschreiben')).toBeInTheDocument();
     expect(within(card).queryByText('journal.post')).not.toBeVisible();
-    const toggles = within(card).getAllByText(/Befehle anzeigen \(\d+\)/);
-    await user.click(toggles[toggles.length - 1] as HTMLElement);
+    // What can change the books comes first and says how much of it waits; the explanation and the commands fold out one after the other.
+    expect(within(card).getAllByRole('heading', { level: 4 }).map((heading) => heading.textContent)).toEqual(['Ändern', 'Ansehen']);
+    const post = card.querySelector('[data-scope="ledger:post"]') as HTMLElement;
+    expect(within(post).getByText('9 von 13 mit Freigabe')).toBeVisible();
+    expect(within(post).getByText(/Entwürfe buchen/)).not.toBeVisible();
+    await user.click(within(post).getByText('Buchungen festschreiben'));
+    expect(within(post).getByText(/Entwürfe buchen/)).toBeVisible();
+    expect(within(card).getByText('journal.post')).not.toBeVisible();
+    await user.click(within(post).getByText('Befehle anzeigen (13)'));
     expect(within(card).getByText('journal.post')).toBeVisible();
     await user.click(toggle);
     expect(within(card).queryByText('Buchhaltung ansehen')).not.toBeInTheDocument();
@@ -57,6 +64,16 @@ describe('the connected agents screen', () => {
     await user.click(within(old).getByRole('button', { name: 'Alter Agent' }));
     expect(within(old).getByRole('button', { name: 'Aktivität anzeigen' })).toBeInTheDocument();
     expect(within(old).queryByRole('button', { name: /Zugriff beenden/ })).not.toBeInTheDocument();
+  });
+
+  it('does not count a command that runs without approval among those that wait', async () => {
+    mockApi(routes({ 'POST /api/commands/agent.list_grants': () => ok({ grants: [{ ...GRANT, autoApprove: ['journal.post'] }] }) }));
+    const user = userEvent.setup();
+    renderApp('/agents');
+    await user.click(await screen.findByRole('button', { name: 'Claude Code' }));
+    expect(screen.getByText('Ohne Ihre Freigabe erlaubt: journal.post')).toBeInTheDocument();
+    expect(screen.getByText('8 von 13 mit Freigabe')).toBeInTheDocument();
+    expect(screen.getByText(/außer den oben genannten Befehlen/)).toBeInTheDocument();
   });
 
   it('asks before it ends access, then revokes and shows the list without the grant', async () => {
@@ -159,6 +176,7 @@ describe('the connected agents screen', () => {
     expect(grantState({ revokedAt: null, expiresAt: null }, now)).toBe('active');
     expect(grantState({ revokedAt: null, expiresAt: '2026-11-26T11:00:00Z' }, now)).toBe('expired');
     expect(grantState({ revokedAt: '2026-11-01T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z' }, now)).toBe('revoked');
+    expect(['ledger:read', 'contacts:write', 'ledger:write', 'gone:write'].map(scopeGroup)).toEqual(['view', 'prepare', 'change', 'view']);
     expect(commandsOfScope('ledger:post').map((command) => command.name)).toEqual(['account.set_private_share_default', 'account.set_report_category', 'asset.dismiss_candidate', 'asset.dispose', 'asset.post_depreciation', 'asset.remove_taken_over', 'asset.take_over', 'asset.undo_dismiss_candidate', 'asset.undo_disposal', 'fiscal_year.close', 'journal.post', 'journal.reverse', 'receipt.book_owed_tax']);
   });
 });

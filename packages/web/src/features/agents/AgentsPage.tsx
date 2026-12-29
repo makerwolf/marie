@@ -60,42 +60,75 @@ function highestRisk(commands: readonly { risk: RiskKey }[]): RiskKey {
   return RISK_ORDER[Math.max(0, ...commands.map((command) => RISK_ORDER.indexOf(command.risk)))] ?? 'read';
 }
 
-export function ScopeList({ scopes }: { scopes: readonly string[] }) {
+type ScopeGroup = 'change' | 'prepare' | 'view';
+/** What can change the books first: the list is read to see how far an agent may go. */
+const SCOPE_GROUPS: readonly ScopeGroup[] = ['change', 'prepare', 'view'];
+
+/** By the strongest command behind the scope. A scope without commands (of an earlier version) allows nothing and stands with the harmless ones. */
+export function scopeGroup(scope: string): ScopeGroup {
+  const risk = highestRisk(commandsOfScope(scope));
+  return risk === 'read' ? 'view' : risk === 'draft' ? 'prepare' : 'change';
+}
+
+/** One permission: a line with its name; the explanation folds out, and in it the commands. */
+function ScopeRow({ scope, autoApprove }: { scope: string; autoApprove: readonly string[] }) {
   const { t, locale } = useI18n();
-  // Harmless first, what changes the books last: the order of the consent page.
-  const ordered = [...scopes].sort((a, b) => RISK_ORDER.indexOf(highestRisk(commandsOfScope(a))) - RISK_ORDER.indexOf(highestRisk(commandsOfScope(b))));
+  const words = describeScope(scope, locale);
+  const commands = commandsOfScope(scope);
+  const risk = describeRisk(majorityRisk(commands), locale);
+  const waits = commands.filter((command) => command.risk === 'irreversible' || (command.risk === 'book' && !autoApprove.includes(command.name))).length;
   return (
-    <ul className={styles['scopes']}>
-      {ordered.map((scope) => {
-        const words = describeScope(scope, locale);
-        const commands = commandsOfScope(scope);
-        const risk = describeRisk(majorityRisk(commands), locale);
-        const waits = commands.filter((command) => command.risk === 'book' || command.risk === 'irreversible').length;
-        return (
-          <li key={scope}>
-            <strong>{words.title}</strong>
-            <span className="muted">{words.text}</span>
-            {commands.length > 0 && (
-              <details>
-                <summary>{t('agents.commands.show', { count: commands.length })}</summary>
-                <p className="muted">
-                  {t('agents.commands.mostly', { risk: `${risk.title}, ${risk.text}` })}
-                  {waits > 0 && ` ${t('agents.commands.waits', { count: waits })}`}
-                </p>
-                <ul className={styles['commands']}>
-                  {commands.map((command) => (
-                    <li key={command.name}>
-                      <code>{command.name}</code> <span className="muted">({describeRisk(command.risk, locale).title})</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <li>
+      <details className={styles['scope']} data-scope={scope}>
+        <summary>
+          <Icon name="chevronRight" size={18} />
+          <span className={styles['scopeTitle']}>{words.title}</span>
+          {scopeGroup(scope) === 'change' && <span className={styles['scopeWaits']}>{t('agents.scopes.waits', { waits, count: commands.length })}</span>}
+        </summary>
+        <div className={styles['scopeBody']}>
+          <p>{words.text}</p>
+          {commands.length > 0 && (
+            <details className={styles['scopeCommands']}>
+              <summary>{t('agents.commands.show', { count: commands.length })}</summary>
+              <p className="muted">
+                {t('agents.commands.mostly', { risk: `${risk.title}, ${risk.text}` })}
+                {waits > 0 && ` ${t('agents.commands.waits', { count: waits })}`}
+              </p>
+              <ul className={styles['commands']}>
+                {commands.map((command) => (
+                  <li key={command.name}>
+                    <code>{command.name}</code> <span className="muted">({describeRisk(command.risk, locale).title})</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </details>
+    </li>
   );
+}
+
+export function ScopeList({ scopes, autoApprove }: { scopes: readonly string[]; autoApprove: readonly string[] }) {
+  const { t } = useI18n();
+  const id = useId();
+  return SCOPE_GROUPS.map((group) => {
+    const members = scopes.filter((scope) => scopeGroup(scope) === group);
+    if (members.length === 0) return null;
+    return (
+      <div key={group} className={styles['scopeGroup']}>
+        <h4 id={`${id}-${group}`} className={styles['groupTitle']}>
+          {t(`agents.scopes.${group}`)}
+        </h4>
+        <p className={styles['groupText']}>{t(group === 'change' && autoApprove.length > 0 ? 'agents.scopes.change.except' : `agents.scopes.${group}.text`)}</p>
+        <ul className={styles['scopes']} aria-labelledby={`${id}-${group}`}>
+          {members.map((scope) => (
+            <ScopeRow key={scope} scope={scope} autoApprove={autoApprove} />
+          ))}
+        </ul>
+      </div>
+    );
+  });
 }
 
 function ActivityList({ grant }: { grant: Grant }) {
@@ -212,10 +245,10 @@ function GrantCard({ grant, onRevoke }: { grant: Grant; onRevoke: (grant: Grant)
             <div id={activityId} hidden={!activityOpen}>
               {activityOpen && <ActivityList grant={grant} />}
             </div>
-            <section aria-label={t('agents.scopes')} className="stack-sm">
+            <section aria-label={t('agents.scopes')} className={styles['permissions']}>
               <h3 className={styles['subhead']}>{t('agents.scopes')}</h3>
               {grant.autoApprove.length > 0 && <p>{t('agents.grant.autoApprove', { commands: grant.autoApprove.join(', ') })}</p>}
-              <ScopeList scopes={grant.scopes} />
+              <ScopeList scopes={grant.scopes} autoApprove={grant.autoApprove} />
             </section>
           </div>
         )}

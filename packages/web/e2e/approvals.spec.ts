@@ -386,7 +386,11 @@ test('connected agents: scopes in words, last use, activity with links, the line
   await expect(grant).toContainText('Konten und Entwürfe vorbereiten');
   await expect(grant).toContainText('Buchungen festschreiben');
   await expect(grant.getByText('journal.post')).toBeHidden();
-  await grant.locator('li').filter({ hasText: 'Buchungen festschreiben' }).first().getByText(/Befehle anzeigen/u).click();
+  await captureScreen(page, '66-agents-permissions');
+  const post = grant.locator('[data-scope="ledger:post"]');
+  await expect(post).toContainText(/\d+ von \d+ mit Freigabe/u);
+  await post.getByText('Buchungen festschreiben').click();
+  await post.getByText(/Befehle anzeigen/u).click();
   await expect(grant.getByText('journal.post')).toBeVisible();
 
   // What the agent did, linking to the entries it made.
