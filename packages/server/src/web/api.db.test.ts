@@ -23,6 +23,7 @@ import { SecretBox } from './secret-box.js';
 import { startWebServer, type WebServer } from './server.js';
 import { generateTotpSecret, timeStep, totp } from './totp.js';
 import { newRecoveryCode, hashRecoveryCode } from './tokens.js';
+import { YaxiArchives } from '../yaxi-archives.js';
 
 const KEY = new SecretBox(randomBytes(32));
 const FAST = { memory: 256, passes: 1, parallelism: 1 };
@@ -224,6 +225,45 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
   afterAll(async () => {
     await app?.stop();
     await t?.drop();
+  });
+
+  describe('the diagnostic archives of failed YAXI calls (ADR-0032, section 5)', () => {
+    it('lists and serves them to the owner of the organization only', async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'marie-archives-'));
+      const yaxiArchives = new YaxiArchives({ directory, log: () => undefined, now: () => Date.UTC(2026, 11, 28, 9, 30) });
+      await yaxiArchives.keep('t-a', orgA, async () => 'sealed-a');
+      await yaxiArchives.keep('t-b', orgB, async () => 'sealed-b');
+      const server = await startWebServer({ secrets: KEY, db: t.db, fileStore: files, port: 0, trustedProxies: 1, clock: () => now, bankFetch: { connectionFor: () => ({}) as BankConnection, environment: 'integration', yaxiArchives }, auth: { passwordParameters: FAST, idleSeconds: 600, absoluteSeconds: 3600 }, log: () => undefined });
+      try {
+        const as = async (account: Account): Promise<Client> => {
+          const client = newClient(server);
+          expect((await signIn(client, account)).status).toBe(200);
+          return client;
+        };
+        const path = '/api/bank-fetch/yaxi-archives';
+        const [nameA, nameB] = [orgA, orgB].map((id, index) => `yaxi-20261228T093000Z-${id}-t-${index === 0 ? 'a' : 'b'}.txt`) as [string, string];
+        const client = await as(owner);
+        expect((await client.get(path)).json()).toEqual({ available: true, archives: [{ name: nameA, keptAt: '2026-12-28T09:30:00.000Z', sizeBytes: 31 }] });
+        const reply = await client.get(`${path}/${nameA}`);
+        expect([reply.status, reply.body.toString()]).toEqual([200, 'Trace for ticket t-a:\nsealed-a\n']);
+        expect(reply.headers).toMatchObject({ 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' });
+        expect(String(reply.headers['content-disposition'])).toContain(`attachment; filename="${nameA}"`);
+        // another organization's archive, no archive, a way out of the folder
+        for (const name of [nameB, 'notes.txt', '..', '..%2Fnotes.txt']) expect((await client.get(`${path}/${name}`)).status).toBe(404);
+
+        expect((await newClient(server).get(path)).status).toBe(401);
+        const member = await as(await addAccount({ email: 'archives-member@example.test', organizationId: orgA, role: 'member' }));
+        expect([(await member.get(path)).status, (await member.get(`${path}/${nameA}`)).status]).toEqual([403, 403]);
+
+        // a server that keeps none
+        const plain = await signedIn(owner);
+        expect((await plain.get(path)).json()).toEqual({ available: false, archives: [] });
+        expect((await plain.get(`${path}/${nameA}`)).status).toBe(404);
+      } finally {
+        await server.stop();
+        await rm(directory, { recursive: true, force: true });
+      }
+    });
   });
 
   describe('the address of the person for the bank (ADR-0077, section 5)', () => {

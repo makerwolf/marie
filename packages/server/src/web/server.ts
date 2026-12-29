@@ -230,6 +230,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     trustedProxies: transport.trustedProxies,
     maxFileBytes,
     importDrafts,
+    yaxiArchives: options.bankFetch?.yaxiArchives,
     agentConnection: () => connection,
     agentGrants: () => grantResolver,
     onCommandError: (report) => log(formatCommandError(report)),

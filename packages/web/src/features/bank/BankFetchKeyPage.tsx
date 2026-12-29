@@ -3,12 +3,14 @@ import { Link } from '@tanstack/react-router';
 import { useId, useState, type FormEvent } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
+import { YAXI_ARCHIVES_KEY, yaxiArchivesApi } from '../../api/yaxiArchives';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { PasswordField, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
+import { sizeLabel } from '../settings/backupModel';
 import { useRefreshBank } from './bankQueries';
 import { ErsteConnectSection } from './ErsteConnectSection';
 import type { KeyBackTarget } from './connectionModel';
@@ -178,6 +180,48 @@ function KeyCard({ state, canWrite }: { state: KeyState; canWrite: boolean }) {
 }
 
 /**
+ * The diagnostic archives of failed calls (ADR-0032, section 5): the person downloads one and sends it to YAXI's support themselves. Nothing is shown
+ * where the server keeps none, or while there is neither a key nor an archive.
+ */
+function ArchivesCard({ configured }: { configured: boolean }) {
+  const { t, dateTime, locale } = useI18n();
+  const query = useQuery({ queryKey: YAXI_ARCHIVES_KEY, queryFn: ({ signal }) => yaxiArchivesApi.list(signal), staleTime: 0 });
+  if (query.isError) return <ErrorNotice error={query.error} />;
+  if (query.data === undefined || !query.data.available) return null;
+  const { archives } = query.data;
+  if (archives.length === 0 && !configured) return null;
+  return (
+    <section className="card stack" aria-labelledby="bank-archives" data-testid="yaxi-archives">
+      <h3 id="bank-archives" className="h3">
+        {t('bankKey.archives.title')}
+      </h3>
+      {archives.length === 0 ? (
+        <p className="muted" data-testid="yaxi-archives-none">
+          {t('bankKey.archives.none')}
+        </p>
+      ) : (
+        <>
+          <p>{t('bankKey.archives.lead')}</p>
+          <p className="muted">{t('bankKey.archives.privacy')}</p>
+          <ul className={styles['archives']} aria-labelledby="bank-archives">
+            {archives.map((archive) => (
+              <li key={archive.name} className={styles['archive']} data-testid="yaxi-archive">
+                <span>
+                  <strong>{dateTime(archive.keptAt)}</strong> <span className="muted">· {sizeLabel(archive.sizeBytes, locale)}</span>
+                </span>
+                <a className="btn btn-sm" href={yaxiArchivesApi.downloadUrl(archive.name)} download={archive.name} aria-label={t('bankKey.archives.downloadLabel', { date: dateTime(archive.keptAt) })}>
+                  {t('bankKey.archives.download')}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
  * "Bankabruf": the two ways to fetch from the bank, one or both (ADR-0077): the key of the organization's own YAXI account
  * (ADR-0032, section 1) and its credentials of Erste Connect. People only; no secret is ever shown.
  */
@@ -223,6 +267,7 @@ export function BankFetchKeyPage({ back }: { back?: KeyBackTarget | undefined })
             )}
             <About />
             <KeyCard state={state.data} canWrite={canWrite} />
+            {canWrite && <ArchivesCard configured={state.data.configured} />}
           </section>
         )}
         <ErsteConnectSection canWrite={canWrite} />

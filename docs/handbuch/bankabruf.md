@@ -188,13 +188,16 @@ zwar auch dann, wenn das neue Konto selbst nicht verbunden werden kann. Bei der 
 ## Wenn das Verbinden über YAXI scheitert
 
 Meldet YAXI beim Verbinden oder Erneuern einen Fehler, holt MARIE im Hintergrund das Diagnosearchiv dieses Aufrufs, das der
-Support von YAXI für die Suche braucht, und legt es auf dem Server ab. Das Protokoll nennt den Dateinamen
-(`[bank-yaxi] ticket …: diagnostic archive kept as …`).
+Support von YAXI für die Suche braucht. Es steht kurz danach unter **Einstellungen, Bankabruf** im Abschnitt **YAXI** bei
+**Diagnosearchive für YAXI**. Die Liste sieht nur, wer den Schlüssel ändern darf, also die Inhaberin oder der Inhaber.
 
 1. Versuchen Sie es zuerst später noch einmal: Störungen und Wartungen der Bank gehen meist vorüber.
-2. Scheitert es weiter, holt die Person, die den Server betreibt, die Archive mit
-   `deploy/marie yaxi-archives <Ordner>` ([betrieb.md](betrieb.md)).
+2. Scheitert es weiter, klicken Sie beim neuesten Archiv auf **Herunterladen**.
 3. Senden Sie die Datei unverändert an den Support von YAXI (support@yaxi.tech oder der Chat im Portal).
+
+Fehlt ein Archiv in der Liste, laden Sie die Seite nach einer Minute neu. Wer den Server betreibt, findet den Grund im
+Protokoll (Zeilen `[bank-yaxi]`) und kann alle Archive mit `deploy/marie yaxi-archives <Ordner>` herauskopieren
+([betrieb.md](betrieb.md)).
 
 Nur YAXI kann ein Archiv entschlüsseln. Es kann personenbezogene Daten enthalten; MARIE sendet es deshalb niemandem und
 sichert es nicht im Backup. Archive, die älter als 30 Tage sind, und alle bis auf die 20 neuesten löscht MARIE beim nächsten

@@ -78,7 +78,7 @@ describe('the bank fetch of the installation (ADR-0032)', () => {
     const lines: string[] = [];
     const archives = { keep: async (...told: unknown[]) => void kept.push(told) } as never;
     yaxiConnectionFactory('integration', create, (line) => void lines.push(line), archives)({ keyId: 'k', secret: 'cw==', organizationId: 'org-1' });
-    expect(kept).toEqual([['t-1', archive]]);
+    expect(kept).toEqual([['t-1', 'org-1', archive]]);
     expect(lines).toHaveLength(2);
     yaxiConnectionFactory('integration', create, (line) => void lines.push(line))({ keyId: 'k', secret: 'cw==', organizationId: 'org-1' });
     expect(lines).toHaveLength(4);

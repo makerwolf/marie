@@ -36,6 +36,25 @@
   overflow-wrap: anywhere;
 }
 
+.archives {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.archive {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
 /* Text from the bank: kept as it is (line breaks, spaces), broken where it must be, never made a link. */
 .plain {
   white-space: pre-wrap;

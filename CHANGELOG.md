@@ -7,9 +7,9 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 ### New
 
 - When connecting a bank through YAXI fails, the server keeps YAXI's encrypted
-  diagnostic archive of the call for 30 days, for YAXI's support;
-  `deploy/marie yaxi-archives <dir>` copies the archives out. MARIE sends them
-  to nobody. A new volume `diagnostics` (`MARIE_DIAGNOSTICS_DIR`), created by
+  diagnostic archive of the call for 30 days, for YAXI's support. The owner
+  downloads it under "Einstellungen, Bankabruf"; `deploy/marie yaxi-archives
+  <dir>` copies all of them out on the server. MARIE sends them to nobody. A new volume `diagnostics` (`MARIE_DIAGNOSTICS_DIR`), created by
   the update; it is not part of the backups.
 
 ## 2026.12.0-alpha.8 (2026-12-27)

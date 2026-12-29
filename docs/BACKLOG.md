@@ -506,9 +506,13 @@ project is written down".
 - YAXI, several accounts with one consent (built 2026-12-27, no migration, ADR-0032 section 5): not tried with a real bank. A fetch that is
   running while its connection is renewed (by itself or through another account) can write its older connection data over the new one; the
   person then renews again. The refresh client of YAXI gives no trace id, so a failed fetch is logged with the ticket id only.
+- The folder of the update service (`/data/update`, ADR-0064) belonged to root on the owner's server (seen 2026-12-29), so the server cannot write
+  `request.json` and an update from the web app should fail there; not tried. Likely cause, not shown: the volume was made with an image that did not
+  have the folder yet, and the host wrote `host.json` before the new image could set the owner (Docker does that for an empty volume only).
 - Diagnostic archives of failed YAXI calls (built 2026-12-29, no migration, ADR-0032 section 5): never fetched from the real YAXI, tested with a fake
-  client only. Whether the archive is ready right after the failure is not documented (hence the second try). They are reachable from the host only; a
-  download on the page "Bankabruf" would spare people without access to the server the operator.
+  client only. Whether the archive is ready right after the failure is not documented (hence the second try). The page does not refresh its
+  list by itself, a download is not logged, and an archive of the first version (2026-12-29, no organization in the file name) is reachable with
+  `deploy/marie yaxi-archives` only.
 - Review block 4 (built 2026-12-12, no migration): a YAXI call that is
   already running cannot be cancelled (the client libraries take no
   signal; the deadline only stops new calls); `bank_connection.fetch`

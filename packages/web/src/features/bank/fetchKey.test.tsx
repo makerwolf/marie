@@ -13,7 +13,7 @@ const NONE = { configured: false, provider: null, keyId: null, setAt: null, envi
 const SET = { configured: true, provider: 'yaxi', keyId: 'key-123', setAt: '2026-12-05T08:00:00.000Z', environment: 'production' };
 
 const routes = (state: Record<string, unknown>, extra: Record<string, Handler> = {}, scopes = SCOPES) =>
-  signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes })), 'POST /api/commands/bank_fetch_key.get': () => ok(state), 'POST /api/commands/bank_erste_connect.get': () => ok({ available: false, configured: false, environment: null, clientId: null, certificateUntil: null, setAt: null }), ...extra });
+  signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes })), 'POST /api/commands/bank_fetch_key.get': () => ok(state), 'GET /api/bank-fetch/yaxi-archives': () => ok({ available: false, archives: [] }), 'POST /api/commands/bank_erste_connect.get': () => ok({ available: false, configured: false, environment: null, clientId: null, certificateUntil: null, setAt: null }), ...extra });
 
 describe('the bank fetch key page', () => {
   it('is linked from the settings only with bank_fetch_key:read', async () => {
@@ -99,5 +99,46 @@ describe('the bank fetch key page', () => {
     await screen.findByTestId('bank-key-id');
     expect(screen.queryByTestId('bank-key-replace')).not.toBeInTheDocument();
     expect(screen.queryByTestId('bank-key-remove')).not.toBeInTheDocument();
+  });
+
+  const ARCHIVE = { name: 'yaxi-20261227T202212Z-org-t.txt', keptAt: '2026-12-27T20:22:12.000Z', sizeBytes: 2048 };
+  const archives = (list: unknown[], available = true): Record<string, Handler> => ({ 'GET /api/bank-fetch/yaxi-archives': () => ok({ available, archives: list }) });
+
+  it('offers the diagnostic archives for download and says who gets them', async () => {
+    mockApi(routes(SET, archives([ARCHIVE])));
+    renderApp('/settings/bank-fetch');
+    const card = await screen.findByTestId('yaxi-archives');
+    const link = within(card).getByRole('link', { name: /^Herunterladen: Archiv vom 27\.12\.2026/u });
+    expect(link).toHaveAttribute('href', `/api/bank-fetch/yaxi-archives/${ARCHIVE.name}`);
+    expect(link).toHaveAttribute('download', ARCHIVE.name);
+    expect(card).toHaveTextContent('2 KB');
+    expect(card).toHaveTextContent('support@yaxi.tech');
+    expect(card).toHaveTextContent('verschickt es deshalb nicht selbst');
+  });
+
+  it('says that there are none with a key, and shows no card without key and archive or where the server keeps none', async () => {
+    mockApi(routes(SET, archives([])));
+    const first = renderApp('/settings/bank-fetch');
+    expect(await screen.findByTestId('yaxi-archives-none')).toBeInTheDocument();
+    first.unmount();
+    for (const [state, answer] of [[NONE, archives([])], [SET, archives([], false)]] as const) {
+      const api = mockApi(routes(state, answer));
+      const { unmount } = renderApp('/settings/bank-fetch');
+      await screen.findByTestId('bank-key-card');
+      await waitFor(() => expect(api.callsTo('GET /api/bank-fetch/yaxi-archives')).toHaveLength(1));
+      expect(screen.queryByTestId('yaxi-archives')).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('keeps the archives in reach after the key was removed, and asks for none without the right to write', async () => {
+    mockApi(routes(NONE, archives([ARCHIVE])));
+    const { unmount } = renderApp('/settings/bank-fetch');
+    expect(await screen.findByTestId('yaxi-archive')).toBeInTheDocument();
+    unmount();
+    const api = mockApi(routes(SET, archives([ARCHIVE]), ['bank_fetch_key:read']));
+    renderApp('/settings/bank-fetch');
+    await screen.findByTestId('bank-key-id');
+    expect(api.callsTo('GET /api/bank-fetch/yaxi-archives')).toHaveLength(0);
   });
 });

@@ -94,6 +94,8 @@ export interface BankFetchSetup {
   readonly environment: 'production' | 'integration';
   /** Erste Connect (ADR-0077): the check and the factory of the adapter (the environment comes with the credentials). Absent: the provider is off. */
   readonly ersteConnect?: Pick<ErsteConnectOptions, 'check' | 'connectionFor'>;
+  /** The diagnostic archives of failed YAXI calls, for the download on the settings page. Absent: this server keeps none. */
+  readonly yaxiArchives?: YaxiArchives;
 }
 
 /** Writes one line; tests pass their own. */
@@ -114,7 +116,7 @@ const failureLogger = (log: BankFetchLog | undefined, key: BankFetchKey, archive
     : {
         onFailure: (failure, archive) => {
           log(yaxiFailureLine(failure, key.organizationId));
-          if (archive !== null) void archives?.keep(failure.ticketId, archive);
+          if (archive !== null) void archives?.keep(failure.ticketId, key.organizationId, archive);
         },
       };
 
@@ -197,7 +199,7 @@ export interface BankFetchStart {
 export function startBankFetch(setting: BankFetchSetting, log: BankFetchLog = (line) => console.warn(line), archives?: YaxiArchives): BankFetchStart {
   if (setting.state === 'invalid') return { setup: undefined, line: `Bank fetch: off. ${setting.reason}`, warning: true, ignoredVariables: setting.ignoredVariables };
   return {
-    setup: { connectionFor: yaxiConnectionFactory(setting.environment, createYaxiConnection, log, archives), checkConnectionFor: yaxiCheckFactory(setting.environment, createYaxiConnection, log, archives), environment: setting.environment, ersteConnect: { check: createErsteChecker(), connectionFor: ersteConnectionFactory() } },
+    setup: { connectionFor: yaxiConnectionFactory(setting.environment, createYaxiConnection, log, archives), checkConnectionFor: yaxiCheckFactory(setting.environment, createYaxiConnection, log, archives), environment: setting.environment, ersteConnect: { check: createErsteChecker(), connectionFor: ersteConnectionFactory() }, ...(archives !== undefined && { yaxiArchives: archives }) },
     line: `Bank fetch: YAXI key or Erste Connect credentials per organization (settings); YAXI environment ${setting.environment}`,
     warning: false,
     ignoredVariables: setting.ignoredVariables,

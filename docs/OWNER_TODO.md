@@ -18,7 +18,7 @@ only what it needs beyond it:
 - YAXI connection (2026-12-27): After the next update press "Verbindung erneuern" on "Bank" (not "Verbindung beenden") and confirm all accounts at the
   bank. If it fails again, the line `[bank-yaxi]` in `deploy/marie logs marie` names the kind of the error. The renewal of 2026-12-27 failed with a
   technical error that YAXI reports for the bank's side (`ProviderErrorException`). From the update with the diagnostic archives on (built 2026-12-29) a
-  further failure leaves a file: `deploy/marie yaxi-archives <dir>` on the server copies it out; send it to support@yaxi.tech.
+  further failure leaves an archive under "Einstellungen, Bankabruf": download it and send it to support@yaxi.tech.
 
 - Money that comes back (2026-12-26): Take a credit that pays back an expense and book it on "Bank" with "Ohne Beleg buchen", "Eine Ausgabe
   kommt zurück", same category and tax code as the expense, or let the agent do it. Say whether the

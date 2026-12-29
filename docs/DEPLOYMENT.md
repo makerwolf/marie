@@ -514,8 +514,8 @@ The only setting of the fetch (`.env.example`; `deploy/compose.yaml` passes it t
 | `MARIE_YAXI_ENVIRONMENT` | `production` (default). `integration` is for development with demo banks and a key of YAXI's integration environment |
 
 **When connecting fails.** A line `[bank-yaxi]` in `deploy/marie logs marie` names the step and the kind of the error. MARIE also fetches YAXI's
-diagnostic archive of that call and keeps it in the volume `diagnostics` (`MARIE_DIAGNOSTICS_DIR`), for 30 days and at most 20 of them, outside the
-backups. `deploy/marie yaxi-archives <dir>` copies them to the host. Only YAXI can decrypt an archive and it may hold personal data; MARIE sends it to
+diagnostic archive of that call and keeps it in the volume `diagnostics` (`MARIE_DIAGNOSTICS_DIR`), for 30 days and at most 20 for each organization, outside the
+backups. The owner downloads them in the web app (settings, bank fetch); `deploy/marie yaxi-archives <dir>` copies all of them to the host. Only YAXI can decrypt an archive and it may hold personal data; MARIE sends it to
 nobody. To get help, send the file unchanged to YAXI's support (support@yaxi.tech or the chat of its portal), with the consent of the person whose
 account it is about. The fetch of transactions leaves no archive.
 

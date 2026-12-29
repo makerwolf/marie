@@ -5,7 +5,10 @@
  * Its own server and database.
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import type { WebServerOptions } from '@marie/server';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { YaxiArchives, type WebServerOptions } from '@marie/server';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { expect, expectAccessible, expectNoForeignRequests, openApp, saveScreenshot, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
@@ -23,6 +26,8 @@ let searches = 0;
 let continues = 0;
 let fetches = 0;
 let bankAsksForPerson = false;
+let archiveDirectory = '';
+let yaxiArchives: YaxiArchives;
 
 /** Days by the server's clock (UTC): the browser's local day can already be the next one, and the fetch asks no later day than the server's today. */
 const daysAgo = (count: number): string => new Date(Date.now() - count * 86_400_000).toISOString().slice(0, 10);
@@ -69,7 +74,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     check: async () => ({ kind: 'ok' as const, wallet: { walletId: 'e2e-wallet', walletSecret: 'e2e-wallet-secret' }, certificateUntil: daysAgo(-20) }),
     connectionFor: () => fakeBank,
   };
-  harness = await startHarness({ bankFetch: { connectionFor: () => fakeBank, environment: 'integration', ersteConnect } });
+  archiveDirectory = await mkdtemp(join(tmpdir(), 'marie-e2e-archives-'));
+  yaxiArchives = new YaxiArchives({ directory: archiveDirectory, log: () => undefined });
+  harness = await startHarness({ bankFetch: { connectionFor: () => fakeBank, environment: 'integration', ersteConnect, yaxiArchives } });
   owner = await bootstrapOwner(harness);
   ({ context, page, requests } = await openApp(browser, harness));
   await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
@@ -118,6 +125,7 @@ test.afterAll(async () => {
   expectNoForeignRequests(requests, harness.origin);
   await context.close();
   await harness.stop();
+  await rm(archiveDirectory, { recursive: true, force: true });
 });
 
 test('connect: search, choose a bank, the bank sends the person back, the connection is active', async () => {
@@ -213,6 +221,28 @@ test('renew: the bank asks for the person again, "Verbindung erneuern" goes to t
   await expect(page.getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible();
   await expect(page.getByTestId('connection-last-fetch')).toContainText('Verbindung erneuert');
   await expect(page.getByTestId('connection-facts')).toContainText('Muster Bank');
+});
+
+test('diagnostic archives: the page offers one for download, on the desktop and on a phone', async () => {
+  await page.goto('/settings/bank-fetch');
+  await expect(page.getByTestId('yaxi-archives-none')).toBeVisible();
+  const organizationId = (await (await page.request.get('/api/auth/session')).json()).organization.id as string;
+  await yaxiArchives.keep('ticket-1', organizationId, async () => 'sealed-for-yaxi');
+  await page.reload();
+  const card = page.getByTestId('yaxi-archives');
+  await expect(card.getByTestId('yaxi-archive')).toHaveCount(1);
+  await expectAccessible(page, 'bank fetch page with a diagnostic archive');
+  await card.scrollIntoViewIfNeeded();
+  await saveScreenshot(page, 'de-AT-light', 'bank-fetch-archives');
+  const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('link', { name: /^Herunterladen/u }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^yaxi-\d{8}T\d{6}Z-.*ticket-1\.txt$/u);
+  expect(await readFile(await download.path(), 'utf8')).toBe('Trace for ticket ticket-1:\nsealed-for-yaxi\n');
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectAccessible(page, 'bank fetch page with a diagnostic archive on a phone');
+  await card.scrollIntoViewIfNeeded();
+  await saveScreenshot(page, 'de-AT-light', 'bank-fetch-archives-phone');
+  if (size !== null) await page.setViewportSize(size);
 });
 
 test('remove the key: the connection stays, its fetch is paused with a link; entering the key again resumes it', async () => {
