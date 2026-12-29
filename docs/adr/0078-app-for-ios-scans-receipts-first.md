@@ -1,7 +1,7 @@
 # ADR-0078: An app for iPhone and iPad: it scans receipts itself, shows the rest as the web app, and takes native areas one by one
 
-- Status: accepted (2026-12-29), slice 1 built ("As built (slice 1, 2026-12-29)"). The scanner itself was never used with a
-  camera yet: the simulator has none.
+- Status: accepted (2026-12-29), slice 1 built ("As built (slice 1, 2026-12-29)"). The owner scanned with it on an
+  iPhone on the same day.
 - Decided by: the owner chose the points under "Decided by the owner". Everything else is a proposal.
 - Changes: ADR-0004 (point 3: this is the native app for iOS, but its aim is wider than a capture companion);
   ARCHITECTURE.md 6.6 (native apps in Swift instead of React Native)
@@ -90,10 +90,11 @@ which data the model may see at which host, how good it is on test projects, wha
 - Checked in the simulator (iOS 27.3) against a throwaway server: connect, two photos as one receipt, the end of the
   app before saving, saving while signed out, sign-in, the receipt goes out by itself, opening it, still signed in after a restart.
   The tests also run on iOS 18.
+- Scanning on an iPhone worked (the owner, 2026-12-29, iOS 27.3).
 
 ### Limits
 
-- Scanning with a real camera, a server with a certificate of its own, Tailscale and the way of other password managers to the code are not tried.
+- A server with a certificate of its own, Tailscale and the way of other password managers to the code are not tried.
 - iOS does not offer the one-time code above the keyboard (the owner with 1Password on 2026-12-29; shown in the simulator, iOS 27.3,
   with Apple's Passwords app: the same page with the same entry gets the offer in Safari and not in the app, whatever the markup of
   the field). E-mail address and password are offered. The code can be filled by hand through the field's menu ("Automatisch

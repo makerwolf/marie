@@ -114,8 +114,8 @@ Built in December 2026, beside the areas below:
 - An app for iPhone and iPad: scans receipts page by page, sends them to the
   inbox also after a time without a connection, and shows the rest of MARIE
   as the web app ([ios/README.md](../ios/README.md),
-  [ADR-0078](adr/0078-app-for-ios-scans-receipts-first.md), slice 1). Tried in
-  the simulator only, never with a camera
+  [ADR-0078](adr/0078-app-for-ios-scans-receipts-first.md), slice 1). Used by
+  the owner for scanning on an iPhone (2026-12-29)
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),

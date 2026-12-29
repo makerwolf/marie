@@ -4,7 +4,7 @@ Mit der App "MARIE" scannen Sie Papierbelege dort, wo Sie sie bekommen, und schi
 Alles andere, von der Rechnung bis zur Bank, zeigt die App so wie der Browser. **MARIE selbst läuft weiter auf Ihrem
 Server**; die App führt keine Bücher. Sie läuft auch auf dem iPad.
 
-> Die App ist neu und wurde noch nicht mit der Kamera eines echten iPhones erprobt. Heben Sie das Papier auf, bis Sie
+> Die App ist neu und erst wenig erprobt. Heben Sie das Papier auf, bis Sie
 > den Beleg in MARIE gesehen haben.
 
 Geplant sind eigene Seiten für Angebote und Rechnungen und ein Kalkulator, dem Sie ein Projekt ansagen; heute gibt es
