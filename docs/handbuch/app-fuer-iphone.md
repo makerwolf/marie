@@ -28,6 +28,18 @@ selbst, auf einem Mac mit Xcode, dem Entwicklerprogramm von Apple; die Schritte 
 
 Ohne `https://` geht es nur in privaten Netzen. Überall sonst wäre Ihr Passwort unterwegs lesbar.
 
+### Der Code aus dem Passwortmanager
+
+E-Mail-Adresse und Passwort schlägt das iPhone über der Tastatur vor, **den Code auf der zweiten Seite nicht**. In Safari
+tut es das; in einer App, die eine Webseite zeigt, bietet iOS ihn nicht an. So kommt er trotzdem ins Feld:
+
+1. Halten Sie den Finger auf dem leeren Codefeld, bis das Menü erscheint.
+2. Wählen Sie **Automatisch ausfüllen**, dann **Passwörter**.
+3. Öffnen Sie Ihren Eintrag für MARIE und tippen Sie auf den **Code**.
+
+Mit der App "Passwörter" von Apple geht das. Mit anderen Passwortmanagern ist es nicht erprobt; kopieren Sie den Code dort
+sonst und wählen Sie im selben Menü **Einsetzen**. Mit **Angemeldet bleiben** brauchen Sie ihn selten.
+
 ## Einen Beleg scannen
 
 1. Tippen Sie auf **Beleg scannen**. Beim ersten Mal fragt das iPhone nach der Kamera.
