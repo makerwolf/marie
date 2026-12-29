@@ -223,13 +223,14 @@ Eingabe noch einmal, bei einem abgelehnten auch **Ihre Begründung**.
 
 ## Verbundene Agenten
 
-Die Seite **Verbundene Agenten** hat eine Karte je Zugang: Name des Programms, Zustand (**Aktiv**, **Beendet**,
-**Abgelaufen**), "Verbunden am", "Verbunden von", **Zuletzt benutzt** (oder "Noch nie benutzt"), Ablauf und "Was
-dieser Agent darf" in den Worten der Zustimmungsseite, mit **Befehle anzeigen (n)**.
+Die Seite **Verbundene Agenten** hat eine Zeile je Zugang: Name des Programms, **Zuletzt benutzt** (oder "Noch nie
+benutzt") und Zustand (**Aktiv**, **Beendet**, **Abgelaufen**). Ein Klick auf die Zeile (mit der Tastatur `Enter`)
+klappt den Rest auf und wieder zu: "Verbunden am", Ablauf, "Verbunden von", die Schaltflächen **Aktivität anzeigen**
+und **Zugriff beenden** und "Was dieser Agent darf" in den Worten der Zustimmungsseite, mit **Befehle anzeigen (n)**.
 
 Den Namen nennt das Programm selbst, sobald es das erste Mal mit MARIE spricht ("Claude Code", "OpenCode"). Bis dahin,
 und auf der Zustimmungsseite, steht "Local agent": Alle lokalen Programme melden sich mit derselben Client-ID an.
-Ein Programm mit eigener Registrierung behält den Namen von der Zustimmung. Stehen in einer Karte mehrere Namen, benutzen
+Ein Programm mit eigener Registrierung behält den Namen von der Zustimmung. Stehen in einer Zeile mehrere Namen, benutzen
 diese Programme denselben Zugang; das geschieht, wenn Sie sie kurz nacheinander im selben Browser verbinden. **Zugriff
 beenden** gilt dann für alle.
 

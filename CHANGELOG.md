@@ -8,6 +8,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 - Connected agents carry the name of their program ("Claude Code",
   "OpenCode") instead of "Local agent", from their next request on.
+- "Agenten" shows one line per connected agent; its permissions, activity and
+  "Zugriff beenden" fold out.
 - "Freigaben" shows which language model an agent runs on, if the agent names
   it. MARIE does not check it; older requests say "nicht genannt".
 - When connecting a bank through YAXI fails, the server keeps YAXI's encrypted

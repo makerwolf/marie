@@ -161,49 +161,64 @@ function ActivityList({ grant }: { grant: Grant }) {
   );
 }
 
+/** One line per agent; everything about it folds out below, so that the list stays readable with several agents. */
 function GrantCard({ grant, onRevoke }: { grant: Grant; onRevoke: (grant: Grant) => void }) {
   const { t, date, dateTime } = useI18n();
+  const [open, setOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const state = grantState(grant, new Date());
   const headingId = useId();
+  const detailsId = useId();
   const activityId = useId();
   return (
     <li className={styles['card']} data-grant-id={grant.id} aria-labelledby={headingId}>
       <header className={styles['head']}>
         <h2 id={headingId} className={styles['name']}>
-          {grant.clientName}
+          <button type="button" className={styles['toggle']} aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen((now) => !now)}>
+            <Icon name={open ? 'chevronDown' : 'chevronRight'} />
+            <span>{grant.clientName}</span>
+          </button>
         </h2>
+        <span className={styles['lastUsed']} data-testid="last-used">
+          {grant.lastUsedAt === null ? t('agents.grant.neverUsed') : t('agents.grant.lastUsed', { time: dateTime(grant.lastUsedAt) })}
+        </span>
         <span className={`status ${state === 'active' ? 'status-posted' : 'status-r-rejected'}`}>{t(`agents.state.${state}`)}</span>
       </header>
-      <ul className={styles['factList']} aria-label={t('agents.grant.facts', { name: grant.clientName })}>
-        <li>{t('agents.grant.created', { date: date(grant.createdAt.slice(0, 10)) })}</li>
-        <li data-testid="last-used">{grant.lastUsedAt === null ? t('agents.grant.neverUsed') : t('agents.grant.lastUsed', { time: dateTime(grant.lastUsedAt) })}</li>
-        <li>
-          {grant.revokedAt !== null
-            ? t('agents.grant.revokedAt', { date: date(grant.revokedAt.slice(0, 10)) })
-            : grant.expiresAt === null
-              ? t('agents.grant.noExpiry')
-              : t('agents.grant.expires', { date: date(grant.expiresAt.slice(0, 10)) })}
-        </li>
-        {grant.grantedByName !== null && <li>{t('agents.grant.by', { name: grant.grantedByName })}</li>}
-      </ul>
-      <section aria-label={t('agents.scopes')} className="stack-sm">
-        <h3 className={styles['subhead']}>{t('agents.scopes')}</h3>
-        <ScopeList scopes={grant.scopes} />
-        {grant.autoApprove.length > 0 && <p>{t('agents.grant.autoApprove', { commands: grant.autoApprove.join(', ') })}</p>}
-      </section>
-      <div className={styles['actions']}>
-        <button type="button" className="btn btn-sm" aria-expanded={activityOpen} aria-controls={activityId} onClick={() => setActivityOpen((open) => !open)}>
-          {activityOpen ? t('agents.activity.hide') : t('agents.activity.show')}
-        </button>
-        {state === 'active' && (
-          <button type="button" className="btn btn-sm btn-danger" aria-label={t('agents.revoke.label', { name: grant.clientName })} onClick={() => onRevoke(grant)}>
-            <span aria-hidden="true">{t('agents.revoke')}</span>
-          </button>
+      <div id={detailsId} hidden={!open}>
+        {open && (
+          <div className={styles['details']}>
+            <ul className={styles['factList']} aria-label={t('agents.grant.facts', { name: grant.clientName })}>
+              <li>{t('agents.grant.created', { date: date(grant.createdAt.slice(0, 10)) })}</li>
+              <li>
+                {grant.revokedAt !== null
+                  ? t('agents.grant.revokedAt', { date: date(grant.revokedAt.slice(0, 10)) })
+                  : grant.expiresAt === null
+                    ? t('agents.grant.noExpiry')
+                    : t('agents.grant.expires', { date: date(grant.expiresAt.slice(0, 10)) })}
+              </li>
+              {grant.grantedByName !== null && <li>{t('agents.grant.by', { name: grant.grantedByName })}</li>}
+            </ul>
+            {/* Above the permissions: ending an access must not need a scroll past all of them. */}
+            <div className={styles['actions']}>
+              <button type="button" className="btn btn-sm" aria-expanded={activityOpen} aria-controls={activityId} onClick={() => setActivityOpen((now) => !now)}>
+                {activityOpen ? t('agents.activity.hide') : t('agents.activity.show')}
+              </button>
+              {state === 'active' && (
+                <button type="button" className="btn btn-sm btn-danger" aria-label={t('agents.revoke.label', { name: grant.clientName })} onClick={() => onRevoke(grant)}>
+                  <span aria-hidden="true">{t('agents.revoke')}</span>
+                </button>
+              )}
+            </div>
+            <div id={activityId} hidden={!activityOpen}>
+              {activityOpen && <ActivityList grant={grant} />}
+            </div>
+            <section aria-label={t('agents.scopes')} className="stack-sm">
+              <h3 className={styles['subhead']}>{t('agents.scopes')}</h3>
+              {grant.autoApprove.length > 0 && <p>{t('agents.grant.autoApprove', { commands: grant.autoApprove.join(', ') })}</p>}
+              <ScopeList scopes={grant.scopes} />
+            </section>
+          </div>
         )}
-      </div>
-      <div id={activityId} hidden={!activityOpen}>
-        {activityOpen && <ActivityList grant={grant} />}
       </div>
     </li>
   );
