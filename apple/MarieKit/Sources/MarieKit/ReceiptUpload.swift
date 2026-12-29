@@ -67,33 +67,26 @@ public struct UploadRefusalError: Error, Equatable {
     init(_ refusal: UploadRefusal) { self.refusal = refusal }
 }
 
-/// `POST /api/files/receipts` with the session of the person: what the web app sends when a file is dropped on "Belege".
-public enum ReceiptUpload {
+/// A request to a MARIE server in the name of the person: with the session their web view signed in to, taken from its
+/// cookie store, and the headers the server asks of a browser (`packages/server/src/web/security.ts`).
+public enum SessionRequest {
     static let sessionCookies = ["__Host-marie_session", "marie_session"]
 
-    /// Nil without a session: nothing is sent then.
-    public static func request(name: String, to origin: Origin, cookies: [HTTPCookie], now: Date = Date()) -> URLRequest? {
-        guard let url = URL(string: origin.description + "/api/files/receipts") else { return nil }
+    /// Nil without a session: nothing is sent then. `path` starts with "/api/".
+    public static func make(
+        _ method: String, _ path: String, to origin: Origin, cookies: [HTTPCookie], now: Date = Date()
+    ) -> URLRequest? {
+        guard let url = URL(string: origin.description + path) else { return nil }
         let own = cookies.filter { matches($0, origin: origin, path: url.path(), now: now) }
         guard own.contains(where: { sessionCookies.contains($0.name) && !$0.value.isEmpty }) else { return nil }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 60)
-        request.httpMethod = "POST"
+        request.httpMethod = method
         request.httpShouldHandleCookies = false
         for (field, value) in HTTPCookie.requestHeaderFields(with: own) { request.setValue(value, forHTTPHeaderField: field) }
         request.setValue(origin.description, forHTTPHeaderField: "Origin")
         request.setValue("1", forHTTPHeaderField: "X-Marie-Request")
-        request.setValue(encoded(name), forHTTPHeaderField: "X-Marie-File-Name")
-        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
-    }
-
-    /// Like `encodeURIComponent`: everything but letters, digits and "-_.~" as UTF-8 in percent signs.
-    static func encoded(_ name: String) -> String {
-        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
-        // The file system may give letters and their accents apart.
-        let whole = String(name.precomposedStringWithCanonicalMapping.prefix(500))
-        return whole.addingPercentEncoding(withAllowedCharacters: plain) ?? "upload"
     }
 
     static func matches(_ cookie: HTTPCookie, origin: Origin, path: String, now: Date) -> Bool {
@@ -103,6 +96,47 @@ public enum ReceiptUpload {
         let base = cookie.path.hasSuffix("/") ? cookie.path : cookie.path + "/"
         guard path == cookie.path || path.hasPrefix(base) else { return false }
         return (!cookie.isSecure || origin.scheme == "https") && (cookie.expiresDate.map { $0 > now } ?? true)
+    }
+
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest
+        ) async -> URLRequest? { nil }
+    }
+
+    /// Keeps no cookies and no answers, and follows no redirect.
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForResource = 600
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
+
+    public static func send(_ request: URLRequest, body: Data? = nil) async throws -> (status: Int, body: Data) {
+        let (data, response) = if let body { try await session.upload(for: request, from: body) } else { try await session.data(for: request) }
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+    }
+}
+
+/// `POST /api/files/receipts` with the session of the person: what the web app sends when a file is dropped on "Belege".
+public enum ReceiptUpload {
+    /// Nil without a session: nothing is sent then.
+    public static func request(name: String, to origin: Origin, cookies: [HTTPCookie], now: Date = Date()) -> URLRequest? {
+        guard var request = SessionRequest.make("POST", "/api/files/receipts", to: origin, cookies: cookies, now: now) else { return nil }
+        request.setValue(encoded(name), forHTTPHeaderField: "X-Marie-File-Name")
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        return request
+    }
+
+    /// Like `encodeURIComponent`: everything but letters, digits and "-_.~" as UTF-8 in percent signs.
+    static func encoded(_ name: String) -> String {
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
+        // The file system may give letters and their accents apart.
+        let whole = String(name.precomposedStringWithCanonicalMapping.prefix(500))
+        return whole.addingPercentEncoding(withAllowedCharacters: plain) ?? "upload"
     }
 
     public static func judge(status: Int, body: Data) -> UploadOutcome {
@@ -135,29 +169,27 @@ public enum ReceiptUpload {
         return .waits(.unreachable)
     }
 
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(
-            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest
-        ) async -> URLRequest? { nil }
-    }
-
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.urlCache = nil
-        configuration.timeoutIntervalForResource = 600
-        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
-    }()
-
     public static func send(_ file: UploadFile, to origin: Origin, cookies: [HTTPCookie]) async -> UploadOutcome {
         guard let request = request(name: file.name, to: origin, cookies: cookies) else { return .waits(.signedOut) }
         do {
-            let (body, response) = try await session.upload(for: request, from: file.data)
-            return judge(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: body)
+            let answer = try await SessionRequest.send(request, body: file.data)
+            return judge(status: answer.status, body: answer.body)
         } catch {
             return judge(error, size: file.data.count)
+        }
+    }
+
+    /// Reads and sends one file of the outbox. It stays there: only the caller removes it, once the server has it.
+    public static func deliver(_ item: Outbox.Item, to origin: Origin, cookies: [HTTPCookie]) async -> UploadOutcome {
+        guard let file = item.file else { return .refused(.unreadable) }
+        // Without a session the file need not be read again and again.
+        guard request(name: item.name, to: origin, cookies: cookies) != nil else { return .waits(.signedOut) }
+        let read = await Task.detached { () -> Result<UploadFile, UploadRefusalError> in
+            do throws(UploadRefusalError) { return .success(try UploadFile.read(file)) } catch { return .failure(error) }
+        }.value
+        switch read {
+        case .success(let ready): return await send(ready, to: origin, cookies: cookies)
+        case .failure(let error): return .refused(error.refusal)
         }
     }
 }

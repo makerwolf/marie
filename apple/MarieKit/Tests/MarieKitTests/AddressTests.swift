@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import MarieCore
+@testable import MarieKit
 
 private func url(_ string: String) -> URL { URL(string: string)! }
 private let home = Origin(url("https://marie.example"))!

@@ -7,7 +7,7 @@ private let log = Logger(subsystem: "io.github.makerwolf.marie.share", category:
 
 /// "MARIE" in the share menu: copies each file into the outbox it has in common with the app, and starts the app if it does
 /// not run. It shows nothing and asks nothing; what becomes of a file, the app says. Built by build-app.sh, not by SwiftPM,
-/// together with the files of Sources/MarieCore named there.
+/// together with the files of apple/MarieKit named there.
 @objc(ShareViewController)
 final class ShareViewController: NSViewController {
     override func loadView() {

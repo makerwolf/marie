@@ -4,7 +4,7 @@ import ImageIO
 import Testing
 import UniformTypeIdentifiers
 
-@testable import MarieCore
+@testable import MarieKit
 
 private func scratch() throws -> URL {
     let url = FileManager.default.temporaryDirectory.appending(path: "marie-outbox-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -64,7 +64,11 @@ private func picture(_ type: UTType, pages: Int = 1) -> Data {
     let items = outbox.items()
     #expect(items.map(\.name) == ["Scan.pdf", "Foto.jpg"])
     #expect(items.map(\.target) == [office, nil])
-    outbox.remove(items[0].id)
+    let home = UUID()
+    outbox.retarget(items[0].id, to: home)
+    outbox.retarget("..", to: home)
+    #expect(outbox.items().map(\.target) == [home, nil])
+    outbox.remove(outbox.items()[0].id)
     outbox.remove("\(items[1].id)_")
     #expect(outbox.items().map(\.name) == ["Foto.jpg"])
 }
