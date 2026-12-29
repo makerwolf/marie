@@ -1,0 +1,7 @@
+// The version of the app; the build number must grow with every upload to Apple.
+MARKETING_VERSION = 2026.12.0
+CURRENT_PROJECT_VERSION = 1
+PRODUCT_BUNDLE_IDENTIFIER = io.github.makerwolf.marie.ios
+
+// Who signs is not written down here. For a build on a device: Local.xcconfig with DEVELOPMENT_TEAM = <team>.
+#include? "Local.xcconfig"
