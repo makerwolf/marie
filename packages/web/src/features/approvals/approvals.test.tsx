@@ -487,6 +487,58 @@ describe('the approvals screen', () => {
     expect(api.callsTo('GET /api/pending-actions').some((call) => call.query.get('before') === '2026-11-25T09:00:00.000Z|h-2')).toBe(true);
   });
 
+  it('searches the open approvals on the server, keeps the text in the address and on the other tab, and says when nothing fits', async () => {
+    const other = pending('p-2', 'tax_profile.set', { vatScheme: 'AT:small_business' }, null);
+    const api = mockApi(
+      routes(() => [POST_ACTION, other], {
+        'POST /api/pending-actions/search': (call) => ok({ pendingActions: call.body.status === 'pending' && call.body.text === 'büro' ? [POST_ACTION] : [], nextBefore: null }),
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/approvals');
+    await screen.findByRole('heading', { level: 2, name: 'Steuereinstellungen ändern' });
+    const field = screen.getByRole('searchbox', { name: 'Freigaben suchen' });
+    // Letters typed there decide nothing.
+    await user.type(field, 'büro');
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Steuereinstellungen ändern' })).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { level: 2, name: 'Buchung festschreiben' })).toBeInTheDocument();
+    expect(decodeURIComponent(history.location.search)).toBe('?q=büro');
+    const [call] = api.callsTo('POST /api/pending-actions/search');
+    expect(call?.body).toMatchObject({ status: 'pending', text: 'büro', titles: { draft: 'Vorbereitete Buchung festschreiben', 'journal.post': 'Buchung festschreiben' } });
+    expect(call?.body.titles).not.toHaveProperty('unknown');
+    // The number on the tab stays that of all open ones.
+    expect(screen.getByRole('tab', { name: 'Offen (2)' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Entschieden' }));
+    expect(await screen.findByText('Keine entschiedene Freigabe passt zur Suche.')).toBeInTheDocument();
+    expect(decodeURIComponent(history.location.search)).toBe('?tab=history&q=büro');
+    expect(api.callsTo('POST /api/pending-actions/search').at(-1)?.body).toMatchObject({ status: 'decided', text: 'büro', limit: 25 });
+
+    await user.click(within(screen.getByTestId('filtered-empty')).getByRole('button', { name: 'Suche löschen' }));
+    expect(await screen.findByText('Noch nichts entschieden.')).toBeInTheDocument();
+    expect(history.location.search).toBe('?tab=history');
+    expect(screen.getByRole('searchbox', { name: 'Freigaben suchen' })).toHaveFocus();
+  });
+
+  it('decides a found approval and reads the search again', async () => {
+    let open = [POST_ACTION];
+    mockApi(
+      routes(() => open, {
+        'POST /api/pending-actions/search': () => ok({ pendingActions: open, nextBefore: null }),
+        'POST /api/pending-actions/p-1/approve': () => {
+          open = [];
+          return ok({ id: 'e-9' });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/approvals?q=dezember');
+    expect(await screen.findByRole('searchbox', { name: 'Freigaben suchen' })).toHaveValue('dezember');
+    await user.click(await screen.findByRole('button', { name: 'Freigeben: Buchung festschreiben' }));
+    expect(await screen.findByText('Freigegeben und ausgeführt: Buchung festschreiben.')).toBeInTheDocument();
+    expect(await screen.findByText('Keine offene Freigabe passt zur Suche.')).toBeInTheDocument();
+  });
+
   it('shows a change of the company data as field, old and new value, and private IBANs only as a count', async () => {
     const would = {
       first: false,

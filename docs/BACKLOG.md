@@ -1183,3 +1183,6 @@ project is written down".
 - Money that comes back (built 2026-12-26, migration 0126, limits in ADR-0020 and ADR-0028, "As built (2026-12-26)"): no link between a refund and
   its payment, no proposal that a credit is a refund; a price reduction for an asset that is kept is not built (cost and plan would change);
   consequences of a return for the investment allowance and the profit allowance were not read (Q-85 d).
+
+- Search over "Freigaben" (built 2026-12-29, no migration, ADR-0055 "As built (2026-12-29)", limits there): the sentences were not read by the
+  owner; the bar was looked at in the test captures only, never with a real agent's requests.

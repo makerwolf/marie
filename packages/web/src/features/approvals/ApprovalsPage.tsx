@@ -1,17 +1,19 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ApiError } from '../../api/errors';
 import { commandQuery, useSession } from '../../api/hooks';
-import { pendingApi, pendingListQuery, type PendingActionView } from '../../api/pending';
+import { pendingApi, pendingListQuery, pendingSearchQuery, type PendingActionView, type PendingSearch } from '../../api/pending';
 import { useI18n } from '../../i18n';
 import { useFocusAfterRender } from '../../lib/useFocusAfterRender';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { FilteredEmpty, ListToolbar } from '../filters';
+import { SEARCH_MAX } from '../receipts/receiptModel';
 import styles from './Approvals.module.css';
 import { DeclineForm } from './DeclineForm';
-import { agentReason, commandTitle, resultLink } from './model';
+import { agentReason, commandTitle, resultLink, searchTitles } from './model';
 import { PreviewView } from './PreviewView';
 
 export type ApprovalsTab = 'pending' | 'history';
@@ -177,11 +179,20 @@ function PendingCard({
   );
 }
 
-function PendingList() {
+/** The search of both tabs; undefined while nothing is searched. */
+interface SearchProps {
+  readonly search: PendingSearch | undefined;
+  readonly onClearSearch: () => void;
+}
+
+function PendingList({ search, onClearSearch }: SearchProps) {
   const { t } = useI18n();
   const session = useSession();
   const client = useQueryClient();
-  const query = useQuery(pendingListQuery);
+  const all = useQuery({ ...pendingListQuery, enabled: search === undefined });
+  // While a search is typed the cards stay until the next answer is there.
+  const hits = useQuery({ ...pendingSearchQuery(search ?? { text: '', titles: {} }), enabled: search !== undefined, placeholderData: (previous) => previous ?? all.data });
+  const query = search === undefined ? all : hits;
   const agentName = useAgentNames();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<ReadonlyMap<string, unknown>>(new Map());
@@ -312,7 +323,9 @@ function PendingList() {
     <div className="stack">
       {outcome !== undefined && <OutcomeNotice outcome={outcome} onDismiss={() => setOutcome(undefined)} />}
       {alreadyDecided && <Alert kind="info">{t('approvals.alreadyDecided')}</Alert>}
-      {items.length === 0 ? (
+      {items.length === 0 && search !== undefined ? (
+        <FilteredEmpty message={t('approvals.search.empty.pending')} clearLabel={t('filters.search.clear')} onClear={onClearSearch} />
+      ) : items.length === 0 ? (
         <section className="card stack" aria-labelledby="approvals-empty">
           <h2 id="approvals-empty" className="h3">
             {t('approvals.empty.title')}
@@ -350,14 +363,18 @@ function PendingList() {
   );
 }
 
-function History() {
+function History({ search, onClearSearch }: SearchProps) {
   const i18n = useI18n();
   const { t, dateTime } = i18n;
   const session = useSession();
   const agentName = useAgentNames();
   const query = useInfiniteQuery({
-    queryKey: ['pending-actions', 'history'] as const,
-    queryFn: ({ pageParam, signal }) => pendingApi.list('decided', { limit: HISTORY_PAGE, ...(pageParam !== undefined && { before: pageParam }), signal }),
+    queryKey: ['pending-actions', 'history', search ?? null] as const,
+    queryFn: ({ pageParam, signal }) => {
+      const options = { limit: HISTORY_PAGE, ...(pageParam !== undefined && { before: pageParam }), signal };
+      return search === undefined ? pendingApi.list('decided', options) : pendingApi.search('decided', search, options);
+    },
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextBefore ?? undefined,
     staleTime: 10_000,
@@ -374,7 +391,9 @@ function History() {
   return (
     <div className="stack">
       <p className="muted">{t('approvals.history.lead')}</p>
-      {rows.length === 0 ? (
+      {rows.length === 0 && search !== undefined ? (
+        <FilteredEmpty message={t('approvals.search.empty.history')} clearLabel={t('filters.search.clear')} onClear={onClearSearch} />
+      ) : rows.length === 0 ? (
         <p>{t('approvals.history.empty')}</p>
       ) : (
         <div className="table-wrap" role="region" tabIndex={0} aria-label={t('approvals.history.caption')}>
@@ -434,9 +453,37 @@ function History() {
   );
 }
 
-export function ApprovalsPage({ tab }: { tab: ApprovalsTab }) {
-  const { t } = useI18n();
+const SEARCH_ID = 'approvals-search';
+
+const addressOf = (tab: ApprovalsTab, typed: string): { tab?: 'history'; q?: string } => ({ ...(tab === 'history' && { tab }), ...(typed.trim() !== '' && { q: typed.trim() }) });
+
+export function ApprovalsPage({ tab, search }: { tab: ApprovalsTab; search: string }) {
+  const { t, locale } = useI18n();
   const navigate = useNavigate();
+  // The search text stands in the address (`q`), written a short pause after the typing; the lists search what the address holds.
+  const [typed, setTyped] = useState(search);
+  const written = useRef(search);
+  useEffect(() => {
+    // The address changed from outside (back, a link): the field follows.
+    if (search === written.current) return;
+    written.current = search;
+    setTyped(search);
+  }, [search]);
+  useEffect(() => {
+    const next = typed.trim();
+    if (next === written.current.trim()) return;
+    const timer = setTimeout(() => {
+      written.current = next;
+      void navigate({ to: '/approvals', search: addressOf(tab, next), replace: true, resetScroll: false });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [typed, tab, navigate]);
+  const text = search.trim();
+  const searched = useMemo<PendingSearch | undefined>(() => (text === '' ? undefined : { text, titles: searchTitles({ t, locale }) }), [text, t, locale]);
+  const clear = (): void => {
+    setTyped('');
+    document.getElementById(SEARCH_ID)?.focus();
+  };
   const pending = useQuery(pendingListQuery);
   const count = pending.data?.pendingActions.length;
 
@@ -447,7 +494,7 @@ export function ApprovalsPage({ tab }: { tab: ApprovalsTab }) {
     const index = APPROVALS_TABS.indexOf((event.target as HTMLElement).id.replace('approvals-tab-', '') as ApprovalsTab);
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? APPROVALS_TABS.length - 1 : (Math.max(index, 0) + delta + APPROVALS_TABS.length) % APPROVALS_TABS.length;
     const value = APPROVALS_TABS[next] as ApprovalsTab;
-    void navigate({ to: '/approvals', search: value === 'pending' ? {} : { tab: value } }).then(() => document.getElementById(`approvals-tab-${value}`)?.focus());
+    void navigate({ to: '/approvals', search: addressOf(value, typed) }).then(() => document.getElementById(`approvals-tab-${value}`)?.focus());
   };
 
   return (
@@ -464,7 +511,7 @@ export function ApprovalsPage({ tab }: { tab: ApprovalsTab }) {
               aria-controls="approvals-panel"
               tabIndex={value === tab ? 0 : -1}
               to="/approvals"
-              search={value === 'pending' ? {} : { tab: value }}
+              search={addressOf(value, typed)}
               className={styles['tab']}
               data-active={value === tab}
             >
@@ -472,8 +519,9 @@ export function ApprovalsPage({ tab }: { tab: ApprovalsTab }) {
             </Link>
           ))}
         </div>
+        <ListToolbar search={{ id: SEARCH_ID, label: t('approvals.search'), placeholder: t('approvals.search.placeholder'), value: typed, onChange: (next) => setTyped(next.slice(0, SEARCH_MAX)) }} />
         <div id="approvals-panel" role="tabpanel" aria-labelledby={`approvals-tab-${tab}`}>
-          {tab === 'pending' ? <PendingList /> : <History />}
+          {tab === 'pending' ? <PendingList search={searched} onClearSearch={clear} /> : <History search={searched} onClearSearch={clear} />}
         </div>
       </div>
     </>
