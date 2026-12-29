@@ -65,6 +65,9 @@ decided with the first editor.
 
 ### 6. The calculator (later)
 
+Planned in [ADR-0079](0079-calculator-from-a-told-project-to-an-estimate-draft.md) since 2026-12-29, which departs from point 3: no price comes
+from the model, marked or not.
+
 The calculation belongs on the server, not in the app:
 
 1. The app turns speech into text on the device. The person sees the text and corrects it.

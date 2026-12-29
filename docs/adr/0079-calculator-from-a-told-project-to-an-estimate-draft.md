@@ -1,0 +1,191 @@
+# ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
+
+- Status: Proposed (2026-12-29). Nothing is built, no model was asked.
+- Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
+  konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
+  below is a proposal; the points under "Open for the owner" are his.
+- Builds on: [ADR-0011](0011-one-command-layer-for-ui-and-mcp.md) (commands), [ADR-0036](0036-items-catalogue.md) (items),
+  [ADR-0056](0056-extraction-set-up-in-the-web-app.md) and [ADR-0063](0063-a-second-provider-for-reading-receipts.md) (which model,
+  where), [ADR-0078](0078-app-for-ios-scans-receipts-first.md) section 6 (the app)
+- Changes: ADR-0078 section 6, point 3: a model proposes no price at all, instead of one that is marked
+
+## Context
+
+Writing an estimate means turning "sechs Türen abschleifen und lackieren, zwei Tage, Material kaufe ich" into lines with
+quantities, units and prices. MARIE has the parts after that: items with prices, the estimate editor, tax and totals on the server.
+What is missing is the step from the words to the lines.
+
+What the code says today (read 2026-12-29):
+
+- `estimate.draft.create` takes lines with name, description, quantity, unit, unit price and `itemId`. It **needs a contact**; a
+  calculation is often made before there is one.
+- An item has a net selling price and **no purchase price**. A line has a selling price only.
+- The units are piece, hour, day, month, flat, km and set. **There is no square metre, metre, litre or kilogram**, so a painter or a
+  floor layer cannot calculate at all.
+- The model setting belongs to the reading of receipts: one provider, one model that reads images. The **consent** for a public
+  host says "Ich erlaube, dass MARIE die Belege meiner Firma an ihn sendet": it does not cover the text of a project.
+- One model call at a time per server; the queue is in memory.
+- A person who has connected an agent (Claude, say) can let it do this today with `item.list` and `estimate.draft.create`. The
+  calculator is for those who have a model in MARIE and no agent, and for the phone.
+
+## Decision proposed
+
+### 1. The model understands, MARIE calculates
+
+| Who | Does |
+|---|---|
+| Model | Splits the project into lines, picks an item for each, says how a quantity comes about, what it assumed and what it has to ask |
+| MARIE's code | Checks every one of these, takes prices from the items, multiplies, applies surcharges, adds up, finds the tax code |
+| Person | Corrects, answers, enters missing prices, makes the draft, issues it |
+
+A wrong price or sum in an estimate costs money, and a model is bad at both. So none of the two ever comes from it.
+
+### 2. A calculation is a thing of its own
+
+It is stored before there is an estimate: the text as told, the lines, assumptions, questions and answers, and how it was made
+(provider, host, model, version of prompt and schema, tokens). It is a working paper and no part of the books. It can be changed,
+calculated again and deleted, and it needs no contact. "Angebotsentwurf anlegen" makes an ordinary draft from it with
+`estimate.draft.create`; from there on everything is as today. The calculation keeps a link to its draft; it does not
+follow later changes of it, nor the draft those of the calculation.
+
+### 3. What a line holds
+
+- **Item:** the number of an entry in the list the model was given, or none. As with categories (ADR-0057) the model can only choose from
+  the list and cannot invent an item.
+- **Quantity as factors**, not as a result: "6 Türen × 1,5 h" arrives as 6 and 1.5 with a label each. The code multiplies.
+- **Where each factor comes from:** *told*, with the words of the text it stands in, or *assumed*, with a reason. The code
+  looks for these words in the text and for the number in them, as digits or as a word ("sechs"). What it does not find
+  becomes *assumed*, whatever the model said. The page marks every assumed number.
+- **Price:** from the item, else typed by the person, else **missing**. A missing price is an empty field and no draft can be made
+  while there is one. MARIE offers to keep the line as a new item, so the next project finds its price.
+- **Material that is bought:** the person may type the purchase price; the code adds the surcharge of section 4. Purchase price
+  and surcharge stay in the calculation and never reach the estimate.
+
+### 4. What a business sets once
+
+"Kalkulationsgrundlagen", all optional and empty at first: a surcharge on bought material in percent; a reserve on working time in
+percent; own rules in words ("Anfahrt ab 20 km verrechnen", "Kleinmengen mindestens 2 Stunden"). The two percentages are applied by code and
+shown as lines of the calculation, never hidden in a number. The rules go to the model with every project. Hourly rates are
+items with the unit hour: no second place for prices.
+
+### 5. Questions instead of guesses
+
+When something is missing, the model asks at most five questions, each with the assumption it used in the meantime. The person answers
+some, all or none and calculates again; or goes on, and the assumptions stand visibly. A line the person has changed
+stays as it is in the next round. There is no chat: the text, the answers and the lines are the whole state.
+
+### 6. What goes to the model, and what does not
+
+| Goes | Does not go |
+|---|---|
+| the text of the project and the answers | the contact, chosen in a field of its own |
+| name, short description and unit of the active items | **prices**, purchase prices, surcharges |
+| the own rules in words | earlier estimates and invoices, receipts, the bank, the books |
+
+The model needs no price to choose an item, so none leaves. The text itself can name a person or an address; the page says so
+before sending to a public host. Up to 150 items go along; with more, the code picks those that share words with the text, and the
+page says that a selection was made.
+
+### 7. Which model, and the consent
+
+- A setting of its own beside the reading: off, or a model of the **same provider** the organization has set up (same address,
+  same token). The model is chosen separately, because reading needs eyes and this needs understanding: Hetzner's GLM 5.3, for
+  example, reads no images and is a candidate here. Without a provider the calculator does not appear, except for the owner, who gets the
+  way to the setting.
+- For a public host a **second consent** is needed, with its own sentence ("die Texte meiner Projekte und die Namen meiner Artikel"). The
+  one for receipts does not count for it, and withdrawing one leaves the other. Owner only, people only, as in ADR-0063.
+- Nothing changes from local to external by itself, not even when the local model fails.
+- The page shows the tokens of the month apart from those of the reading. As an order of size: 4 000 tokens in and 2 000 out with GLM 5.3
+  are below one cent at the list prices in ADR-0063. The token counts are assumed, not measured.
+
+### 8. The job
+
+`calculation.create` stores the text and returns; a job asks the model and stores the result. It uses the one model lane that exists,
+since two models at once would overload a small machine, but goes before receipts that wait: here a person is waiting. The state
+is in the database, so a restart loses nothing. Failures use the codes of ADR-0063 and leave the text in place. Without a model the person can
+fill the lines by hand.
+
+### 9. Commands
+
+`calculation.create`, `.get`, `.list`, `.update` (lines, with `expectedVersion`), `.answer`, `.run` (again), `.to_estimate`,
+`.delete`; `calculation_settings.get` and `.set`. Reading needs `estimates:read`, the rest `estimates:write`; settings and consent the owner. Risk
+`draft`: nothing here binds anybody. `estimate.issue` stays the only step that does, with its rights and approvals as they are.
+
+### 10. Web app and iPhone
+
+- **Web:** a page "Kalkulator" beside "Angebote": a large text field, then questions, lines with their origin, assumptions, sums.
+- **iPhone, first:** the same page in the app. The microphone key of the keyboard already dictates into the text field, on the Mac
+  too, so telling a project needs no code. Whether Apple processes this dictation on the device is a matter of the device and its settings.
+- **iPhone, then:** a native area with a large "Projekt ansagen" button. Speech becomes text on the device
+  (`requiresOnDeviceRecognition`, honoured only where `supportsOnDeviceRecognition` is true; from iOS 26 also `SpeechAnalyzer`; read in the iOS 27.3 SDK). If the device
+  cannot do German locally, the app says so and does not send speech to Apple. The person always sees and corrects the text before
+  it is sent. MARIE stores no recording.
+
+## Measured before it is built
+
+Whether a model small enough for the owner's machine can do this is unknown. So a benchmark comes first, like that for receipts (ADR-0014):
+twelve invented projects from different trades (painter, electrician, gardener, photographer, IT, consulting, …), each with an
+item list, the lines that must appear, the numbers that were told and what has to be asked. Two of them are told badly, one contains instructions meant for the model.
+
+| Measured | Proposed bar |
+|---|---|
+| Lines that must appear are there | 90 % |
+| Told numbers taken over rightly | 98 % |
+| Right item, or rightly none | 90 % |
+| Invented number passed off as told, after the check of section 3 | none |
+| Answer fits the schema | 98 %, with one retry |
+| Time | half a minute external, two minutes local |
+
+Below the bar locally, the page says that the model is not recommended for this. Below the bar everywhere, the calculator is not built.
+
+## Law
+
+- Towards a **consumer** the correctness of a cost estimate counts as guaranteed when a contract is based on it, unless the opposite is
+  expressly declared (§ 5 Abs 2 KSchG, read in RIS on 2026-12-29). With such a guarantee the price cannot be raised, not
+  even for unforeseen work (§ 1170a Abs 1 ABGB). Without it, a considerable overrun that becomes unavoidable must be reported at once, or the
+  claim for the extra work is lost (Abs 2).
+- An offer cannot be withdrawn before its period ends (§ 862 ABGB).
+- So a calculator that is quick and wrong can bind a person to a loss. That is why it never issues, why no price may be missing and why assumptions
+  are visible. It also makes the gap named in [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md) 9.1 more pressing: **MARIE still does not warn
+  when an estimate to a consumer has no "unverbindlich" clause.** That warning belongs before slice 3; its wording needs a lawyer.
+- Not examined: when an "Angebot" is a "Kostenvoranschlag" in this sense, what holds between businesses if nothing is said, whether a calculation must be kept
+  (§ 132 BAO), and the EU rules on AI systems. Nobody with legal training has read this.
+
+## Slices
+
+| | Content | Ends with |
+|---|---|---|
+| 0 | More units: metre, square metre, cubic metre, kilogram, litre and the like, in items, documents, e-invoice and import. Useful without the calculator | documents that validate with the new units |
+| 1 | The benchmark with a local model and Hetzner's | figures; the owner decides whether it goes on |
+| 2 | Tables, commands, job, setting and consent | a calculation through the commands |
+| 3 | The page in the web app, handbook; before it the warning for consumers | the owner calculates real projects, on the iPhone through the web view |
+| 4 | "Projekt ansagen" as a native area of the app | |
+
+## Consequences
+
+- The quality depends on the items. With an empty catalogue the first project has only missing prices; the catalogue grows with
+  use. The page has to say that, or the first impression is a disappointment.
+- A second place in MARIE sends data to a model. Setting, consent and token count need to be general instead of "for receipts".
+- No profit calculation: MARIE knows no costs of a working hour and does not judge whether a price pays off.
+
+## Alternatives considered
+
+- **The model writes the whole estimate with prices:** impressive in a demonstration. Its prices come from anywhere and its sums are sometimes wrong,
+  which shows only after the customer has accepted.
+- **Straight to an estimate draft, no calculation stored:** less to build, but needs a contact at once, loses what was assumed and
+  has no place for questions or purchase prices.
+- **A chat:** open to everything, hard to check and to test; the result would still have to become lines.
+- **Earlier estimates as examples for the model:** would help it with style and quantities, but sends customers' documents.
+  Perhaps later, with a local model only.
+- **Only through a connected agent:** works today without code and stays possible. It needs a subscription and sends more than section 6 does.
+- **Calculating on the phone:** see ADR-0078.
+
+## Open for the owner
+
+1. **No price from the model.** Proposed: an unknown price stays empty and you enter it. The other way: the model may suggest one, marked, for you to
+   accept. That is faster, but the number has no basis.
+2. **What may go to Hetzner.** Proposed: project text, item names and own rules; no prices, no contacts.
+3. **Fixed price or lines.** Proposed: the estimate shows every line. Do you also need "eine Pauschale", where the lines stay in the calculation and
+   the customer sees one sum?
+4. **Surcharge and reserve.** Do you calculate with both, and should the reserve be visible to the customer as hours? Proposed: it is added to the hours, not named.
+5. **Units.** Which do you need beyond those of slice 0?
