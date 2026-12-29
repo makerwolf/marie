@@ -318,6 +318,8 @@ packages/
   shared-ui/       design tokens and wording shared by the app and the sign-in pages
   bench/           receipt benchmark: schema, metrics, synthetic receipts
 deploy/            Docker image, Compose file, the `marie` script, smoke test
+apple/MarieKit/    rules shared by the apps for Mac and iPhone
+ios/               app for iPhone and iPad: scan receipts, the rest as the web app (not needed to operate MARIE)
 macos/             app for the Mac: MARIE in its own window, server control (not needed to operate MARIE)
 site/              the website (GitHub Pages)
 scripts/           repository checks, generators

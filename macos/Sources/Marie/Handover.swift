@@ -151,19 +151,10 @@ final class Handover {
     }
 
     private func outcome(of item: Outbox.Item, to target: Installation?) async -> UploadOutcome {
-        guard let file = item.file else { return .refused(.unreadable) }
+        guard item.file != nil else { return .refused(.unreadable) }
         // Never to another installation than the one it was meant for.
         guard let target, let home = target.home else { return .waits(item.target == nil ? .noInstallation : .installationGone) }
-        let cookies = await environment.cookies(target)
-        // Without a session the file need not be read again and again.
-        guard ReceiptUpload.request(name: item.name, to: home, cookies: cookies) != nil else { return .waits(.signedOut) }
-        let read = await Task.detached { () -> Result<UploadFile, UploadRefusalError> in
-            do throws(UploadRefusalError) { return .success(try UploadFile.read(file)) } catch { return .failure(error) }
-        }.value
-        switch read {
-        case .success(let ready): return await ReceiptUpload.send(ready, to: home, cookies: cookies)
-        case .failure(let error): return .refused(error.refusal)
-        }
+        return await ReceiptUpload.deliver(item, to: home, cookies: await environment.cookies(target))
     }
 
     private func put(_ entry: Entry) {

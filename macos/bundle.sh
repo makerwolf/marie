@@ -101,13 +101,14 @@ if [ -z "$group" ]; then
 fi
 
 # The share menu. No Xcode project: the extension is one executable whose entry point is NSExtensionMain.
+kit="$here/../apple/MarieKit/Sources/MarieKit"
 mkdir -p "$appex/Contents/MacOS" "$appex/Contents/Resources"
 cp "$app/Contents/Resources/AppIcon.icns" "$appex/Contents/Resources/"
 for arch in "${archs[@]}"; do
   xcrun swiftc -O -parse-as-library -application-extension -swift-version 6 \
     -target "$arch-apple-macosx14.0" -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
     -module-name MarieShare -Xlinker -e -Xlinker _NSExtensionMain -o "$work/MarieShare-$arch" \
-    ShareExtension/ShareViewController.swift Sources/MarieCore/Outbox.swift Sources/MarieCore/DownloadName.swift
+    ShareExtension/ShareViewController.swift "$kit/Outbox.swift" "$kit/DownloadName.swift"
   parts+=("$work/MarieShare-$arch")
 done
 lipo -create "${parts[@]}" -output "$appex/Contents/MacOS/MarieShare"

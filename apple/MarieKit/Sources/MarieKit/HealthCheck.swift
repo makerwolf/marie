@@ -1,5 +1,11 @@
 import Foundation
 
+public enum HealthState: Equatable, Sendable {
+    case running
+    case stopped
+    case unknown
+}
+
 /// What answered at an address the person typed.
 public enum ServerProbe: Equatable, Sendable {
     case marie, notMarie, noAnswer, untrusted
@@ -30,7 +36,7 @@ public enum HealthCheck {
     }()
 
     public static func probe(_ origin: Origin) async -> ServerProbe {
-        guard let url = Validation.healthURL(origin.description) else { return .noAnswer }
+        guard let url = WebAddress.health(origin.description) else { return .noAnswer }
         do {
             let (body, response) = try await session.data(from: url)
             return ServerProbe.judge(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: body)
@@ -40,7 +46,7 @@ public enum HealthCheck {
     }
 
     public static func check(_ baseURL: String) async -> HealthState {
-        guard let url = Validation.healthURL(baseURL) else { return .unknown }
+        guard let url = WebAddress.health(baseURL) else { return .unknown }
         do {
             let (_, response) = try await session.data(from: url)
             return (response as? HTTPURLResponse)?.statusCode == 200 ? .running : .stopped

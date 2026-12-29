@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-24, revised 2026-11-25
 - Decided by: project owner
+- Changed by: [ADR-0078](0078-app-for-ios-scans-receipts-first.md) (2026-12-29): the app for iOS exists; it starts with scanning and
+  shows the rest as the web app, and native areas are to follow
 
 ## Context
 

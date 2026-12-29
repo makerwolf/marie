@@ -12,13 +12,8 @@ public enum Validation {
         dir.wholeMatch(of: /\/[A-Za-z0-9._\/\-]+/) != nil && !dir.contains("..")
     }
 
-    /// An http(s) URL with a host.
-    public static func webURL(_ string: String) -> URL? {
-        guard let url = URL(string: string), let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", let host = url.host(), !host.isEmpty
-        else { return nil }
-        return url
-    }
+    public static func webURL(_ string: String) -> URL? { WebAddress.url(string) }
+    public static func healthURL(_ base: String) -> URL? { WebAddress.health(base) }
 
     public static func port(of string: String) -> Int? {
         guard let url = webURL(string) else { return nil }
@@ -30,10 +25,6 @@ public enum Validation {
     public static func isLoopback(_ string: String) -> Bool {
         guard let host = webURL(string)?.host()?.lowercased() else { return false }
         return ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host)
-    }
-
-    public static func healthURL(_ base: String) -> URL? {
-        webURL(base)?.appending(path: "api/health")
     }
 
     public static func isRepository(_ path: String, fileManager: FileManager = .default) -> Bool {

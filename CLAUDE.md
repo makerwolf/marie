@@ -120,6 +120,8 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; six spec files at once, the largest first (`MARIE_E2E_WORKERS`; about 2.3 minutes on 16 cores; with 8 it is 1.9 minutes, but one run in three has a failing test), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
 | `pnpm test:e2e:only receipts bank` | The named spec files only, without building first (after a change under `packages/web/src` or in a server package run `pnpm web:build` before). A file is the smallest unit: its tests build on each other, so `--grep` for single tests fails |
 | `cd macos && swift test` / `macos/build-app.sh` | Tests and bundle of the app for macOS ([macos/README.md](macos/README.md)); not part of `pnpm check`. A run of the tests must print two lines "Test run with … passed": the process can end early with status 0 |
+| `cd apple/MarieKit && swift test` | Tests of the rules shared by the apps for macOS and iOS; a change there needs the tests of both apps |
+| `ios/test.sh` | Tests and build of the app for iOS in a simulator ([ios/README.md](ios/README.md)); not part of `pnpm check` |
 | `deploy/smoke-test.sh` | Deployment check in an own Compose project: install, backup, restore, update ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
 | `pnpm db:migrate` | Apply migrations to the development database `marie` |
 | `pnpm web:build` | Build the web app to `packages/web/dist` |

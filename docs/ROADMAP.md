@@ -111,6 +111,11 @@ Built in December 2026, beside the areas below:
   another app into the inbox
   ([ADR-0072](adr/0072-desktop-app-for-macos.md), "As built (share menu)"). Used
   by the owner with an attachment of Mail (2026-12-27)
+- An app for iPhone and iPad: scans receipts page by page, sends them to the
+  inbox also after a time without a connection, and shows the rest of MARIE
+  as the web app ([ios/README.md](../ios/README.md),
+  [ADR-0078](adr/0078-app-for-ios-scans-receipts-first.md), slice 1). Tried in
+  the simulator only, never with a camera
 - Restore during the first-run setup of a new machine, with the two keys of
   the recovery sheet
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
@@ -552,7 +557,7 @@ Open:
 
 Open: the PWA, with receipt capture through the browser camera.
 
-Not in this phase: native apps.
+Not in this phase: native apps (the app for iOS came all the same, 2026-12-29).
 
 ### Tone
 
@@ -587,8 +592,13 @@ None is met yet.
 - Watched folder; inbound mail address; more bank sources
 - Second extraction pass and calibrated confidence from accumulated review
   data; benchmark comparison against commercial services
-- Native capture apps for iOS and Android (scan with edge detection, offline
-  queue, share-to-MARIE, inbox review, approvals, push)
+- The app for iOS further ([ADR-0078](adr/0078-app-for-ios-scans-receipts-first.md); slice 1,
+  scanning, is built): share-to-MARIE, approvals, push; a native editor for
+  invoices and estimates
+- A calculator: a project told in words becomes an estimate draft, with the
+  configured local model or a server of the operator's choice; a command of
+  the server, for the app, the web app and agents (ADR-0078, 6)
+- A native app for Android (scan with edge detection, offline queue)
 - Private bookings broken down by purpose (living, insurance, tax
   payments, savings, ...), so the owner sees where private withdrawals go.
   A label on the private line, not further ledger accounts: the books and

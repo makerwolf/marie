@@ -112,6 +112,11 @@ only what it needs beyond it:
   over that window it went to the standard installation, as it must). Say
   whether the notice after a scan should offer "Ablehnen".
 
+- App for iOS (ADR-0078, 2026-12-29): put it on the iPhone as [ios/README.md](../ios/README.md) says ("On an iPhone"). Scan a receipt
+  with one page and one with several, once without a network: it has to wait and go out by itself. Look whether the scan is sharp
+  enough for the reading. Try the sign-in with 1Password and the way over Tailscale. Decide: the bundle id
+  (`io.github.makerwolf.marie.ios`, fixed after the first upload to Apple), and whether the app goes to TestFlight or the App Store.
+
 - The published app for macOS (ADR-0072, slice 2; first in `2026.12.0-alpha.8`, 2026-12-27): load the image
   from the release, drag MARIE to `/Applications` and open it: macOS should ask once and not warn. Try it on a second Mac or in
   a second account too. With the next release see whether the app updates itself.

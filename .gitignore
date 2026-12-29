@@ -36,3 +36,10 @@ coverage/
 # Build output of the macOS menu bar helper (macos/).
 /macos/.build/
 /macos/build/
+
+# Build output of the shared Swift package and of the app for the iPhone (apple/, ios/); the team that signs is each builder's own.
+/apple/MarieKit/.build/
+/ios/build/
+/ios/Packages/MarieMobile/.build/
+/ios/Config/Local.xcconfig
+/ios/**/xcuserdata/

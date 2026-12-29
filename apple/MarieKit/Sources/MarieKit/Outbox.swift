@@ -102,8 +102,20 @@ public struct Outbox: Sendable {
         }
     }
 
+    /// Gives a waiting file another installation, because the person said so.
+    public func retarget(_ id: String, to target: UUID) {
+        guard Self.isID(id), let first = id.split(separator: "_").first else { return }
+        try? FileManager.default.moveItem(
+            at: folder.appending(path: id, directoryHint: .isDirectory),
+            to: folder.appending(path: "\(first)_\(target.uuidString)", directoryHint: .isDirectory))
+    }
+
+    private static func isID(_ id: String) -> Bool {
+        id.split(separator: "_", omittingEmptySubsequences: false).allSatisfy { UUID(uuidString: String($0)) != nil }
+    }
+
     public func remove(_ id: String) {
-        guard id.split(separator: "_", omittingEmptySubsequences: false).allSatisfy({ UUID(uuidString: String($0)) != nil }) else { return }
+        guard Self.isID(id) else { return }
         try? FileManager.default.removeItem(at: folder.appending(path: id, directoryHint: .isDirectory))
     }
 }

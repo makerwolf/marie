@@ -44,9 +44,3 @@ public enum MarieAction: String, CaseIterable, Sendable {
         }
     }
 }
-
-public enum HealthState: Equatable, Sendable {
-    case running
-    case stopped
-    case unknown
-}

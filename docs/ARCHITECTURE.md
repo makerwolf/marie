@@ -343,7 +343,7 @@ names are candidates, versions are chosen at implementation time.
 | Database access | PostgreSQL with a typed query builder, SQL migrations checked in |
 | Jobs | Postgres-backed queue |
 | Web | React, client-side router, server-state cache with optimistic updates, command palette |
-| Native (after the MVP) | React Native (Expo) with a document-scanner module |
+| Native | iOS: Swift, native areas beside the web app in a web view ([ADR-0078](adr/0078-app-for-ios-scans-receipts-first.md)); the candidate was React Native (Expo). Android: open |
 | MCP | official TypeScript SDK |
 | Auth | maintained OAuth/OIDC server library; passkeys and password with second factor for humans |
 | PDF rendering | HTML-to-PDF with PDF/A-3 output for hybrid invoices (needs a spike: PDF/A-3 conformance is the hard part) |
@@ -358,7 +358,6 @@ Repository layout:
 apps/
   server/            adapters: http, mcp, oauth, jobs, mail
   web/               browser app and PWA
-  mobile/            native capture apps (after the MVP)
 packages/
   core/              domain core, command registry, posting policies
   country-api/       the country module interface and conformance suite
@@ -368,6 +367,9 @@ packages/
   providers-*/       OCR, extraction, bank, storage adapters
   import-sevdesk/    migration
   bench/             benchmark harness
+apple/MarieKit/      Swift rules shared by the two apps below
+ios/                 app for iPhone and iPad
+macos/               app for the Mac
 services/
   formats/           JVM: validation, PDF/A-3 extraction, (EBICS)
 docs/

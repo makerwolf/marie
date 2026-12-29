@@ -95,6 +95,7 @@ Beleg ist. Solange Sie nichts hochladen, fragt die Seite nichts davon.
    [Einnahmebelege](#einnahmebelege). Ohne Ziehen (auch auf dem Telefon) wählen Sie die Dateien mit **Beleg hochladen**
    (Ausgabe) oder **Einnahme hochladen**. Mit der App für den Mac geht es auch aus anderen Programmen, etwa aus Mail
    ([Belege teilen](app-fuer-mac.md#belege-teilen)), und [mit dem iPhone als Scanner](app-fuer-mac.md#mit-dem-iphone-scannen).
+   Unterwegs scannen Sie mit der [App für das iPhone](app-fuer-iphone.md).
 2. Erlaubt sind PDF, PNG, JPEG und XML. MARIE erkennt den Typ am Inhalt, nicht am Namen. Die größte Datei ist
    standardmäßig 20 MB (Einstellung des Betreibers, `MARIE_MAX_FILE_MB`, siehe [betrieb.md](betrieb.md)).
 3. Wählen oder legen Sie **zwei bis zwanzig** Dateien ab (alle PDF, JPEG oder PNG), fragt MARIE zuerst, ob sie **ein Beleg**
