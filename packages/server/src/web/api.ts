@@ -29,6 +29,7 @@ import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupArchiveService } from './backup-archive-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
 import type { UpdateService } from '../update/update-service.js';
+import type { YaxiArchives } from '../yaxi-archives.js';
 import { handleAgentUpload } from './agent-uploads.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
@@ -72,6 +73,8 @@ export interface ApiOptions {
   readonly maxFileBytes: number;
   /** The plan service of the import draft; absent: the route of the original files of the import answers 404. */
   readonly importDrafts?: ImportDraftService | undefined;
+  /** The diagnostic archives of failed YAXI calls (ADR-0032, section 5); absent: the list says `available: false` and there is no download. */
+  readonly yaxiArchives?: YaxiArchives | undefined;
   /** How an agent connects (MCP address, authorization server, client id); read per request, because the port is known late. */
   readonly agentConnection?: (() => AgentConnectionInfo | undefined) | undefined;
   /** Whether an agent's grant still holds, for the upload addresses (ADR-0073); read per request, because it is made later. */
@@ -931,6 +934,41 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     } finally {
       release();
     }
+  });
+
+  // The diagnostic archives of failed YAXI calls (ADR-0032, section 5) of the person's organization, for YAXI's support: only YAXI can decrypt them and they may
+  // hold personal data, so they need the scope that writes the key (the owner, people only). An archive kept before its name held the organization is not listed.
+  const archiveReader = async (req: IncomingMessage): Promise<string> => {
+    const signed = await authenticate(req);
+    if (!signed.scopes.has('bank_fetch_key:write')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
+    return commandContext(signed).organizationId;
+  };
+  route('GET', '/api/bank-fetch/yaxi-archives', async (req, res) => {
+    const organizationId = await archiveReader(req);
+    try {
+      sendJson(res, 200, { available: options.yaxiArchives !== undefined, archives: (await options.yaxiArchives?.list(organizationId)) ?? [] }, { 'Cache-Control': 'no-store' });
+    } catch (error) {
+      internalError(res, 'GET /api/bank-fetch/yaxi-archives', error);
+    }
+  });
+  route('GET', '/api/bank-fetch/yaxi-archives/([\\w.-]{1,200})', async (req, res, info) => {
+    const organizationId = await archiveReader(req);
+    const name = info.segments[4] as string;
+    let bytes: Buffer | undefined;
+    try {
+      bytes = await options.yaxiArchives?.read(organizationId, name);
+    } catch (error) {
+      return internalError(res, 'GET /api/bank-fetch/yaxi-archives/:name', error);
+    }
+    if (bytes === undefined) throw new HttpError(404, 'file_not_found', 'No such file.');
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Length': bytes.length,
+      'Content-Disposition': contentDisposition('attachment', name),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(bytes);
   });
 
   // The original file of a document of the export that falls out of the import (ADR-0024, section 4) or of a voucher of an open year with a

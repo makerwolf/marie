@@ -238,8 +238,13 @@ is withdrawn and ADR-0031 stands unchanged.
   the file or the kind of the error. Only YAXI can decrypt it, and it may
   hold personal data: MARIE sends it to nobody, does not back it up, and
   deletes it at the next archive or start once it is 30 days old or 20
-  newer ones exist (MARIE's own figures; YAXI names no period for its
-  copy). `deploy/marie yaxi-archives <dir>` copies the files out. None
+  newer ones of the same organization exist (MARIE's own figures; YAXI
+  names no period for its copy). The owner downloads it on the page
+  "Bankabruf": `GET /api/bank-fetch/yaxi-archives` and `…/<name>`, plain
+  routes for people with `bank_fetch_key:write`, no commands, so no agent
+  gets one; the file name holds the organization, and a name of another
+  one answers 404. A download is not logged. The operator copies all of
+  them out with `deploy/marie yaxi-archives <dir>`. There is none
   for a scheduled or manual fetch of transactions (the refresh client has
   no trace), without an answer of YAXI, or when the person canceled.
 

@@ -14,3 +14,4 @@ export * from './web/secret-box.js';
 export * from './web/security.js';
 export * from './web/server.js';
 export * from './web/totp.js';
+export { YaxiArchives } from './yaxi-archives.js';
