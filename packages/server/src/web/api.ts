@@ -21,6 +21,7 @@ import { isIP } from 'node:net';
 import { pipeline } from 'node:stream/promises';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
 import { decideAgentDraft, withAgentDrafts } from '../agent-drafts.js';
+import { searchApprovals, type ApprovalSearch } from '../approval-search.js';
 import { checkRange } from '../handover/commands.js';
 import { handoverBusy, handoverSlots } from '../handover/limit.js';
 import { buildPlan } from '../handover/plan.js';
@@ -620,35 +621,37 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   const humanOnly = (signed: Signed): void => {
     if (!signed.agentsAllowed) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
   };
-  route('GET', '/api/pending-actions', async (req, res) => {
-    const signed = await authenticate(req);
-    humanOnly(signed);
-    const context = commandContext(signed);
-    const params = new URL(req.url ?? '/', 'http://x').searchParams;
-    const status = params.get('status') ?? 'pending';
+  interface PendingRequest {
+    readonly status: unknown;
+    readonly limit: number;
+    readonly before: string | null;
+    readonly search?: ApprovalSearch;
+  }
+  const pendingPage = async (signed: Signed, { status, limit, before, search }: PendingRequest) => {
     if (status !== 'pending' && status !== 'approved' && status !== 'rejected' && status !== 'decided') {
       throw new HttpError(400, 'invalid_input', 'status must be pending, approved, rejected or decided.');
     }
-    const limitText = params.get('limit');
-    const limit = limitText === null ? 50 : Number(limitText);
     if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, 'invalid_input', 'limit must be a whole number from 1 to 200.');
-    const before = params.get('before');
+    const context = commandContext(signed);
     const cursor = before === null ? undefined : parseHistoryCursor(before);
-    const actions: readonly (PendingAction & { readonly discardsDraft?: boolean })[] = await unitOfWork.run(context, async (scope) => {
-      if (status === 'pending') return withAgentDrafts(scope, context, await scope.pending.list(context.organizationId, { status }));
-      if (status !== 'decided') return scope.pending.list(context.organizationId, { status });
-      return [...(await scope.pending.list(context.organizationId, { status: 'approved' })), ...(await scope.pending.list(context.organizationId, { status: 'rejected' }))];
+    const own: readonly (PendingAction & { readonly discardsDraft?: boolean })[] = await unitOfWork.run(context, async (scope) => {
+      const read = async (): Promise<readonly PendingAction[]> => {
+        if (status === 'pending') return withAgentDrafts(scope, context, await scope.pending.list(context.organizationId, { status }));
+        if (status !== 'decided') return scope.pending.list(context.organizationId, { status });
+        return [...(await scope.pending.list(context.organizationId, { status: 'approved' })), ...(await scope.pending.list(context.organizationId, { status: 'rejected' }))];
+      };
+      // Only the actions of agents that act for this user: they are the only ones this user may decide.
+      const mine = (await read()).filter((action) => action.requestedBy.onBehalfOfUserId === signed.userId);
+      return search === undefined ? mine : searchApprovals(scope, context, mine, search);
     });
-    // Only the actions of agents that act for this user: they are the only ones this user may decide.
-    const own = actions.filter((action) => action.requestedBy.onBehalfOfUserId === signed.userId);
     // Decided actions: newest decision first, paged by a stable (time, id) cursor. Pending ones: oldest first.
     const decidedKey = (action: PendingAction): string => action.decidedAt ?? action.requestedAt;
-    const ordered = status === 'pending' ? own : own.sort((a, b) => (decidedKey(a) === decidedKey(b) ? (a.id < b.id ? 1 : -1) : decidedKey(a) < decidedKey(b) ? 1 : -1));
+    const ordered = status === 'pending' ? own : [...own].sort((a, b) => (decidedKey(a) === decidedKey(b) ? (a.id < b.id ? 1 : -1) : decidedKey(a) < decidedKey(b) ? 1 : -1));
     const afterCursor =
       cursor === undefined ? ordered : ordered.filter((action) => decidedKey(action) < cursor.at || (decidedKey(action) === cursor.at && action.id < cursor.id));
     const page = status === 'pending' ? afterCursor : afterCursor.slice(0, limit);
     const last = page[page.length - 1];
-    sendJson(res, 200, {
+    return {
       pendingActions: page.map((action) => ({
         id: action.id,
         command: action.command,
@@ -666,7 +669,27 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
         discardsDraft: action.discardsDraft ?? false,
       })),
       nextBefore: status !== 'pending' && last !== undefined && afterCursor.length > page.length ? `${decidedKey(last)}|${last.id}` : null,
-    });
+    };
+  };
+  route('GET', '/api/pending-actions', async (req, res) => {
+    const signed = await authenticate(req);
+    humanOnly(signed);
+    const params = new URL(req.url ?? '/', 'http://x').searchParams;
+    const limit = params.get('limit');
+    sendJson(res, 200, await pendingPage(signed, { status: params.get('status') ?? 'pending', limit: limit === null ? 50 : Number(limit), before: params.get('before') }));
+  });
+  // Reads only. A POST because the titles of the commands come along: the words a person reads are in the web app.
+  route('POST', '/api/pending-actions/search', async (req, res) => {
+    const signed = await authenticate(req);
+    humanOnly(signed);
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const titles = body['titles'] ?? {};
+    if (typeof titles !== 'object' || titles === null || Array.isArray(titles) || !Object.values(titles).every((title) => typeof title === 'string')) {
+      throw new HttpError(400, 'invalid_input', '"titles" must be an object of strings.');
+    }
+    const limit = body['limit'] ?? 50;
+    const before = body['before'] === undefined ? null : stringField(body, 'before', 100);
+    sendJson(res, 200, await pendingPage(signed, { status: body['status'], limit: typeof limit === 'number' ? limit : Number.NaN, before, search: { text: stringField(body, 'text', 200), titles: titles as Record<string, string> } }));
   });
   route('GET', '/api/agent-connection', async (req, res) => {
     const signed = await authenticate(req);

@@ -524,11 +524,14 @@ const receiptSeriesRoute = createRoute({
 const approvalsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'approvals',
-  validateSearch: (search: Record<string, unknown>): { tab?: 'history' } => (search['tab'] === 'history' ? { tab: 'history' } : {}),
+  validateSearch: (search: Record<string, unknown>): { tab?: 'history'; q?: string } => ({
+    ...(search['tab'] === 'history' && { tab: 'history' as const }),
+    ...(typeof search['q'] === 'string' && search['q'].trim() !== '' && { q: search['q'].slice(0, SEARCH_MAX) }),
+  }),
   component: function ApprovalsRoute() {
-    const { tab } = approvalsRoute.useSearch();
+    const { tab, q } = approvalsRoute.useSearch();
     const current: ApprovalsTab = tab ?? 'pending';
-    return <ApprovalsPage tab={current} />;
+    return <ApprovalsPage tab={current} search={q ?? ''} />;
   },
 });
 const InquiriesPage = lazyRouteComponent(() => import('../features/inquiries/InquiriesPage'), 'InquiriesPage');

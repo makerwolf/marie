@@ -412,6 +412,13 @@ export class LedgerError extends DomainError<LedgerErrorCode> {
   }
 }
 
+/** What the search under "Freigaben" finds an entry by, apart from the entry itself: names of its accounts, its documents and bank movements. */
+export interface EntrySearchText {
+  readonly text: string;
+  /** Totals of its documents and amounts of its bank movements, without sign, in minor units. */
+  readonly amounts: readonly number[];
+}
+
 /** Transaction-scoped repository; every call is implicitly scoped to the organization of the unit of work. */
 export interface LedgerRepository {
   /** The notes of journal entries (ADR-0075). */
@@ -420,6 +427,8 @@ export interface LedgerRepository {
   entriesWithReceiptNote(entryIds: readonly string[]): Promise<ReadonlySet<string>>;
   /** Which of these entries carry an invoice or archived invoice that has a note. One query. */
   entriesWithInvoiceNote(entryIds: readonly string[]): Promise<ReadonlySet<string>>;
+  /** The search text of these entries; one that no longer exists is left out. Each part of `include` is read only when set. */
+  searchTextOf(entryIds: readonly string[], include: { readonly receipts: boolean; readonly invoices: boolean; readonly bank: boolean }): Promise<ReadonlyMap<string, EntrySearchText>>;
   /** `forUpdate` locks the entry until the unit of work ends. */
   getEntryMaker(id: string, options?: { readonly forUpdate?: boolean }): Promise<EntryMaker | undefined>;
   /** The open drafts made under one of these agent grants, oldest first. */

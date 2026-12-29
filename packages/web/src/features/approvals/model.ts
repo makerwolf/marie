@@ -1,5 +1,6 @@
 /** What the approvals screen needs to know about a pending action, kept apart from the components so it can be tested on its own. */
 import type { Translator } from '../../i18n';
+import { MESSAGES, type MessageKey } from '../../i18n/translator';
 import type { Entry } from '../journal/shared';
 
 export type Json = Record<string, unknown>;
@@ -10,6 +11,14 @@ export const isRecord = (value: unknown): value is Json => typeof value === 'obj
 export function commandTitle(i18n: Pick<Translator, 't' | 'has'>, command: string): string {
   const key = `approvals.cmd.${command}`;
   return i18n.has(key) ? i18n.t(key) : i18n.t('approvals.cmd.unknown', { command });
+}
+
+const COMMAND_TITLE = 'approvals.cmd.';
+
+/** All titles in the language of the page, for the search: the server knows commands by name only. `draft` is a draft nobody asked to post. */
+export function searchTitles({ t, locale }: Pick<Translator, 't' | 'locale'>): Readonly<Record<string, string>> {
+  const keys = (Object.keys(MESSAGES[locale]) as MessageKey[]).filter((key) => key.startsWith(COMMAND_TITLE) && key !== 'approvals.cmd.unknown');
+  return { draft: t('approvals.draft.title'), ...Object.fromEntries(keys.map((key) => [key.slice(COMMAND_TITLE.length), t(key)])) };
 }
 
 /** An entry as `journal.get` returns it. The preview of a posting carries one; anything else is shown generically, never guessed at. */

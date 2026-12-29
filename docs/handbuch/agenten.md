@@ -152,6 +152,19 @@ Buchungsentwürfe, die eine Person angelegt hat, stehen nicht hier. Ein älterer
 feststellen lässt, von welchem Zugang er stammt, steht nur im Journal und,
 wenn er zu einem Beleg gehört, bei den Belegen unter **Entwurf**.
 
+### Freigaben suchen
+
+Das Feld **Freigaben suchen** steht über beiden Ansichten und sucht in der Ansicht, die offen ist. Es findet eine
+Freigabe nach dem, was ihre Karte zeigt: dem Namen des Vorhabens ("stornieren"), dem Agenten, der Begründung, Ihrer
+Antwort beim Ablehnen und den Texten und Beträgen der Vorschau. Bei einer Buchung sucht es auch nach den Konten, nach
+Lieferant oder Kunde und Nummer des Belegs oder der Rechnung und nach Gegenpartei, IBAN und Buchungstext der Kontobewegung.
+
+Jedes Wort muss vorkommen; Groß- und Kleinschreibung und Akzente zählen nicht. Ein Betrag (49,90 oder 120) findet
+Summe und Zeilen der Buchung, den Beleg und die Kontobewegung. Nach einem Datum sucht das Feld nicht. Die Suche bleibt
+beim Wechsel der Ansicht und steht in der Adresse (`q`). Die Zahl bei **Offen** zählt weiterhin alle offenen Freigaben.
+Eine abgelehnte Buchung, deren Entwurf verworfen wurde, findet die Suche unter **Entschieden** nur noch nach dem Text und
+den Beträgen der Vorschau, nicht mehr nach Lieferant oder Kontobewegung.
+
 ### Ein Vorhaben freigeben oder ablehnen
 
 1. Öffnen Sie **Freigaben**, Ansicht **Offen**. Jede Karte nennt das Vorhaben in Worten (zum Beispiel "Buchung

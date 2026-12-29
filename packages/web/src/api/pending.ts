@@ -39,6 +39,12 @@ export interface AgentConnection {
   readonly clientId: string;
 }
 
+export interface PendingSearch {
+  readonly text: string;
+  /** By command; `draft` for a draft nobody asked to post. */
+  readonly titles: Readonly<Record<string, string>>;
+}
+
 type Decidable = Pick<PendingActionView, 'id' | 'origin'>;
 const decisionPath = ({ id, origin }: Decidable): string => `/api/${origin === 'draft' ? 'agent-drafts' : 'pending-actions'}/${encodeURIComponent(id)}`;
 
@@ -49,6 +55,14 @@ export const pendingApi = {
     if (options.before !== undefined) params.set('before', options.before);
     return apiRequest<PendingPage>('GET', `/api/pending-actions?${params.toString()}`, undefined, options.signal === undefined ? {} : { signal: options.signal });
   },
+  /** Like `list`, but only the actions in which every word occurs; `titles` are the words of the page for the commands. */
+  search: (status: 'pending' | 'decided', search: PendingSearch, options: { readonly limit?: number; readonly before?: string; readonly signal?: AbortSignal } = {}) =>
+    apiRequest<PendingPage>(
+      'POST',
+      '/api/pending-actions/search',
+      { status, ...search, ...(options.limit !== undefined && { limit: options.limit }), ...(options.before !== undefined && { before: options.before }) },
+      options.signal === undefined ? {} : { signal: options.signal },
+    ),
   /** Runs the agent's command, or posts its draft, as the signed-in person. Resolves with the command's own output. */
   approve: (action: Decidable) => apiRequest<unknown>('POST', `${decisionPath(action)}/approve`, {}),
   /** The note is for the agent, which can read it; at most 500 characters. */
@@ -69,6 +83,16 @@ export const pendingListQuery = queryOptions({
   refetchInterval: PENDING_POLL_MS,
   refetchOnWindowFocus: true,
 });
+
+/** The open approvals a search finds; read again as often as the whole list. */
+export const pendingSearchQuery = (search: PendingSearch) =>
+  queryOptions({
+    queryKey: ['pending-actions', 'pending', 'search', search] as const,
+    queryFn: ({ signal }) => pendingApi.search('pending', search, { signal }),
+    staleTime: 10_000,
+    refetchInterval: PENDING_POLL_MS,
+    refetchOnWindowFocus: true,
+  });
 
 export const agentConnectionQuery = queryOptions({
   queryKey: ['agent-connection'] as const,

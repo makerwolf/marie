@@ -10,7 +10,7 @@ import { renderIssuedInvoice } from '@marie/einvoice';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import { registerInvoicingCommands } from '@marie/invoicing';
-import { registerBankAccountCommands, registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
+import { LEDGER_STORE, registerBankAccountCommands, registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
 import { registerReceiptCommands } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
@@ -99,6 +99,9 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
   const privateAccount = async (org: Org) => (await rows(`SELECT id FROM account WHERE organization_id = $1 AND system_role = 'private'`, [org.id]))[0]?.id as string;
   const link = (org: Org, transactionId: string, entryId: string, amount: number) =>
     asApp(org, (c) => c.query('INSERT INTO bank_match (organization_id, transaction_id, journal_entry_id, amount) VALUES ($1, $2, $3, $4)', [org.id, transactionId, entryId, amount]));
+  /** What the search under "Freigaben" finds an entry by. */
+  const searchText = (org: Org, id: string, include = { receipts: true, invoices: true, bank: true }) =>
+    new PgUnitOfWork(t.db, []).run(ctx(org), async (scope) => (await scope.tx.get(LEDGER_STORE).searchTextOf([id], include)).get(id));
   const countLinks = async (org: Org) => ((await rows('SELECT count(*)::int AS n FROM bank_match WHERE organization_id = $1', [org.id]))[0] as { n: number }).n;
   async function issued(org: Org, contactId: string, net: number) {
     const draft = await run(org, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: net }] });
@@ -148,6 +151,11 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 1200_00, openAmount: 0 });
       expect(matched['transaction'].links).toEqual([expect.objectContaining({ entryStatus: 'draft', amount: 1200_00, invoice: { id: invoice['id'], number: invoice['number'] }, receiptId: null })]);
       expect(await rows(`SELECT created_by_actor_type, created_by_actor_id FROM bank_match WHERE organization_id = $1`, [orgs.main.id])).toEqual([{ created_by_actor_type: 'user', created_by_actor_id: orgs.main.user }]);
+
+      const found = await searchText(orgs.main, matched['entry'].id);
+      for (const part of [invoice['number'], 'Beispiel Handels GmbH', 'DE89370400440532013000', `Rechnung ${invoice['number']}`]) expect(found?.text).toContain(part);
+      expect(found?.amounts).toContain(1200_00);
+      expect(await searchText(orgs.other, matched['entry'].id)).toBeUndefined();
 
       await run(orgs.main, 'journal.post', { id: matched['entry'].id });
       expect(await view(orgs.main, (tx as { id: string }).id)).toMatchObject({ state: 'matched' });
@@ -208,6 +216,12 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       expect(matched['transaction']).toMatchObject({ state: 'open', matchedAmount: -120_00, openAmount: -30_00 });
       expect(matched['transaction'].links[0]).toMatchObject({ receiptId, invoice: null, entryStatus: 'draft' });
       expect((await run(orgs.main, 'receipt.get', { id: receiptId }))['journalEntryId']).toBe(matched['entry'].id);
+      const found = await searchText(orgs.main, matched['entry'].id);
+      expect(found?.text).toContain('Papier Müller\nER-1');
+      expect([...(found?.amounts ?? [])].sort((a, b) => a - b)).toEqual([120_00, 150_00]);
+      const bare = await searchText(orgs.main, matched['entry'].id, { receipts: false, invoices: false, bank: false });
+      expect(bare?.text).not.toContain('Papier Müller');
+      expect(bare?.amounts).toEqual([]);
       const fee = await run(orgs.main, 'bank_transaction.book', { id, booking: { kind: 'category', lines: [{ accountId: fees, taxCodeKey: 'AT:vat.standard', net: 25_00, tax: 5_00 }] } });
       expect(fee['transaction']).toMatchObject({ state: 'drafted', openAmount: 0 });
       expect(fee['transaction'].links).toHaveLength(2);

@@ -1199,7 +1199,18 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
 
       const first = await book();
       expect(await list()).toMatchObject([{ id: first, command: 'journal.post', origin: 'draft', discardsDraft: true, reason: null, preview: { wouldPost: { id: first } } }]);
+      // The search reads the receipt behind the entry, which the stored action does not name; the titles come from the page.
+      const hits = async (text: string, status = 'pending', extra: Record<string, unknown> = {}) =>
+        ((await api.post('/api/pending-actions/search', { status, text, titles: { draft: 'Vorbereitete Buchung' }, ...extra })).json.pendingActions as Array<{ id: string }>).map((item) => item.id);
+      expect(await hits('huber vorbereitete 120,00')).toEqual([first]);
+      expect(await hits('huber nobody')).toEqual([]);
+      expect((await api.post('/api/pending-actions/search', { status: 'pending' })).status).toBe(400);
+      expect((await api.post('/api/pending-actions/search', { status: 'pending', text: 'a', titles: { draft: 1 } })).status).toBe(400);
+      expect((await api.post('/api/pending-actions/search', { status: 'pending', text: 'a', limit: 'many' })).status).toBe(400);
       expect((await api.post(`/api/agent-drafts/${first}/decline`, { note: 'not yet' })).status).toBe(200);
+      expect(await hits('huber')).toEqual([]);
+      expect(await hits('"not', 'decided')).toEqual([]);
+      expect(await hits('not yet', 'decided')).toHaveLength(1);
       expect(await list()).toEqual([]);
       expect((await api.command('receipt.get', { id: receiptId })).json.status).toBe('ready');
       const status = structured(await client.callTool({ name: 'approval.status', arguments: { status: 'rejected' } }))['actions'];
@@ -1232,6 +1243,8 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       const theirs = new Api(app.origin);
       await signIn(theirs, member);
       expect((await theirs.get('/api/pending-actions')).json.pendingActions).toEqual([]);
+      expect(await hits('pens')).toEqual([fourth]);
+      expect((await theirs.post('/api/pending-actions/search', { status: 'pending', text: 'pens' })).json.pendingActions).toEqual([]);
       expect((await theirs.post(`/api/agent-drafts/${fourth}/approve`)).json.error.reason).toBe('not_allowed_to_decide');
       const approved = await api.post(`/api/agent-drafts/${fourth}/approve`);
       expect(approved.json.status).toBe('posted');

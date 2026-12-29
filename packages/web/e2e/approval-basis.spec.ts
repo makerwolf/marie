@@ -187,3 +187,30 @@ test('a receipt paid from the bank: the movement behind its button above the rec
   await expect(page.getByText('Freigegeben und ausgeführt: Buchung festschreiben.')).toBeVisible();
   expect((await owner.command<{ status: string }>('journal.get', { id: entryId })).status).toBe('posted');
 });
+
+test('the search finds a waiting request by the text of the bank and a decided one by its receipt, which neither stores', async () => {
+  const other = await agent.call('journal.draft.create', {
+    entryDate: '2026-03-20', description: 'Umbuchung', lines: [{ accountId: feesId, amount: 5_00, currency: 'EUR' }, { accountId: otherId, amount: -5_00, currency: 'EUR' }],
+  });
+  await page.goto('/approvals');
+  await expect(card(other['id'] as string)).toBeVisible();
+  const field = page.getByRole('searchbox', { name: 'Freigaben suchen' });
+  await field.fill('nirgends');
+  await expect(page.getByText('Keine offene Freigabe passt zur Suche.')).toBeVisible();
+  await field.fill('musterbank kartengebuehr 46,40');
+  await expect(page.locator('[data-pending-id]')).toHaveCount(1);
+  await expect(page.locator('[data-pending-id]')).toContainText('Korrigiert: jetzt auf Bankspesen.');
+  await expect(page).toHaveURL(/q=musterbank/u);
+  await captureScreen(page, '68-approval-search');
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await page.evaluate(() => window.document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.getByRole('tab', { name: 'Entschieden' }).click();
+  await expect(page.getByText('Keine entschiedene Freigabe passt zur Suche.')).toBeVisible();
+  await field.fill('papier muster pm-2026-17');
+  await expect(page.locator('[data-history-id]')).toHaveCount(1);
+  await page.reload();
+  await expect(field).toHaveValue('papier muster pm-2026-17');
+  await expect(page.locator('[data-history-id]')).toHaveCount(1);
+});

@@ -7,7 +7,7 @@ import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
 import { FILE_STORE, InMemoryFileStore } from '@marie/files';
 import { registerInvoicingCommands } from '@marie/invoicing';
-import { registerImportCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
+import { LEDGER_STORE, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
@@ -111,6 +111,14 @@ describe.skipIf(!databaseTestsEnabled)('the invoice archive on PostgreSQL', () =
     const second = await run('archived_invoice.import', input('2', { number: null, contactId, customerName: null, buyerAddress: null, issueDate: '2024-02-01', currency: 'USD', grossTotal: -50_00, netTotal: null, taxTotal: null, lines: [], pdfBase64: pdf('one') }));
     expect(second).toMatchObject({ fileStored: false, fileShared: true });
     loose = second['id'] as string;
+  });
+
+  it('gives the search under "Freigaben" the number, the customer and the total of the invoice an entry pays', async () => {
+    const context = { actor: { type: 'user', id: org.user, scopes: SCOPES } as Actor, channel: 'api' as const, organizationId: org.id, now: new Date('2026-07-20T09:00:00Z') };
+    const id = entryIds[0] as string;
+    const found = await new PgUnitOfWork(t.db, []).run(context, (scope) => scope.tx.get(LEDGER_STORE).searchTextOf([id], { receipts: true, invoices: true, bank: true }));
+    expect(found.get(id)?.text).toContain('RE-1\nMüller & Söhne GmbH');
+    expect(found.get(id)?.amounts).toEqual([120_00]);
   });
 
   it('finds by number, name, contact, address, line text and amount, newest first, with the number of hits', async () => {

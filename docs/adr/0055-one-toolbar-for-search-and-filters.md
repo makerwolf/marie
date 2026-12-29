@@ -99,3 +99,20 @@ Limits and choices to know:
 - The tab order is search, period, "Filter", the view switches, then the list; e2e tests for the bank keyboard path changed
   accordingly. e2e specs open the panel with `openFilterPanel` (fixtures); the panel closes again after a tab link is followed
   on invoices because the toolbar remounts.
+
+## As built (2026-12-29): the search over "Freigaben"
+
+"Freigaben" has the toolbar with a search only, over both tabs. A pending action stores ids, so the server searches
+(`packages/server/src/approval-search.ts`, `POST /api/pending-actions/search`): the title in the person's language, the
+agent, the reason, the word of who declined, the texts and amounts of input and preview, and for `journal.post` and
+`journal.reverse` the accounts, documents and bank movements of the entry (`searchTextOf` of the ledger store), each
+only with the scope to read it.
+
+Limits:
+
+- The list of actions was read whole before a page was cut out, and still is; a search over the decided ones also reads
+  the documents of every booking among them. Not measured with thousands.
+- Documents are looked up now, not as they were at the decision. A discarded draft is found by its preview only.
+- An action other than a posting or a reversal is found by what its input and preview say, not by the documents its ids name.
+- Dates are not searched. A whole number such as 20 finds an amount of 20,00 and every text with "20" in it.
+- A new code field in a preview has to be added to `CODES`, else a search hits a word no card shows.

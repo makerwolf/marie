@@ -138,6 +138,9 @@ that did would be left out for the accountant as a whole.
 - `GET /api/pending-actions?status=pending|approved|rejected` -> `{ pendingActions: [{ id, command, input, preview, status, requestedAt, channel, requestedBy: { type, id, grantId } }] }`.
   Only actions of agents that act on behalf of the signed-in user: those are the
   ones this user may decide.
+- `POST /api/pending-actions/search` with `{ status, text, titles?, limit?, before? }` -> as the list, but only the actions in which every word of
+  `text` occurs (since 2026-12-29). Reads only. `titles` names the commands as the page shows them (`draft` for a draft nobody asked to post): the
+  server has no such words.
 - `POST /api/pending-actions/{id}/approve` -> as a command result (200 with the output, 422 when a rule refuses; the action stays pending then).
 - `POST /api/pending-actions/{id}/decline` -> `200 { status: "declined", pendingActionId }`.
 

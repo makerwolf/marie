@@ -13,6 +13,7 @@ import {
   type FiscalYear,
   type AgentDraft,
   type EntryMaker,
+  type EntrySearchText,
   type JournalEntry,
   type JournalEntrySummary,
   type JournalLine,
@@ -370,6 +371,48 @@ export class PgLedgerRepository implements LedgerRepository {
     if (entryIds.length === 0) return new Set();
     const rows = await this.#db.selectFrom('journal_entry').select('id').where('id', 'in', [...entryIds]).where(invoiceNoteOfEntry(sql<boolean>`n.body IS NOT NULL`)).execute();
     return new Set(rows.map((row) => row.id));
+  }
+
+  async searchTextOf(entryIds: readonly string[], include: { readonly receipts: boolean; readonly invoices: boolean; readonly bank: boolean }): Promise<ReadonlyMap<string, EntrySearchText>> {
+    const result = new Map<string, EntrySearchText>();
+    if (entryIds.length === 0) return result;
+    // The documents are those the lines carry or the entry was made from, as `journal.documents` finds them; also of a reversed booking.
+    const rows = (
+      await sql<{ id: string; text: string; amounts: (string | number)[] }>`
+        SELECT e.id, concat_ws(E'\n', e.sequence_no::text, string_agg(x.text, E'\n')) AS text, COALESCE(array_agg(abs(x.amount)) FILTER (WHERE x.amount IS NOT NULL), '{}') AS amounts
+        FROM journal_entry e
+        LEFT JOIN LATERAL (
+          SELECT a.name AS text, NULL::bigint AS amount
+          FROM journal_line l JOIN account a ON a.organization_id = l.organization_id AND a.id = l.account_id
+          WHERE l.organization_id = e.organization_id AND l.entry_id = e.id
+          UNION
+          SELECT concat_ws(E'\n', r.supplier_name, r.document_number), r.gross_total::bigint
+          FROM receipt r
+          WHERE ${include.receipts}::boolean AND r.organization_id = e.organization_id AND r.id IN (
+            SELECT l.receipt_id FROM journal_line l WHERE l.organization_id = e.organization_id AND l.entry_id = e.id
+            UNION SELECT e.source_id WHERE e.source_type = 'receipt')
+          UNION
+          SELECT concat_ws(E'\n', d.number, COALESCE(d.contact_snapshot->>'name', c.name, d.buyer_address)), d.gross_total::bigint
+          FROM document d LEFT JOIN contact c ON c.organization_id = d.organization_id AND c.id = d.contact_id
+          WHERE ${include.invoices}::boolean AND d.organization_id = e.organization_id AND d.id IN (
+            SELECT l.document_id FROM journal_line l WHERE l.organization_id = e.organization_id AND l.entry_id = e.id
+            UNION SELECT e.source_id WHERE e.source_type = 'document')
+          UNION
+          SELECT concat_ws(E'\n', i.number, i.customer_name, c.name), i.gross_total::bigint
+          FROM archived_invoice_entry ie
+          JOIN archived_invoice i ON i.organization_id = ie.organization_id AND i.id = ie.archived_invoice_id
+          LEFT JOIN contact c ON c.organization_id = i.organization_id AND c.id = i.contact_id
+          WHERE ${include.invoices}::boolean AND ie.organization_id = e.organization_id AND ie.journal_entry_id = e.id
+          UNION
+          SELECT concat_ws(E'\n', t.counterparty_name, t.counterparty_iban, t.remittance), t.amount::bigint
+          FROM bank_match m JOIN bank_transaction t ON t.organization_id = m.organization_id AND t.id = m.transaction_id
+          WHERE ${include.bank}::boolean AND m.organization_id = e.organization_id AND m.journal_entry_id = e.id
+        ) x ON true
+        WHERE e.id = ANY(${[...entryIds]}::uuid[])
+        GROUP BY e.id`.execute(this.#db)
+    ).rows;
+    for (const row of rows) result.set(row.id, { text: row.text, amounts: row.amounts.map(Number) });
+    return result;
   }
 
   async discardDraft(id: string): Promise<{ id: string }> {

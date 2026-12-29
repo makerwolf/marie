@@ -33,6 +33,7 @@ import {
   type FiscalYear,
   type AgentDraft,
   type EntryMaker,
+  type EntrySearchText,
   type JournalEntry,
   type JournalEntrySummary,
   type LedgerRepository,
@@ -82,6 +83,16 @@ export class InMemoryLedgerRepository implements LedgerRepository {
 
   async getEntryMaker(id: string): Promise<EntryMaker | undefined> {
     return this.#entries.some((entry) => entry.id === id) ? this.#makers.get(id) : undefined;
+  }
+
+  /** Knows its accounts only: receipts, invoices and bank movements live in other stores. */
+  async searchTextOf(entryIds: readonly string[]): Promise<ReadonlyMap<string, EntrySearchText>> {
+    const names = new Map((await this.listAccounts({ activeOnly: false })).map((account) => [account.id, account.name]));
+    return new Map(
+      this.#entries
+        .filter((entry) => entryIds.includes(entry.id))
+        .map((entry) => [entry.id, { text: [entry.sequenceNo, ...entry.lines.map((line) => names.get(line.accountId))].filter((part) => part !== undefined).join('\n'), amounts: [] }]),
+    );
   }
 
   async listAgentDrafts(grantIds: readonly string[]): Promise<readonly AgentDraft[]> {

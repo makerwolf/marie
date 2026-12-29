@@ -127,13 +127,13 @@ function missingText(kind: MissingKind, value: ListFilters, options: ListFilterB
 }
 
 /** What a list left empty by its filters says, with the action that takes them away; instead of "Keine Einträge". */
-export function FilteredEmpty({ onClear, message }: { onClear: () => void; message?: string }) {
+export function FilteredEmpty({ onClear, message, clearLabel }: { onClear: () => void; message?: string; clearLabel?: string }) {
   const { t } = useI18n();
   return (
     <div className={styles['empty']} data-testid="filtered-empty">
       <p>{message ?? t('filters.empty')}</p>
       <button type="button" className="btn btn-sm" onClick={onClear}>
-        {t('filters.chips.removeAll')}
+        {clearLabel ?? t('filters.chips.removeAll')}
       </button>
     </div>
   );
