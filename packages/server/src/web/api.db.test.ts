@@ -1126,8 +1126,8 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(session.scopes).toEqual(['audit:read', 'bank:read', 'booking_file:write', 'contacts:read', 'estimates:read', 'files:read', 'handover:export', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
       expect((await client.post('/api/commands/account.list')).status).toBe(200);
       const catalog = (await client.get('/api/commands')).json();
-      // only taking part in inquiries changes anything for an advisor who reads
-      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name).filter((name: string) => !name.startsWith('inquiry.'))).toEqual([]);
+      // only taking part in inquiries, and the chart of the advisor's own office for the booking file (ADR-0080: no change of the books), changes anything for an advisor who reads
+      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name).filter((name: string) => !name.startsWith('inquiry.'))).toEqual(['booking_file.assign', 'booking_file.set_chart']);
       expect((await client.post('/api/commands/agent.list_grants')).status).toBe(403);
 
       const post = await client.post('/api/commands/journal.post', { id: '00000000-0000-7000-8000-00000000dead' });
