@@ -109,6 +109,9 @@ App noch nicht ausprobiert.
 - **Heruntergeladenes** (ein PDF, eine Datei für FinanzOnline, eine Liste) liegt im Ordner **Downloads**. Oben
   erscheint "„Name“ liegt in „Downloads“." mit **Im Finder zeigen**. Gibt es den Namen schon, bekommt die neue Datei
   eine Nummer. Klappt es nicht, steht dort "„Name“ konnte nicht geladen werden."
+- **Von einer fremden Seite**, zum Beispiel der Anmeldung Ihrer Bank, lädt die App eine Datei nur, wenn Sie zustimmen: Sie fragt
+  "Datei von … laden?" und nennt den Namen der Datei. "Download gesperrt: …" steht oben, wenn die Datei aus einem
+  eingebetteten Teil einer fremden Seite kommt oder ohne `https` aus dem Internet. Solche Dateien lädt die App nie.
 - **Drucken** mit ⌘P druckt die gezeigte Seite.
 
 ## Mit dem iPhone scannen
