@@ -60,6 +60,9 @@ Debian 13.8 on amd64, 2 cores, 4 GB, Docker 29.10.2, Tailscale 1.106.6.
   headers replaced by the real address of the visitor, the tailnet way
   unchanged. Not tested: a restart of the VM with Funnel on, an upload of a
   large file, a person signing in from another network.
+- The same day an update with `ship.sh` of the installation with its data
+  (migrations 0128 to 0130, encrypted backup before, 138 s in all): Funnel
+  stayed on. `unattended-upgrades` was installed, its dry run passed.
 - The move of an installation from a Mac through the restore during the
   first-run setup (archive of about 400 MB, another `MARIE_SECRET_KEY`,
   migration 0104 applied on the way). Every file matched its checksum in the
