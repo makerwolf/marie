@@ -112,8 +112,9 @@ only what it needs beyond it:
   over that window it went to the standard installation, as it must). Say
   whether the notice after a scan should offer "Ablehnen".
 
-- Calculator (ADR-0079): the questions are answered (2026-12-30); slice 0 (units) is built, the test projects and
-  the comparison of the benchmark too ([plan](spikes/0048-calculator-benchmark-plan.md)). Say when a model may be asked: a local one first, or one at Hetzner (sends the invented projects, needs a token).
+- Calculator (ADR-0079): the questions are answered (2026-12-30); slice 0 (units) is built, and three
+  local runs were measured: none passes ([results](spikes/0048-calculator-benchmark-results/README.md)). Decide what comes next: a larger model at Hetzner (sends the invented projects, needs a token), a
+  better prompt with new test projects, or the calculator with the local model as a proposal to check.
 - Units (2026-12-30): in an estimate choose m² for one line and **Eigene** with a name for another, and look at the PDF.
 
 - App for iOS (ADR-0078, 2026-12-29): scanning on the iPhone worked on the same day. If not done yet: a receipt with

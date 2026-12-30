@@ -315,7 +315,7 @@ export function withDefaultTag(model: string): string {
  * Before the first request: the model must be installed here and must not be a
  * remote (cloud) model. Never pulls anything.
  */
-export async function verifyLocalModel(client: OllamaClient, model: string): Promise<VerifiedModel> {
+export async function verifyLocalModel(client: OllamaClient, model: string, needs: { readonly vision: boolean } = { vision: true }): Promise<VerifiedModel> {
   assertNotCloudModelName(model);
   const tag = withDefaultTag(model);
   const ollamaVersion = await client.version();
@@ -328,7 +328,7 @@ export async function verifyLocalModel(client: OllamaClient, model: string): Pro
   if (shown === null) throw new OllamaRefusal(`Ollama does not know model "${tag}" locally.`);
   if (hasRemoteMarker(shown)) throw new OllamaRefusal(`Model "${tag}" is a remote (cloud) model according to /api/show; refused.`);
   const capabilities = shown.capabilities ?? [];
-  if (!capabilities.includes('vision')) throw new OllamaRefusal(`Model "${tag}" has no vision capability (capabilities: ${capabilities.join(', ') || 'none listed'}).`);
+  if (needs.vision && !capabilities.includes('vision')) throw new OllamaRefusal(`Model "${tag}" has no vision capability (capabilities: ${capabilities.join(', ') || 'none listed'}).`);
   const values = shown.thinking?.values;
   const sendThinkFalse = capabilities.includes('thinking') && (values === undefined || values.includes(false) || values.includes('false'));
   return { tag, digest: entry.digest ?? null, ollamaVersion, sendThinkFalse, capabilities };

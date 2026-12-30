@@ -50,7 +50,14 @@ export interface CheckedCalculation {
   readonly toldTotal: number | null;
 }
 
-function checkFactor(factor: Factor, context: CalculationContext): CheckedFactor {
+/** "60 Prozent" answered as 0.6 without a unit is the same share; it is shown as it was said. */
+function shareAsSaid(factor: Factor): Factor {
+  const hundredfold = Math.round(factor.value * 1e6) / 1e4;
+  return factor.unit === 'none' && factor.value < 1 && /%|pro\s?zent|percent/iu.test(factor.words) && holdsNumber(factor.words, hundredfold) ? { ...factor, value: hundredfold, unit: 'percent' } : factor;
+}
+
+function checkFactor(claimed: Factor, context: CalculationContext): CheckedFactor {
+  const factor = shareAsSaid(claimed);
   if (factor.origin === 'assumed') return { ...factor, doubt: null };
   const found = factor.origin === 'told' ? standsIn(context.text, factor.words) : context.rules.some((rule) => standsIn(rule, factor.words));
   // A rule can bring a line without naming a number ("den Erschwerniszuschlag verrechnen"): once is then the only number it stands for.

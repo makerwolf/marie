@@ -1,6 +1,6 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slice 0 (units) is built, and the part of slice 1 that needs no model; the calculator is not. No model was asked.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units) and 1 (benchmark) are built, the calculator is not. No model measured so far passes.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
   below is a proposal, except the points under "Decided by the owner" (2026-12-30).
@@ -250,4 +250,5 @@ have no list of their own, an item keeps one; the import was tested with invente
 ## As built (2026-12-30, slice 1: the part without a model)
 
 The schema of the answer, the check of words and numbers, the arithmetic, twelve test projects and the comparison. What it holds, its limits and a first finding (without the items the code finds
-at most 73 % of them) are in the [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 7. Open in slice 1: the prompt, the command that asks a model, and the figures.
+at most 73 % of them) are in the [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 7. The prompt, the command and the first figures followed on the same day: **no local model passes**; the best gets 23 of 36
+estimates right to the cent ([results](../spikes/0048-calculator-benchmark-results/README.md)). Not measured: a model at a public host.

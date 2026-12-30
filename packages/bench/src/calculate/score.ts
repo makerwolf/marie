@@ -45,6 +45,8 @@ export interface RunScore {
   readonly expectedSum: number;
 }
 
+export const SETTINGS_ORDER: readonly Setting[] = ['A', 'B', 'C'];
+
 const same = (a: number, b: number): boolean => Math.abs(a - b) < 0.0005;
 const holdsWord = (name: string, words: readonly string[]): boolean => {
   const folded = ` ${foldText(name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
