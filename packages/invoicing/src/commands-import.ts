@@ -15,8 +15,9 @@ import { richTextInput } from '@marie/richtext';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
 import { createContactRecord } from './commands-master.js';
-import { CONTACT_STORE, ITEM_STORE } from './repository.js';
-import { contactFieldsInput, contactOutput, hintOutput, id, itemOutput, lineName } from './schemas.js';
+import { unitNameOf } from './engine.js';
+import { CONTACT_STORE, ITEM_STORE, UNITS } from './repository.js';
+import { contactFieldsInput, contactOutput, hintOutput, id, itemOutput, lineName, unitName } from './schemas.js';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
 
@@ -43,7 +44,9 @@ export function registerItemImportCommands(registry: CommandRegistry): void {
         name: lineName,
         /** The description: the structure or a plain string (ADR-0054). */
         description: richTextInput,
-        unit: z.enum(['piece', 'hour', 'day', 'month', 'flat', 'km', 'set']),
+        unit: z.enum(UNITS),
+        /** The name of the unit `own` (at most 20 characters); with no other unit. */
+        unitName: unitName.nullable().optional(),
         unitPriceNet: z.int().min(0),
         archived: z.boolean(),
       }),
@@ -70,7 +73,7 @@ export function registerItemImportCommands(registry: CommandRegistry): void {
             numberDropped = true;
           }
         }
-        let item = await items.create({ number, name: fields.name, description: fields.description, unit: fields.unit, unitPriceNet: fields.unitPriceNet, accountId: null, taxCodeKey: null });
+        let item = await items.create({ number, name: fields.name, description: fields.description, unit: fields.unit, unitName: unitNameOf(fields, 'invalid_input'), unitPriceNet: fields.unitPriceNet, accountId: null, taxCodeKey: null });
         if (archived) item = await items.setArchived(item.id, true);
         await imports.addReference({
           sourceSystem,

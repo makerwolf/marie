@@ -34,10 +34,16 @@ export type ExpectedSupply = (typeof EXPECTED_SUPPLY)[number];
 export const DOCUMENT_STATUSES = ['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'reopened', 'accepted', 'declined', 'settled'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
-export const UNITS = ['piece', 'hour', 'day', 'month', 'flat', 'km', 'set'] as const;
+/** `own` is a unit the person names ("Nacht", "Palette"): its name stands in `unitName`, and only there. */
+export const UNITS = ['piece', 'hour', 'day', 'month', 'flat', 'km', 'set', 'minute', 'week', 'year', 'm', 'lfm', 'm2', 'm3', 'g', 'kg', 't', 'l', 'own'] as const;
 export type Unit = (typeof UNITS)[number];
-/** UN/ECE Recommendation 20 codes of the units, for the e-invoice. */
-export const UNIT_CODES: Readonly<Record<Unit, string>> = { piece: 'C62', hour: 'HUR', day: 'DAY', month: 'MON', flat: 'LS', km: 'KMT', set: 'SET' };
+/** The most characters the name of a unit of one's own has. */
+export const UNIT_NAME_MAX = 20;
+/** UN/ECE Recommendation 20 codes of the units, for the e-invoice. An own unit has none: it is counted ("one"), and its name goes along as a property of the line. */
+export const UNIT_CODES: Readonly<Record<Unit, string>> = {
+  piece: 'C62', hour: 'HUR', day: 'DAY', month: 'MON', flat: 'LS', km: 'KMT', set: 'SET', minute: 'MIN', week: 'WEE', year: 'ANN',
+  m: 'MTR', lfm: 'LM', m2: 'MTK', m3: 'MTQ', g: 'GRM', kg: 'KGM', t: 'TNE', l: 'LTR', own: 'C62',
+};
 
 export const LANGUAGES = ['de-AT', 'en'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -225,6 +231,8 @@ export interface ItemFields {
   /** The formatted description (ADR-0054); null: none. */
   readonly description: RichText | null;
   readonly unit: Unit;
+  /** The name of the unit `own`; null with every other unit. */
+  readonly unitName: string | null;
   /** Net price per unit in minor units of the base currency. */
   readonly unitPriceNet: number;
   readonly accountId: string | null;
@@ -278,6 +286,8 @@ export interface DocumentLineRecord {
   readonly legacyText?: string | null | undefined;
   readonly quantityMilli: number;
   readonly unit: Unit;
+  /** The name of the unit `own`; absent or null with every other unit. */
+  readonly unitName?: string | null | undefined;
   /** As entered, net or gross according to the document's price mode. */
   readonly unitPrice: number;
   readonly discountBp: number | null;

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "1593613a398007c4";
+export const GENERATED_COMMANDS_VERSION = "5c6d9d3d64d5531e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4409,7 +4409,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -4641,7 +4642,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -4794,7 +4796,10 @@ export interface CommandTypes {
           })[];
         }) | null;
         quantity?: string;
-        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName?: string | null;
         unitPrice: number;
         discountBp?: number;
         discountAmount?: number;
@@ -4931,7 +4936,8 @@ export interface CommandTypes {
         } | null;
         quantity: string;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -5093,7 +5099,10 @@ export interface CommandTypes {
           })[];
         }) | null;
         quantity?: string;
-        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName?: string | null;
         unitPrice: number;
         discountBp?: number;
         discountAmount?: number;
@@ -5230,7 +5239,8 @@ export interface CommandTypes {
         } | null;
         quantity: string;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -5468,7 +5478,8 @@ export interface CommandTypes {
         } | null;
         quantity: string;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -5725,7 +5736,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -5911,7 +5923,8 @@ export interface CommandTypes {
           })[];
         }) | null;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName?: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -6092,7 +6105,8 @@ export interface CommandTypes {
         } | null;
         quantity: string;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -6467,7 +6481,8 @@ export interface CommandTypes {
         } | null;
         quantity: string;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -8685,7 +8700,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -8917,7 +8933,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -9088,7 +9105,10 @@ export interface CommandTypes {
           })[];
         }) | null;
         quantity?: string;
-        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName?: string | null;
         unitPrice: number;
         discountBp?: number;
         discountAmount?: number;
@@ -9225,7 +9245,8 @@ export interface CommandTypes {
         } | null;
         quantity: string;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -9405,7 +9426,10 @@ export interface CommandTypes {
           })[];
         }) | null;
         quantity?: string;
-        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName?: string | null;
         unitPrice: number;
         discountBp?: number;
         discountAmount?: number;
@@ -9542,7 +9566,8 @@ export interface CommandTypes {
         } | null;
         quantity: string;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -9817,7 +9842,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -10248,7 +10274,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -10480,7 +10507,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -10633,7 +10661,8 @@ export interface CommandTypes {
           })[];
         }) | null;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName?: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -10803,7 +10832,8 @@ export interface CommandTypes {
         } | null;
         quantity: string;
         quantityMilli: number;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        unitName: string | null;
         unitPrice: number;
         discountBp: number | null;
         discountAmount: number | null;
@@ -11210,7 +11240,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -11511,7 +11542,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -11805,7 +11837,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -12069,7 +12102,8 @@ export interface CommandTypes {
           } | null;
           quantity: string;
           quantityMilli: number;
-          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+          unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+          unitName: string | null;
           unitPrice: number;
           discountBp: number | null;
           discountAmount: number | null;
@@ -12358,7 +12392,10 @@ export interface CommandTypes {
             }[];
           })[];
         } | null;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName: string | null;
         unitPriceNet: number;
         accountId: string | null;
         taxCodeKey: string | null;
@@ -12400,7 +12437,10 @@ export interface CommandTypes {
           }[];
         })[];
       }) | null;
-      unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+      unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+      unitName?: string | null;
       unitPriceNet: number;
       accountId?: string | null;
       taxCodeKey?: string | null;
@@ -12434,7 +12474,10 @@ export interface CommandTypes {
             }[];
           })[];
         } | null;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName: string | null;
         unitPriceNet: number;
         accountId: string | null;
         taxCodeKey: string | null;
@@ -12489,7 +12532,10 @@ export interface CommandTypes {
             }[];
           })[];
         } | null;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName: string | null;
         unitPriceNet: number;
         accountId: string | null;
         taxCodeKey: string | null;
@@ -12538,7 +12584,8 @@ export interface CommandTypes {
           }[];
         })[];
       }) | null;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName?: string | null;
       unitPriceNet: number;
       archived: boolean;
     };
@@ -12571,7 +12618,10 @@ export interface CommandTypes {
             }[];
           })[];
         } | null;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName: string | null;
         unitPriceNet: number;
         accountId: string | null;
         taxCodeKey: string | null;
@@ -12625,7 +12675,10 @@ export interface CommandTypes {
             }[];
           })[];
         } | null;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName: string | null;
         unitPriceNet: number;
         accountId: string | null;
         taxCodeKey: string | null;
@@ -12675,7 +12728,10 @@ export interface CommandTypes {
             }[];
           })[];
         } | null;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName: string | null;
         unitPriceNet: number;
         accountId: string | null;
         taxCodeKey: string | null;
@@ -12717,7 +12773,10 @@ export interface CommandTypes {
           }[];
         })[];
       }) | null;
-      unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+      unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+      unitName?: string | null;
       unitPriceNet: number;
       accountId?: string | null;
       taxCodeKey?: string | null;
@@ -12753,7 +12812,10 @@ export interface CommandTypes {
             }[];
           })[];
         } | null;
-        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+        /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+        unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+        /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+        unitName: string | null;
         unitPriceNet: number;
         accountId: string | null;
         taxCodeKey: string | null;

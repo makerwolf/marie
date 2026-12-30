@@ -16,7 +16,7 @@ afterEach(() => {
 const PARA = { blocks: [{ type: 'paragraph' as const, runs: [{ text: 'Strategie und Umsetzung' }] }] };
 
 const ITEM = (overrides: Partial<Item> = {}): Item => ({
-  id: 'i-1', number: 'A-100', name: 'Beratung', description: PARA, unit: 'hour', unitPriceNet: 12_000, accountId: 'a-inc', taxCodeKey: null,
+  id: 'i-1', number: 'A-100', name: 'Beratung', description: PARA, unit: 'hour', unitName: null, unitPriceNet: 12_000, accountId: 'a-inc', taxCodeKey: null,
   archivedAt: null, version: 1, createdAt: '2026-12-06T08:00:00.000Z', updatedAt: '2026-12-06T08:00:00.000Z', ...overrides,
 });
 
@@ -40,7 +40,7 @@ describe('item helpers', () => {
   });
 
   it('builds the row values: net as it is, gross with the rate, and no price when a gross document has no rate yet', () => {
-    expect(rowPatchFromItem(ITEM(), { priceMode: 'net', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false })).toEqual({ name: 'Beratung', description: PARA, unit: 'hour', price: '120,00', accountId: 'a-inc', itemId: 'i-1' });
+    expect(rowPatchFromItem(ITEM(), { priceMode: 'net', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false })).toEqual({ name: 'Beratung', description: PARA, unit: 'hour', unitName: '', price: '120,00', accountId: 'a-inc', itemId: 'i-1' });
     expect(rowPatchFromItem(ITEM(), { priceMode: 'gross', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false }).price).toBe('144,00');
     expect(rowPatchFromItem(ITEM(), { priceMode: 'gross', rateBp: undefined, locale: 'de-AT', taxCodeOffered: false })).not.toHaveProperty('price');
     expect(rowPatchFromItem(ITEM({ taxCodeKey: 'AT:vat.standard' }), { priceMode: 'net', rateBp: 2000, locale: 'en', taxCodeOffered: true })).toMatchObject({ taxCodeKey: 'AT:vat.standard', price: '120.00' });
@@ -105,6 +105,31 @@ describe('the items page', () => {
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(api.callsTo('POST /api/commands/item.create')).toHaveLength(1));
     expect(api.callsTo('POST /api/commands/item.create')[0]?.body).toMatchObject({ name: 'Workshop', unit: 'day', unitPriceNet: 123_450, number: null, description: null, accountId: null, taxCodeKey: null });
+  });
+
+  it('asks for the name of an own unit and sends it; the list shows the name', async () => {
+    const api = mockApi(
+      routes({
+        'POST /api/commands/item.create': (call) => ok({ item: ITEM({ name: call.body.name }) }),
+        'POST /api/commands/item.list': () => ok({ items: [ITEM({ unit: 'own', unitName: 'Nacht' })], next: null }),
+        'POST /api/commands/account.list': () => ok({ accounts: [] }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/items/new');
+    await user.type(await screen.findByLabelText(/^Bezeichnung/), 'Ferienwohnung');
+    await user.type(screen.getByLabelText(/^Preis netto/), '80');
+    expect(screen.queryByLabelText('Name der Einheit')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Einheit'), 'own');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(screen.getByText('Der Name der Einheit fehlt.')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/item.create')).toHaveLength(0);
+    await user.type(screen.getByLabelText('Name der Einheit'), 'Nacht');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/item.create')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/item.create')[0]?.body).toMatchObject({ unit: 'own', unitName: 'Nacht' });
+    renderApp('/items');
+    expect(await screen.findByRole('cell', { name: 'Nacht' })).toBeInTheDocument();
   });
 
   it('offers delete for an unused item and only archive for one that is in use', async () => {
@@ -204,7 +229,7 @@ describe('choosing an item in the description of a line', () => {
     await user.keyboard('{ArrowDown}{Enter}');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     const patch = changes.at(-1);
-    expect(patch).toEqual({ name: 'Beratung vor Ort', description: null, unit: 'hour', price: '150,00', accountId: 'a-inc', itemId: 'i-2' });
+    expect(patch).toEqual({ name: 'Beratung vor Ort', description: null, unit: 'hour', unitName: '', price: '150,00', accountId: 'a-inc', itemId: 'i-2' });
     expect(changes.at(-2)).toEqual({ name: 'Berar' });
   });
 
@@ -213,7 +238,7 @@ describe('choosing an item in the description of a line', () => {
     const { changes } = lineWithItems({ priceMode: 'gross' });
     await user.type(screen.getByLabelText('Bezeichnung'), 'x');
     await user.keyboard('{Backspace}{Enter}');
-    expect(changes.at(-1)).toEqual({ name: 'Beratung', description: PARA, unit: 'hour', price: '144,00', accountId: 'a-inc', itemId: 'i-1' });
+    expect(changes.at(-1)).toEqual({ name: 'Beratung', description: PARA, unit: 'hour', unitName: '', price: '144,00', accountId: 'a-inc', itemId: 'i-1' });
   });
 
   it('stays out of the way of free text: no match, no list, and Enter changes nothing', async () => {

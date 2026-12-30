@@ -88,9 +88,9 @@ export class PgDocumentRepository implements DocumentRepository {
       const legacy = line.legacyText !== undefined && line.legacyText !== null;
       await sql`
         INSERT INTO document_line (organization_id, document_id, position, description, name, description_rich, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
-          tax_rate_bp, unit_price_net, discount_net, document_discount_net, net, tax, gross, item_id)
+          tax_rate_bp, unit_price_net, discount_net, document_discount_net, net, tax, gross, item_id, unit_name)
         VALUES (${this.#organizationId}, ${documentId}, ${line.position}, ${legacy ? line.legacyText : null}, ${legacy ? null : line.name}, ${legacy ? null : jsonOrNull(line.description)}::jsonb, ${line.quantityMilli}, ${line.unit}, ${line.unitPrice}, ${line.discountBp}, ${line.discountAmount},
-          ${line.accountId}, ${line.taxCodeKey}, ${line.rateBp}, ${line.unitPriceNet}, ${line.discountNet}, ${line.documentDiscountNet ?? 0}, ${line.net}, ${line.tax}, ${line.gross}, ${line.itemId ?? null})`.execute(this.#db);
+          ${line.accountId}, ${line.taxCodeKey}, ${line.rateBp}, ${line.unitPriceNet}, ${line.discountNet}, ${line.documentDiscountNet ?? 0}, ${line.net}, ${line.tax}, ${line.gross}, ${line.itemId ?? null}, ${line.unitName ?? null})`.execute(this.#db);
     }
   }
 
@@ -741,9 +741,9 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql`DELETE FROM document_line WHERE organization_id = ${org} AND document_id = ${documentId}`.execute(this.#db);
       await sql`
         INSERT INTO document_line (organization_id, document_id, position, description, name, description_rich, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
-          tax_rate_bp, unit_price_net, discount_net, document_discount_net, net, tax, gross, item_id)
+          tax_rate_bp, unit_price_net, discount_net, document_discount_net, net, tax, gross, item_id, unit_name)
         SELECT ${org}, ${documentId}, l.position, l.description, l.name, l.description_rich, l.quantity_milli, l.unit, l.unit_price, l.discount_bp, l.discount_amount, l.account_id, l.tax_code,
-          l.tax_rate_bp, l.unit_price_net, l.discount_net, coalesce(l.document_discount_net, 0), l.net, l.tax, l.gross, l.item_id
+          l.tax_rate_bp, l.unit_price_net, l.discount_net, coalesce(l.document_discount_net, 0), l.net, l.tax, l.gross, l.item_id, l.unit_name
         FROM document_revision r, jsonb_populate_recordset(NULL::document_line, r.lines) l
         WHERE r.organization_id = ${org} AND r.document_id = ${documentId} AND r.revision = ${episode.revision}`.execute(this.#db);
       await sql`UPDATE document SET status = 'issued' WHERE organization_id = ${org} AND id = ${documentId} AND status = 'reopened'`.execute(this.#db);

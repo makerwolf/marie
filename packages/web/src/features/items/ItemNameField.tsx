@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '../../i18n';
 import styles from '../../ui/Combobox.module.css';
+import { useUnitText } from '../invoices/UnitField';
 import { matchItems, type Item } from './model';
 
 /**
@@ -33,6 +34,7 @@ export function ItemNameField({
   loading: boolean;
 }) {
   const { t } = useI18n();
+  const unitText = useUnitText();
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -110,7 +112,7 @@ export function ItemNameField({
               onClick={() => choose(item)}
             >
               <span>{item.name}</span>
-              <span className={styles['hint']}>{[item.number, t(`invoice.unit.${item.unit}`)].filter((part): part is string => part !== null && part !== '').join(' · ')}</span>
+              <span className={styles['hint']}>{[item.number, unitText(item)].filter((part): part is string => part !== null && part !== '').join(' · ')}</span>
             </li>
           ))}
           {results.length === 0 && (

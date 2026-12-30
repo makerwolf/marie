@@ -368,9 +368,9 @@ export class ExportBuilder {
     return this;
   }
 
-  /** A unit of the export (`code`: UN/ECE recommendation 20). */
-  unit(id: number, code: string): this {
-    this.resources.units.push({ id: String(id), objectName: 'Unity', name: 'Zzyzx Einheit', uneceTradeUnitCode: code });
+  /** A unit of the export (`code`: UN/ECE recommendation 20; null: none). */
+  unit(id: number, code: string | null, name = 'Zzyzx Einheit'): this {
+    this.resources.units.push({ id: String(id), objectName: 'Unity', name, uneceTradeUnitCode: code });
     return this;
   }
 

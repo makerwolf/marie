@@ -22,8 +22,6 @@ export type AdvancePlan = NonNullable<CommandOutput<'invoice.get'>['advancePlan'
 export type AdvanceCandidate = CommandOutput<'invoice.advance_candidates'>['candidates'][number];
 export const KINDS: readonly Kind[] = ['regular', 'advance', 'final'];
 
-export const UNITS: readonly Unit[] = ['piece', 'hour', 'day', 'month', 'flat', 'km', 'set'];
-
 export type DiscountMode = 'none' | 'percent' | 'amount';
 
 /** One line as the person edits it: texts, not numbers. `key` is the identity of the row on the screen (it survives reordering). */
@@ -35,6 +33,8 @@ export interface Row {
   description: DocLine['description'];
   quantity: string;
   unit: Unit;
+  /** The name of the unit `own` ('' = none); kept, and not sent, while another unit is chosen. */
+  unitName: string;
   /** Net or gross, as the price mode of the draft says. */
   price: string;
   discountMode: DiscountMode;
@@ -51,7 +51,7 @@ let counter = 0;
 export const newKey = (): string => `row-${(counter += 1)}`;
 
 export function blankRow(): Row {
-  return { key: newKey(), name: '', description: null, quantity: '1', unit: 'piece', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '', itemId: '' };
+  return { key: newKey(), name: '', description: null, quantity: '1', unit: 'piece', unitName: '', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '', itemId: '' };
 }
 
 /**
@@ -72,6 +72,7 @@ export function restoreRows(parsed: unknown): Row[] {
       key: newKey(),
       name: hasName ? (row.name as string) : first,
       description: restoreDescription(entry as { description?: unknown; descriptionBase?: unknown; descriptionRich?: unknown }, hasName ? String(row.description) : rest.join('\n')),
+      unitName: typeof row.unitName === 'string' ? row.unitName : '',
       itemId: typeof row.itemId === 'string' ? row.itemId : '',
     });
   }
@@ -87,6 +88,7 @@ export function rowFromLine(line: DocLine, locale: Locale, defaults: { taxCodeKe
     // The server's quantity has a dot; German readers see a comma (both are read back).
     quantity: locale.startsWith('de') ? line.quantity.replace('.', ',') : line.quantity,
     unit: line.unit,
+    unitName: line.unitName ?? '',
     price: minorToInput(line.unitPrice, locale),
     discountMode: line.discountBp !== null ? 'percent' : line.discountAmount !== null ? 'amount' : 'none',
     discount: line.discountBp !== null ? basisPointsToInput(line.discountBp, locale) : line.discountAmount !== null ? minorToInput(line.discountAmount, locale) : '',
@@ -115,7 +117,7 @@ export function readDocumentDiscount(mode: DiscountMode, text: string): Document
   return parsed.ok ? { percentBp: parsed.basisPoints } : undefined;
 }
 
-export type RowProblem = 'name' | 'descriptionTooLong' | 'quantity' | 'price' | 'priceAmbiguous' | 'discount' | 'taxCode';
+export type RowProblem = 'name' | 'descriptionTooLong' | 'quantity' | 'unitName' | 'price' | 'priceAmbiguous' | 'discount' | 'taxCode';
 
 export interface ReadRow {
   /** What goes to the server; undefined while the row cannot be saved. */
@@ -132,6 +134,7 @@ export function readRow(row: Row, suggestionDefault: string | undefined): ReadRo
   if (row.name.trim() === '') problems.push('name');
   if (descriptionTooLong(row.description)) problems.push('descriptionTooLong');
   if (!isQuantityText(row.quantity)) problems.push('quantity');
+  if (row.unit === 'own' && row.unitName.trim() === '') problems.push('unitName');
   // An empty price is zero: a free item, or one whose price comes later; the validation of the server says what it thinks.
   const price = row.price.trim() === '' ? ({ ok: true, minor: 0 } as const) : parseMoneyText(row.price);
   if (!price.ok) problems.push(price.code === 'ambiguous' ? 'priceAmbiguous' : 'price');
@@ -159,6 +162,7 @@ export function readRow(row: Row, suggestionDefault: string | undefined): ReadRo
       ...(description !== null && { description }),
       quantity: row.quantity.trim().replace(',', '.'),
       unit: row.unit,
+      ...(row.unit === 'own' && { unitName: row.unitName.trim() }),
       unitPrice: price.minor,
       ...(discount.bp !== undefined && { discountBp: discount.bp }),
       ...(discount.amount !== undefined && { discountAmount: discount.amount }),

@@ -400,6 +400,7 @@ interface ItemRow {
   name: string;
   description: RichText | null;
   unit: ItemRecord['unit'];
+  unit_name: string | null;
   unit_price_net: number | string;
   account_id: string | null;
   tax_code_key: string | null;
@@ -415,6 +416,7 @@ const toItem = (row: ItemRow): ItemRecord => ({
   name: row.name,
   description: row.description,
   unit: row.unit,
+  unitName: row.unit_name,
   unitPriceNet: Number(row.unit_price_net),
   accountId: row.account_id,
   taxCodeKey: row.tax_code_key,
@@ -437,8 +439,8 @@ export class PgItemRepository implements ItemRepository {
     return guarded(async () => {
       const row = (
         await sql<ItemRow>`
-          INSERT INTO item (organization_id, number, name, description, unit, unit_price_net, account_id, tax_code_key)
-          VALUES (${this.#organizationId}, ${f.number}, ${f.name}, ${jsonOrNull(f.description)}::jsonb, ${f.unit}, ${f.unitPriceNet}, ${f.accountId}, ${f.taxCodeKey})
+          INSERT INTO item (organization_id, number, name, description, unit, unit_name, unit_price_net, account_id, tax_code_key)
+          VALUES (${this.#organizationId}, ${f.number}, ${f.name}, ${jsonOrNull(f.description)}::jsonb, ${f.unit}, ${f.unitName}, ${f.unitPriceNet}, ${f.accountId}, ${f.taxCodeKey})
           RETURNING *`.execute(this.#db)
       ).rows[0] as ItemRow;
       return toItem(row);
@@ -449,7 +451,7 @@ export class PgItemRepository implements ItemRepository {
     return guarded(async () => {
       const row = (
         await sql<ItemRow>`
-          UPDATE item SET number = ${f.number}, name = ${f.name}, description = ${jsonOrNull(f.description)}::jsonb, unit = ${f.unit}, unit_price_net = ${f.unitPriceNet},
+          UPDATE item SET number = ${f.number}, name = ${f.name}, description = ${jsonOrNull(f.description)}::jsonb, unit = ${f.unit}, unit_name = ${f.unitName}, unit_price_net = ${f.unitPriceNet},
             account_id = ${f.accountId}, tax_code_key = ${f.taxCodeKey}, version = version + 1, updated_at = now()
           WHERE organization_id = ${this.#organizationId} AND id = ${id} AND version = ${expectedVersion} RETURNING *`.execute(this.#db)
       ).rows[0];

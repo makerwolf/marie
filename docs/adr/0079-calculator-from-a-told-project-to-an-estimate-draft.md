@@ -1,6 +1,6 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Nothing is built, no model was asked.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slice 0 (units) is built, the calculator is not; no model was asked.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
   below is a proposal, except the points under "Decided by the owner" (2026-12-30).
@@ -20,7 +20,7 @@ What the code says today (read 2026-12-29):
 - `estimate.draft.create` takes lines with name, description, quantity, unit, unit price and `itemId`. It **needs a contact**; a
   calculation is often made before there is one.
 - An item has a net selling price and **no purchase price**. A line has a selling price only.
-- The units are piece, hour, day, month, flat, km and set. **There is no square metre, metre, litre or kilogram**, so a painter or a
+- The units are piece, hour, day, month, flat, km and set (more since slice 0). **There is no square metre, metre, litre or kilogram**, so a painter or a
   floor layer cannot calculate at all.
 - The model setting belongs to the reading of receipts: one provider, one model that reads images. The **consent** for a public
   host says "Ich erlaube, dass MARIE die Belege meiner Firma an ihn sendet": it does not cover the text of a project.
@@ -214,3 +214,22 @@ Below the bar locally, the page says that the model is not recommended for this.
 
 Not asked, because MARIE is built for all self-employed people: that both forms of an estimate exist, that surcharge and reserve are there and optional, and
 that the units of slice 0 are complete and not only those the owner needs.
+
+## As built (2026-12-30, slice 0: units)
+
+Migration 0128. New units for items, invoices and estimates: `minute`, `week`, `year`, `m`, `lfm` (linear metre), `m2`, `m3`, `g`, `kg`, `t`, `l`, and
+`own` with a name in `unitName` (at most 20 characters, one line). The name is required with `own` and refused with any other unit, by the commands
+and by the database.
+
+- **E-invoice:** the codes MIN, WEE, ANN, MTR, LM, MTK, MTQ, GRM, KGM, TNE and LTR stand in the unit code list of the EN 16931 rules (the CII stylesheet in
+  Mustang 2.26.0, rule BR-CL-23). An own unit is sent as C62 ("one"), and its name as a property of the item (BG-32), so that the data does not say less
+  than the page. Mustang validated an invoice with a line in every unit, XML and PDF/A (case `units` of the validation script).
+- **Revisions:** a line without an own unit looks in the JSON of a revision as before (no key `unit_name`), so earlier revisions still match.
+- **Import from sevdesk:** the new codes are recognised. A unit with another code or none keeps its name as an own unit; without a name, or with
+  a longer one, it is `piece` and flagged as before. What was imported earlier is not changed; a repeated import counts a part whose unit is now
+  recognised as changed in the source, although it is not.
+- **Web:** one field for the unit in the item form and in the lines (`UnitField.tsx`), the choices in groups and with short names, because the column of the unit is
+  narrow in the table (66 px of text at a window of 1280 px).
+
+Limits: a long name of an own unit is not seen whole in the narrow table (the preview shows it); in the PDF it wraps below the quantity and the row grows; its name is printed as typed in every language; own units
+have no list of their own, an item keeps one; the import was tested with invented data only.

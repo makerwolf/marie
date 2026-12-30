@@ -1,6 +1,6 @@
 import { richTextInput, richTextOutput } from '@marie/richtext';
 import { z } from 'zod';
-import { DOCUMENT_KINDS, EXPECTED_SUPPLY, LANGUAGES, UNITS } from './repository.js';
+import { DOCUMENT_KINDS, EXPECTED_SUPPLY, LANGUAGES, UNIT_NAME_MAX, UNITS } from './repository.js';
 
 export const id = z.uuid();
 export const isoDate = z.iso.date();
@@ -125,6 +125,12 @@ export const contactOutput = contactFieldsInput.extend({
   updatedAt: z.string(),
 });
 
+/** The name of a unit of one's own: one line. */
+export const unitName = z.string().trim().min(1).max(UNIT_NAME_MAX).regex(/^\P{Cc}+$/u, 'One line without control characters');
+
+export const unitInput = z.enum(UNITS).describe('lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet).');
+export const unitNameInput = unitName.nullable().describe('Only with the unit own, and needed there: its name as it is printed, at most 20 characters.');
+
 // --- items -------------------------------------------------------------------------------------------------------
 
 export const itemFieldsInput = z.object({
@@ -134,7 +140,8 @@ export const itemFieldsInput = z.object({
   name: lineName,
   /** The formatted description (ADR-0054): the structure `{ blocks }` or a plain string (a paragraph per line); copied into a line with the name. Null: none. */
   description: richTextInput.default(null),
-  unit: z.enum(UNITS).default('piece'),
+  unit: unitInput.default('piece'),
+  unitName: unitNameInput.default(null),
   /** Net price per unit in minor units of the base currency (cents). A starting value: the line may change it. */
   unitPriceNet: z.int().min(0),
   /** The income account lines of this item are booked on; null: the default of the organization. */
@@ -178,7 +185,8 @@ export const lineInput = z.object({
   /** A longer, formatted text below the name: the structure `{ blocks }` or a plain string (a paragraph per line, no Markdown); empty: none. It is BT-154 as plain text. */
   description: richTextInput.default(null),
   quantity: quantityText.default('1'),
-  unit: z.enum(UNITS).default('piece'),
+  unit: unitInput.default('piece'),
+  unitName: unitNameInput.optional(),
   /** Minor units per unit: net or gross according to the document's price mode. */
   unitPrice: z.int().min(0),
   /** A discount in basis points (1000 is 10 %), or an absolute amount in minor units; not both. */
@@ -214,6 +222,8 @@ export const lineOutput = z.object({
   quantity: z.string(),
   quantityMilli: z.int(),
   unit: z.enum(UNITS),
+  /** The name of the unit `own`, else null. */
+  unitName: z.string().nullable(),
   unitPrice: minorUnits,
   discountBp: z.int().nullable(),
   discountAmount: minorUnits.nullable(),

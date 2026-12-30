@@ -30,7 +30,8 @@ Closes the open point "An items catalogue" of ROADMAP section I.
    changes no draft and no issued document.
 2. **Fields of an item** (per organization): number (optional text, unique
    within the organization when set), name, description (optional, longer
-   text), unit (the line's `UNITS`), net unit price in minor units of the
+   text), unit (the line's `UNITS`; more units and own names since
+   [ADR-0079](0079-calculator-from-a-told-project-to-an-estimate-draft.md)), net unit price in minor units of the
    base currency, optional income account, optional preferred tax code,
    active or archived, a version for optimistic checks.
 3. **The price is kept net.** In a document with `priceMode` `gross` the

@@ -146,6 +146,8 @@ test('the editor uses the whole work area: the positions are a table where the f
       { name: 'Fahrt', quantity: '120', unit: 'km', unitPrice: 85 },
       { name: 'Pauschale', unit: 'flat', unitPrice: 123_456_789 },
       { name: 'Fachbuch', unit: 'piece', unitPrice: 5000, taxCodeKey: 'AT:vat.reduced_10' },
+      { name: 'Parkett', quantity: '24,5', unit: 'm2', unitPrice: 4500 },
+      { name: 'Ferienwohnung', quantity: '3', unit: 'own', unitName: 'Nacht', unitPrice: 8000 },
     ],
   });
   ids['long'] = long.id;
@@ -157,6 +159,8 @@ test('the editor uses the whole work area: the positions are a table where the f
       { name: 'Fahrt', quantity: '120', unit: 'km', unitPrice: 85 },
       { name: 'Pauschale', unit: 'flat', unitPrice: 1_000_000 },
       { name: 'Fachbuch', unit: 'piece', unitPrice: 5000, taxCodeKey: 'AT:vat.reduced_10' },
+      { name: 'Parkett', quantity: '24,5', unit: 'm2', unitPrice: 4500 },
+      { name: 'Ferienwohnung', quantity: '3', unit: 'own', unitName: 'Nacht', unitPrice: 8000 },
     ],
   });
   ids['typical'] = typical.id;

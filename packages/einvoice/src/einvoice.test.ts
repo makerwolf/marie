@@ -2,6 +2,7 @@ import { XMLValidator } from 'fast-xml-parser';
 import { describe, expect, it } from 'vitest';
 import { advanceDated, advanceNoTime, finalCovered, finalTwoAdvances } from '../samples/advance-final.js';
 import { discountAmountGrossMode, discountCancellation, discountPercentTwoRates } from '../samples/discount.js';
+import { OWN_UNIT, everyUnit } from '../samples/units.js';
 import { domesticStandard, euIntraCommunitySupply, euReverseCharge, labelsDeAt, smallBusiness } from '../samples/invoices.js';
 import {
   computeTotals,
@@ -94,6 +95,13 @@ describe('CII XML', () => {
   it('escapes text', () => {
     const xml = writeCii({ ...domesticStandard, notes: ['A & B <C>'] });
     expect(xml).toContain('<ram:Content>A &amp; B &lt;C&gt;</ram:Content>');
+  });
+
+  it('names a unit of one\'s own as a property of the item, after its description', () => {
+    const xml = writeCii(everyUnit);
+    expect(xml).toContain('<ram:BilledQuantity unitCode="MTK">2.5</ram:BilledQuantity>');
+    expect(xml).toContain(`<ram:Name>Leistung je ${OWN_UNIT}</ram:Name><ram:ApplicableProductCharacteristic><ram:Description>Einheit</ram:Description><ram:Value>${OWN_UNIT}</ram:Value></ram:ApplicableProductCharacteristic>`);
+    expect(xml.match(/ApplicableProductCharacteristic>/g)).toHaveLength(2);
   });
 
   it('strips illegal XML 1.0 control characters while preserving tab, LF and CR', () => {

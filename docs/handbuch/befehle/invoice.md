@@ -237,7 +237,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;
@@ -469,7 +470,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;
@@ -652,7 +654,10 @@ Eingabe:
       })[];
     }) | null;
     quantity?: string;
-    unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+    /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+    unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+    /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+    unitName?: string | null;
     unitPrice: number;
     discountBp?: number;
     discountAmount?: number;
@@ -794,7 +799,8 @@ Eingabe:
     } | null;
     quantity: string;
     quantityMilli: number;
-    unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+    unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+    unitName: string | null;
     unitPrice: number;
     discountBp: number | null;
     discountAmount: number | null;
@@ -1003,7 +1009,10 @@ Eingabe:
       })[];
     }) | null;
     quantity?: string;
-    unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+    /** lfm is a linear metre, l a litre, t a tonne; own is a unit you name in unitName (for example a night or a pallet). */
+    unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+    /** Only with the unit own, and needed there: its name as it is printed, at most 20 characters. */
+    unitName?: string | null;
     unitPrice: number;
     discountBp?: number;
     discountAmount?: number;
@@ -1145,7 +1154,8 @@ Eingabe:
     } | null;
     quantity: string;
     quantityMilli: number;
-    unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+    unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+    unitName: string | null;
     unitPrice: number;
     discountBp: number | null;
     discountAmount: number | null;
@@ -1471,7 +1481,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;
@@ -1953,7 +1964,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;
@@ -2185,7 +2197,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;
@@ -2350,7 +2363,8 @@ Eingabe:
       })[];
     }) | null;
     quantityMilli: number;
-    unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+    unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+    unitName?: string | null;
     unitPrice: number;
     discountBp: number | null;
     discountAmount: number | null;
@@ -2542,7 +2556,8 @@ Eingabe:
     } | null;
     quantity: string;
     quantityMilli: number;
-    unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+    unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+    unitName: string | null;
     unitPrice: number;
     discountBp: number | null;
     discountAmount: number | null;
@@ -3000,7 +3015,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;
@@ -3318,7 +3334,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;
@@ -3629,7 +3646,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;
@@ -3910,7 +3928,8 @@ Eingabe:
       } | null;
       quantity: string;
       quantityMilli: number;
-      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
+      unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set" | "minute" | "week" | "year" | "m" | "lfm" | "m2" | "m3" | "g" | "kg" | "t" | "l" | "own";
+      unitName: string | null;
       unitPrice: number;
       discountBp: number | null;
       discountAmount: number | null;

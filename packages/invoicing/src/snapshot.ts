@@ -326,7 +326,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
       description: printedText(line),
       ...(legacyOf(line) === undefined && { name: line.name, richDescription: line.description }),
       quantityMilli: line.quantityMilli,
-      unitLabel: labels[`unit.${line.unit}`] ?? line.unit,
+      unitLabel: line.unitName ?? labels[`unit.${line.unit}`] ?? line.unit,
       unitPrice: line.unitPrice,
       ...(discountText !== undefined && { discountText }),
       rateBp: line.rateBp,
@@ -431,6 +431,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       ...e16931TextOf(line),
       quantityMilli: sign * line.quantityMilli,
       unitCode: UNIT_CODES[line.unit],
+      // the code of an own unit only says "one": its name goes along, so that the data says what the page says
+      ...(line.unitName != null && { properties: [{ name: input.labels['unit'] ?? 'unit', value: line.unitName }] }),
       unitPrice: line.unitPriceNet,
       vatCategory: category,
       vatRate: category === 'S' ? line.rateBp : 0,

@@ -182,6 +182,7 @@ export interface LineRow {
   description_rich: RichText | null;
   quantity_milli: number;
   unit: DocumentLineRecord['unit'];
+  unit_name: string | null;
   unit_price: number;
   discount_bp: number | null;
   discount_amount: number | null;
@@ -299,6 +300,7 @@ export const toLine = (row: LineRow): DocumentLineRecord => ({
   ...lineTexts(row),
   quantityMilli: row.quantity_milli,
   unit: row.unit,
+  unitName: row.unit_name,
   unitPrice: row.unit_price,
   discountBp: row.discount_bp,
   discountAmount: row.discount_amount,

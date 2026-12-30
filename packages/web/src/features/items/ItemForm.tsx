@@ -9,7 +9,7 @@ import { RichTextField } from '../../ui/richtext/RichTextField';
 import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import { ErrorNotice } from '../../ui/Alert';
 import { Field, TextField } from '../../ui/Field';
-import { UNITS } from '../invoices/model';
+import { UnitField } from '../invoices/UnitField';
 import { localized } from '../contacts/model';
 import type { Item } from './model';
 
@@ -21,6 +21,7 @@ interface FormState {
   /** The formatted description (ADR-0054): the stored structure goes back unchanged until the person changes it. */
   description: Item['description'];
   unit: Item['unit'];
+  unitName: string;
   price: string;
   accountId: string;
   taxCodeKey: string;
@@ -34,6 +35,7 @@ function initialState(item: Item | undefined, locale: string): FormState {
     name: item?.name ?? '',
     description: item?.description ?? null,
     unit: item?.unit ?? 'piece',
+    unitName: item?.unitName ?? '',
     price: item === undefined ? '' : minorToInput(item.unitPriceNet, locale),
     accountId: item?.accountId ?? '',
     taxCodeKey: item?.taxCodeKey ?? '',
@@ -69,6 +71,7 @@ export function ItemForm({ item, onSaved, onCancel, onReload }: { item?: Item | 
         name: state.name.trim(),
         description: cleanDescription(state.description),
         unit: state.unit,
+        unitName: state.unit === 'own' ? state.unitName.trim() : null,
         unitPriceNet: parsed.minor,
         accountId: state.accountId === '' ? null : state.accountId,
         taxCodeKey: state.taxCodeKey === '' ? null : state.taxCodeKey,
@@ -86,10 +89,11 @@ export function ItemForm({ item, onSaved, onCancel, onReload }: { item?: Item | 
 
   const nameError = showMissing && state.name.trim() === '' ? t('form.required') : undefined;
   const priceError = price === undefined ? (showMissing ? t('form.required') : undefined) : price.ok ? undefined : price.code === 'ambiguous' ? t('invoice.line.price.ambiguous') : t('invoice.line.price.invalid');
+  const unitNameMissing = state.unit === 'own' && state.unitName.trim() === '';
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     setShowMissing(true);
-    if (state.name.trim() === '' || price === undefined || !price.ok || descriptionTooLong(state.description)) return;
+    if (state.name.trim() === '' || unitNameMissing || price === undefined || !price.ok || descriptionTooLong(state.description)) return;
     save.mutate();
   };
 
@@ -109,13 +113,7 @@ export function ItemForm({ item, onSaved, onCancel, onReload }: { item?: Item | 
       <div className="cluster">
         <Field label={t('item.unit')}>
           {(aria) => (
-            <select className="select" {...aria} value={state.unit} onChange={(event) => set('unit', event.target.value as Item['unit'])}>
-              {UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {t(`invoice.unit.${unit}`)}
-                </option>
-              ))}
-            </select>
+            <UnitField {...aria} unit={state.unit} unitName={state.unitName} invalid={showMissing && unitNameMissing} onChange={(patch) => setState((current) => ({ ...current, ...patch }))} />
           )}
         </Field>
         <TextField label={t('item.price')} inputMode="decimal" value={state.price} onChange={(event) => set('price', event.target.value)} error={priceError} hint={t('item.price.hint')} autoComplete="off" required />
