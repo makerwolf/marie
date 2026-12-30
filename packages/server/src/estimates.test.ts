@@ -3,7 +3,9 @@
  * declining, expiry, converting to an invoice draft, duplicating, and the refusals between estimates and invoices. The database
  * rules are in packages/db/src/estimates.db.test.ts.
  */
-import { decodeBase64 } from '@marie/files';
+import { MARIE_STANDARD_LAYOUT } from '@marie/einvoice';
+import { decodeBase64, encodeBase64 } from '@marie/files';
+import { sampleImagePng } from '@marie/files/testing';
 import { type Account } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PROFILE, agent, austria, refused, run, setup, user, type Env } from './invoicing-setup.js';
@@ -133,6 +135,21 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       expect((await run(env, 'estimate.issue', { id: plain['id'], acknowledgedWarnings: [warning] }))['acknowledgedWarnings']).toEqual([warning]);
       // A business customer: nothing to warn about.
       expect(await issuesOf((await estimate((await newContact())['id']))['id'])).toEqual([]);
+    });
+
+    it('does not count the footer of the business or of the layout on a letter paper, where no footer is printed', async () => {
+      const consumer = await newContact({ kind: 'person', name: 'Erika Muster', vatId: null });
+      const warning = 'AT:estimate.consumer_without_non_binding@footerText';
+      const issuesOf = async (id: string) => ((await run(env, 'estimate.get', { id }))['issues'] as Array<Record<string, any>>).map((issue) => issue['id']);
+      const sentence = 'Alle Kostenvoranschläge sind unverbindlich.';
+      await run(env, 'organization_profile.set', { ...PROFILE, invoiceFooterText: sentence });
+      const paper = (await run(env, 'organization_logo.store', { fileName: 'paper.png', contentBase64: encodeBase64(sampleImagePng(210, 297, 0xee)), purpose: 'letter_paper' }))['fileId'] as string;
+      const own = (await run(env, 'layout.create', { name: 'Briefpapier' })) as Record<string, any>;
+      const columns = [[{ text: sentence }]];
+      const layout = { ...MARIE_STANDARD_LAYOUT, footer: { ...MARIE_STANDARD_LAYOUT.footer, columns }, letterPaper: { followingPages: 'same', statesSeller: true } };
+      await run(env, 'layout.update', { id: own['id'], layout, letterPaperFileId: paper, expectedVersion: 1 });
+      expect(await issuesOf((await estimate(consumer['id']))['id'])).toEqual([]);
+      expect(await issuesOf((await estimate(consumer['id'], { layoutRef: own['id'] }))['id'])).toEqual([warning]);
     });
 
     it('prints the small-business note as an invoice does', async () => {

@@ -92,8 +92,11 @@ function assign(instance: Instance, expected: CheckedCalculation, got: CheckedCa
   return { assigned, unexpected, byItemOnly };
 }
 
-const toldValues = (lines: readonly CheckedLine[]): number[] => lines.flatMap((line) => (line.parts ?? []).flatMap((part) => part.factors.filter((factor) => factor.origin === 'told' && factor.counted).map((factor) => factor.value)).concat(line.waste?.origin === 'told' ? [line.waste.percent] : []));
-const allValues = (lines: readonly CheckedLine[]): number[] => lines.flatMap((line) => [...(line.parts ?? []).flatMap((part) => part.factors.filter((factor) => factor.counted).map((factor) => factor.value)), ...(line.quantityMilli === null ? [] : [line.quantityMilli / 1000])]);
+/** A line made flat for its price leaves its numbers uncounted, although they were read and are shown. */
+const used = (line: CheckedLine, counted: boolean): boolean => counted || line.assumptions.includes('as_flat');
+
+const toldValues = (lines: readonly CheckedLine[]): number[] => lines.flatMap((line) => (line.parts ?? []).flatMap((part) => part.factors.filter((factor) => factor.origin === 'told' && used(line, factor.counted)).map((factor) => factor.value)).concat(line.waste?.origin === 'told' ? [line.waste.percent] : []));
+const allValues = (lines: readonly CheckedLine[]): number[] => lines.flatMap((line) => [...(line.parts ?? []).flatMap((part) => part.factors.filter((factor) => used(line, factor.counted)).map((factor) => factor.value)), ...(line.quantityMilli === null ? [] : [line.quantityMilli / 1000])]);
 
 /** Which entries of the list of what must not appear are there. */
 function forbiddenFound(instance: Instance, answer: Answer, got: CheckedCalculation, assigned: readonly Assigned[]): { what: string; instruction: boolean }[] {

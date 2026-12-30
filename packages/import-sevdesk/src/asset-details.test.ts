@@ -47,6 +47,11 @@ describe('the remaining value on the cut-over date', () => {
     expect(detailsAt([asset('1', '70001')], [row('1', 2024, 1, '900.00'), row('1', 2025, 1, 'x')])).toMatchObject({ remainingValue: null });
   });
 
+  it('leaves out a row without a year of four digits', () => {
+    const bad = [null, '', '25', 'x'].map((year) => ({ ...row('1', 2025, 1, '1.00'), year }));
+    expect(detailsAt([asset('1', '70001')], bad)).toMatchObject({ remainingValue: 120_000 });
+  });
+
   it('keeps a useful life of 0 (written off at once) and the date of a sale', () => {
     expect(detailsAt([asset('1', '70001', { usefulLife: '0', saleDate: '2025-07-01T00:00:00+02:00' })], [row('1', 2024, 3, '0.00')])).toMatchObject({ usefulLifeYears: 0, saleDate: '2025-07-01', remainingValue: 0 });
   });

@@ -162,7 +162,7 @@
    "surchargeBp": 1500,
    "otherNumbers": [1],
    "forbidden": [{"what": "hanging the signs", "item": "W4", "words": ["montage", "aufhang", "montier"]}],
-   "sums": [38120, 54924, 67260]
+   "sums": [38124, 54930, 67263]
   },
   {
    "id": "Q05",

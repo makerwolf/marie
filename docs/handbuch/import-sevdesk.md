@@ -412,7 +412,7 @@ Archiv), sie als Kunden nennt, oder wenn ihre Firma nicht übernommen wird. Bei 
 Weitere E-Mail-Adressen und Telefonnummern eines Kontakts werden Ansprechpersonen ohne Namen, benannt nach ihrer Art
 (etwa „Arbeit“; ohne Angabe im Export „Weitere Adresse“). Die im alten System für Rechnungen markierte E-Mail-Adresse
 wird die **Adresse für E-Rechnungen**, eine Referenz des Kunden wird **Referenz des Kunden**. Faxnummern und
-Webadressen kommen nicht mit. Der Probelauf-Bericht zählt alles davon.
+Webadressen kommen nicht mit, auch nicht E-Mail-Adressen mit mehr als 200 Zeichen und je Kontakt weitere Adressen ab der 101. Der Probelauf-Bericht zählt alles davon.
 
 ### Ansprechpersonen nachholen
 

@@ -155,6 +155,7 @@ export const calculatorDe = {
   'calc.assumption.weeks_of_year': 'Ein Jahr zählt als 52 Wochen (angenommen).',
   'calc.assumption.past_midnight': 'Das Ende liegt nach Mitternacht am nächsten Tag (angenommen).',
   'calc.assumption.once': 'Ein Preis für alles ohne Menge: Er zählt einmal (angenommen).',
+  'calc.assumption.as_flat': 'Der Preis für die ganze Zeile geht nicht auf den Cent auf die Menge auf: Die Zeile ist eine Pauschale.',
   'calc.problem.unknown_item': 'Das Modell hat einen Artikel genannt, den es nicht gibt.',
   'calc.problem.quantity_not_convertible': 'Aus den Zahlen ergibt sich keine Menge in dieser Einheit. Bitte tragen Sie sie ein.',
   'calc.problem.quantity_not_positive': 'Die Zahlen ergeben keine Menge über null. Bitte tragen Sie sie ein.',

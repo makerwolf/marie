@@ -54,7 +54,7 @@ export interface PlannedContact {
   readonly becomesPerson: boolean;
   /** The further e-mail addresses and telephone numbers: contact persons without a name. */
   readonly entries: readonly PlannedContactEntry[];
-  /** How many fax numbers and web addresses of the contact are left out. */
+  /** How many fax numbers and web addresses of the contact are left out, and further addresses beyond the number MARIE takes. */
   readonly waysLeftOut: number;
   /** A SHA-256 of the fields read from the source record (before the VAT check), to notice that a newer export has another row. */
   readonly fingerprint: string;
@@ -72,6 +72,11 @@ export interface PlannedContactEntry {
 
 /** The label of a further address whose kind the export does not name. */
 export const UNNAMED_KIND = 'Weitere Adresse';
+
+/** The longest e-mail address MARIE stores (a longer one is left out: cut off it would be another address) and the most further addresses per contact. */
+const EMAIL_MAX = 200;
+const ENTRIES_MAX = 100;
+const emailFits = (value: string): boolean => value.length <= EMAIL_MAX;
 
 export interface ContactPlan {
   /** Every planned contact, by source id. */
@@ -194,7 +199,7 @@ export function planContacts(
     const rawVat = cleanText(row['vatNumber']);
     const countrySourceId = idOf(address?.['country']);
 
-    if ([fullName, line1, line2, zip, city, emailText, phoneText, customerNumber].some((text, index) => tooLong(text, [200, 200, 200, 20, 100, 200, 50, 100][index] as number))) problems.add('field_truncated', 'contact');
+    if ([fullName, line1, line2, zip, city, phoneText, customerNumber].some((text, index) => tooLong(text, [200, 200, 200, 20, 100, 50, 100][index] as number))) problems.add('field_truncated', 'contact');
 
     // the VAT number: only what MARIE's check accepts comes in
     let vatId: string | null = null;
@@ -211,7 +216,7 @@ export function planContacts(
       kind,
       name: clipText(fullName, 200) as string,
       customerNumber: clipText(customerNumber, 100),
-      email: clipText(emailText, 200),
+      email: emailText !== null && emailFits(emailText) ? emailText : null,
       phone: clipText(phoneText, 50),
       addressLine1: clipText(line1, 200),
       addressLine2: clipText(line2, 200),
@@ -221,8 +226,9 @@ export function planContacts(
       defaultPaymentDays,
     } as const;
     const ways = waysOf.get(id) ?? [];
-    const invoiceWays = ways.filter((way) => way.channel === 'email' && way.forInvoices && z.email().safeParse(way.value).success);
-    const eInvoiceAddress = clipText((invoiceWays.find((way) => way.main) ?? invoiceWays[0])?.value ?? null, 200);
+    const invoiceWays = ways.filter((way) => way.channel === 'email' && way.forInvoices && z.email().max(EMAIL_MAX).safeParse(way.value).success);
+    const eInvoiceAddress = (invoiceWays.find((way) => way.main) ?? invoiceWays[0])?.value ?? null;
+    problems.add('contact_email_too_long', 'contact', new Set(ways.filter((way) => way.channel === 'email' && !emailFits(way.value)).map((way) => emailKey(way.value))).size);
     const parent = kind === 'person' ? idOf(row['parent']) : null;
     const parentRow = parent === null ? undefined : contacts.get(parent);
     const { entries, leftOut } = furtherAddresses(id, ways, [emailText, eInvoiceAddress], [phoneText]);
@@ -286,6 +292,7 @@ function furtherAddresses(contactId: string, ways: readonly Way[], takenEmails: 
       if (!phones.has(phoneKey(way.value))) leftOut += 1;
       continue;
     }
+    if (way.channel === 'email' && !emailFits(way.value)) continue;
     const seen = way.channel === 'email' ? emails : phones;
     const key = way.channel === 'email' ? emailKey(way.value) : phoneKey(way.value);
     if (seen.has(key)) continue;
@@ -300,10 +307,11 @@ function furtherAddresses(contactId: string, ways: readonly Way[], takenEmails: 
       const email = group.email[index];
       const phone = group.phone[index];
       const first = [email?.id, phone?.id].filter((id) => id !== undefined).sort(compareIds)[0] as string;
-      entries.push({ sourceId: `${contactId}:${first}`, department: group.label, email: clipText(email?.value ?? null, 200), phone: clipText(phone?.value ?? null, 50) });
+      entries.push({ sourceId: `${contactId}:${first}`, department: group.label, email: email?.value ?? null, phone: clipText(phone?.value ?? null, 50) });
     }
   }
-  return { entries, leftOut };
+  leftOut += Math.max(0, entries.length - ENTRIES_MAX);
+  return { entries: entries.slice(0, ENTRIES_MAX), leftOut };
 }
 
 /**

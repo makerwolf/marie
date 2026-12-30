@@ -18,9 +18,17 @@ export function fraction(value: number): Fraction {
 
 const ONE: Fraction = { n: 1n, d: 1n };
 const HUNDRED: Fraction = { n: 100n, d: 1n };
-export const times = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.n, d: a.d * b.d });
-export const over = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.d, d: a.d * b.n });
-export const plus = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });
+/** Cut down by the common divisor, the sign on top: without this the numbers grow with every step of a long sum of percentages. */
+function reduced(n: bigint, d: bigint): Fraction {
+  let [a, b] = [n < 0n ? -n : n, d < 0n ? -d : d];
+  while (b !== 0n) [a, b] = [b, a % b];
+  const by = (d < 0n ? -1n : 1n) * (a === 0n ? 1n : a);
+  return { n: n / by, d: d / by };
+}
+export const times = (a: Fraction, b: Fraction): Fraction => reduced(a.n * b.n, a.d * b.d);
+/** `b` must not be zero. */
+export const over = (a: Fraction, b: Fraction): Fraction => reduced(a.n * b.d, a.d * b.n);
+export const plus = (a: Fraction, b: Fraction): Fraction => reduced(a.n * b.d + b.n * a.d, a.d * b.d);
 export const minus = (a: Fraction, b: Fraction): Fraction => plus(a, { n: -b.n, d: b.d });
 /** The value and so many percent of it. */
 export const withPercent = (value: Fraction, percent: number): Fraction => times(value, over(plus(HUNDRED, fraction(percent)), HUNDRED));
@@ -114,6 +122,8 @@ export function productOf(terms: readonly Term[], line: LineUnit | null): Produc
         amount = over(amount, per);
         powers[per.of] -= sign * per.power;
       }
+      // Less than the six decimals of `fraction` is nothing, and nothing divides nothing.
+      if (sign === -1 && amount.n === 0n) return undefined;
       value = sign === 1 ? times(value, amount) : over(value, amount);
     }
     if (weeksOfYear) {

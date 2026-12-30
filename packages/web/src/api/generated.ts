@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "b58457f949e655a6";
+export const GENERATED_COMMANDS_VERSION = "4a34ae6c8deb1574";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3849,7 +3849,7 @@ export interface CommandTypes {
               doubt: ("words_not_found" | "number_not_in_words") | null;
             } | null;
             way: ("one_way" | "both_ways" | "not_said") | null;
-            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
           } | null;
           problems: string[];
           changed: boolean;
@@ -3949,7 +3949,7 @@ export interface CommandTypes {
               doubt: ("words_not_found" | "number_not_in_words") | null;
             } | null;
             way: ("one_way" | "both_ways" | "not_said") | null;
-            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
           } | null;
           problems: string[];
           changed: boolean;
@@ -4056,7 +4056,7 @@ export interface CommandTypes {
               doubt: ("words_not_found" | "number_not_in_words") | null;
             } | null;
             way: ("one_way" | "both_ways" | "not_said") | null;
-            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
           } | null;
           problems: string[];
           changed: boolean;
@@ -4176,7 +4176,7 @@ export interface CommandTypes {
               doubt: ("words_not_found" | "number_not_in_words") | null;
             } | null;
             way: ("one_way" | "both_ways" | "not_said") | null;
-            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
           } | null;
           problems: string[];
           changed: boolean;
@@ -4307,7 +4307,7 @@ export interface CommandTypes {
               doubt: ("words_not_found" | "number_not_in_words") | null;
             } | null;
             way: ("one_way" | "both_ways" | "not_said") | null;
-            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+            assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
           } | null;
           problems: string[];
           changed: boolean;

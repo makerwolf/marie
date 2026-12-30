@@ -24,7 +24,8 @@ export const WAYS = ['one_way', 'both_ways', 'not_said'] as const;
 export type Way = (typeof WAYS)[number];
 
 export const MAX_QUESTIONS = 5;
-const amount = z.number().positive().max(10_000_000);
+// Six decimals are what the arithmetic keeps: a smaller number would be zero there.
+const amount = z.number().min(1e-6).max(10_000_000);
 const words = z.string().max(120);
 
 export const FactorSchema = z.strictObject({
