@@ -49,6 +49,15 @@ describe('the booking file for RZL', () => {
     ]);
   });
 
+  it('gives the money line of a split the key when all lines have the same one (example 32a)', () => {
+    const { rows } = build(entry([line(5100, 2000000, tax('AT:vat.standard', 2000000, 400000)), line(5200, 3000000, tax('AT:vat.standard', 3000000, 600000)), vat(1000000), bank(-6000000)]));
+    expect(rows.map(core)).toEqual([
+      ['2800', '0', '0,00', '60000,00', '0,00', '20', '1', '0', '4'],
+      ['5100', '2800', '20000,00', '0,00', '4000,00', '20', '1', '0', '3'],
+      ['5200', '2800', '30000,00', '0,00', '6000,00', '20', '1', '0', '3'],
+    ]);
+  });
+
   it('writes tax the recipient owes with its special code and without changing what was paid (examples 28 and 30)', () => {
     const service = build(entry([line(5100, 100000, tax('AT:vat.reverse_charge.foreign_service', 100000, 20000)), vat(20000), vat(-20000), bank(-100000)]));
     expect(service.rows.map(core)).toEqual([

@@ -73,3 +73,25 @@ RZL takes the VAT month from the date.
 - ADR-0048 said a format ships only after the receiving program accepted a test file. The page says that this has not happened
   yet and asks for a trial run ("Probelauf") first.
 - BMD can be added as a second program of the country module; chart, assignment and page stay.
+
+## As built (2026-12-30)
+
+- Migration 0129: `advisor_chart`, `advisor_chart_account`, `advisor_account_assignment`, `booking_file_run`. Commands `booking_file.get`,
+  `.read_chart`, `.set_chart`, `.assign`, `.preview`; the download is `GET /api/booking-file`. The format is
+  `packages/country-at/src/rzl.ts`; chart reading, proposals and the plan are in `packages/server/src/booking-file/`.
+- A run is remembered once the last byte left the server. A download that arrived but was thrown away counts as handed over; "everything
+  again" helps.
+- Tests hold the lines against examples 7, 19, 28, 30, 32a and 32b of the manual. No program of RZL has read a file.
+
+Known limits:
+
+- One chart, and so one program, per organization.
+- One number for all fixed assets, because MARIE keeps them on one account.
+- Beleg-Datum is the date of payment; the date of the document is not in the file. Belegnummer is the number of the entry,
+  Fremdbelegnummer the first 19 characters of the number of the receipt or invoice.
+- Document groups are fixed: BA (bank), KA (cash), SO (other).
+- Amounts are in euros; the fields for foreign currency stay empty.
+- Of several files of a receipt only the first is attached to the entry; the others lie in the folder and are listed. Of an invoice the
+  newest PDF goes along, not the XML.
+- The keys for 4.9 % and 19 % on an intra-Community acquisition follow from the table of keys, not from an example.
+- Proposals compare words only.

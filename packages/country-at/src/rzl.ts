@@ -203,7 +203,10 @@ function rowsOf(entry: BookingFileEntry, { hub, others }: Planned): string[] {
   if (single !== undefined) {
     return [row(single, single.line.amount, hubNumber, single.taxKey, 1), row(hub, hub.line.amount, single.line.accountNumber ?? 0, single.taxKey, 1)];
   }
-  return [row(hub, hub.line.amount, 0, null, 4), ...others.map((item) => row(item, item.line.amount, hubNumber, item.taxKey, 3))];
+  // The collecting line carries the key only when every split line has the same one (examples 14a and 14b, 32a and 32b).
+  const first = others[0]?.taxKey ?? null;
+  const same = first !== null && others.every(({ taxKey }) => taxKey?.key === first.key && taxKey.code === first.code && taxKey.special === first.special);
+  return [row(hub, hub.line.amount, 0, same ? first : null, 4), ...others.map((item) => row(item, item.line.amount, hubNumber, item.taxKey, 3))];
 }
 
 function build(entries: readonly BookingFileEntry[]): BookingFileResult {

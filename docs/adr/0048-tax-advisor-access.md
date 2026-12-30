@@ -135,7 +135,8 @@ same empty wording.
   owner's advisor is assumed to use it; to be confirmed), then BMD's
   format, which dvo reads too. A format ships only after the receiving
   program accepted a test file. The owner or the advisor maps MARIE's
-  accounts and tax codes to the advisor's numbers and keys.
+  accounts and tax codes to the advisor's numbers and keys. (RZL: built 2026-12-30,
+  see [ADR-0080](0080-booking-file-for-rzl-with-the-advisors-own-chart.md); the advisor uploads the chart.)
 - Who wants to fetch automatically uses MARIE's own interface (HTTP and
   MCP) with read scopes.
 

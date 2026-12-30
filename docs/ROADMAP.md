@@ -192,9 +192,11 @@ Open:
 - More than one person per organization and the tax advisor access
   ([ADR-0048](adr/0048-tax-advisor-access.md)): invitations and the two
   advisor levels, the list of what a member did and inquiries with a
-  counter, mail, marks in the lists and hints, and the handover package
-  are built; open, in this order: booking files for RZL, then BMD; web
-  push; the lists of the package as PDF
+  counter, mail, marks in the lists and hints, the handover package and the
+  booking file for RZL with the advisor's own chart of accounts
+  ([ADR-0080](adr/0080-booking-file-for-rzl-with-the-advisors-own-chart.md),
+  no file read by RZL yet) are built; open, in this order: a trial run in
+  RZL; BMD; web push; the lists of the package as PDF
 - The guided switch between Kleinunternehmer and standard VAT; correcting a
   period of the tax profile
 - The complete export of an organization (the handover package of

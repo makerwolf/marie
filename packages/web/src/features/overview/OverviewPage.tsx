@@ -356,16 +356,21 @@ export function MemberActivityHint() {
   );
 }
 
-/** One line for a person who may export: the handover package of a period (ADR-0048 section 7). Advisors reach it here; there is no entry in the main navigation. */
+/** For an advisor who may export: the booking file for the office's program (ADR-0080) and the handover package of a period (ADR-0048 section 7). Advisors reach it here; there is no entry in the main navigation. */
 export function HandoverHint() {
   const { t } = useI18n();
   const role = useSession().organization.role;
   const allowed = useCan('handover:export');
   if (!allowed || (role !== 'advisor_reads' && role !== 'advisor_books')) return null;
   return (
-    <p data-testid="overview-handover">
-      <Link to="/handover">{t('handover.overviewLink')}</Link>
-    </p>
+    <ul className="stack-sm" data-testid="overview-handover">
+      <li>
+        <Link to="/booking-file">{t('bookingFile.overviewLink')}</Link>
+      </li>
+      <li>
+        <Link to="/handover">{t('handover.overviewLink')}</Link>
+      </li>
+    </ul>
   );
 }
 

@@ -163,8 +163,10 @@ Each item links to its page of the [handbook](docs/handbuch/README.md)
   [opening balances](docs/handbuch/eroeffnung.md); documents of closed
   years can still be found.
 - [Members](docs/handbuch/personen.md),
-  [inquiries to the tax advisor](docs/handbuch/rueckfragen.md) and the
-  [handover package](docs/handbuch/uebergabepaket.md).
+  [inquiries to the tax advisor](docs/handbuch/rueckfragen.md), the
+  [handover package](docs/handbuch/uebergabepaket.md) and the
+  [booking file for RZL](docs/handbuch/buchungsdatei.md) (not read by RZL
+  yet).
 - [Agents](docs/handbuch/agenten.md): an MCP server with OAuth, scopes,
   approvals with previews and revocable grants. Every command is in the
   [command reference](docs/handbuch/befehle/README.md); the design is in
