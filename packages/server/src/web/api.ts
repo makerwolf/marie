@@ -76,6 +76,8 @@ export interface ApiOptions {
   readonly trustedProxies?: number | undefined;
   /** Must be the limit the receipt commands were registered with. Default 20 MB. */
   readonly maxFileBytes: number;
+  /** How long the file of an agent may take to arrive (ADR-0073); default four minutes. */
+  readonly agentUploadTimeoutMs?: number | undefined;
   /** The plan service of the import draft; absent: the route of the original files of the import answers 404. */
   readonly importDrafts?: ImportDraftService | undefined;
   /** The diagnostic archives of failed YAXI calls (ADR-0032, section 5); absent: the list says `available: false` and there is no download. */
@@ -763,7 +765,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   // Files of an agent (ADR-0073): the key of receipt.request_upload is the only credential, no session.
   route('PUT', '/api/agent-uploads/([1-9][0-9]?)', async (req, res, info) => {
     await handleAgentUpload(
-      { db: options.db, executor, agentGrants: options.agentGrants, maxFileBytes: options.maxFileBytes, now: () => auth.now(), log },
+      { db: options.db, executor, agentGrants: options.agentGrants, maxFileBytes: options.maxFileBytes, timeoutMs: options.agentUploadTimeoutMs, now: () => auth.now(), log },
       req,
       res,
       Number(info.segments[3]),

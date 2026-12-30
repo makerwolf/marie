@@ -66,9 +66,9 @@ export async function findAgentDownload(db: Kysely<Database>, keyHash: Buffer, n
     : { downloadId: row.download_id, organizationId: row.organization_id, grantId: row.grant_id, oidcGrantId: row.oidc_grant_id, clientId: row.client_id, userId: row.user_id, spec: row.spec };
 }
 
-/** Uses the number up. True for exactly one caller, ever. */
-export async function takeAgentDownload(db: Kysely<Database>, downloadId: string, number: number, now: Date): Promise<boolean> {
-  return (await sql<{ ok: boolean }>`SELECT agent_download_take(${downloadId}, ${number}, ${now}) AS ok`.execute(db)).rows[0]?.ok ?? false;
+/** Uses the number up. True for exactly one caller, ever, and only while the download is open. */
+export async function takeAgentDownload(db: Kysely<Database>, keyHash: Buffer, number: number, now: Date): Promise<boolean> {
+  return (await sql<{ ok: boolean }>`SELECT agent_download_take(${keyHash}, ${number}, ${now}) AS ok`.execute(db)).rows[0]?.ok ?? false;
 }
 
 /** Deletes downloads that ended more than a day ago. Returns how many. */

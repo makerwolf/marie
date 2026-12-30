@@ -33,6 +33,11 @@ describe('the steps of the chart', () => {
     ]);
   });
 
+  it('ends at the last day a date can name', () => {
+    expect(bucketsOf([], '9999-01-01', '9999-12-31', 'month')).toHaveLength(12);
+    expect(bucketsOf([], '9999-12-31', '9999-12-31', 'day')).toHaveLength(1);
+  });
+
   it('finds the same day a year before; the end of a month stays the end of the month', () => {
     expect(yearBefore('2026-05-20')).toBe('2025-05-20');
     expect(yearBefore('2025-02-28')).toBe('2024-02-29');
@@ -90,6 +95,14 @@ describe('overview.money_flow (in memory)', () => {
     expect(out['interval']).toBe('year');
     expect(out['buckets'][0]).toMatchObject({ from: '2025-02-28', to: '2025-12-31', moneyIn: 1399_00 });
     expect(out['buckets'].length).toBeLessThan(5);
+  });
+
+  it('refuses a period outside 1900 to 2100 instead of failing or running on', async () => {
+    for (const input of [{ from: '9999-01-01', to: '9999-12-31' }, { from: '9999-12-31', to: '9999-12-31' }, { from: '0000-01-01' }, { to: '2101-01-01' }, { from: '1899-12-31' }]) {
+      await expect(flow(input), JSON.stringify(input)).rejects.toThrow(/1900-01-01/);
+    }
+    expect((await flow({ from: '1900-01-01', to: '2100-12-31' }))['interval']).toBe('year');
+    expect((await flow({ from: '2100-12-31', to: '2100-12-31' }))['buckets']).toHaveLength(1);
   });
 
   it('counts the receipts by the day they were added; null without receipts:read', async () => {
