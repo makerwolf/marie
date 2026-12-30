@@ -540,7 +540,7 @@ final class AppModel {
     ) async throws -> Int32 {
         let files = FileManager.default
         try files.createDirectory(atPath: paths.logDirectory, withIntermediateDirectories: true)
-        if !files.fileExists(atPath: logFile) { files.createFile(atPath: logFile, contents: nil) }
+        try ProcessRunner.createLog(logFile)
         let handle = FileHandle(forWritingAtPath: logFile)
         let offset = try handle?.seekToEnd() ?? 0
         try handle?.write(contentsOf: Data("=== MARIE: \(Date().ISO8601Format()) ===\n".utf8))
