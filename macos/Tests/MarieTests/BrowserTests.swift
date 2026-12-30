@@ -158,6 +158,26 @@ final class Stage {
         await stage.end()
     }
 
+    @Test func whatMayNotBeOpenedAgainIsNotWrittenDown() async throws {
+        let stage = try Stage()
+        func written() -> String { stage.defaults.data(forKey: "openTabs").map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        // As an older version left it.
+        SavedTabs(windows: [.init(installation: stage.office, frame: "", tabs: [
+            stage.server.url.appending(path: "invitation/old-token"), URL(string: "https://bank.example/?code=old-token")!,
+        ], selected: 0)]).save(to: stage.defaults)
+        #expect(written().contains("old-token"))
+        let browser: Browser = stage.browser
+        browser.restore()
+        #expect(!written().contains("old-token"))
+        browser.open(stage.office, url: stage.server.url.appending(path: "invitation/new-token"), after: browser.tabs[0])
+        browser.open(stage.office, url: stage.server.url.appending(path: "receipts"), after: browser.tabs[1])
+        #expect(await stage.loaded(browser.tabs))
+        #expect(await wait(until: { written().contains("receipts") }))
+        #expect(browser.openTabs.windows.first?.tabs.count == 3)
+        #expect(!written().contains("token"))
+        await stage.end()
+    }
+
     @Test func withoutSavedTabsTheStandardOpens() async throws {
         let stage = try Stage()
         stage.browser.restore()

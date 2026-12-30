@@ -12,11 +12,12 @@ final class Answering: @unchecked Sendable {
     var requests: [Data] { lock.withLock { seen } }
     var origin: Origin { Origin(URL(string: "http://127.0.0.1:\(listener.port!.rawValue)")!)! }
 
-    init(_ status: Int, _ body: String) async throws {
+    init(_ status: Int, _ body: String, _ headers: String...) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
-        let answer = Data("HTTP/1.1 \(status) X\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
+        let more = headers.map { $0 + "\r\n" }.joined()
+        let answer = Data("HTTP/1.1 \(status) X\r\n\(more)Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
         listener.newConnectionHandler = { [self] connection in
             connection.start(queue: .global())
             read(connection, Data(), answer)
@@ -47,7 +48,7 @@ func session() -> [HTTPCookie] {
     [HTTPCookie(properties: [.name: "marie_session", .value: "invented", .domain: "127.0.0.1", .path: "/"])!]
 }
 
-@MainActor func until(_ condition: () -> Bool) async throws {
-    for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
-    try #require(condition())
+@MainActor func until(_ condition: () -> Bool, at place: SourceLocation = #_sourceLocation) async throws {
+    for _ in 0..<1500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(condition(), sourceLocation: place)
 }

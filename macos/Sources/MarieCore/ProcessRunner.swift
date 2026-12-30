@@ -61,6 +61,14 @@ public enum ProcessRunner {
         case appendTo(String)
     }
 
+    /// A log only the person may read: a command may print what others should not see. One that is there keeps its content.
+    public static func createLog(_ path: String) throws {
+        let file = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+        guard file >= 0 else { throw SpawnError(code: errno) }
+        defer { close(file) }
+        guard fchmod(file, 0o600) == 0 else { throw SpawnError(code: errno) }
+    }
+
     public static func start(
         executable: String, arguments: [String], environment: [String: String], workingDirectory: String?,
         output: Output

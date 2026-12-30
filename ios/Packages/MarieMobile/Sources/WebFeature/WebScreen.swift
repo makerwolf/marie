@@ -39,7 +39,10 @@ public struct WebScreen: View {
         }
         .onAppear { page.openIfEmpty() }
         .quickLookPreview($page.downloaded)
-        .alert(texts.downloadFailedTitle, isPresented: $page.downloadFailed) { Button(texts.ok) {} }
+        .alert(
+            page.downloadProblem.map(texts.title) ?? "",
+            isPresented: Binding(get: { page.downloadProblem != nil }, set: { if !$0 { page.downloadProblem = nil } })
+        ) { Button(texts.ok) {} }
         .confirmationDialog(
             texts.unsavedTitle, isPresented: Binding(get: { page.leaving != nil }, set: { if !$0 { page.leaving = nil } }),
             titleVisibility: .visible, presenting: page.leaving
@@ -93,7 +96,20 @@ extension Texts {
     var reload: String { t("Neu laden", "Reload") }
     func foreignPage(_ host: String) -> String { t("Fremde Seite: \(host)", "Another site: \(host)") }
     var backToMarie: String { t("Zurück zu MARIE", "Back to MARIE") }
-    var downloadFailedTitle: String { t("Die Datei konnte nicht geladen werden", "The file could not be downloaded") }
+    func title(_ problem: DownloadProblem) -> String {
+        switch problem {
+        case .failed: t("Die Datei konnte nicht geladen werden", "The file could not be downloaded")
+        case .refused(let host): t("Download gesperrt: \(host)", "Download blocked: \(host)")
+        }
+    }
+    func downloadQuestion(_ host: String) -> String { t("Datei von \(host) laden?", "Download a file from \(host)?") }
+    func downloadQuestionText(_ name: String) -> String {
+        t("„\(name)“ kommt nicht von Ihrem MARIE. Laden Sie nur, was Sie erwarten.",
+          "“\(name)” does not come from your MARIE. Download only what you expect.")
+    }
+    var download: String { t("Laden", "Download") }
+    /// Above a dialog of a frame that belongs to no site with a name.
+    var unnamedPage: String { t("Eingebettete fremde Seite", "Embedded page of another site") }
     var unsavedTitle: String { t("Ungespeicherte Eingaben", "Unsaved input") }
     var unsavedText: String { t("Die geöffnete Seite hat Eingaben, die noch nicht gespeichert sind.", "The open page has input that is not saved yet.") }
 

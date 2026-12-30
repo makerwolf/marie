@@ -93,6 +93,10 @@ Wer keine Angebote schreiben darf, sieht den Eintrag nicht.
 **Buchhaltung** öffnet MARIE wie im Browser. Oben links kommen Sie mit **Start** zurück zur ersten Seite, oben rechts stehen **Zurück** und
 **Neu laden**.
 
+Eine heruntergeladene Datei zeigt die App gleich an. Mit **Teilen** sichern Sie sie; schließen Sie die Vorschau, löscht die App ihre Kopie. Von
+einer fremden Seite, zum Beispiel der Anmeldung Ihrer Bank, lädt sie eine Datei nur, wenn Sie "Datei von … laden?" bestätigen. "Download
+gesperrt: …" heißt: Die Datei kam aus einem eingebetteten Teil einer fremden Seite oder ohne `https` aus dem Internet.
+
 ## Den Server wechseln
 
 Das Zahnrad auf der ersten Seite öffnet die **Einstellungen** mit der Adresse. Ein anderer Server hat eine eigene Anmeldung. Belege, die
@@ -103,6 +107,7 @@ hinschicken oder verwerfen.
 
 - Jeder Scan kommt als **Ausgabe** an. Für eine Einnahme wählen Sie auf der Seite des Belegs **Als Einnahme behandeln**.
 - Die App kennt einen Server auf einmal.
+- Was noch nicht bei MARIE ist (Belege, ein angesagtes Projekt), liegt nur auf diesem iPhone und in keinem Backup.
 - Das Ansagen ist mit dem Mikrofon eines echten iPhones noch nicht erprobt. Es versteht Deutsch und Englisch, je nachdem, welche der beiden Sprachen
   auf dem iPhone zuerst eingestellt ist, und endet, wenn Sie die App verlassen oder ein Anruf kommt. Was bis dahin verstanden wurde, bleibt.
 - Bricht die Verbindung genau beim Abschicken ab, kann eine Kalkulation doppelt entstehen. Löschen Sie die überzählige.

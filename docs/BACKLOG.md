@@ -1051,10 +1051,15 @@ project is written down".
   0 stays on the branch `spike/desktop-app`, not merged. Slice 2 (signing, updates) is built, limits in "As built (slice 2,
   2026-12-27)"; open there: the first notarized version, the download on the website and in the handbook. Slice 3 (scanning, Dock symbol,
   "Open with") is built, limits in "As built (slice 3, 2026-12-27)"; open there: "Ablehnen" in the notice. The sentences were not read by the owner.
+  Since 2026-12-30 (review): plain http goes only where App Transport Security lets it. `NSAllowsLocalNetworking` does not cover
+  100.64.0.0/10 and names below `localhost`, so both apps name them as exceptions (tried on macOS 27.3 and in the simulator of iOS 27.3,
+  not on macOS 14 or iOS 18). `https` now needs TLS 1.2 with forward secrecy. Downloads carry the quarantine mark, set per file; `LSFileQuarantineEnabled`
+  would also mark what the commands of the server control write, and macOS then ends programs they built. A download that
+  another site redirects to a third is ended by WebKit without a word.
 
 - App for iOS (ADR-0078 slice 1, built 2026-12-29, `ios/`, limits in its "As built"): the rules it shares with the app for
   macOS are in `apple/MarieKit`; a change there needs the tests of both. "Projekt ansagen" (2026-12-30): limits in ADR-0079 "As built (slice 4)". Small things open: on an iPad the first screen
-  stretches over the whole width.
+  stretches over the whole width. The file protection (2026-12-30) was not tried on a locked iPhone; the simulator has none.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer
   column)", limits there): issued documents keep their footer.

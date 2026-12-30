@@ -12,7 +12,7 @@ movements (slice 4 of the ADR). Published since `2026.12.0-alpha.8` (2026-12-27)
 
 - **Bookkeeping** (`Browser*.swift`): a `WKWebView` per tab, one window group per installation. The page gets no way to
   call the app: no script message handler, no user script. Navigation rules (new tab, default browser, the bank's sign-in
-  in the same tab), downloads into "Downloads", the question about unsaved input (`beforeunload`; the
+  in the same tab), downloads into "Downloads" (those of another site only after a question), the question about unsaved input (`beforeunload`; the
   drafts of invoices and estimates, the receipt review, the layout editor, the import steps and the backup key answer), pages for a server that does not answer and for an untrusted certificate.
 - **Servers** (`ServerArea.swift`, `PanelView.swift`, `OutputView.swift`): the server control, off until it is switched on.
   In the menu bar panel always, in the window as the switch "Buchhaltung | Server" when it is on and an installation is
@@ -180,6 +180,7 @@ answer "everything works" to the points he was asked about, without details per 
 - [ ] Upload a receipt through the file panel.
 - [ ] Upload by dragging from Finder onto "Belege", on each of the two areas.
 - [ ] Download a PDF, a CSV and the handover package; "Im Finder zeigen".
+- [ ] A download on the bank's page: the question with host and file name, once "Abbrechen", once "Laden".
 - [ ] Print an invoice page (⌘P).
 - [ ] To the bank's sign-in and back.
 - [ ] Two installations side by side: separate sign-ins, no shared tab bar, the development strip.

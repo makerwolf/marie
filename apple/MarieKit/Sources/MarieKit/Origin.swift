@@ -20,6 +20,13 @@ public struct Origin: Hashable, Sendable, CustomStringConvertible {
         self.init(scheme: scheme, host: host, port: url.port ?? Origin.usualPort(scheme))
     }
 
+    /// The parts as WebKit names them: port 0 is the usual one, and no host means no origin.
+    init?(protocol scheme: String, host: String, port: Int) {
+        let scheme = scheme.lowercased()
+        guard scheme == "http" || scheme == "https", !host.isEmpty else { return nil }
+        self.init(scheme: scheme, host: host, port: port > 0 ? port : Origin.usualPort(scheme))
+    }
+
     static func usualPort(_ scheme: String) -> Int { scheme == "https" ? 443 : 80 }
 
     public var description: String {

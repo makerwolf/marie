@@ -93,6 +93,10 @@ which data the model may see at which host, how good it is on test projects, wha
 - Checked in the simulator (iOS 27.3) against a throwaway server: connect, two photos as one receipt, the end of the
   app before saving, saving while signed out, sign-in, the receipt goes out by itself, opening it, still signed in after a restart.
   The tests also run on iOS 18.
+- Since 2026-12-30: a scan, a told project and the receipts on their way are in no backup of the iPhone. Scan and project cannot be read
+  while it is locked; the outbox can after the first unlocking, because a receipt saved right before locking is still being
+  sent. A downloaded file is deleted when its preview closes. Downloads of another site are asked for or refused as on the Mac
+  ([ADR-0072](0072-desktop-app-for-macos.md), section 2).
 - Scanning on an iPhone worked (the owner, 2026-12-29, iOS 27.3).
 
 ### Limits
