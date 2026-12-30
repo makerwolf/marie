@@ -362,7 +362,8 @@ be assignable fast).
   `entrySuggestionsOf`, which was cut out of the handler of `suggest_entries`). Which of the three is shown is
   `strongWinner` (`strong-winner.ts`), the rule of `strongView` / `entryWins` of the web app. A transaction with a
   `taxOffice`, `privateProposal` or `seriesProposal` has none; a document or an entry that two transactions both
-  propose is proposed for neither. Kinds without the scope (`invoices:read`, `receipts:read`, `ledger:read`) are left
+  propose is proposed for neither, also when the other one is on another bank account or beyond the limit (since
+  2026-12-30; the newest 2000 open transactions are looked at for that). Kinds without the scope (`invoices:read`, `receipts:read`, `ledger:read`) are left
   out silently.
 - Web: `TransactionList` asks for the command when the state filter is "open" or "all" and shows the proposal in the
   row (a sibling of the row's link, a column beside it from a list width of 64 rem, else below it) with **Zuordnen und
@@ -389,9 +390,10 @@ organization switches it on. The setting is off by default, per organization (`b
 - step 1: the number of the document stands in the text of the movement and the amount equals what is open; since 2026-12-22 the payment reference
   of a receipt alone is not enough (it is often the same every month, so an open payment of an earlier month would be booked with the new receipt);
 - the list of suggestions of the movement holds no other candidate at all (any step), so `forward.ranked` has exactly one entry;
+- no entry of the books is very likely this payment (the `strong` one of `suggest_entries`; since 2026-12-30): it may be booked by hand already;
 - movement and document are in the base currency of the organization;
 - the movement was never linked, not even by a link that was reversed since (so a booking that a person reversed is not made again);
-- no other movement proposes the same document (already so in `strong_proposals`).
+- no other movement proposes the same document, on any bank account (as in `strong_proposals`).
 
 The documents are those of the candidate pool: receipts that a person has marked ready and issued invoices with something open. A person has
 looked at a receipt before it is "ready" (the review page, `receipt.mark_ready`) and issued the invoice themselves; the rule adds no first look at
@@ -409,7 +411,7 @@ runs the same function on request (refused with `auto_booking_off` while the set
 
 **Agents.** The run never starts inside a command of an agent (an agent posts only with a person's approval). `bank_settings.set` and
 `bank_transaction.book_clear_proposals` have the risk `irreversible`: an agent's call waits for a person. Kinds the actor has no scopes for
-(`bank:write`, `ledger:write`, `ledger:post`, `receipts:write` for receipts) are skipped silently.
+(`bank:write`, `ledger:write`, `ledger:post`, `receipts:write` for receipts) are skipped silently, but still count as other candidates (since 2026-12-30).
 
 **Web.** A switch on "Einstellungen, Bankkonten" with the explanation of what "eindeutig" means; a mark "Automatisch gebucht" on the row and at
 the link of the panel (with the way to "Stornieren" on the entry); a filter "Automatisch gebucht" of the list (`automatic: true` of
@@ -417,7 +419,7 @@ the link of the panel (with the way to "Stornieren" on the entry); a filter "Aut
 line above the list while the setting is off and a proposal shown is `clear`.
 
 Limits: (the first version did not run when a document becomes ready or is issued later; it does since the paragraph below.)
-Only the newest 200 open movements are looked at per run. The rule needs the number in the text: a movement found by IBAN, name or date alone is
+Only the newest 200 open movements are booked from per run, and the newest 2000 are looked at for a second one with the same document. The rule needs the number in the text: a movement found by IBAN, name or date alone is
 never booked by itself. A foreign-currency document is never clear. Receipts with warnings (for example a possible duplicate) are taken as the
 person left them when marking them ready. Not tried with a real bank file or a real scheduled fetch; not seen on a phone or in English; the
 sentences were not read by the owner.
@@ -430,7 +432,7 @@ the two commands call it through `followDocument` when the unit of work has one,
 `packages/bank/src/auto-book.ts`; the server adds it to the unit of work in `web/server.ts`, the in-memory setup in `invoicing-setup.ts`). It calls
 `runAutoBook` with `only: { kind, id }`: `computeStrongProposals` loads the whole candidate pool (a rival document still makes a proposal not clear),
 but does the per-movement work only for the newest 1000 open movements whose text holds a number of that document (`findNumber`, the normalisation
-of the suggestions), and only a proposal for that document is booked. All rules of the run stay (setting on, never for an agent, the scopes, both
+of the suggestions), and for the others that may pay it too (the same open amount, for example), and only a proposal for that document is booked. All rules of the run stay (setting on, never for an agent, the scopes, both
 or nothing, the link marked `automatic`); the run is wrapped in a savepoint and caught, so it never fails `receipt.mark_ready` or `invoice.issue`.
 Both answers gain `autoBooked: { booked: [{ transactionId, entryId }], refused }`, present only when something followed; the audit event keeps it.
 Web: a notice on the receipt page and on the invoice page ("Die Zahlung war schon auf dem Konto: …") with a link to the transaction; the answer is

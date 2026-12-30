@@ -40,6 +40,12 @@ final class BrowserPage: NSObject, WKNavigationDelegate {
     @ObservationIgnored var reveal: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
 
     @ObservationIgnored var destinations: [ObjectIdentifier: URL] = [:]
+    /// Who started what is on its way, and the downloads made of it.
+    @ObservationIgnored var starts = NavigationStarts()
+    @ObservationIgnored var downloadStarts: [ObjectIdentifier: DownloadStart] = [:]
+    @ObservationIgnored var asksForDownload = false
+    /// Host and file name; tests answer in place of the person.
+    @ObservationIgnored var confirmDownload: ((String, String) async -> Bool)?
     @ObservationIgnored private var requested: URL?
     private(set) var failed: URL?
     @ObservationIgnored private var lastOwn: URL?
@@ -135,10 +141,13 @@ final class BrowserPage: NSObject, WKNavigationDelegate {
 
     func decide(_ action: WKNavigationAction, newWindow: Bool) -> NavigationDecision {
         guard let url = action.request.url else { return .refuse }
+        let start = DownloadStart(action, shown: webView.url)
         let request = NavigationRequest(
             url: url, linkClicked: action.navigationType == .linkActivated, newWindow: newWindow,
-            mainFrame: action.targetFrame?.isMainFrame ?? true, wantsDownload: action.shouldPerformDownload)
+            mainFrame: action.targetFrame?.isMainFrame ?? true, wantsDownload: action.shouldPerformDownload, start: start)
         let decision = Navigation.decide(request, home: home, current: webView.url)
+        if decision == .allow { starts.note(start, for: url) }
+        if decision == .refuse, action.shouldPerformDownload { tellRefused(url) }
         if decision == .newTab { onNewTab(url) }
         if decision == .external { openExternally(url) }
         return decision
@@ -160,7 +169,16 @@ final class BrowserPage: NSObject, WKNavigationDelegate {
             return .cancel
         }
         let disposition = http?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
-        return disposition.hasPrefix("attachment") || !response.canShowMIMEType ? .download : .allow
+        guard let url = response.response.url else { return response.canShowMIMEType ? .allow : .cancel }
+        let start = starts.take(url, intoMainFrame: response.isForMainFrame, shown: webView.url)
+        guard disposition.hasPrefix("attachment") || !response.canShowMIMEType else { return .allow }
+        guard Navigation.download(url, start: start, home: home) != .refuse else {
+            tellRefused(url)
+            return .cancel
+        }
+        // For `didBecome`.
+        starts.note(start, for: url)
+        return .download
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -223,6 +241,8 @@ final class BrowserPage: NSObject, WKNavigationDelegate {
     /// Before the tab goes.
     func discard() {
         waiting?.cancel()
+        // A question that is still open is answered with "no"; whoever asked it waits for that.
+        if let window = webView.window { window.sheets.forEach { window.endSheet($0, returnCode: .abort) } }
         observations = []
         webView.stopLoading()
         webView.navigationDelegate = nil

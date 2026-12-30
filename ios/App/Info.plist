@@ -22,7 +22,19 @@
   </array>
   <!-- A server of one's own may answer to plain http in a private network; TypedAddress refuses it anywhere else. -->
   <key>NSAppTransportSecurity</key>
-  <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+  <dict>
+    <key>NSAllowsLocalNetworking</key><true/>
+    <!-- Not covered by it: Tailscale's names and addresses, and names below localhost. The same in macos/bundle.sh. -->
+    <key>NSExceptionDomains</key>
+    <dict>
+      <key>ts.net</key>
+      <dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+      <key>localhost</key>
+      <dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+      <key>100.64.0.0/10</key>
+      <dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+    </dict>
+  </dict>
   <key>NSCameraUsageDescription</key>
   <string>MARIE scannt Ihre Belege mit der Kamera.</string>
   <key>NSMicrophoneUsageDescription</key>

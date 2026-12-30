@@ -134,8 +134,33 @@ function money(minor: number): string {
 
 const rzlDate = (iso: string): string => `${iso.slice(8, 10)}${iso.slice(5, 7)}${iso.slice(0, 4)}`;
 
-/** No separator, no line break, no quotation mark in a text field, and nothing at its start that a spreadsheet would take for a formula. */
-const clean = (text: string): string => text.replace(/;/gu, ',').replace(/"/gu, "'").replace(/[\p{Cc}\s]+/gu, ' ').replace(/^[=+@\- ]+/u, '').trim();
+const SPECIAL_1252 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+
+const byteOf = (char: string): number | undefined => {
+  const code = char.codePointAt(0) as number;
+  if (code < 0x80 || (code >= 0xa0 && code <= 0xff)) return code;
+  const special = code > 0xff ? SPECIAL_1252.indexOf(char) : -1;
+  return special < 0 ? undefined : 0x80 + special;
+};
+
+/** The text as Windows-1252 can say it: what it does not have loses its accent or becomes a question mark. A fullwidth `；` or `＝` becomes the plain one here. */
+function inCharset(text: string): string {
+  let out = '';
+  for (const char of text) {
+    if (byteOf(char) !== undefined) out += char;
+    else {
+      const plain = [...char.normalize('NFKD').replace(/\p{M}/gu, '')];
+      out += plain.length > 0 && plain.every((part) => byteOf(part) !== undefined) ? plain.join('') : '?';
+    }
+  }
+  return out;
+}
+
+/**
+ * No separator, no line break, no quotation mark in a text field, and nothing at its start that a spreadsheet would take for a formula. The text is
+ * put into the character set of the file first: what that turns into a separator or a quotation mark is caught too.
+ */
+const clean = (text: string): string => inCharset(text).replace(/;/gu, ',').replace(/"/gu, "'").replace(/[\p{Cc}\s]+/gu, ' ').replace(/^[=+@\- ]+/u, '').trim();
 
 /** The booking text in two lines of 40 characters, broken between words where possible. */
 export function textLines(text: string): readonly [string, string] {
@@ -143,26 +168,13 @@ export function textLines(text: string): readonly [string, string] {
   if (whole.length <= 40) return [whole, ''];
   const space = whole.lastIndexOf(' ', 40);
   const cut = space >= 20 ? space : 40;
-  return [whole.slice(0, cut).trim(), whole.slice(cut).trim().slice(0, 40).trim()];
+  // The second line is a field of its own: its start is checked like that of the first.
+  return [whole.slice(0, cut).trim(), clean(whole.slice(cut)).slice(0, 40).trim()];
 }
 
-/** Windows-1252 (chapter "Arten des Datenimports"); what it does not have loses its accent or becomes a question mark. */
+/** Windows-1252 (chapter "Arten des Datenimports"), with the substitutes of `inCharset`. */
 export function windows1252(text: string): Uint8Array {
-  const special = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
-  const bytes: number[] = [];
-  const push = (char: string): boolean => {
-    const code = char.codePointAt(0) as number;
-    if (code < 0x80 || (code >= 0xa0 && code <= 0xff)) bytes.push(code);
-    else if (code > 0xff && special.includes(char)) bytes.push(0x80 + special.indexOf(char));
-    else return false;
-    return true;
-  };
-  for (const char of text) {
-    if (push(char)) continue;
-    const plain = [...char.normalize('NFKD').replace(/\p{M}/gu, '')];
-    if (plain.length === 0 || !plain.every((part) => push(part))) bytes.push(0x3f);
-  }
-  return Uint8Array.from(bytes);
+  return Uint8Array.from([...inCharset(text)], (char) => byteOf(char) as number);
 }
 
 const BELEGKREIS = { bank: 'BA', cash: 'KA', none: 'SO' } as const;
@@ -195,7 +207,7 @@ function rowsOf(entry: BookingFileEntry, { hub, others }: Planned): string[] {
     set(25, text2);
     if (taxKey?.needsVatId === true && entry.partnerVatId !== null) set(26, clean(entry.partnerVatId).replace(/ /gu, ''));
     if (entry.reference !== null) set(32, clean(entry.reference).slice(0, 19).trim());
-    if (entry.documentName !== null) set(37, `${DOCUMENT_FOLDER}\\${entry.documentName}`);
+    if (entry.documentName !== null) set(37, `${DOCUMENT_FOLDER}\\${clean(entry.documentName)}`);
     return fields.join(';');
   };
   const hubNumber = hub.line.accountNumber ?? 0;

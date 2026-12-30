@@ -58,6 +58,34 @@ describe('reading a chart of accounts', () => {
   });
 });
 
+describe('a chart file that lies about its size', () => {
+  /** A workbook whose directory and local headers say 100 bytes for a sheet of 200 MB. */
+  function lying(level: 0 | 9): Uint8Array {
+    const bytes = Buffer.from(zipSync({ 'xl/worksheets/sheet1.xml': new Uint8Array(level === 0 ? 41 * 1024 * 1024 : 200 * 1024 * 1024) }, { level }));
+    bytes.writeUInt32LE(100, 22);
+    bytes.writeUInt32LE(100, bytes.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 24);
+    return bytes;
+  }
+
+  it('is stopped by what really comes out', () => {
+    expect(lying(9).length).toBeLessThan(5 * 1024 * 1024);
+    expect(codeOf(() => readChart(lying(9)))).toBe('chart_file_too_large');
+  });
+
+  it('is stopped when its entries share their input', () => {
+    const one = Buffer.from(zipSync({ 'xl/worksheets/sheet1.xml': strToU8('<worksheet/>'.repeat(10)) }, { level: 0 }));
+    const at = one.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    const end = one.indexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    const entry = one.subarray(at, end);
+    const directory = Buffer.concat(Array.from({ length: 50 }, () => entry));
+    const tail = Buffer.from(one.subarray(end));
+    tail.writeUInt16LE(50, 8);
+    tail.writeUInt16LE(50, 10);
+    tail.writeUInt32LE(directory.length, 12);
+    expect(codeOf(() => readChart(Buffer.concat([one.subarray(0, at), directory, tail])))).toBe('chart_file_too_large');
+  });
+});
+
 describe('proposing a number', () => {
   const chart = [
     { number: 4000, name: 'Erlöse 20 %' },

@@ -7,16 +7,19 @@ export const POLL_UPDATE_MS = 3000;
 
 /** The command for the host where no update service answers. */
 export const HOST_COMMAND = 'sudo /opt/marie/current/deploy/proxmox/update.sh';
-/** After a failed build the new source is already in place: the installed script finishes the update. */
-export const FINISH_COMMAND = '/opt/marie/current/deploy/marie update';
+/** After a failed start the new source is already in place: the installed script finishes the update. */
+export const FINISH_COMMAND = 'sudo /opt/marie/current/deploy/marie update';
 
 export const stateFinal = (state: UpdateState | null): boolean => state !== null && (state.step === 'done' || state.step === 'failed');
 
 /** An update is open: a request waits for the host service, or its state is not final. */
 export const updateRunning = (view: UpdateOwnerView | undefined): boolean => view !== undefined && (view.request !== null || (view.state !== null && !stateFinal(view.state)));
 
-/** What the person runs on the host after a failure. `update_failed` happens after the new source was put in place. */
-export const commandAfterFailure = (error: string | null): string => (error === 'update_failed' ? FINISH_COMMAND : HOST_COMMAND);
+/** The new source is in place although the update failed: the host names the release of that very update as installed. */
+export const needsFinish = (error: string | null, tag: string | null, installed: string | null): boolean => error === 'update_failed' && tag !== null && tag === installed;
+
+/** What the person runs on the host after a failure. A failed backup or build leaves the old release in place: the update runs again. */
+export const commandAfterFailure = (error: string | null, tag: string | null, installed: string | null): string => (needsFinish(error, tag, installed) ? FINISH_COMMAND : HOST_COMMAND);
 
 export type StepState = 'done' | 'running' | 'open' | 'failed';
 

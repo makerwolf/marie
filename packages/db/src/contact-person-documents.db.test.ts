@@ -73,6 +73,8 @@ describe.skipIf(!databaseTestsEnabled)('contact person and buyer reference of a 
 
     await run('invoice.reopen', { id: draft['id'], reason: 'Referenz falsch' });
     await run('invoice.draft.update', { id: draft['id'], buyerReference: 'KST 2', contactPersonId: null });
+    // only the stored revision names the person now: the database refuses it too (0135)
+    await expect(t.admin.query('DELETE FROM contact_person WHERE id = $1', [anna.id])).rejects.toThrow(/contact_person_in_use/);
     expect(await inUse()).toBe('contact_person_in_use');
     await run('invoice.reopen.cancel', { id: draft['id'] });
     expect((await run('invoice.get', { id: draft['id'] }))['document']).toMatchObject({ status: 'issued', contactPersonId: anna.id, contactPersonName: 'Anna Berger', buyerReference: 'KST 1' });

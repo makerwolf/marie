@@ -184,7 +184,7 @@ describe('annual report (in memory, toy country)', () => {
     await post('2026-05-01', [eur(ids.vatPayable, 10_00), eur(ids.bank, -10_00)]);
     const report = await expectInvariants(env, 2026);
 
-    expect(report['form']).toEqual({ key: FORM, version: '2026', status: 'published', assumedFrom: null, filingPortal: 'Portal', usualCategories: { income: 'XX:other_income', expense: 'XX:other_expense' } });
+    expect(report['form']).toEqual({ key: FORM, version: '2026', status: 'published', assumedFrom: null, filingPortal: 'Portal', vatPaid: { lineKey: '2030', citation: source.citation }, usualCategories: { income: 'XX:other_income', expense: 'XX:other_expense' } });
     expect(env.lineOf(report, '1000')).toMatchObject({ mandatory: true, vatPresentation: false });
     expect(env.lineOf(report, '1020')).toMatchObject({ mandatory: false, vatPresentation: true });
     expect(env.lineOf(report, '2030')).toMatchObject({ mandatory: false, vatPresentation: true });
@@ -448,6 +448,9 @@ describe('annual report (in memory, toy country)', () => {
       expect(env.lineOf(report, '2030').accounts).toEqual([expect.objectContaining({ accountId: ids.goods, part: 'vat_paid_non_deductible', amount: 10_00 })]);
       expect(report['totals']).toMatchObject({ expenses: { amount: 60_00 }, result: { amount: -60_00 }, corrections: { amount: 0 } });
       expect(report['notes']).toContain('non_deductible_input_tax_in_vat_paid');
+      // the sentence of the file names the line and the source of the form, not those of one country
+      const file = Buffer.from((await env.call('annual_report.export', { year: 2026, format: 'csv', locale: 'de' }))['contentBase64'], 'base64').toString('utf8');
+      expect(file).toContain(`in der Zeile der gezahlten Umsatzsteuer (2030), nicht in der Zeile der Ausgabe (Quelle: ${source.citation})`);
       // the drill-down agrees with the figures
       const behindPaid = await env.call('annual_report.lines', { year: 2026, lineKey: '2030' });
       expect(behindPaid['lines'].map((entry: Record<string, any>) => [entry['part'], entry['amount']])).toEqual([['vat_paid_non_deductible', 10_00]]);

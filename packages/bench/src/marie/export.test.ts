@@ -278,6 +278,31 @@ describe('guards', () => {
     expect((await loadDataset(outDir)).documents).toHaveLength(1);
   });
 
+  it('writes nothing at all when the server sends an id that is not one', async () => {
+    for (const hostile of [{ id: uuid(2), over: { id: '../../pwn' } }, { id: uuid(2), over: { files: [{ id: '../../api/commands/receipt.list', mimeType: 'application/pdf' }] } }]) {
+      mock = await start([{ id: uuid(1) }, hostile]);
+      const outDir = await out();
+      await expect(runExport({ ...base, server: mock.url, outDir })).rejects.toThrow(/not one/);
+      await expect(readdir(outDir)).rejects.toThrow(/ENOENT/);
+      expect(mock.requests.some((r) => r.url.includes('..'))).toBe(false);
+      await new Promise<void>((done) => mock?.server.close(() => done()));
+      mock = undefined;
+    }
+  });
+
+  it('keeps the set it replaces when the new manifest is not valid', async () => {
+    mock = await start([{ id: uuid(1) }]);
+    const outDir = await out();
+    await runExport({ ...base, server: mock.url, outDir });
+    await expect(runExport({ ...base, server: mock.url, outDir, replace: true, allowHosts: ['https://not-a-host-name'] })).rejects.toThrow(/manifest/);
+    expect((await loadDataset(outDir)).documents).toHaveLength(1);
+  });
+
+  it('does not send the cookie over plain http to a name that begins like an address', () => {
+    expect(() => serverOrigin('http://10.example.com')).toThrow(/https/);
+    expect(() => serverOrigin('http://127.0.0.1.nip.io:3940')).toThrow(/https/);
+  });
+
   it('prints counts only', () => {
     const text = formatSummary({ exported: 2, skipped: { no_file: 1 }, tags: { digital_pdf: 2 } });
     expect(text).toBe('exported: 2\nskipped:\n  no_file: 1\ntags:\n  digital_pdf: 2\n');

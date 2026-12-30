@@ -140,9 +140,12 @@ without a tool; that must stay so.
 - There is no way back from the web app: migrations run forward only. The
   way back is the backup made before the update, restored with the older
   release on the host.
-- A failed build leaves `current` on the new source while the old
-  containers still run (`update.sh` as it is). The page says so and names
-  the command.
+- A failed backup or build leaves `current` on the old release, and the
+  same release can be asked for again. `current` is switched between the
+  build and the start, because the migrations of the new image read files
+  mounted through it. So after a failed start the new release is current
+  (the database may be migrated); the page then names the command that
+  finishes the update (2026-12-30; before, `update.sh` switched first).
 - The first installation of the host service needs one run on the host
   (an update or `ship.sh` from a source that has it).
 

@@ -174,6 +174,10 @@ export async function planDisposal(context: HandlerContext, rules: AssetRules, i
   const bookBefore = startingValue(asset) - own.reduce((sum, entry) => sum + entry.amount, 0);
   const amounts = asset.carriedOver === null ? undefined : takenOverYearlyAmounts({ ...asset, carriedOver: asset.carriedOver }, rules);
   const depreciationPosted = postedIn(own, asset.id, year) !== null;
+  // Also one dated on the day itself (a return on 31 December): the register shows none for the year of a return, the books would hold one.
+  if (returned && depreciationPosted) {
+    throw new LedgerError('depreciation_after_disposal', `The depreciation of ${year} is posted; a return undoes the purchase and has none in its year. Reverse it first.`);
+  }
   // A return undoes the purchase: no depreciation of its year, all that is left meets the refund on the category of the book value. The profit is the
   // same either way (Q-85), only the line of the form differs.
   const depreciation = depreciationPosted || returned ? 0 : disposalYearDepreciation(asset, input.date, Math.max(0, bookBefore), rules, amounts);

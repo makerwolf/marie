@@ -71,6 +71,8 @@ version of the server.
 - Development is marked by a coloured strip and the word "Entwicklung".
 - The title of a tab is the title of the page (`PageHeader.tsx` sets it).
 - Open tabs come back at the next start (their addresses, not their input).
+  Addresses that may not be opened again (sign-in, invitation, the bank's
+  pages) are not written down either (2026-12-30).
 - With the last window closed the app stays in the menu bar.
 
 What the window has to do that a browser does by itself:
@@ -80,7 +82,8 @@ What the window has to do that a browser does by itself:
 | Link of MARIE in a new tab | A new tab of the same installation |
 | Link to another site | The default browser |
 | Sign-in at the bank (YAXI) | Leaves MARIE in the same tab and comes back (`lib/navigation.ts`). It has to stay in the window, because the browser has no session. A strip names the foreign host until the return |
-| Download | Into "Downloads", with a notice; also for files the page builds itself |
+| Download | Into "Downloads", with a notice; also for files the page builds itself. Since 2026-12-30: a file of another site only after a question that names host and file; from a frame of another site, or over plain http outside private networks, refused |
+| Dialog of a page | Titled with the site of the frame that opened it, "MARIE" only for the installation's own (2026-12-30) |
 | Unsaved input | Closing a tab does not ask the page by itself; the app has to ask it before (`useDraftEditor.ts` answers `beforeunload`) |
 | Certificate the Mac does not trust | A page that explains how to trust it. No "continue anyway" |
 | Server does not answer | A page with "Erneut versuchen", and "Starten" with server control |

@@ -3,6 +3,7 @@
 - Status: Accepted and built (2026-12-23)
 - Date: 2026-12-23
 - Decided by: project owner (asked for the three grave findings of the audit of 2026-12-23 to be fixed; design by the main session)
+- Amended: 2026-12-30 (the tax without deduction waits for the payment, see "As built (2026-12-30)")
 - Changes: ADR-0057 ("Austria has one acquisition code, at 20 %")
 
 ## Context
@@ -47,7 +48,7 @@ point and, for every line with an owed code:
 |---|---|---|
 | C tax | `vat_payable` | code, rate, base, tax, tax point |
 | D tax, deductible | `vat_input` | none |
-| D tax, not deductible | the category | none |
+| D tax, not deductible | `owed_tax` (until 2026-12-30: the category) | none |
 
 The expense itself follows at the payment (§ 4 Abs 3 EStG, cash-basis accounting): `receipt.book` and every other way to book a
 receipt then book the net amount and the payment only, without tax fields on the lines whose tax is booked already. The figures
@@ -90,8 +91,7 @@ the language of the page. Limits, beside the ones above:
 - The list cannot know that a receipt was paid but its payment not booked yet. The box says so: such a receipt is better booked with its payment.
 - A receipt without a date of the supply is dated by its issue date and marked "Datum angenommen"; one with neither date is not listed.
 - The list reads every candidate one by one and shows at most 200. A foreign-currency receipt shows amounts only when a rate is stored.
-- With the net method the tax without deduction is an expense at the tax point, not at the payment to the tax office; with the gross method it
-  counts there and also as VAT received (Q-78 c).
+- When the tax without deduction becomes an expense: see "As built (2026-12-30)", which replaced the line that stood here.
 - Reverse charge at 10 or 13 % has no code without deduction: the code stays and the warning shows.
 - On a category without deduction the proposal takes the code without deduction even when an earlier receipt of the supplier was booked with
   the deductible one: until now there was no other, so the old code proves no decision.
@@ -99,3 +99,33 @@ the language of the page. Limits, beside the ones above:
 - The in-memory stores know the refusals but have no test of their own for this case; the change to the handover list has none either.
 - Seen in screenshots of an e2e run with invented data (German light on a desktop, the VAT page also at phone width), not with real books. The
   sentences were not read by the owner, and nothing here was read by a tax advisor.
+
+## As built (2026-12-30): the tax without deduction waits for the payment
+
+A review found that `receipt.book_owed_tax` made the tax without deduction an expense at the tax point, although nothing had been paid
+(H-9). Under cash-basis accounting an expense counts in the year it is paid (§ 19 Abs 2 EStG; § 4 Abs 3 EStG). Tax without the character of
+a pass-through item is an expense (EStR 2000 Rz 757), under the gross method the payment to the tax office is (Rz 745); both in the version
+of 21.04.2026. No source names the day for this tax under the net method. The owner decided on 2026-12-30; no tax advisor read it.
+
+- **New system account** `AT:sys.owed_tax` ("Geschuldete Umsatzsteuer unbezahlter Einkäufe", role `owed_tax`, kind asset, in every scheme). An
+  organization with an older chart gets it with the first such entry; no migration. The tax point books D `owed_tax` / C `vat_payable`; that
+  moves no profit. The return is as before.
+- **Net method.** The booking of the payment adds D category / C `owed_tax` with the tax that waits, on lines of their own. So the tax is an
+  expense in the year the purchase is paid. The day the tax office gets it would be exact; the payment of the purchase stands in for it, because
+  a return is paid as one sum with everything else in it.
+- **Gross method.** The tax counts with the payment to the tax office only (line 9230). It is taken off the amount of the category and stands neither
+  in 9093 nor in 9233, whichever way the purchase was booked: with its payment, before it, or in a foreign currency. The figure of the profit
+  follows. The correction share of a partly deductible account (9280) is still taken from the whole amount of the account.
+- **One pair of lines per document line** (M-13). The entry held sums per account; a purchase whose lines add up to no tax had no line on
+  `vat_input` and read as not deducted, and the export of the return was refused (`deductibility_mismatch`).
+- What waits is read from the entry of the tax, not worked out again: an entry made before this change has its tax on the category, so the
+  payment books the net only.
+
+Limits:
+
+- Entries made before are not changed. Under the net method their tax stays an expense of the tax point; reverse and book again to move it.
+- Under the gross method the lines of a year already closed can differ from what was shown before, as the report is computed anew.
+- Under the net method the tax of a purchase that is never paid stays on `owed_tax`; nothing points at it.
+- The booking file for the tax advisor leaves the entry of the tax out, as before, and holds the payment; `owed_tax` needs a number of the
+  advisor there.
+- Reverse charge with only a part of the lines deductible, and a private share on such a line, were not looked at anew.

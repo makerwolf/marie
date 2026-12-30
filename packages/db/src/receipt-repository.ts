@@ -1005,7 +1005,7 @@ export class PgReceiptRepository implements ReceiptRepository {
         eb.fn.coalesce(eb.fn.sum<string>('tokens_reasoning'), sql<string>`0`).as('reasoning'),
       ])
       .where('organization_id', '=', this.#organizationId)
-      .where('method', '=', 'model')
+      // a model run, or a rules run that stands in for a model that was billed
       .where('provider_host', 'is not', null)
       .where('created_at', '>=', since)
       .executeTakeFirstOrThrow();
@@ -1030,11 +1030,11 @@ export class PgReceiptRepository implements ReceiptRepository {
         provider: run.method === 'rules' ? null : run.provider,
         model: run.method === 'rules' ? null : run.model,
         model_digest: run.method === 'rules' ? null : run.modelDigest,
-        provider_host: run.method === 'rules' ? null : (run.providerHost ?? null),
-        tokens_prompt: run.method === 'rules' ? null : (run.tokens?.prompt ?? null),
-        tokens_cached: run.method === 'rules' ? null : (run.tokens?.cached ?? null),
-        tokens_completion: run.method === 'rules' ? null : (run.tokens?.completion ?? null),
-        tokens_reasoning: run.method === 'rules' ? null : (run.tokens?.reasoning ?? null),
+        provider_host: run.providerHost ?? null,
+        tokens_prompt: run.tokens?.prompt ?? null,
+        tokens_cached: run.tokens?.cached ?? null,
+        tokens_completion: run.tokens?.completion ?? null,
+        tokens_reasoning: run.tokens?.reasoning ?? null,
         pipeline_version: run.pipelineVersion,
         duration_ms: Math.round(run.durationMs),
         further_file_ids: [...(run.furtherFileIds ?? [])],

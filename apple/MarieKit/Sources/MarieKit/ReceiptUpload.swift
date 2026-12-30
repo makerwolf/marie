@@ -27,7 +27,7 @@ public struct UploadFile: Equatable, Sendable {
     public let data: Data
 
     /// No server takes more, so it is not even read. The server's own limit is 20 MB unless it is set otherwise.
-    static let most = 200 * 1024 * 1024
+    static let most = Outbox.most
 
     init(name: String, data: Data) {
         self.name = name
@@ -87,6 +87,13 @@ public enum SessionRequest {
         request.setValue("1", forHTTPHeaderField: "X-Marie-Request")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
+    }
+
+    /// The session at that server among the cookies of its store, which also holds those of a bank's sign-in; nil without one.
+    public static func session(in cookies: [HTTPCookie], at origin: Origin, now: Date = Date()) -> String? {
+        cookies.first {
+            sessionCookies.contains($0.name) && !$0.value.isEmpty && matches($0, origin: origin, path: "/api/", now: now)
+        }?.value
     }
 
     static func matches(_ cookie: HTTPCookie, origin: Origin, path: String, now: Date) -> Bool {
@@ -181,6 +188,7 @@ public enum ReceiptUpload {
 
     /// Reads and sends one file of the outbox. It stays there: only the caller removes it, once the server has it.
     public static func deliver(_ item: Outbox.Item, to origin: Origin, cookies: [HTTPCookie]) async -> UploadOutcome {
+        if item.isTooLarge { return .refused(.size) }
         guard let file = item.file else { return .refused(.unreadable) }
         // Without a session the file need not be read again and again.
         guard request(name: item.name, to: origin, cookies: cookies) != nil else { return .waits(.signedOut) }

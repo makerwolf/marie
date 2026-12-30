@@ -19,6 +19,8 @@ final class Handover {
         let name: String
         var state: State
         var installation: UUID?
+        /// Nothing to show or to try again if it could not be read or was too large to be kept.
+        var hasFile = true
     }
 
     /// What the person is told; nothing about the files but how many.
@@ -134,7 +136,7 @@ final class Handover {
     }
 
     private func send(_ item: Outbox.Item, to target: Installation?) async -> Entry {
-        var entry = Entry(id: item.id, name: item.name, state: .sending, installation: target?.id)
+        var entry = Entry(id: item.id, name: item.name, state: .sending, installation: target?.id, hasFile: item.file != nil)
         // A file that waits keeps its reason in sight while it is tried again.
         if !entries.contains(where: { $0.id == item.id }) { put(entry) }
         let outcome = await outcome(of: item, to: target)
@@ -151,7 +153,7 @@ final class Handover {
     }
 
     private func outcome(of item: Outbox.Item, to target: Installation?) async -> UploadOutcome {
-        guard item.file != nil else { return .refused(.unreadable) }
+        if item.file == nil { return .refused(item.isTooLarge ? .size : .unreadable) }
         // Never to another installation than the one it was meant for.
         guard let target, let home = target.home else { return .waits(item.target == nil ? .noInstallation : .installationGone) }
         return await ReceiptUpload.deliver(item, to: home, cookies: await environment.cookies(target))

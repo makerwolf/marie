@@ -366,6 +366,9 @@ export function RestoreProgress({ jobId, initial, onLeave, mode = 'settings', on
   const steps = setup ? SETUP_RESTORE_STEPS : RESTORE_STEPS;
   const [job, setJob] = useState<Job | null>(initial);
   const [unreachable, setUnreachable] = useState(false);
+  // Held in a ref: the page hands over a new function with every render, and that must not start the polling anew.
+  const onLeaveRef = useRef(onLeave);
+  onLeaveRef.current = onLeave;
   const ended = job !== null && (job.status === 'done' || job.status === 'failed');
   useEffect(() => {
     if (ended) return;
@@ -385,7 +388,7 @@ export function RestoreProgress({ jobId, initial, onLeave, mode = 'settings', on
           if (caught instanceof ApiError && caught.status === 404) {
             // The server does not know the job (the states outlive a restore): whether it worked is not known, so nothing is claimed.
             window.sessionStorage.removeItem(RESTORE_JOB_STORAGE);
-            onLeave();
+            onLeaveRef.current();
             return;
           }
           setUnreachable(true);
@@ -400,7 +403,7 @@ export function RestoreProgress({ jobId, initial, onLeave, mode = 'settings', on
       controller.abort();
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [jobId, ended, onLeave]);
+  }, [jobId, ended]);
   const onEndedRef = useRef(onEnded);
   onEndedRef.current = onEnded;
   useEffect(() => {

@@ -194,14 +194,17 @@ function readAt(tokens: readonly string[], at: number): Read | undefined {
 
 /** Every number the words hold. Several readings of one word ("zur Hälfte": 0.5 or 50 %) are all in the list. */
 export function numbersIn(words: string): readonly number[] {
-  const tokens = foldText(words).match(/\d+\/\d+|\d+(?:[.,]\d+)*|[½¼¾]|\p{L}+/gu) ?? [];
   const found: number[] = [];
-  for (let at = 0; at < tokens.length; ) {
-    const read = readAt(tokens, at);
-    if (read === undefined) at += 1;
-    else {
-      found.push(...read.values);
-      at += read.length;
+  // Nothing is read across a punctuation mark: "3 Meter, 20 Stück" is not 3,20 m. A mark inside a number ("1.234,56") has no space after it.
+  for (const segment of foldText(words).split(/[.,;:!?()]+(?=\s|$)|\n|\s[-–—]\s/u)) {
+    const tokens = segment.match(/\d+\/\d+|\d+(?:[.,]\d+)*|[½¼¾]|\p{L}+/gu) ?? [];
+    for (let at = 0; at < tokens.length; ) {
+      const read = readAt(tokens, at);
+      if (read === undefined) at += 1;
+      else {
+        found.push(...read.values);
+        at += read.length;
+      }
     }
   }
   return [...new Set(found.map((value) => Math.round(value * 1e6) / 1e6))];
@@ -223,8 +226,8 @@ export function standsIn(text: string, words: string): boolean {
   for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
     const before = hay[at - 1] ?? ' ';
     const after = hay[at + needle.length] ?? ' ';
-    // "5" must not be found in "2,5" or "5.800"
-    const cutNumber = (/\d/u.test(needle[0] as string) && /[.,]/u.test(before) && /\d/u.test(hay[at - 2] ?? '')) || (/\d$/u.test(needle) && /[.,]/u.test(after) && /\d/u.test(hay[at + needle.length + 1] ?? ''));
+    // "5" must not be found in "2,5" or "5.800", nor "2" in "1/2"
+    const cutNumber = (/\d/u.test(needle[0] as string) && /[.,/]/u.test(before) && /\d/u.test(hay[at - 2] ?? '')) || (/\d$/u.test(needle) && /[.,/]/u.test(after) && /\d/u.test(hay[at + needle.length + 1] ?? ''));
     if (!letter.test(before) && !letter.test(after) && !cutNumber) return true;
   }
   return false;

@@ -212,18 +212,92 @@ describe.skipIf(!databaseTestsEnabled)('tax owed by the recipient, booked before
     await expect(attach(tax)).rejects.toThrow(/reversed already/);
   });
 
-  it('small business: no input tax, the tax is in the cost once', async () => {
-    const before = await expense(small);
+  const report = async (org: Org, year: number) => {
+    const out = await org.run('annual_report.get', { year });
+    // the overview counts the profit on its own way: both must agree
+    expect((await org.run('overview.get', { on: `${year}-12-31` }))['profit'].result).toBe(out['totals']['result'].amount);
+    const line = (key: string) => (out['lines'] as Array<{ lineKey: string; amount: number }>).find((candidate) => candidate.lineKey === key)?.amount ?? 0;
+    return { received: line('9093'), paid: line('9233'), other: line('9230'), income: out['totals']['income'].amount as number, expenses: out['totals']['expenses'].amount as number, result: out['totals']['result'].amount as number };
+  };
+
+  it('small business, gross method: the tax counts only when it is paid to the tax office, however the purchase was booked', async () => {
     const id = await purchase(small, 'IC-S', IC, 898, '2026-10-10');
     const booked = await small.run('receipt.book_owed_tax', { id });
     expect((await figures(small, 10)).lines['065'] ?? 0).toBe(0);
     expect((await figures(small, 10)).lines['072']).toBe(898);
-    expect(shape(booked['entry'])).toContainEqual([small.accounts[CATEGORY], 180, null]);
+    expect(shape(booked['entry'])).toEqual([[small.accounts['AT:sys.vat_payable'], -180, IC], [small.accounts['AT:sys.owed_tax'], 180, null]]);
+    expect(await report(small, 2026)).toEqual({ received: 0, paid: 0, other: 0, income: 0, expenses: 0, result: 0 });
+
     const payment = await small.run('receipt.book', { id, paymentDate: '2026-12-02', paymentAccount: 'bank' });
+    expect(shape(payment['entry'])).toEqual([[small.accounts[CATEGORY], 898, null], [small.accounts[CATEGORY], 180, null], [small.accounts['AT:sys.owed_tax'], -180, null], [small.accounts['AT:sys.bank'], -898, null]]);
     await small.run('journal.post', { id: payment['entry'].id });
-    expect((await expense(small)) - before).toBe(1078);
-    // gross method: the tax counts when it is paid to the tax office, so until then the result holds the net only, once
-    expect((await small.run('annual_report.get', { year: 2026 }))['totals']['result']['amount']).toBe(-898);
+    expect(await report(small, 2026)).toMatchObject({ received: 0, paid: 0, income: 0, expenses: 898, result: -898 });
+    const lines = (await small.run('annual_report.lines', { year: 2026, accountId: small.accounts[CATEGORY] }))['lines'] as Array<{ amount: number }>;
+    expect(lines.reduce((sum, line) => sum + line.amount, 0)).toBe(898);
+
+    // the same purchase booked with its payment, and one in a foreign currency, land in the same lines
+    const direct = await purchase(small, 'IC-D', IC, 898, '2026-11-10');
+    const usd = await purchase(small, 'RC-D', RC, 110_00, '2026-11-10', { currency: 'USD' });
+    await small.run('journal.post', { id: (await small.run('receipt.book', { id: direct, paymentDate: '2026-12-03', paymentAccount: 'bank' }))['entry'].id });
+    const foreign = await small.run('receipt.book', { id: usd, paymentDate: '2026-12-03', paymentAccount: 'bank', baseAmount: 101_50, vatRate: '1.10' });
+    await small.run('journal.post', { id: foreign['entry'].id });
+    const both = { received: 0, paid: 0, income: 0, expenses: 2 * 898 + 101_50, result: -(2 * 898 + 101_50) };
+    expect(await report(small, 2026)).toMatchObject(both);
+
+    // paid to the tax office: now it is an expense, in the line of that payment
+    const other = (await report(small, 2026)).other;
+    const office = await small.run('journal.draft.create', { entryDate: '2026-12-15', description: 'Finanzamt', lines: [{ accountId: small.accounts['AT:sys.vat_payable'], amount: 360, currency: 'EUR' }, { accountId: small.accounts['AT:sys.bank'], amount: -360, currency: 'EUR' }] });
+    await small.run('journal.post', { id: office['entry']?.id ?? office['id'] });
+    expect(await report(small, 2026)).toMatchObject({ received: 0, paid: 0, other: other + 360, result: both.result - 360 });
+
+    // taking the payment back leaves nothing of it
+    await small.run('journal.reverse', { id: payment['entry'].id, entryDate: '2026-12-20' });
+    expect(await report(small, 2026)).toMatchObject({ received: 0, paid: 0, result: both.result - 360 + 898 });
+  });
+
+  it('net method: tax without deduction is an expense of the year the purchase is paid, not of the tax point', async () => {
+    const org = await organization('owednet', 'AT:standard');
+    const code = `${RC}_non_deductible`;
+    const id = await purchase(org, 'CAR-N', code, 1000_00, '2026-12-05', { lines: [{ description: 'Leasing', accountId: org.accounts['AT:ea.vehicle_costs'], taxCodeKey: code, net: 1000_00, tax: 0 }] });
+    await org.run('receipt.book_owed_tax', { id });
+    expect((await figures(org, 12)).lines).toMatchObject({ '057': 200_00 });
+    expect((await report(org, 2026)).result).toBe(0);
+    const payment = await org.run('receipt.book', { id, paymentDate: '2027-01-10', paymentAccount: 'bank' });
+    await org.run('journal.post', { id: payment['entry'].id });
+    expect((await report(org, 2026)).result).toBe(0);
+    expect((await report(org, 2027)).result).toBe(-1200_00);
+  });
+
+  it('an entry of the tax made before the account existed: the tax is in the category already, the payment adds the net', async () => {
+    const id = await purchase(small, 'IC-OLD', IC, 500, '2026-09-10');
+    const tax = (await small.run('receipt.book_owed_tax', { id }))['entry'].id as string;
+    const client = await t.admin.connect();
+    try {
+      await client.query(`SET session_replication_role = replica`);
+      await client.query('UPDATE journal_line SET account_id = $2 WHERE entry_id = $1 AND account_id = $3', [tax, small.accounts[CATEGORY], small.accounts['AT:sys.owed_tax']]);
+    } finally {
+      await client.query(`SET session_replication_role = DEFAULT`);
+      client.release();
+    }
+    const payment = await small.run('receipt.book', { id, paymentDate: '2026-12-02', paymentAccount: 'bank' });
+    expect(shape(payment['entry'])).toEqual([[small.accounts[CATEGORY], 500, null], [small.accounts['AT:sys.bank'], -500, null]]);
+  });
+
+  it('an organization whose chart is older than the account gets it with the first such entry', async () => {
+    const org = await organization('owedold', 'AT:small_business');
+    await t.admin.query('DELETE FROM account WHERE id = $1', [org.accounts['AT:sys.owed_tax']]);
+    const id = await purchase(org, 'IC-O', IC, 500, '2026-10-10');
+    const booked = await org.run('receipt.book_owed_tax', { id });
+    const account = ((await org.run('account.list', { activeOnly: false }))['accounts'] as Out[]).find((candidate) => candidate['systemRole'] === 'owed_tax');
+    expect(shape(booked['entry'])[1]).toEqual([account?.['id'], 100, null]);
+  });
+
+  it('lines that add up to no tax at all are read as deducted, and the return can be exported', async () => {
+    const org = await organization('owedmixed', 'AT:standard');
+    const id = await purchase(org, 'RC-MIX', RC, 0, '2026-10-10', { netTotal: 50_00, grossTotal: 50_00, lines: [100_00, -100_00].map((net) => ({ description: 'Abo', accountId: org.accounts[CATEGORY], taxCodeKey: RC, net, tax: 0 })).concat([{ description: 'Porto', accountId: org.accounts[CATEGORY], taxCodeKey: 'AT:vat.input.none', net: 50_00, tax: 0 }]) });
+    await org.run('receipt.book_owed_tax', { id });
+    expect((await figures(org, 10)).warnings).not.toContain('deductibility_mismatch');
+    expect(((await org.run('vat_return.compute', month(10)))['issues'] as Out[] | undefined ?? []).map((issue) => issue['code'])).not.toContain('deductibility_mismatch');
   });
 
   it('a credit note books the tax with turned signs', async () => {
@@ -289,10 +363,10 @@ describe.skipIf(!databaseTestsEnabled)('tax owed by the recipient, booked before
     expect(after.payable).toBe(20_00);
     expect((await pay('CAR2', IC, 10_00, 'AT:ea.vehicle_costs')).checks).toContain('owed_tax_deducted_on_excluded_category');
 
-    // unpaid and not deductible: the tax goes to the category at the tax point, the net at the payment
+    // unpaid and not deductible: the tax is owed at the tax point and waits for the payment
     const id = await purchase(org, 'CAR3', `${IC}_non_deductible`, 100_00, '2026-11-12', { lines: [{ description: 'Ware', accountId: org.accounts['AT:ea.vehicle_costs'], taxCodeKey: `${IC}_non_deductible`, net: 100_00, tax: 0 }] });
     const owed = (await org.run('receipt.book_owed_tax', { id }))['entry'] as Out;
-    expect(shape(owed)).toEqual([[org.accounts['AT:sys.vat_payable'], -20_00, `${IC}_non_deductible`], [org.accounts['AT:ea.vehicle_costs'], 20_00, null]]);
+    expect(shape(owed)).toEqual([[org.accounts['AT:sys.vat_payable'], -20_00, `${IC}_non_deductible`], [org.accounts['AT:sys.owed_tax'], 20_00, null]]);
     const november = await figures(org, 11);
     expect(november.lines).toMatchObject({ '070': 100_00, '072': 100_00 });
     expect(november.lines['065'] ?? 0).toBe(0);

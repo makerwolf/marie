@@ -79,7 +79,7 @@ export function turnBox(box: Box, page: { readonly width: number; readonly heigh
 const isVertical = (box: Box): boolean => Math.abs(box.angle) > Math.PI / 4;
 
 /** The quarter turns after which the sample of long lines reads best. One try when the page is upright, as nearly always. */
-async function quartersToUpright(networks: Networks, page: Raster, boxes: readonly Box[]): Promise<0 | 1 | 2 | 3> {
+async function quartersToUpright(networks: Networks, page: Raster, boxes: readonly Box[], signal?: AbortSignal): Promise<0 | 1 | 2 | 3> {
   const sample = [...boxes].filter((box) => box.width > 3 * box.height).sort((a, b) => b.width - a.width).slice(0, SAMPLE);
   if (sample.length === 0) return 0;
   const vertical = sample.filter(isVertical).length > sample.length / 2;
@@ -87,7 +87,10 @@ async function quartersToUpright(networks: Networks, page: Raster, boxes: readon
   for (const quarters of vertical ? ([1, 3] as const) : ([0, 2] as const)) {
     const turned = turn(page, quarters);
     const read: number[] = [];
-    for (const box of sample) read.push((await readBox(networks, turned, turnBox(box, page, quarters))).confidence);
+    for (const box of sample) {
+      if (signal?.aborted) throw new Error('aborted');
+      read.push((await readBox(networks, turned, turnBox(box, page, quarters))).confidence);
+    }
     const confidence = median(read);
     if (best === undefined || confidence > best.confidence) best = { quarters, confidence };
     if (confidence >= UPRIGHT_CONFIDENCE) break;
@@ -117,10 +120,10 @@ export function itemsOf(line: ReadLine, x: number, bottom: number, width: number
   return items;
 }
 
-/** Reads a page. `pageNumber` counts from 1 and goes into the layout. */
-export async function readPage(networks: Networks, original: Raster, pageNumber: number): Promise<PageText> {
+/** Reads a page. `pageNumber` counts from 1 and goes into the layout. An aborted `signal` ends it before the next line, with an error. */
+export async function readPage(networks: Networks, original: Raster, pageNumber: number, signal?: AbortSignal): Promise<PageText> {
   const found = await findBoxes(networks, original);
-  const turned = await quartersToUpright(networks, original, found);
+  const turned = await quartersToUpright(networks, original, found, signal);
   const page = turn(original, turned);
   const boxes = found.map((box) => turnBox(box, original, turned));
 
@@ -129,6 +132,7 @@ export async function readPage(networks: Networks, original: Raster, pageNumber:
     // a single character has no direction: its box may be higher than wide
     const upright = isVertical(box) ? { ...box, width: box.height, height: box.width, angle: foldAngle(box.angle + Math.PI / 2) } : box;
     if (upright.height > 4 * upright.width) continue;
+    if (signal?.aborted) throw new Error('aborted');
     const line = await readBox(networks, page, upright);
     if (line.text.trim() !== '' && line.confidence >= MIN_LINE_CONFIDENCE) read.push({ box: upright, line });
   }

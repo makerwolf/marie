@@ -89,7 +89,7 @@ Eingabe:
           doubt: ("words_not_found" | "number_not_in_words") | null;
         } | null;
         way: ("one_way" | "both_ways" | "not_said") | null;
-        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
       } | null;
       problems: string[];
       changed: boolean;
@@ -206,7 +206,7 @@ Eingabe:
           doubt: ("words_not_found" | "number_not_in_words") | null;
         } | null;
         way: ("one_way" | "both_ways" | "not_said") | null;
-        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
       } | null;
       problems: string[];
       changed: boolean;
@@ -347,7 +347,7 @@ Eingabe:
           doubt: ("words_not_found" | "number_not_in_words") | null;
         } | null;
         way: ("one_way" | "both_ways" | "not_said") | null;
-        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
       } | null;
       problems: string[];
       changed: boolean;
@@ -501,7 +501,7 @@ Eingabe:
           doubt: ("words_not_found" | "number_not_in_words") | null;
         } | null;
         way: ("one_way" | "both_ways" | "not_said") | null;
-        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
       } | null;
       problems: string[];
       changed: boolean;
@@ -666,7 +666,7 @@ Eingabe:
           doubt: ("words_not_found" | "number_not_in_words") | null;
         } | null;
         way: ("one_way" | "both_ways" | "not_said") | null;
-        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once")[];
+        assumptions: ("there_and_back" | "way_not_said" | "weeks_of_year" | "past_midnight" | "once" | "as_flat")[];
       } | null;
       problems: string[];
       changed: boolean;

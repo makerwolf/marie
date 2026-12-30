@@ -36,6 +36,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- The closing text of an invoice or estimate ("Schlusstext") was stored but
+  never printed. It now stands below the totals on the PDF and is a note of
+  the e-invoice. Documents already issued keep their PDF; a cancellation
+  document no longer copies the text.
 - "Einstellungen, Aktualisierung" could not start an update on a server where
   the folder shared with the update service belonged to root. That happened
   when an installation was updated from a version without that folder. The
@@ -43,6 +47,13 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   corrects it, and every start checks all data folders (service
   `data-folders`). Until then the page names the reason and the command for
   the server instead of offering the button.
+- A person who is not the owner of the installation no longer gets the running
+  backup job, the import folder or the last restore on "Einstellungen, Backup".
+- Tokens that a provider billed for a failed reading count in the month's sum
+  on "Belegerkennung".
+- A crafted Excel file as chart of accounts could keep the server busy for a
+  long time; what is unpacked is now limited by its real size.
+- A call to a model that ran out of time now closes its connection.
 
 ## 2026.12.0-alpha.8 (2026-12-27)
 

@@ -211,6 +211,8 @@ describe('a receipt read through an OpenAI-compatible provider', () => {
     expect(['rules', 'model']).toContain(extraction.method);
     if (extraction.method === 'model') expect(extraction).toMatchObject({ outcome: 'failed', providerHost: new URL(m.url).host });
     if (code === 'invalid_output' && extraction.method === 'model') expect(extraction.tokens).toMatchObject({ prompt: 900 });
+    // billed all the same, also when the run that was kept is the one of the rules
+    if (code === 'invalid_output') expect((await got(env))['usageThisMonth']).toEqual({ runs: 1, prompt: 900, cached: 300, completion: 80, reasoning: 5 });
     expect((await got(env))['paused']).toEqual(pauses ? { code, since: expect.any(String) } : null);
   });
 

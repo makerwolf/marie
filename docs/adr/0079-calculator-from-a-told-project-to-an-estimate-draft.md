@@ -241,6 +241,9 @@ Five runs failed in the same places, and a model twenty times larger did not hel
 - **The sides of a thing** ("beide Seiten und oben") have a unit of their own. They count for an area and not for a running metre or a piece, whose price has them in it.
 - How long or big one thing is does not count in a line that counts things ("zehn Einheiten zu 50 Minuten"). A time past midnight ends the next day. A price for all of something without a quantity means one.
 
+A price for a whole line is divided into its quantity only where the price per unit, in whole cents, gives the line to the cent again (the price paid too, on what is bought). Else the line is flat, quantity 1 with the exact total;
+its numbers are shown as not counted (`as_flat`), and an item with another unit is taken off the line (since 2026-12-30, after a review: 5000 screws for 15 euro had come to 0,00).
+
 A number that was left out, and everything the code took for granted, is in the result (`counted`, `assumptions`), so that the page can show it.
 
 ## As built (2026-12-30, slice 0: units)

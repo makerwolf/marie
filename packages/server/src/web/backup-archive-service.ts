@@ -92,10 +92,11 @@ export class BackupArchiveService {
     }
   }
 
-  /** The `server` field of the backup status: null without a worker; the archives only for the installation owner. */
+  /** The `server` field of the backup status: null without a worker; the archives, the job and the import folder only for the installation owner (a job of a restore carries its id, which needs no session). */
   async serverView(isInstallationOwner: boolean): Promise<BackupServerView | null> {
     if (!(await this.available())) return null;
-    return { archives: isInstallationOwner ? await this.#archives() : [], job: await this.#job(), importFolder: this.#o.importFolder === true };
+    if (!isInstallationOwner) return { archives: [], job: null, importFolder: false };
+    return { archives: await this.#archives(), job: await this.#job(), importFolder: this.#o.importFolder === true };
   }
 
   async #archives(): Promise<ArchiveView[]> {

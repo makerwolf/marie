@@ -20,6 +20,23 @@ import Testing
     }
 }
 
+@Suite struct Log {
+    @Test func onlyThePersonMayReadItAndItKeepsItsContent() throws {
+        let path = NSTemporaryDirectory() + "marie-log-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        func rights() throws -> Int? { try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int }
+        try ProcessRunner.createLog(path)
+        #expect(try rights() == 0o600)
+        // As older versions left it.
+        try Data("before\n".utf8).write(to: URL(filePath: path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        try ProcessRunner.createLog(path)
+        #expect(try rights() == 0o600)
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "before\n")
+        #expect(throws: SpawnError.self) { try ProcessRunner.createLog("/dev/null/x") }
+    }
+}
+
 /// The runner itself, with commands that only print or sleep.
 @Suite struct Runner {
     private func collect(_ events: AsyncStream<ProcessEvent>) async -> (String, Int32) {

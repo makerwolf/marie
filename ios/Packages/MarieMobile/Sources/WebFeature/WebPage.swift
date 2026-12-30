@@ -3,6 +3,11 @@ import Observation
 import UIKit
 import WebKit
 
+enum DownloadProblem: Equatable {
+    case failed
+    case refused(host: String)
+}
+
 /// One page of the web app: the web view and the rules of navigation, the same as on the Mac (`Navigation` of MarieKit).
 /// The page gets no way to call the app: no script message handler and no user script (ADR-0072, section 1).
 @MainActor
@@ -19,12 +24,19 @@ public final class WebPage: NSObject, WKNavigationDelegate, Identifiable {
     private(set) var isLoading = false
     /// What the page opened in a new tab; it lies over this one, whose input stays.
     var child: WebPage?
-    var downloaded: URL?
-    var downloadFailed = false
+    /// Shown until the person closes it.
+    var downloaded: URL? { didSet { if downloaded == nil, oldValue != nil { emptyDownloads() } } }
+    var downloadProblem: DownloadProblem?
     /// Where to go once the person gives up the input of the page.
     var leaving: URL?
 
     @ObservationIgnored var destinations: [ObjectIdentifier: URL] = [:]
+    /// Who started what is on its way, and the downloads made of it.
+    @ObservationIgnored var starts = NavigationStarts()
+    @ObservationIgnored var downloadStarts: [ObjectIdentifier: DownloadStart] = [:]
+    @ObservationIgnored var asksForDownload = false
+    /// Host and file name; tests answer in place of the person.
+    @ObservationIgnored var confirmDownload: ((String, String) async -> Bool)?
     @ObservationIgnored private var requested: URL?
     @ObservationIgnored private var failed: URL?
     @ObservationIgnored private var lastOwn: URL?
@@ -116,11 +128,14 @@ public final class WebPage: NSObject, WKNavigationDelegate, Identifiable {
 
     func decide(_ action: WKNavigationAction, newWindow: Bool) -> NavigationDecision {
         guard let url = action.request.url else { return .refuse }
+        let start = DownloadStart(action, shown: webView.url)
         let decision = Navigation.decide(
             NavigationRequest(
                 url: url, linkClicked: action.navigationType == .linkActivated, newWindow: newWindow,
-                mainFrame: action.targetFrame?.isMainFrame ?? true, wantsDownload: action.shouldPerformDownload),
+                mainFrame: action.targetFrame?.isMainFrame ?? true, wantsDownload: action.shouldPerformDownload, start: start),
             home: home, current: webView.url)
+        if decision == .allow { starts.note(start, for: url) }
+        if decision == .refuse, action.shouldPerformDownload { tellRefused(url) }
         if decision == .newTab {
             let page = WebPage(home: home, store: store)
             page.load(url)
@@ -146,7 +161,16 @@ public final class WebPage: NSObject, WKNavigationDelegate, Identifiable {
             return .cancel
         }
         let disposition = http?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
-        return disposition.hasPrefix("attachment") || !response.canShowMIMEType ? .download : .allow
+        guard let url = response.response.url else { return response.canShowMIMEType ? .allow : .cancel }
+        let start = starts.take(url, intoMainFrame: response.isForMainFrame, shown: webView.url)
+        guard disposition.hasPrefix("attachment") || !response.canShowMIMEType else { return .allow }
+        guard Navigation.download(url, start: start, home: home) != .refuse else {
+            tellRefused(url)
+            return .cancel
+        }
+        // For `didBecome`.
+        starts.note(start, for: url)
+        return .download
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

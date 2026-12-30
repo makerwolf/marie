@@ -8,10 +8,12 @@
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
+import { chargesOf } from './charges.js';
 import { isClearProposal } from './clear-proposal.js';
 import { entryOutput, entrySuggestionsOf } from './entry-suggest.js';
 import { forwardSuggestion, loadCandidatePool, remittancesOf, settleProposalOutput, settleProposalView, settlementProposals, suggestionCharges, suggestionOutput } from './matching.js';
-import { findNumber } from './suggest.js';
+import type { BankTransactionRecord } from './repository.js';
+import { findNumber, type SuggestCandidate } from './suggest.js';
 import { seriesProposalFor } from './series-proposals-core.js';
 import { deriveState } from './state.js';
 import { strongWinner } from './strong-winner.js';
@@ -20,6 +22,9 @@ import { THIRD_PARTY, linksOf, repo, startDatesOf } from './transactions.js';
 const id = z.uuid();
 const isoDate = z.iso.date();
 const minor = z.int();
+
+/** Open movements looked at for a second one that proposes the same document, the newest. */
+const MAX_RIVALS = 2000;
 
 const settlementOutput = settleProposalOutput.shape.proposals.element;
 
@@ -48,6 +53,8 @@ const proposalOutput = z.discriminatedUnion('kind', [
   z.object({ ...common, kind: z.literal('settlement'), settlement: settlementOutput }),
   z.object({ ...common, kind: z.literal('entry'), entry: entryOutput }),
 ]);
+
+type StrongProposal = z.output<typeof proposalOutput>;
 
 /** Which kinds of proposal a run looks for: the caller decides from its scopes. */
 export interface StrongKinds {
@@ -84,23 +91,21 @@ export async function computeStrongProposals(
   }
   const baseCurrency = (await organizationOf(context)).baseCurrency;
 
-  const proposals: z.output<typeof proposalOutput>[] = [];
-  // The things each proposal would take: a document or an entry that two transactions both propose is proposed for neither.
-  const takes: string[][] = [];
-  for (const transaction of transactions) {
+  /** The one very likely proposal of a movement and the things it would take (documents, or an entry). */
+  const proposalOf = async (transaction: BankTransactionRecord): Promise<{ proposal: StrongProposal; takes: string[] } | null> => {
     const links = await linksOf(context, transaction.id);
     const derived = deriveState(transaction, startDates, links);
-    if (derived.state !== 'open' || derived.openAmount === 0) continue;
+    if (derived.state !== 'open' || derived.openAmount === 0) return null;
     const openAmount = derived.openAmount;
     const forward = await forwardSuggestion(context, countries, transaction, openAmount, pool);
-    if (forward.taxOffice !== null || forward.privateProposal !== null || forward.transferProposal !== null || (await seriesProposalFor(context, transaction)) !== null) continue;
+    if (forward.taxOffice !== null || forward.privateProposal !== null || forward.transferProposal !== null || (await seriesProposalFor(context, transaction)) !== null) return null;
 
     const first = forward.strongIndex === null ? undefined : forward.ranked[forward.strongIndex];
     const credit = openAmount > 0;
     const group = (credit ? invoices : receipts) ? (await settlementProposals(context, transaction, openAmount, pool)).proposals.find((proposal) => proposal.strong) : undefined;
     const entry = ledger ? (await entrySuggestionsOf(context, countries, transaction, openAmount, documentKinds, '')).entries.find((candidate) => candidate.strong) : undefined;
     const winner = strongWinner({ entry, group: group !== undefined, single: first });
-    if (winner === null) continue;
+    if (winner === null) return null;
 
     const base = {
       transactionId: transaction.id,
@@ -117,14 +122,15 @@ export async function computeStrongProposals(
       counterpartyName: transaction.counterpartyName !== null && transaction.counterpartyName !== '' ? transaction.counterpartyName : transaction.counterpartyIban,
     };
     if (winner === 'entry' && entry !== undefined) {
-      proposals.push({ ...base, clear: false, kind: 'entry', entry });
-      takes.push([`entry:${entry.entryId}`]);
-    } else if (winner === 'settlement' && group !== undefined) {
-      proposals.push({ ...base, clear: false, kind: 'settlement', settlement: settleProposalView(group) });
-      takes.push(group.documents.map((document) => `${document.kind}:${document.id}`));
-    } else if (first !== undefined) {
-      const { candidate, step, reasons } = first;
-      proposals.push({
+      return { proposal: { ...base, clear: false, kind: 'entry', entry }, takes: [`entry:${entry.entryId}`] };
+    }
+    if (winner === 'settlement' && group !== undefined) {
+      return { proposal: { ...base, clear: false, kind: 'settlement', settlement: settleProposalView(group) }, takes: group.documents.map((document) => `${document.kind}:${document.id}`) };
+    }
+    if (first === undefined) return null;
+    const { candidate, step, reasons } = first;
+    return {
+      proposal: {
         ...base,
         clear: isClearProposal({
           winner,
@@ -135,6 +141,7 @@ export async function computeStrongProposals(
           documentCurrency: candidate.currency,
           baseCurrency,
           linkCount: links.length,
+          hasStrongEntry: entry !== undefined,
           needsCharges: reasons.some((reason) => reason.code === 'amount_equal_with_charges'),
         }),
         kind: 'document',
@@ -152,15 +159,52 @@ export async function computeStrongProposals(
           charges: suggestionCharges(candidate, reasons, forward.charges),
           strong: true,
         },
-      });
-      takes.push([`${candidate.kind}:${candidate.id}`]);
-    }
+      },
+      takes: [`${candidate.kind}:${candidate.id}`],
+    };
+  };
+
+  const made: { proposal: StrongProposal; takes: string[] }[] = [];
+  for (const transaction of transactions) {
+    const one = await proposalOf(transaction);
+    if (one !== null) made.push(one);
   }
 
+  // A document or an entry that two movements both propose is proposed for neither, also when the other movement is not among those looked at here:
+  // on another bank account, beyond the limit, or without the number of the one document asked for.
   const count = new Map<string, number>();
-  for (const keys of takes) for (const key of new Set(keys)) count.set(key, (count.get(key) ?? 0) + 1);
+  const take = (keys: readonly string[]): void => {
+    for (const key of new Set(keys)) count.set(key, (count.get(key) ?? 0) + 1);
+  };
+  for (const { takes } of made) take(takes);
+  const looked = new Set(transactions.map((transaction) => transaction.id));
+  const documents = [...pool.invoices.map((entry) => ({ ...entry, credit: true })), ...pool.receipts].filter((entry) => count.has(`${entry.candidate.kind}:${entry.candidate.id}`));
+  if (documents.length > 0) {
+    const others = (await repo(context).listTransactions({ state: 'open', startDates, limit: MAX_RIVALS, order: 'newest' })).filter((transaction) => !looked.has(transaction.id));
+    const links = await repo(context).matchesOf(others.map((transaction) => transaction.id));
+    for (const transaction of others) {
+      const { openAmount } = deriveState(transaction, startDates, links.get(transaction.id) ?? []);
+      if (documents.some((entry) => mayPay(transaction, openAmount, entry))) take((await proposalOf(transaction))?.takes ?? []);
+    }
+  }
   const only = input.only;
-  return { proposals: proposals.filter((proposal, index) => (takes[index] ?? []).every((key) => count.get(key) === 1) && (only === undefined || (proposal.kind === 'document' && proposal.suggestion.kind === only.kind && proposal.suggestion.id === only.id))), capped };
+  const proposals = made
+    .filter(({ takes }) => takes.every((key) => count.get(key) === 1))
+    .map(({ proposal }) => proposal)
+    .filter((proposal) => only === undefined || (proposal.kind === 'document' && proposal.suggestion.kind === only.kind && proposal.suggestion.id === only.id));
+  return { proposals, capped };
+}
+
+/**
+ * Whether a movement could have this document in a very likely proposal: its number stands in the text (every document of a collective payment that is very
+ * likely is named), or the amounts may fit. Only a sieve before the whole rule, which reads much more per movement.
+ */
+function mayPay(transaction: BankTransactionRecord, openAmount: number, { credit, currency, candidate }: { readonly credit: boolean; readonly currency: string; readonly candidate: SuggestCandidate }): boolean {
+  if (openAmount === 0 || openAmount > 0 !== credit) return false;
+  const texts = remittancesOf(transaction);
+  // an amount in another currency fits only when the text names it with its code
+  if (currency !== transaction.currency ? texts.some((text) => text.toUpperCase().includes(currency)) : Math.abs(openAmount) === candidate.openAmount || chargesOf(transaction, openAmount) !== null) return true;
+  return findNumber(candidate.numbers, texts) !== undefined;
 }
 
 export function registerBankStrongProposalCommands(registry: CommandRegistry, countries: CountryRegistry): void {
@@ -172,10 +216,10 @@ export function registerBankStrongProposalCommands(registry: CommandRegistry, co
         'settlement (the `strong` proposal of bank_transaction.suggest_settlement, a collective payment: `settlement`) or entry (the `strong` entry of bank_transaction.suggest_entries, booked already: `entry`). ' +
         'Each proposal also holds the movement: `bookingDate`, `valueDate`, `amount`, `openAmount`, `currency`, `counterpartyName`, `counterpartyIban`, `remittance`, `endToEndId`, `bankReference`. ' +
         'The same rules as those three commands; the entry beats the others when it fits at least as well, then the collective payment beats the single document. ' +
-        'Left out: a transaction with a `taxOffice`, `privateProposal`, `transferProposal` or `seriesProposal` (they have their own commands), and every transaction whose document or entry is also the proposal of another transaction (ambiguous). ' +
+        'Left out: a transaction with a `taxOffice`, `privateProposal`, `transferProposal` or `seriesProposal` (they have their own commands), and every transaction whose document or entry is also the proposal of another transaction, on any bank account (ambiguous). ' +
         'A kind of proposal is left out silently when the caller lacks its scope: invoices need invoices:read, receipts receipts:read, entries ledger:read. ' +
         'A suggestion with `charges` (the bank\'s own, named in the text) is confirmed with bank_transaction.match {…, charges: {amount}}, and is never clear. ' +
-        'The `clear` flag marks the clearest case (a document whose number stands in the text of the movement, the same amount, no other candidate, base currency, the movement untouched): an organization may let those be booked by themselves (bank_settings.set). Nothing is matched or booked here: confirm with bank_transaction.match {invoiceId | receiptId | entryId} or bank_transaction.settle, then post the draft with journal.post. ' +
+        'The `clear` flag marks the clearest case (a document whose number stands in the text of the movement, the same amount, no other candidate, no entry that is very likely this payment, base currency, the movement untouched): an organization may let those be booked by themselves (bank_settings.set). Nothing is matched or booked here: confirm with bank_transaction.match {invoiceId | receiptId | entryId} or bank_transaction.settle, then post the draft with journal.post. ' +
         'Optionally of one bank account; looks at most `limit` open transactions, newest first (as the list shows them); `capped` says there were more. ' + THIRD_PARTY,
       input: z.object({ bankAccountId: id.optional(), limit: z.int().min(1).max(200).default(200) }),
       output: z.object({ proposals: z.array(proposalOutput), capped: z.boolean() }),

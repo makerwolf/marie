@@ -147,9 +147,11 @@ Not tested, assumed:
   steps are those that worked by hand on 2026-12-20), `--access public`.
 - `update.sh` against GitHub (API list of releases, tarball path
   `archive/refs/tags/<tag>.tar.gz`); no checksum of the tarball exists beyond
-  HTTPS. `deploy/marie update` runs after `current` was switched: if it fails,
-  `current` stays on the new release and the script names the command that
-  finishes it. A version from `ship.sh` or `--source-archive` cannot be
+  HTTPS. `deploy/marie update` of the new release switches `current` between the
+  build and the start (since 2026-12-30): if the backup or the build fails, the old release
+  stays; if the start fails, `current` is switched and the script names the
+  command that finishes it. The `update.sh` that runs is the installed one, so
+  this holds from the update after the one that brings it. A version from `ship.sh` or `--source-archive` cannot be
   compared with a release: `update.sh` then wants `--force`.
 - No IPv6 and no VLAN tag; only IPv4 fixed addresses. The script checks amd64
   and root; PVE 8 or 9 is assumed, not checked.
@@ -191,7 +193,7 @@ Parts:
   polls it (`MARIE_UPDATE_POLL`, 1 s) and mirrors it into `state.json`. Exit
   status 10 (download), 11 (unpacking), 12 (`deploy/marie update`), else 1; the
   agent maps them to `download_failed`, `unpack_failed`, `update_failed`. Without
-  the variable nothing changes (status 1 for all). After switching `current`,
+  the variable the status is 1 for all. After switching `current`,
   `update.sh` runs `install-units.sh` of the new source (a failure only warns).
 - Units: `marie-update.service` (oneshot, no start timeout) and
   `marie-update.timer` (`OnBootSec=2min`, `OnUnitInactiveSec=1min`).

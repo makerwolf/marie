@@ -1,4 +1,5 @@
 import AppKit
+import MarieCore
 import WebKit
 
 /// What a browser shows for a page by itself. As sheets: a modal loop inside these tasks would hold the main queue.
@@ -14,13 +15,13 @@ extension BrowserPage: WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
-        _ = await ask(message, buttons: [texts.ok])
+        _ = await ask(title(of: frame), message, buttons: [texts.ok])
     }
 
     func webView(
         _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo
     ) async -> Bool {
-        await ask(message, buttons: [texts.ok, texts.cancel])
+        await ask(title(of: frame), message, buttons: [texts.ok, texts.cancel])
     }
 
     func webView(
@@ -29,7 +30,7 @@ extension BrowserPage: WKUIDelegate {
     ) async -> String? {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.stringValue = defaultText ?? ""
-        return await ask(prompt, buttons: [texts.ok, texts.cancel], accessory: field) ? field.stringValue : nil
+        return await ask(title(of: frame), prompt, buttons: [texts.ok, texts.cancel], accessory: field) ? field.stringValue : nil
     }
 
     func webView(
@@ -42,11 +43,19 @@ extension BrowserPage: WKUIDelegate {
         return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
     }
 
-    private func ask(_ message: String, buttons: [String], accessory: NSView? = nil) async -> Bool {
+    /// The site that speaks, so that the text of a page, or of a frame inside it, does not pass for the app's.
+    private func title(of frame: WKFrameInfo) -> String {
+        switch Navigation.speaker(frame, page: webView.url, home: home) {
+        case .home: "MARIE"
+        case .site(let host): host
+        case .unnamed: texts.unnamedPage
+        }
+    }
+
+    func ask(_ title: String, _ message: String, buttons: [String], accessory: NSView? = nil) async -> Bool {
         guard let window = webView.window else { return false }
         let alert = NSAlert()
-        // The host, so that the text of a page does not pass for the app's.
-        alert.messageText = foreignHost ?? "MARIE"
+        alert.messageText = title
         alert.informativeText = message
         alert.accessoryView = accessory
         buttons.forEach { alert.addButton(withTitle: $0) }

@@ -128,6 +128,8 @@ describe.skipIf(!databaseTestsEnabled)('one file with several documents on Postg
     expect(await sqlRefused(`DELETE FROM receipt_file WHERE receipt_id = $1`, [kept])).toMatch(/./);
     // the other receipt is open and is still split on its own
     const next = result['newReceipts'][0].id as string;
+    // its pages do not go back to the booked one: that would change the pages of a booked receipt (M-12)
+    expect(await refused('receipt.add_late_file', { receiptId: kept, fromReceiptId: next })).toMatchObject({ code: 'frozen' });
     expect(await refused('receipt.split', { receiptId: kept, fileId, ranges: [{ pageFrom: 1, pageTo: 1 }, { pageFrom: 2, pageTo: 3 }] })).toMatchObject({ code: expect.any(String) });
     await run('receipt.split', { receiptId: next, fileId, ranges: [{ pageFrom: 4, pageTo: 5 }, { pageFrom: 6, pageTo: 6 }] });
     expect((await ranges(fileId)).map((row) => [row.page_from, row.page_to])).toEqual([[1, 3], [4, 5], [6, 6]]);

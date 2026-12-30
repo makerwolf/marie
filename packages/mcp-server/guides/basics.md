@@ -43,7 +43,7 @@ Installed by the guided start (`chart.install_country_template`). Accounts are n
 - Finance: `interest` 9220 [none], `own_social_insurance` 9225 (SVS) [none], `bank_fees` 9230 [none].
 - Line 9230 (other): `office_supplies`, `software_subscriptions`, `telecom`, `insurance` [none], `professional_services`, `training`, `books_media`, `memberships` [none], `postage`, `repairs`, `utilities`, `tax_office_charges` (surcharges on VAT) [none], `other_expenses`.
 
-**System accounts** `AT:sys.<role>` (hidden, never chosen as a category): `bank`, `cash` (Kassa), `vat_payable`, `vat_input` (not for small business), `private` (withdrawals, deposits, income tax: not an expense), `suspense` (to be cleared), `opening_balance`, `fixed_assets`.
+**System accounts** `AT:sys.<role>` (hidden, never chosen as a category): `bank`, `cash` (Kassa), `vat_payable`, `vat_input` (not for small business), `private` (withdrawals, deposits, income tax: not an expense), `suspense` (to be cleared), `opening_balance`, `fixed_assets`, `owed_tax` (tax owed on an unpaid purchase that may not be deducted; the payment moves it to the category).
 
 A line can carry a private share (`account.set_private_share_default`, receipt lines); the non-private part is the expense.
 

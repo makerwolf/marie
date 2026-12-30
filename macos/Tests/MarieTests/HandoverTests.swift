@@ -45,10 +45,11 @@ private final class Desk {
         cookies = [HTTPCookie(properties: [.name: "marie_session", .value: "s", .domain: "127.0.0.1", .path: "/"])!]
     }
 
-    func share(_ name: String, _ content: String) throws {
+    func share(_ name: String, _ content: String, size: UInt64? = nil) throws {
         let file = base.appending(path: name)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         try Data(content.utf8).write(to: file)
+        if let size { try FileHandle(forWritingTo: file).truncate(atOffset: size) }
         try outbox.add(copyOf: file)
     }
 
@@ -141,6 +142,19 @@ struct HandoverTests {
         #expect(await wait(until: { desk.handover.entries.last?.state == .refused(.unreadable) }))
         desk.handover.discard(desk.handover.entries.last!.id)
         #expect(desk.outbox.items().isEmpty)
+    }
+
+    @Test func aFileThatIsTooLargeIsNamedAndNotKept() async throws {
+        let desk = try Desk()
+        defer { desk.end() }
+        try desk.share("Handbuch.pdf", "%PDF", size: 200 << 20 + 1)
+        desk.handover.start()
+        #expect(await wait(until: { desk.notices.count == 1 }))
+        let entry = try #require(desk.handover.entries.first)
+        #expect(entry.state == .refused(.size) && entry.name == "Handbuch.pdf" && !entry.hasFile)
+        #expect(desk.handover.text(of: entry).contains("zu groß"))
+        desk.handover.discard(entry.id)
+        #expect(desk.outbox.items().isEmpty && desk.trashed.isEmpty)
     }
 
     @Test func withoutAnInstallationItWaits() async throws {

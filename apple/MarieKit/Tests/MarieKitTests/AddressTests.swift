@@ -114,6 +114,9 @@ private let local = Origin(url("http://127.0.0.1:3940"))!
         #expect(decide("about:blank") == .allow)
         #expect(decide("data:text/html,x", mainFrame: false) == .allow)
         #expect(decide("javascript:alert(1)", mainFrame: false) == .refuse)
+        #expect(decide("https://other.example/x", mainFrame: false) == .allow)
+        #expect(decide("http://other.example/x", mainFrame: false) == .refuse)
+        #expect(decide("http://192.168.1.5/x", mainFrame: false) == .allow)
         #expect(decide("blob:https://marie.example/1", newWindow: true) == .newTab)
         #expect(decide("blob:https://marie.example/1") == .allow)
         #expect(decide("blob:https://other.example/1") == .refuse)
@@ -122,6 +125,9 @@ private let local = Origin(url("http://127.0.0.1:3940"))!
         #expect(decide("blob:https://marie.example/1", click: true, download: true) == .download)
         #expect(decide("https://marie.example/api/x", download: true) == .download)
         #expect(decide("file:///etc/passwd", download: true) == .refuse)
+        // The question comes later, once the name and the last address are known.
+        #expect(decide("https://bank.example/x", from: "https://bank.example", click: true, download: true) == .download)
+        #expect(decide("http://bank.example/x", from: "https://bank.example", click: true, download: true) == .refuse)
     }
 
     @Test func aForeignHostIsNamed() {
@@ -132,6 +138,119 @@ private let local = Origin(url("http://127.0.0.1:3940"))!
         #expect(named("https://bank.example/x") == "bank.example")
         #expect(named("http://marie.example") == "http://marie.example")
         #expect(named("https://mаrie.example") == "xn--mrie-53d.example")
+    }
+}
+
+@Suite struct Downloads {
+    private let bank = Origin(url("https://bank.example"))!
+
+    private func decide(
+        _ address: String, by origin: Origin?, fromMain: Bool = true, intoMain: Bool = true,
+        shown: String? = "https://marie.example/bank", home installation: Origin = home
+    ) -> DownloadDecision {
+        Navigation.download(
+            url(address), start: DownloadStart(origin: origin, fromMainFrame: fromMain, intoMainFrame: intoMain, shown: shown.map(url)),
+            home: installation)
+    }
+
+    @Test func theInstallationsOwnComeWithoutAQuestion() {
+        for address in ["https://marie.example/api/x", "blob:https://marie.example/1", "data:text/csv,a"] {
+            #expect(decide(address, by: home) == .allow)
+            #expect(decide(address, by: home, fromMain: false, intoMain: false) == .allow)
+        }
+        // Opened by the app: a new tab, whose first answer is the file.
+        #expect(decide("https://marie.example/api/x", by: nil, shown: nil) == .allow)
+        #expect(decide("https://marie.example/api/x", by: nil, shown: "https://marie.example/api/x") == .allow)
+        #expect(decide("http://127.0.0.1:3940/api/x", by: local, shown: "http://127.0.0.1:3940/", home: local) == .allow)
+    }
+
+    @Test func anotherSiteAsksAndIsNamed() {
+        let page = "https://bank.example/accounts"
+        #expect(decide("https://bank.example/a.pdf", by: bank, shown: page) == .ask(host: "bank.example"))
+        #expect(decide("blob:https://bank.example/1", by: bank, shown: page) == .ask(host: "bank.example"))
+        #expect(decide("data:text/csv,a", by: bank, shown: page) == .ask(host: "bank.example"))
+        // Where the file comes from counts, not the page that points there.
+        #expect(decide("https://files.example/a.pdf", by: bank, shown: page) == .ask(host: "files.example"))
+        #expect(decide("https://files.example/a.pdf", by: home) == .ask(host: "files.example"))
+        #expect(decide("https://marie.example/api/handover-package", by: bank, shown: page) == .ask(host: "bank.example"))
+        // A page whose server took its origin away.
+        #expect(decide("https://bank.example/a.pdf", by: nil, shown: page) == .ask(host: "bank.example"))
+        #expect(decide("data:text/csv,a", by: nil, shown: page) == .ask(host: "bank.example"))
+        // Another port of the same host is another site.
+        #expect(
+            decide("http://127.0.0.1:4000/a", by: Origin(url("http://127.0.0.1:4000")), shown: "http://127.0.0.1:4000/", home: local)
+                == .ask(host: "http://127.0.0.1:4000"))
+    }
+
+    @Test func framesInsideAPageGetNoneFromElsewhere() {
+        for shown in ["https://marie.example/bank", "https://bank.example/"] {
+            #expect(decide("https://bank.example/a", by: bank, fromMain: false, intoMain: false, shown: shown) == .refuse)
+            // A frame that sends the page around it to a file, and a page that puts one into a frame.
+            #expect(decide("https://bank.example/a", by: bank, fromMain: false, shown: shown) == .refuse)
+            #expect(decide("https://bank.example/a", by: bank, intoMain: false, shown: shown) == .refuse)
+            #expect(decide("https://marie.example/api/x", by: bank, fromMain: false, intoMain: false, shown: shown) == .refuse)
+            // A sandboxed frame has no origin.
+            #expect(decide("data:text/csv,a", by: nil, fromMain: false, intoMain: false, shown: shown) == .refuse)
+        }
+        #expect(decide("https://bank.example/a", by: home, intoMain: false) == .refuse)
+    }
+
+    @Test(arguments: ["http://bank.example/a", "http://marie.example/a", "http://8.8.8.8/a", "file:///etc/passwd", "ftp://bank.example/a", "about:blank", "blob:null/1"])
+    func neverLoaded(_ address: String) {
+        #expect(decide(address, by: home) == .refuse)
+        #expect(decide(address, by: nil, shown: nil) == .refuse)
+        if !address.hasPrefix("blob") { #expect(decide(address, by: bank, shown: "https://bank.example") == .refuse) }
+    }
+
+    @Test func plainHttpInAPrivateNetworkIsAsked() {
+        #expect(decide("http://nas/a.pdf", by: home) == .ask(host: "nas"))
+    }
+
+    @Test func whoStartedItIsFoundByTheLastAddress() {
+        var starts = NavigationStarts()
+        let shown = url("https://marie.example/")
+        let frame = DownloadStart(origin: bank, fromMainFrame: false, intoMainFrame: false, shown: shown)
+        starts.note(DownloadStart(origin: home, shown: shown), for: url("https://bank.example/a#x"))
+        starts.note(frame, for: url("https://bank.example/a"))
+        #expect(starts.take(url("https://bank.example/a"), intoMainFrame: true, shown: nil).origin == home)
+        #expect(starts.take(url("https://bank.example/a"), intoMainFrame: false, shown: nil) == frame)
+        // Each once; then the page shown stands for the main frame, and nobody for one inside.
+        #expect(starts.take(url("https://bank.example/a"), intoMainFrame: true, shown: shown) == DownloadStart(shown: shown))
+        #expect(
+            starts.take(url("https://bank.example/a"), intoMainFrame: false, shown: shown)
+                == DownloadStart(fromMainFrame: false, intoMainFrame: false, shown: shown))
+        for number in 0..<60 { starts.note(frame, for: url("https://bank.example/\(number)")) }
+        #expect(starts.take(url("https://bank.example/0"), intoMainFrame: false, shown: nil).origin == nil)
+        #expect(starts.take(url("https://bank.example/59"), intoMainFrame: false, shown: nil) == frame)
+    }
+}
+
+@Suite struct Speakers {
+    private func speaker(_ origin: String?, _ address: String?, main: Bool = false, page: String = "https://marie.example/") -> Speaker {
+        Navigation.speaker(
+            origin: origin.flatMap { Origin(url($0)) }, address: address.map(url), mainFrame: main, page: url(page), home: home)
+    }
+
+    @Test func aFrameSpeaksForItselfNotForThePageAroundIt() {
+        #expect(speaker("https://marie.example", "https://marie.example/x", main: true) == .home)
+        #expect(speaker("https://ads.example", "https://ads.example/x") == .site("ads.example"))
+        #expect(speaker("https://ads.example", "https://ads.example/x", page: "https://bank.example/") == .site("ads.example"))
+        #expect(speaker("https://marie.example", nil, page: "https://bank.example/") == .home)
+        #expect(speaker("https://bank.example", nil, main: true, page: "https://bank.example/") == .site("bank.example"))
+    }
+
+    @Test func aFrameWithoutAnOriginNeverPassesForMarie() {
+        #expect(speaker(nil, "https://ads.example/x") == .site("ads.example"))
+        #expect(speaker(nil, "data:text/html,x") == .unnamed)
+        #expect(speaker(nil, "https://marie.example/x") == .unnamed)
+        #expect(speaker(nil, nil, main: true, page: "https://bank.example/") == .site("bank.example"))
+    }
+
+    @Test func originsInTheWordsOfWebKit() {
+        #expect(Origin(protocol: "https", host: "marie.example", port: 0) == home)
+        #expect(Origin(protocol: "http", host: "[::1]", port: 3940) == Origin(url("http://[::1]:3940")))
+        #expect(Origin(protocol: "", host: "", port: 0) == nil)
+        #expect(Origin(protocol: "data", host: "", port: 0) == nil)
     }
 }
 

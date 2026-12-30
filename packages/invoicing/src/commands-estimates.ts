@@ -129,17 +129,22 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
     return peeked?.number ?? formatNumber(DEFAULT_SEQUENCES.estimate.pattern, 1, yearOf(document.issueDate));
   }
 
-  /** What is printed around the lines, also by the business and its layout: a sentence that every estimate carries in its footer counts as said. */
+  /**
+   * What is printed around the lines, also by the business and its layout: a sentence that every estimate carries in its footer counts as said. On a
+   * letter paper no footer is printed, so neither the footer text of the business nor the footer columns count there.
+   */
   async function printedTexts(context: HandlerContext, document: DocumentDetail, profile: OrganizationProfileFields | undefined): Promise<string[]> {
-    const layout = (await resolveDocumentLayout(context, document, profile?.logoFileId ?? null)).frozen?.data;
+    const { frozen } = await resolveDocumentLayout(context, document, profile?.logoFileId ?? null);
+    const layout = frozen?.data;
+    const footerPrinted = frozen?.letterPaperFileId == null;
     return [
       document.title,
       document.headerText,
       document.footerText,
       document.paymentTerms,
-      profile?.invoiceFooterText,
+      footerPrinted ? profile?.invoiceFooterText : null,
       ...(layout?.extras ?? []).map((extra) => (extra.kind === 'text' ? extra.text : null)),
-      ...(layout?.footer.columns ?? []).flat().map((item) => ('text' in item ? item.text : null)),
+      ...((footerPrinted ? layout?.footer.columns : null) ?? []).flat().map((item) => ('text' in item ? item.text : null)),
     ].filter((printed): printed is string => printed != null && printed.trim() !== '');
   }
 

@@ -5,6 +5,7 @@
  */
 import type { ImportPlan } from './plan.js';
 import type { AppliedContactDetails } from './report.js';
+import { Refused } from './runner-open.js';
 
 export interface ContactDetailTargets {
   /** Further addresses (and, for the catch-up, the two fields) per contact of MARIE. */
@@ -42,14 +43,39 @@ const BATCH = 500;
 
 export const noContactDetails: AppliedContactDetails = { persons: 0, addresses: 0, eInvoiceAddresses: 0, buyerReferences: 0 };
 
-export async function addContactDetailsInBatches(targets: ContactDetailTargets, call: (name: string, input: unknown) => Promise<Record<string, any>>): Promise<AppliedContactDetails | undefined> {
-  const total = { ...noContactDetails };
-  for (let offset = 0; offset < Math.max(targets.contacts.length, targets.persons.length); offset += BATCH) {
-    const input = { sourceSystem: 'sevdesk', contacts: targets.contacts.slice(offset, offset + BATCH), persons: targets.persons.slice(offset, offset + BATCH) };
-    const missing = (await call('import.contact_details_missing', input)) as AppliedContactDetails;
-    if (Object.values(missing).every((count) => count === 0)) continue;
-    const added = (await call('import.add_contact_details', input)) as AppliedContactDetails;
-    for (const key of Object.keys(total) as Array<keyof AppliedContactDetails>) total[key] += added[key];
+/**
+ * The targets cut to what one command takes. Where they do not fit in one call, all persons come before the contacts: an address a person holds is
+ * then on the organisation when the entries without a name are looked at, whichever batch it was in.
+ */
+export function contactDetailBatches(targets: ContactDetailTargets): ContactDetailTargets[] {
+  if (targets.contacts.length <= BATCH && targets.persons.length <= BATCH) {
+    return targets.contacts.length + targets.persons.length === 0 ? [] : [targets];
   }
+  const slices = <T>(list: T[]): T[][] => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, index) => list.slice(index * BATCH, (index + 1) * BATCH));
+  return [...slices(targets.persons).map((persons) => ({ contacts: [], persons })), ...slices(targets.contacts).map((contacts) => ({ contacts, persons: [] }))];
+}
+
+/** A batch that is refused is taken row by row, so that one row holds back only itself; `refused` is told the code of each refused row. */
+export async function addContactDetailsInBatches(
+  targets: ContactDetailTargets,
+  call: (name: string, input: unknown) => Promise<Record<string, any>>,
+  refused: (code: string | undefined) => void,
+): Promise<AppliedContactDetails | undefined> {
+  const total = { ...noContactDetails };
+  const add = async (batch: ContactDetailTargets): Promise<void> => {
+    const input = { sourceSystem: 'sevdesk', ...batch };
+    try {
+      const missing = (await call('import.contact_details_missing', input)) as AppliedContactDetails;
+      if (Object.values(missing).every((count) => count === 0)) return;
+      const added = (await call('import.add_contact_details', input)) as AppliedContactDetails;
+      for (const key of Object.keys(total) as Array<keyof AppliedContactDetails>) total[key] += added[key];
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      if (batch.persons.length + batch.contacts.length === 1) return refused(error.code);
+      for (const person of batch.persons) await add({ contacts: [], persons: [person] });
+      for (const contact of batch.contacts) await add({ contacts: [contact], persons: [] });
+    }
+  };
+  for (const batch of contactDetailBatches(targets)) await add(batch);
   return Object.values(total).every((count) => count === 0) ? undefined : total;
 }

@@ -72,7 +72,7 @@ export async function recogniseDocument(document: OcrDocument, networks: Network
   const layout: PdfTextEvidence['layout'] = [];
   for (const [index, image] of pages.images.entries()) {
     if (signal?.aborted) throw new Error('aborted');
-    layout.push(...(await readPage(networks, await rasterOf(image), pages.pageNumbers[index] ?? index + 1)).layout);
+    layout.push(...(await readPage(networks, await rasterOf(image), pages.pageNumbers[index] ?? index + 1, signal)).layout);
   }
   return { lines: layout.map((line) => line.text), layout, pageCount: pages.totalPages };
 }

@@ -194,7 +194,9 @@ and does what it did.
 ### As built (2026-12-19)
 
 - Routes: `GET /api/installation/backup` (adds `server` with the archives
-  and the newest job, and `lastRestore`), `POST /api/installation/backups`,
+  and the newest job, and `lastRestore`; the archives, the job, the import
+  folder and `lastRestore` for the installation owner only, since 2026-12-30),
+  `POST /api/installation/backups`,
   `GET` and `DELETE /api/installation/backups/<name>`,
   `POST /api/installation/backups/upload`, `POST /api/installation/restore`,
   `GET /api/installation/restore/<job id>` (no session: the id is the

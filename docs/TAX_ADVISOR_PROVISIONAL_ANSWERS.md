@@ -108,7 +108,7 @@ Q-24 and Q-25 (E 1a line of foreign revenue and of software), Q-67 (the U 30 of
 - **Provisional answer.** Net method: the VAT is "durchlaufender Posten"; all income and expenses are shown net, amounts resulting from the settlement with the tax office are left out (Rz 753, 759); the expense is the net amount paid to the supplier. Where the tax has no pass-through character (no right to deduct) it is an expense (Rz 757), and non-deductible input tax on fixed assets is part of the cost (Rz 737, 756). Gross method: the guideline speaks of tax "in Rechnung gestellt" (Rz 745); for a reverse charge nothing is invoiced. Inference: the tax owed is part of the payable balance and the deducted tax is a credit in the same return, so income and expense net to nil and the expense is again the net amount. No source speaks of reverse charge in the gross method.
 - **Basis.** § 4 Abs 3 EStG (durchlaufender Posten, third sentence) [not read; cited by Rz 753]; EStR Rz 737, 745, 753, 756, 757, 759 [read]; E 2 note 18.3/18.4 and the BMF form aid [not read].
 - **Confidence.** high for net; low for gross.
-- **MARIE.** agrees for net. For gross, MARIE (net plus tax of the line) is right only if the tax shows as expense and an equal deduction shows as income; if it adds the tax to the expense alone, it overstates the expense. Check this in the gross view.
+- **MARIE.** agrees for net. Since 2026-12-30 (ADR-0070) tax owed as the recipient is no expense of the line under the gross method; without a deduction it counts with the payment to the tax office (Rz 745). Until then: for gross, MARIE (net plus tax of the line) is right only if the tax shows as expense and an equal deduction shows as income; if it adds the tax to the expense alone, it overstates the expense. Check this in the gross view.
 - **Stays for the advisor.** The gross method for reverse charge.
 
 ### Q-08 Reverse-charge tax owed by a Kleinunternehmer
@@ -116,7 +116,8 @@ Q-24 and Q-25 (E 1a line of foreign revenue and of software), Q-67 (the U 30 of
 - **Basis.** § 6 Abs 1 Z 27, § 12 Abs 1 Z 3, § 12 Abs 3, § 19 Abs 1, 2 UStG [read]; UStR Rz 994, 1002 (the passage on limit and transfer, partly old version), Rz 2807 [read]; EStR Rz 757 [read].
 - **Confidence.** high for "owed, not deducted"; low for "part of the cost".
 - **MARIE.** agrees.
-- **Stays for the advisor.** Cost treatment in the profit calculation.
+- **Main session, 2026-12-30.** The day: § 19 Abs 2 EStG counts an expense when it is paid. MARIE takes the payment of the purchase (net method) in place of the payment to the tax office; no source says so.
+- **Stays for the advisor.** Cost treatment in the profit calculation, and the day.
 
 ### Q-09 Tax point and lines of intra-community acquisitions
 - **Provisional answer.** The tax arises "mit Ausstellung der Rechnung, spätestens jedoch am 15. Tag des dem Erwerb folgenden Kalendermonates" (Art 19 Abs 2 Z 1 BMR). That is the earlier of the invoice date and the 15th of the next month; a payment date is irrelevant. The input tax is deductible next to § 12 Abs 1 Z 1 and 2 (Art 12 Abs 1 Z 1), without a payment condition. Credit notes: the BMF note says changes of the consideration go into line 000 and the corresponding lines; a negative base is entered as 0 and the negative amount as a correction (067 for input tax, 090 for tax owed); changes for acquisitions (070 to 075) "sind analog darzustellen!" The note itself has no example for acquisitions. Services are not acquisitions (goods only).

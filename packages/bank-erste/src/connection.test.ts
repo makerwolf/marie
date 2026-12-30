@@ -148,6 +148,14 @@ describe('connecting', () => {
     expect(await connection.continueConnection(flowOf(step))).toMatchObject({ kind: 'failed', reason: 'expired' });
   });
 
+  it('ends the flow when the API key is refused', async () => {
+    let refused = false;
+    const { connection } = setup((_request, path) => (refused && path === 'aisp/v1/identities' ? tpp(403, 'KEY_UNAUTHORIZED') : undefined));
+    const step = await start(connection);
+    refused = true;
+    expect(await connection.continueConnection(flowOf(step))).toMatchObject({ kind: 'failed', reason: 'credentials_refused' });
+  });
+
   it('keeps waiting over an error, but not over the limit', async () => {
     let broken: TransportResponse | undefined;
     const { connection } = setup((_request, path) => (path === 'aisp/v1/identities' ? broken : undefined));
@@ -200,6 +208,10 @@ describe('renewing', () => {
     state.accounts = [walletAccount('r1', IBAN)];
     expect((await start(connection, { renew })).kind).toBe('connected');
     expect(paths().some((path) => path.startsWith('wallet/'))).toBe(false);
+    // not for an account that is not among those of the identity
+    state.accounts = [walletAccount('r1', OTHER_IBAN)];
+    expect((await start(connection, { renew })).kind).toBe('redirect');
+    expect(paths()).toContain('wallet/v1/reconnect');
   });
 
   it('adds the bank again when the wallet does not know the identity, and needs the person for unreadable data', async () => {
@@ -331,10 +343,32 @@ describe('errors and tokens', () => {
     [400, 'PERIOD_INVALID', 'period_out_of_bounds'],
     [401, 'CERTIFICATE_INVALID', 'credentials_refused'],
     [401, 'TOKEN_INVALID', 'credentials_refused'],
+    [403, 'KEY_UNAUTHORIZED', 'credentials_refused'],
     [400, 'FORMAT_ERROR', 'provider_error'],
   ])('%i %s is %s', async (status, code, reason) => {
     const made = ledger(() => tpp(status, code));
     expect(await made.connection.fetchTransactions(made.fetchInput)).toMatchObject({ kind: 'failed', reason, message: 'Invented text of the bank.' });
+  });
+
+  it('takes a 401 or 403 without a code as refused credentials', async () => {
+    for (const status of [401, 403]) {
+      const made = ledger(() => json(status, {}));
+      expect(await made.connection.fetchTransactions(made.fetchInput)).toMatchObject({ kind: 'failed', reason: 'credentials_refused' });
+    }
+  });
+
+  it('never leaves the account or the wallet by an id of dots', async () => {
+    for (const id of ['.', '..']) {
+      const made = ledger(() => page([]));
+      made.state.accounts = [walletAccount(id, IBAN)];
+      expect(await made.connection.fetchTransactions(made.fetchInput)).toMatchObject({ kind: 'failed', reason: 'provider_error' });
+      expect(await made.connection.fetchBalance(made.fetchInput)).toMatchObject({ kind: 'failed', reason: 'provider_error' });
+      expect(made.calls.every((call) => !call.path.includes('/transactions') && !call.path.includes('/balances'))).toBe(true);
+      const calls: string[] = [];
+      const wallet = createErsteConnection({ credentials: { ...credentials, walletId: id }, transport: async (request) => (calls.push(request.url), json(200, {})) });
+      expect(await wallet.fetchTransactions(made.fetchInput)).toMatchObject({ kind: 'failed', reason: 'provider_error' });
+      expect(calls).toEqual([]);
+    }
   });
 
   it('reads RFC 7807 and drops a text that quotes a secret, an IBAN or an address', async () => {

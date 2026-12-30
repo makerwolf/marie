@@ -62,6 +62,8 @@ In der Bezeichnung können Sie einen Artikel suchen; er bringt seine Einheit mit
 | **Im Angebot mit Reserve** | Die Menge, die im Angebot stehen wird. |
 
 - Fehlen Menge, Einheit oder Preis, ist die Zeile **offen** und fehlt in der Summe. Einen Preis erfindet MARIE nie.
+- Nennen Sie einen Preis für die ganze Zeile, der nicht auf den Cent auf die Menge aufgeht („5000 Schrauben um 15 Euro“), wird die Zeile
+  eine Pauschale mit genau diesem Betrag. Ein Artikel mit anderer Einheit hängt dann nicht an ihr.
 - Sieht das Modell Ihre Artikel nicht, schlägt MARIE einen nach den Worten vor. Er gilt erst mit **Artikel übernehmen**.
 - **Als Artikel speichern** legt aus Bezeichnung, Einheit und Preis der Zeile einen Artikel an.
 - Unter **Einkauf und Reserve** tragen Sie ein, was Sie selbst je Einheit zahlen; MARIE schlägt den Aufschlag auf. Dort nehmen Sie auch

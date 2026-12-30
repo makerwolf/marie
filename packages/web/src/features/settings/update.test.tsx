@@ -145,7 +145,13 @@ describe('the update page', () => {
     mockApi(routes({ ...VIEW, state: { ...STATE, step: 'failed', error: 'update_failed', endedAt: '2026-12-20T09:05:00.000Z' } }));
     renderApp('/settings/update');
     expect(await screen.findByTestId('update-failed-reason')).toHaveTextContent('Backup, Bauen oder Neustart sind fehlgeschlagen');
-    expect(screen.getByTestId('update-failed-command')).toHaveTextContent('/opt/marie/current/deploy/marie update');
+    expect(screen.getByTestId('update-failed-command')).toHaveTextContent('sudo /opt/marie/current/deploy/proxmox/update.sh');
+  });
+
+  it('names the finish command when the failed update left the new release in place', async () => {
+    mockApi(routes({ ...VIEW, installedVersion: STATE.tag!, state: { ...STATE, step: 'failed', error: 'update_failed', endedAt: '2026-12-20T09:05:00.000Z' } }));
+    renderApp('/settings/update');
+    expect(await screen.findByTestId('update-failed-command')).toHaveTextContent('sudo /opt/marie/current/deploy/marie update');
   });
 
   it('shows a person who is not the owner one sentence and nothing else', async () => {
@@ -176,9 +182,10 @@ describe('the update page', () => {
 
 describe('the model of the page', () => {
   it('names the command after a failure', () => {
-    expect(commandAfterFailure('update_failed')).toBe('/opt/marie/current/deploy/marie update');
-    expect(commandAfterFailure('download_failed')).toBe('sudo /opt/marie/current/deploy/proxmox/update.sh');
-    expect(commandAfterFailure(null)).toBe('sudo /opt/marie/current/deploy/proxmox/update.sh');
+    expect(commandAfterFailure('update_failed', 'v2', 'v2')).toBe('sudo /opt/marie/current/deploy/marie update');
+    expect(commandAfterFailure('update_failed', 'v2', 'v1')).toBe('sudo /opt/marie/current/deploy/proxmox/update.sh');
+    expect(commandAfterFailure('download_failed', 'v2', 'v1')).toBe('sudo /opt/marie/current/deploy/proxmox/update.sh');
+    expect(commandAfterFailure(null, null, null)).toBe('sudo /opt/marie/current/deploy/proxmox/update.sh');
   });
   it('marks the steps by the one the host reports', () => {
     const at = (step: string) => stepStates({ id: 'x', tag: 't', from: null, step, error: null, startedAt: '', endedAt: null } as never).map((s) => s.state);

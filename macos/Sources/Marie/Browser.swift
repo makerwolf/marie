@@ -293,6 +293,8 @@ final class Browser {
 
     func restore() {
         let saved = SavedTabs.load(from: environment.defaults).restorable(in: environment.settings())
+        // Up to 2026.12.0-alpha.8 every address was written down as it was, also one with a token in it.
+        saved.save(to: environment.defaults)
         guard !saved.windows.isEmpty else { return showStandard() }
         saveHeld = true
         for window in saved.windows {
@@ -329,5 +331,6 @@ final class Browser {
         return saved
     }
 
-    private func save() { openTabs.save(to: environment.defaults) }
+    /// Only what may be opened again: an invitation, a sign-in or a page of the bank is not written down at all.
+    private func save() { openTabs.restorable(in: environment.settings()).save(to: environment.defaults) }
 }

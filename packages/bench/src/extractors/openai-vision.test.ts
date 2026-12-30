@@ -81,6 +81,9 @@ describe('openai-vision of the benchmark', () => {
     expect(networkOf('http://100.100.1.1:8000/v1')).toBe('private');
     expect(networkOf('https://inference.hetzner.com/v1')).toBe('public');
     expect(networkOf('http://8.8.8.8/v1')).toBe('public');
+    expect(networkOf('http://[fd12::1]/v1')).toBe('private');
+    // names that only begin like an address of the own network are public hosts
+    for (const host of ['10.example.com', '127.0.0.1.nip.io', '192.168.1.4.example.com', '172.16.0.1.example.com', '100.64.0.1.example.com']) expect(networkOf(`http://${host}/v1`), host).toBe('public');
     expect(() => networkOf('nope')).toThrow(/--base-url/);
   });
 });

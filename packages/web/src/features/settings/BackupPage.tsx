@@ -15,6 +15,12 @@ import { RestoreProgress, ServerBackupCard, pollInterval } from './BackupServerC
 import { RESTORE_JOB_STORAGE, jobActive, restoreSteps, sheetAsText } from './backupModel';
 import styles from './Backup.module.css';
 
+/** The restore that runs on the server, if one does. */
+const restoreOf = (status: BackupStatus | undefined): string | null => {
+  const job = status?.server?.job;
+  return jobActive(job) && job.kind === 'restore' ? job.id : null;
+};
+
 /** Asks before the sheet is left unkept: it cannot be shown again. */
 function LeaveGuard({ active }: { active: boolean }) {
   const { t } = useI18n();
@@ -254,12 +260,11 @@ function HowCard({ service }: { service: boolean }) {
 export function BackupPage() {
   const { t } = useI18n();
   const client = useQueryClient();
-  const status = useQuery({ queryKey: BACKUP_STATUS_KEY, queryFn: ({ signal }) => backupApi.status(signal), staleTime: 0, refetchInterval: (query) => pollInterval(query.state.data) });
-  // A restore in progress: its id lives in the session storage, so a reload finds it again.
+  // A restore in progress: its id lives in the session storage, so a reload finds it again. While it runs, only its own progress is asked for.
   const [restoreId, setRestoreId] = useState<string | null>(() => window.sessionStorage.getItem(RESTORE_JOB_STORAGE));
+  const status = useQuery({ queryKey: BACKUP_STATUS_KEY, queryFn: ({ signal }) => backupApi.status(signal), staleTime: 0, refetchInterval: (query) => (restoreId !== null || restoreOf(query.state.data) !== null ? false : pollInterval(query.state.data)) });
   const [restoreJob, setRestoreJob] = useState<Job | null>(null);
-  const runningRestore = status.data?.server?.job;
-  const activeRestoreId = restoreId ?? (jobActive(runningRestore) && runningRestore.kind === 'restore' ? runningRestore.id : null);
+  const activeRestoreId = restoreId ?? restoreOf(status.data);
   const startedRestore = (job: Job): void => {
     window.sessionStorage.setItem(RESTORE_JOB_STORAGE, job.id);
     setRestoreJob(job);

@@ -330,8 +330,8 @@ export class ExtractionJob implements ExtractionPort {
     const timeoutMs = this.#options.probeTimeoutMs ?? 5000;
     try {
       const { OllamaClient, hasRemoteMarker } = await import('@marie/extraction');
-      const client = new OllamaClient(url, 'private');
-      const names = await (this.#options.gate ?? externalCalls).run(timeoutMs, async () => {
+      const names = await (this.#options.gate ?? externalCalls).run(timeoutMs, async (signal) => {
+        const client = new OllamaClient(url, 'private', signal);
         await client.version(timeoutMs);
         const entries = (await client.tags(timeoutMs)).filter((entry) => !hasRemoteMarker(entry) && !/cloud/i.test(`${entry.name ?? ''} ${entry.model ?? ''}`));
         const shown = await Promise.all(
@@ -370,8 +370,9 @@ export class ExtractionJob implements ExtractionPort {
     try {
       network = networkOfHost(new URL(request.url).hostname, request.trustedNetwork);
       const { runProviderCheck } = await import('@marie/extraction');
-      const report = await (this.#options.gate ?? externalCalls).run(60_000, () =>
+      const report = await (this.#options.gate ?? externalCalls).run(60_000, (signal) =>
         runProviderCheck({
+          signal,
           baseUrl: request.url,
           network,
           token: request.token,
@@ -896,6 +897,8 @@ export class ExtractionJob implements ExtractionPort {
     const digest = typeof described['modelDigest'] === 'string' && described['modelDigest'] !== '' ? described['modelDigest'] : null;
     // The guess of the rules for the supplier's name is a search key for the books, never a value (the command resolves it).
     const nameGuess = typeof rules?.prediction.fields.supplierName?.value === 'string' && rules.prediction.fields.supplierName.value.trim() !== '' ? rules.prediction.fields.supplierName.value.trim().slice(0, 300) : undefined;
+    // Read at the time of storing: the assigning step adds to `usage` before that.
+    const billed = openAi && usage !== undefined ? { providerHost: new URL(request.url).host, tokens: { prompt: usage.promptTokens, cached: usage.cachedTokens, completion: usage.completionTokens, reasoning: usage.reasoningTokens } } : {};
     const store = async (outcome: typeof result) =>
       executor.execute(
         'receipt.store_extraction',
@@ -906,7 +909,7 @@ export class ExtractionJob implements ExtractionPort {
           model: request.model,
           modelDigest: digest,
           ...(openAi && { providerHost: new URL(request.url).host }),
-          ...(openAi && usage !== undefined && { tokens: { prompt: usage.promptTokens, cached: usage.cachedTokens, completion: usage.completionTokens, reasoning: usage.reasoningTokens } }),
+          ...billed,
           pipelineVersion: extractor === undefined ? UNREAD_PIPELINE : assignTried ? `${extractor.version}-assign${extractor.assignVersion ?? '0'}` : extractor.version,
           durationMs: Math.round(performance.now() - started),
           result: outcome,
@@ -933,6 +936,8 @@ export class ExtractionJob implements ExtractionPort {
           result: { status: 'read', prediction: { fields } },
           ...furtherIds(request),
           modelFailure: failure,
+          // The model that failed was billed all the same: the run keeps what it cost, so that the month shows it (ADR-0063 point 6).
+          ...billed,
           ...(nameGuess !== undefined && { supplierNameGuess: nameGuess }),
         },
         as,

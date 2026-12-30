@@ -833,7 +833,6 @@ project is written down".
   database container can (the changelog says to treat the token like a password; restoring as `marie_owner` was not tried);
   `requestTimeout` is one hour for every request once `MARIE_BACKUP_DIR` is set (`packages/server/src/web/server.ts`), not for the upload
   routes only; an upload that stalls is said to keep backups and restores waiting until that hour ends (read by a subagent, not checked);
-  `update.sh` switches `current` before `deploy/marie update` runs, so a failed build leaves the new tree beside the old containers;
   an unpacked release of a name is never fetched again; the image build needs apt.postgresql.org; the installer's default finds a
   published GitHub release only, not a bare tag; a garage ticket that says "Parkgebühr" and prints no tax gets the code without input tax.
 
@@ -987,7 +986,8 @@ project is written down".
 - Tax owed by the recipient (ADR-0070, built 2026-12-23, migration 0113, limits in its "As built"): entries booked
   before are not changed and nothing searches for wrong ones (paid in a later period than the invoice, a car, a reduced
   rate). Left from the audit of that day, not ordered: a cent between 065 and the tax of the form (sum of rounded
-  lines); a missing delivery date is replaced by the issue date. No line on the overview; the sentences were not read by
+  lines); a missing delivery date is replaced by the issue date. Since 2026-12-30 the tax without deduction waits on
+  `AT:sys.owed_tax` until the purchase is paid ("As built (2026-12-30)", limits there); older entries stay. No line on the overview; the sentences were not read by
   the owner or a tax advisor (Q-09).
 
 - Charges the bank names in its text, and what a booking does with the account (built 2026-12-23, no migration, ADR-0020
@@ -1051,10 +1051,15 @@ project is written down".
   0 stays on the branch `spike/desktop-app`, not merged. Slice 2 (signing, updates) is built, limits in "As built (slice 2,
   2026-12-27)"; open there: the first notarized version, the download on the website and in the handbook. Slice 3 (scanning, Dock symbol,
   "Open with") is built, limits in "As built (slice 3, 2026-12-27)"; open there: "Ablehnen" in the notice. The sentences were not read by the owner.
+  Since 2026-12-30 (review): plain http goes only where App Transport Security lets it. `NSAllowsLocalNetworking` does not cover
+  100.64.0.0/10 and names below `localhost`, so both apps name them as exceptions (tried on macOS 27.3 and in the simulator of iOS 27.3,
+  not on macOS 14 or iOS 18). `https` now needs TLS 1.2 with forward secrecy. Downloads carry the quarantine mark, set per file; `LSFileQuarantineEnabled`
+  would also mark what the commands of the server control write, and macOS then ends programs they built. A download that
+  another site redirects to a third is ended by WebKit without a word.
 
 - App for iOS (ADR-0078 slice 1, built 2026-12-29, `ios/`, limits in its "As built"): the rules it shares with the app for
   macOS are in `apple/MarieKit`; a change there needs the tests of both. "Projekt ansagen" (2026-12-30): limits in ADR-0079 "As built (slice 4)". Small things open: on an iPad the first screen
-  stretches over the whole width.
+  stretches over the whole width. The file protection (2026-12-30) was not tried on a locked iPhone; the simulator has none.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer
   column)", limits there): issued documents keep their footer.
@@ -1081,6 +1086,11 @@ project is written down".
   that the in-memory stores do not. Items, series and inquiries have no sort buttons.
   Seen in e2e screenshots with invented data; the
   handbook sentences were not read by the owner.
+
+- Review of 2026-12-30 (all changes since the review of 2026-12-17; every finding fixed, the decisions in the "As built" of the ADRs named there).
+  Open: the check of a provider still runs inside the transaction of its command, now closed when the time is up (ADR-0063); addresses of
+  NAT64 (`64:ff9b::/96`) count as not public for the external service, so a server with IPv6 only behind DNS64 reaches a provider without
+  IPv6 no more; the later switch of `current` in `update.sh` (ADR-0064) holds from the update after the one that brings it.
 
 - Review before 2026.12.0-alpha.8 (2026-12-27, two read-only passes over the changes since alpha.7; nothing held the release back). Fixed before
   it: a transfer whose other side lies before a start date counted as clear and could be booked against an opening balance that holds it
@@ -1162,7 +1172,8 @@ project is written down".
   leads to it: a new page with a note does the same. The journal has a text search since then. The conflict of two
   writers and read-only roles were seen in component tests only; not on a real phone; the sentences were not read by the
   owner. Note and inquiries are boxes (`ui/RecordBlock.tsx`) since the same day: what else people add beside a record
-  takes it.
+  takes it. Since 2026-12-30 (migration 0135) the database keeps a note and a title (ADR-0068) with their record, counts
+  the versions of a note and stamps both; the same migration ties the exception for the key rotation to the owner role.
 
 - The focus ring stands 5 px outside a control, and every ancestor with an `overflow` other than `visible` cuts it (2026-12-26, web only): give such a
   container padding (`--ring` in `Review.module.css`) or the control `outline-offset: -3px`. `record-notes.spec.ts` checks the receipt form only; the

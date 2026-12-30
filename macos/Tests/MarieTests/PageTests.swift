@@ -80,6 +80,10 @@ import WebKit
         defer { server.stop() }
         let loaded = await Loaded(server.url, downloads: folder)
         let page = loaded.page
+        page.confirmDownload = { _, _ in
+            Issue.record("asked about a file of the installation")
+            return false
+        }
 
         func arrives(_ body: String, as name: String, _ content: Data) async throws {
             page.notice = nil
@@ -87,6 +91,8 @@ import WebKit
             #expect(await wait(until: { page.notice?.file != nil }), "\(name)")
             #expect(page.notice?.file?.lastPathComponent == name)
             #expect(page.notice?.file.flatMap { try? Data(contentsOf: $0) } == content)
+            let file = try #require(page.notice?.file)
+            #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil)
         }
         try await arrives("same.click()", as: "Beispiel.pdf", pdf)
         try await arrives("same.click()", as: "Beispiel 2.pdf", pdf)
@@ -106,6 +112,104 @@ import WebKit
             "const url = URL.createObjectURL(new Blob(['%PDF-1.4'], {type: 'application/pdf'}));"
                 + "return await (await fetch(url)).text()", contentWorld: .page)
         #expect(read as? String == "%PDF-1.4")
+    }
+
+    @Test func aFileOfAnotherSiteComesOnlyAfterAYesAndNeverFromAFrame() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "marie-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let marie = try TestServer { _ in .html("<title>MARIE</title>") }
+        let bank = try TestServer { request in
+            switch request.path {
+            case "/file":
+                TestServer.Response(
+                    headers: ["Content-Type": "application/pdf", "Content-Disposition": "attachment; filename=\"Auszug.pdf\""],
+                    body: Data("%PDF".utf8))
+            case "/moved": TestServer.Response(status: 302, headers: ["Location": "/file"])
+            // An address for documentation, where nobody is.
+            case "/open": TestServer.Response(status: 302, headers: ["Location": "http://192.0.2.1/x"])
+            default: .html("<title>Bank</title><a id='file' href='/file'>a</a><a id='direct' href='/moved' download>b</a><a id='open' href='/open' download>c</a>")
+            }
+        }
+        defer { marie.stop(); bank.stop() }
+        let loaded = await Loaded(marie.url, downloads: folder)
+        let page = loaded.page, host = "http://127.0.0.1:\(bank.port)"
+        var asked: [String] = [], yes = false
+        page.confirmDownload = { asked.append("\($0) \($1)"); return yes }
+        func files() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] }
+        func frame(_ address: String) async throws {
+            page.notice = nil
+            _ = try await script(page, "const f = document.createElement('iframe'); f.src = '\(address)'; document.body.append(f)")
+            #expect(await wait(until: { page.notice != nil }), "\(address)")
+            #expect(page.notice == .init(text: "Download gesperrt: \(host)"))
+        }
+        // MARIE's page shows a file of another site in a frame, then goes to one.
+        try await frame("\(host)/file")
+        try await frame("\(host)/moved")
+        page.notice = nil
+        _ = try await script(page, "location.assign('\(host)/moved')")
+        #expect(await wait(until: { asked.count == 1 }))
+
+        _ = try await script(page, "location.assign('\(host)/')")
+        #expect(await wait(until: { page.title == "Bank" }))
+        for (number, way) in ["file.click()", "direct.click()"].enumerated() {
+            _ = try await script(page, way)
+            #expect(await wait(until: { asked.count == number + 2 }), "\(way)")
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(files().isEmpty && page.notice == nil)
+        try await frame("/file")
+        // Over plain http to the internet, by either way: WebKit ends the download itself, the rules the navigation.
+        for way in ["document.getElementById('open').click()", "location.assign('/open')"] {
+            _ = try await script(page, way)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(page.title == "Bank" && !page.webView.isLoading && page.downloadStarts.isEmpty)
+        }
+        #expect(asked.count == 3 && files().isEmpty)
+
+        yes = true
+        for (number, way) in ["file.click()", "direct.click()"].enumerated() {
+            page.notice = nil
+            _ = try await script(page, way)
+            #expect(await wait(until: { page.notice?.file != nil }), "\(way)")
+            #expect(files().count == number + 1)
+        }
+        #expect(Set(asked) == ["\(host) Auszug.pdf"])
+        #expect(page.downloadStarts.isEmpty && page.destinations.isEmpty)
+        page.discard()
+    }
+
+    @Test func aDialogNamesTheFrameThatOpenedItAndEndsWithThePage() async throws {
+        let other = try TestServer { _ in .html("<title>Frame</title><script>setTimeout(() => alert('Passwort?'), 0)</script>") }
+        let marie = try TestServer { _ in .html("<title>MARIE</title>") }
+        defer { marie.stop(); other.stop() }
+        let loaded = await Loaded(marie.url)
+        let page = loaded.page
+        keepRunLoopGoing
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.contentView = page.webView
+        window.orderFront(nil)
+        defer { window.close() }
+        func texts(_ view: NSView?) -> [String] {
+            guard let view else { return [] }
+            return ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(texts)
+        }
+        page.webView.evaluateJavaScript("setTimeout(() => { window.said = confirm('Weiter?') }, 0)") { _, _ in }
+        #expect(await wait(until: { window.attachedSheet != nil }))
+        let own = texts(window.attachedSheet?.contentView)
+        #expect(own.contains("MARIE"))
+        window.attachedSheet.map { window.endSheet($0, returnCode: .alertFirstButtonReturn) }
+        #expect(await wait(until: { window.attachedSheet == nil }))
+        #expect(try await script(page, "return window.said") == "true")
+
+        _ = try await script(page, "const f = document.createElement('iframe'); f.src = '\(other.url)'; document.body.append(f)")
+        #expect(await wait(until: { window.attachedSheet != nil }))
+        let shown = texts(window.attachedSheet?.contentView)
+        #expect(shown.contains("http://127.0.0.1:\(other.port)") && shown.contains("Passwort?") && !shown.contains("MARIE"))
+        // The tab is closed with the question open.
+        page.discard()
+        #expect(await wait(until: { window.sheets.isEmpty }))
     }
 
     @Test func unsavedInputIsNoticedAndASilentPageDoesNotBlock() async throws {

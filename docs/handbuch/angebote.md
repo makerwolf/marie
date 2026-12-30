@@ -112,7 +112,8 @@ gegenüber einem Verbraucher einen Kostenvoranschlag zugrunde, gilt dessen Richt
 erklärt ist (§ 5 Abs 2 KSchG); dann können Sie auch für unvorhergesehene Arbeit nicht mehr verlangen (§ 1170a Abs 1 ABGB).
 
 - MARIE sucht in Titel, **Einleitungstext**, **Schlusstext**, **Zahlungsbedingungen** und in den Texten Ihrer Firmendaten und des Layouts nach
-  Worten wie „unverbindlich“, „nicht verbindlich“ oder „ohne Gewähr“, auch auf Englisch.
+  Worten wie „unverbindlich“, „nicht verbindlich“ oder „ohne Gewähr“, auch auf Englisch. Hat das Layout ein Briefpapier, wird keine
+  Fußzeile gedruckt: Der Fußzeilentext aus Ihren Firmendaten und die Spalten der Fußzeile zählen dann nicht.
 - Bis zum 30. Dezember 2026 hat MARIE den **Schlusstext** nicht gedruckt. Ein früher fertiggestelltes Angebot, das den Satz nur dort hat, zeigt ihn
   Ihrem Kunden nicht; sehen Sie im PDF nach und stellen Sie es bei Bedarf neu aus (**Duplizieren**).
 - Die Warnung hält nichts auf: Ein fester Preis kann gewollt sein. Sie bestätigen sie beim Fertigstellen.

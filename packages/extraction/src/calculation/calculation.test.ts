@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AnswerSchema, checkAnswer, holdsNumber, numbersIn, pickItems, proposeItem, standsIn, type Answer, type AnswerLine, type CalculationContext, type CatalogueItem, type Factor, type LineUnit } from './index.js';
+import { AnswerSchema, checkAnswer, holdsNumber, measure, numbersIn, pickItems, proposeItem, standsIn, type Answer, type AnswerLine, type CalculationContext, type CatalogueItem, type Factor, type LineUnit } from './index.js';
 
 describe('the numbers in a few words', () => {
   it.each<[string, readonly number[]]>([
@@ -186,6 +186,79 @@ describe('the check of an answer', () => {
     const total = (amount: number, words: string) => checkAnswer({ lines: [], questions: [], total: { amount, words } }, { ...context, text: 'Fixpreis 5.800 netto' }).toldTotal;
     expect(total(5800, 'Fixpreis 5.800')).toBe(580_000);
     expect(total(5900, 'Fixpreis 5.800')).toBeNull();
+  });
+});
+
+describe('a price for the whole line that does not divide into its quantity', () => {
+  const screws = (value: number, words: string, extra: Partial<AnswerLine> = {}) =>
+    checkAnswer(AnswerSchema.parse({ lines: [line({ unit: 'piece', quantity: product(told(value, `${value} Stück`)), price: { kind: 'selling', per: 'line', amount: 15, words: 'um 15 Euro' }, ...extra })], questions: [], total: null }), { ...context, text: `${value} Stück Schrauben um 15 Euro. ${words}` }).lines[0]!;
+
+  it('makes it a flat line with the exact total', () => {
+    expect(screws(5000, '')).toMatchObject({ unit: 'flat', quantityMilli: 1000, unitPrice: 1500, amount: 1500, assumptions: ['as_flat'], problems: [] });
+    expect(screws(5000, '').parts![0]!.factors[0]).toMatchObject({ value: 5000, counted: false });
+    expect(screws(2000, '')).toMatchObject({ unit: 'flat', unitPrice: 1500, amount: 1500 });
+  });
+
+  it('adds the surcharge to the whole, and keeps the price paid exact', () => {
+    const bought = screws(5000, '', { price: { kind: 'purchase', per: 'line', amount: 15, words: 'um 15 Euro' } });
+    expect(bought).toMatchObject({ unit: 'flat', purchasePrice: 1500, unitPrice: 1800, amount: 1800, priceFrom: 'bought' });
+  });
+
+  it('drops an item that counts in another unit, and keeps a line that comes out to the cent', () => {
+    expect(screws(5000, '', { unit: null, item: '1' })).toMatchObject({ item: null, unit: 'flat', amount: 1500 });
+    expect(screws(5, '')).toMatchObject({ unit: 'piece', quantityMilli: 5000, unitPrice: 300, amount: 1500 });
+  });
+});
+
+describe('numbers the arithmetic cannot hold', () => {
+  const assumed = (value: number, extra: Partial<Factor> = {}): Factor => ({ op: 'times', value, unit: 'none', per: null, origin: 'assumed', words: 'x', ...extra });
+
+  it('refuses a number that six decimals do not hold', () => {
+    const answer = { lines: [line({ unit: 'piece', quantity: product(assumed(1e-7, { op: 'divide' })) })], questions: [], total: null };
+    expect(AnswerSchema.safeParse(answer).success).toBe(false);
+  });
+
+  it('leaves a division by nothing open, also in a stored derivation', () => {
+    const from = { parts: [{ sign: 'plus' as const, factors: [{ ...assumed(2), doubt: null, counted: true }, { ...assumed(1e-7, { op: 'divide' }), doubt: null, counted: true }] }], waste: null, way: null, assumptions: [] };
+    expect(measure(from, 'piece')).toMatchObject({ quantityMilli: null, problem: 'quantity_not_convertible' });
+  });
+
+  it('leaves a quantity beyond an estimate open, also after many percentages', () => {
+    const percent = Array.from({ length: 8 }, () => assumed(10_000_000, { unit: 'percent' }));
+    const quantity = [{ sign: 'plus' as const, factors: [assumed(3)] }, ...Array.from({ length: 11 }, () => ({ sign: 'plus' as const, factors: percent }))];
+    expect(one({ unit: 'piece', quantity })).toMatchObject({ quantityMilli: null, amount: null, problems: ['quantity_not_convertible'] });
+    expect(one({ unit: 'piece', quantity: product(assumed(10_000_000), assumed(10_000_000)) }).quantityMilli).toBeNull();
+  });
+});
+
+describe('the edges of the check', () => {
+  const rooms = [{ sign: 'plus' as const, factors: [told(5, 'fünf Metern')] }];
+
+  it('does not take two days for the way back', () => {
+    const two: Factor = { op: 'times', value: 2, unit: 'day', per: null, origin: 'assumed', words: 'x' };
+    const eight: Factor = { op: 'times', value: 8, unit: 'hour', per: 'day', origin: 'assumed', words: 'x' };
+    const quantity = [{ sign: 'plus' as const, factors: [told(40, '40 Minuten', { unit: 'minute' })] }, { sign: 'plus' as const, factors: [two, eight] }];
+    // 16 hours and 40 minutes, there and back
+    expect(one({ unit: 'hour', quantity, way: { words: '40 Minuten', meaning: 'one_way' } }).quantityMilli).toBe(33_333);
+  });
+
+  it('adds the waste beside a part that takes the same percentage off', () => {
+    const off = { sign: 'minus' as const, factors: [told(8, '8 Prozent', { unit: 'percent' })] };
+    expect(one({ item: '1', quantity: [...rooms, off], waste: { percent: 8, words: '8 Prozent', origin: 'told' } }).quantityMilli).toBe(4968);
+  });
+
+  it('leaves a share to divide by open', () => {
+    const divided = { sign: 'plus' as const, factors: [told(8, '8 Prozent', { unit: 'percent', op: 'divide' })] };
+    expect(one({ item: '1', quantity: [...rooms, divided] })).toMatchObject({ quantityMilli: null, problems: ['quantity_not_convertible'] });
+  });
+
+  it('does not find half of a fraction, and reads nothing across a comma', () => {
+    expect(standsIn('1/2 Stunde', '2 Stunde')).toBe(false);
+    expect(standsIn('1/2 Stunde', '1')).toBe(false);
+    expect(standsIn('1/2 Stunde', '1/2 Stunde')).toBe(true);
+    expect(numbersIn('3 Meter, 20 Stück')).toEqual([3, 20]);
+    expect(numbersIn('3 Meter 20')).toEqual([3.2]);
+    expect(numbersIn('1.234,56 Euro')).toEqual([1234.56]);
   });
 });
 

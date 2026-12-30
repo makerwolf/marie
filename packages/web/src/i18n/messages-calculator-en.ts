@@ -157,6 +157,7 @@ export const calculatorEn: Record<keyof typeof calculatorDe, string> = {
   'calc.assumption.weeks_of_year': 'A year counts as 52 weeks (assumed).',
   'calc.assumption.past_midnight': 'The end lies after midnight on the next day (assumed).',
   'calc.assumption.once': 'A price for everything without a quantity: it counts once (assumed).',
+  'calc.assumption.as_flat': 'The price for the whole line does not divide into the quantity to the cent: the line is a flat rate.',
   'calc.problem.unknown_item': 'The model named an item that does not exist.',
   'calc.problem.quantity_not_convertible': 'The numbers give no quantity in this unit. Please enter it.',
   'calc.problem.quantity_not_positive': 'The numbers give no quantity above zero. Please enter it.',

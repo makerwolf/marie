@@ -45,6 +45,11 @@ describe('addresses', () => {
     expect(isPublicAddress('2a01:4f8::1')).toBe(true);
     for (const a of ['127.0.0.1', '10.1.1.1', '172.16.0.1', '192.168.0.1', '100.64.0.1', '169.254.169.254', '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:8.8.8.8']) expect(isPublicAddress(a), a).toBe(false);
   });
+  it('knows the IPv6 ranges that are not the open internet', () => {
+    for (const a of ['64:ff9b::a00:1', '64:ff9b::808:808', '64:ff9b:1::1', 'fec0::1', 'feff::1', '100::1', '2001:db8::1', '[2001:db8:ffff::1]']) expect(isPublicAddress(a), a).toBe(false);
+    expect(isPublicAddress('2001:4860:4860::8888')).toBe(true);
+    expect(isPublicAddress('100:1::1')).toBe(true);
+  });
   it('drops private answers of a public name at the connection', async () => {
     const answer = (addresses: string[]) => (_h: string, _o: unknown, cb: (e: Error | null, a: { address: string; family: number }[]) => void) => cb(null, addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })));
     const run = (addresses: string[]) =>
@@ -185,5 +190,27 @@ describe('rate limit, budget and retries', () => {
     expect(retryAfterMs('0.5')).toBe(500);
     expect(retryAfterMs('Wed, 21 Oct 2026 07:28:00 GMT')).toBeNull();
     expect(retryAfterMs(undefined)).toBeNull();
+  });
+});
+
+describe('answers that are no object, and a call that is given up', () => {
+  it('says not_json for a body that is JSON null', async () => {
+    mock = await startMockOpenAi({ models: { status: 200, text: 'null' }, chat: { status: 200, text: 'null' } });
+    expect(await code(client(mock).models())).toBe('not_json');
+    expect(await code(chatOf(client(mock)))).toBe('not_json');
+  });
+
+  it('closes the request when the signal is aborted, and makes no further one', async () => {
+    let closed = false;
+    mock = await startMockOpenAi({ chat: (_body, res) => void res.on('close', () => (closed = true)) });
+    const controller = new AbortController();
+    const given = new OpenAiClient({ baseUrl: mock.url, network: 'loopback', signal: controller.signal });
+    const call = code(given.chat({ model: 'vision-test', messages: [] }, 60_000));
+    setTimeout(() => controller.abort(), 50);
+    expect(await call).toBe('timeout');
+    await expect.poll(() => closed).toBe(true);
+    const sent = mock.requests.length;
+    expect(await code(given.models())).toBe('timeout');
+    expect(mock.requests).toHaveLength(sent);
   });
 });

@@ -44,6 +44,17 @@ extension L10n {
     public func downloadFailed(_ name: String) -> String {
         t("„\(name)“ konnte nicht geladen werden.", "“\(name)” could not be downloaded.")
     }
+    public func downloadQuestion(_ host: String) -> String {
+        t("Datei von \(host) laden?", "Download a file from \(host)?")
+    }
+    public func downloadQuestionText(_ name: String) -> String {
+        t("„\(name)“ kommt nicht von Ihrem MARIE. Laden Sie nur, was Sie erwarten.",
+          "“\(name)” does not come from your MARIE. Download only what you expect.")
+    }
+    public var download: String { t("Laden", "Download") }
+    public func downloadRefused(_ host: String) -> String { t("Download gesperrt: \(host)", "Download blocked: \(host)") }
+    /// Above a dialog of a frame that belongs to no site with a name.
+    public var unnamedPage: String { t("Eingebettete fremde Seite", "Embedded page of another site") }
     public var showInFinder: String { t("Im Finder zeigen", "Show in Finder") }
     public var close: String { t("Schließen", "Close") }
     public var findPrompt: String { t("Auf dieser Seite suchen", "Find on this page") }

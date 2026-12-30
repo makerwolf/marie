@@ -40,7 +40,7 @@ const NOTE_CODES = [
 const reportOutput = z.object({
   year: z.int(),
   currency: z.string(),
-  form: z.object({ key: z.string(), version: z.string(), status: z.enum(['published', 'assumed']), assumedFrom: z.string().nullable(), filingPortal: z.string().nullable(), usualCategories: z.object({ income: z.string(), expense: z.string() }).describe('Template keys of the categories that feed the residual lines: the usual choice for an account without a line.') }).nullable(),
+  form: z.object({ key: z.string(), version: z.string(), status: z.enum(['published', 'assumed']), assumedFrom: z.string().nullable(), filingPortal: z.string().nullable(), vatPaid: z.object({ lineKey: z.string(), citation: z.string() }).nullable().describe('The line of the form for VAT paid under the gross method, and where the form says so; null: the form has none.'), usualCategories: z.object({ income: z.string(), expense: z.string() }).describe('Template keys of the categories that feed the residual lines: the usual choice for an account without a line.') }).nullable(),
   profitVatTreatment: z.enum(['gross', 'net']).describe('The VAT treatment of the profit calculation on 31 December of the year.'),
   lines: z.array(
     z.object({
@@ -174,7 +174,7 @@ async function reportOf(context: HandlerContext, countries: CountryRegistry, inp
   return {
     year: input.year,
     currency: organization.baseCurrency,
-    form: form === undefined ? null : { key: form.formKey, version: form.version, status: form.status, assumedFrom: form.assumedFrom ?? null, filingPortal: form.filingPortal ?? null, usualCategories: { ...form.residualCategories } },
+    form: form === undefined ? null : { key: form.formKey, version: form.version, status: form.status, assumedFrom: form.assumedFrom ?? null, filingPortal: form.filingPortal ?? null, vatPaid: form.vatNetPresentation === undefined ? null : { lineKey: form.vatNetPresentation.paid, citation: form.vatNetPresentation.source.citation }, usualCategories: { ...form.residualCategories } },
     profitVatTreatment: current.treatment,
     lines,
     unassigned,
@@ -241,7 +241,7 @@ async function linesOf(
   const wantedVatParts = new Set(pieces.filter((piece) => !categoryParts.has(piece.part) && piece.part !== 'vat_paid_non_deductible').map((piece) => piece.part));
   // The tax of expense lines that moved to the line of VAT paid: those lines are listed again under that part, with the tax as amount.
   const movedAccounts = new Set(pieces.filter((piece) => piece.part === 'vat_paid_non_deductible').map((piece) => piece.accountId));
-  const movedByLine = new Map(model.nonDeductibleLines.map((line) => [`${line.entryId}|${line.position}`, line.nonDeductibleTax]));
+  const movedByLine = new Map([...model.nonDeductibleLines, ...model.owedLines].map((line) => [`${line.entryId}|${line.position}`, line.nonDeductibleTax]));
   const after = afterOf(input.cursor);
   const range = { from: `${input.year}-01-01`, to: `${input.year}-12-31` };
 
@@ -268,7 +268,7 @@ async function linesOf(
     const parts = accountParts.get(line.accountId) ?? new Set<ReportPart>(['category']);
     // An account that has both a line and a correction share shows its lines once, as `category` unless only the share is asked for.
     const partOf: ReportPart = parts.has('category') ? 'category' : 'non_deductible_share';
-    // A line whose input tax moved shows its net under `category`; asked for the share only, the whole line (the share is taken from it).
+    // A line whose input tax moved, or that holds owed tax, shows the rest under `category`; asked for the share only, the whole line (the share is taken from it).
     const moved = partOf === 'category' ? (movedByLine.get(`${line.entryId}|${line.position}`) ?? 0) : 0;
     items.push({ position: line, line: toOutput(line, partOf, sign * (line.amount - moved)) });
   }
@@ -355,7 +355,7 @@ export function registerAnnualReportCommands(registry: CommandRegistry, countrie
         'Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, ' +
         'the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, ' +
         'vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment, ' +
-        'and vat_paid_non_deductible: under the gross treatment the input tax that was not deducted and sits in an expense line is counted in the line of VAT paid, not in the line of the expense (E 2 note 24); its account is the expense account), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; ' +
+        'and vat_paid_non_deductible: under the gross treatment the input tax that was not deducted and sits in an expense line is counted in the line of VAT paid, not in the line of the expense; its account is the expense account), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; ' +
         'give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). ' +
         'Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. ' +
         'A line with `kept` false is not filled from the books.',

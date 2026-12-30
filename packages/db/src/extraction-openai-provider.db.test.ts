@@ -78,11 +78,15 @@ describe.skipIf(!databaseTestsEnabled)('the OpenAI-compatible provider on Postgr
       defineCommand({
         name: 'test.add_run',
         description: 'test only',
-        input: z.object({ receiptId: z.string(), fileId: z.string(), providerHost: z.string().nullable().optional(), tokens: z.object({ prompt: z.int(), cached: z.int(), completion: z.int(), reasoning: z.int().nullable() }).nullable().optional() }),
+        input: z.object({ receiptId: z.string(), fileId: z.string(), byRules: z.boolean().optional(), providerHost: z.string().nullable().optional(), tokens: z.object({ prompt: z.int(), cached: z.int(), completion: z.int(), reasoning: z.int().nullable() }).nullable().optional() }),
         output: z.object({}),
         scope: 'receipts:write',
         risk: 'read',
         handler: async (input, context) => {
+          if (input.byRules === true) {
+            await context.tx.get(RECEIPT_STORE).addModelRun({ method: 'rules', receiptId: input.receiptId, fileId: input.fileId, outcome: 'applied', providerHost: input.providerHost ?? null, tokens: input.tokens ?? null, pipelineVersion: 'rules-1', durationMs: 3, problems: [], fields: [] });
+            return {};
+          }
           await context.tx.get(RECEIPT_STORE).addModelRun({
             method: 'model',
             receiptId: input.receiptId,
@@ -248,6 +252,12 @@ describe.skipIf(!databaseTestsEnabled)('the OpenAI-compatible provider on Postgr
     expect(await usage(orgs.main, middle)).toEqual({ runs: 2, prompt: 1000, cached: 0, completion: 300, reasoning: 0 });
     expect(await usage(orgs.main, new Date(Date.now() + 86_400_000))).toEqual({ runs: 0, prompt: 0, cached: 0, completion: 0, reasoning: 0 });
     expect((await usage(orgs.other, long))['prompt']).toBeGreaterThanOrEqual(5000);
+    // a run of the rules that stands in for a billed model counts too
+    const beforeRules = await usage(orgs.main, long);
+    await run(orgs.main, 'test.add_run', { ...first, byRules: true, providerHost: 'inference.hetzner.com', tokens: { prompt: 7, cached: 0, completion: 3, reasoning: null } });
+    await run(orgs.main, 'test.add_run', { ...first, byRules: true });
+    const afterRules = await usage(orgs.main, long);
+    expect([afterRules['runs']! - beforeRules['runs']!, afterRules['prompt']! - beforeRules['prompt']!, afterRules['completion']! - beforeRules['completion']!]).toEqual([1, 7, 3]);
     // the command answers null for no run at all, and the counts otherwise
     expect(await run(orgs.main, 'extraction_settings.get', {})).toMatchObject({ paused: null, usageThisMonth: { runs: expect.any(Number) } });
   });

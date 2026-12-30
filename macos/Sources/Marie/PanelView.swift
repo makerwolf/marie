@@ -144,9 +144,9 @@ private struct HandoverCard: View {
                 }
                 discard(entry)
             case .refused:
-                tinted(texts.retry) { handover.retry(entry.id) }
+                if entry.hasFile { tinted(texts.retry) { handover.retry(entry.id) } }
                 discard(entry)
-                if !entry.name.isEmpty {
+                if entry.hasFile {
                     Button { model.closePanel(); handover.showInFinder(entry.id) } label: { Image(systemName: "folder") }
                         .buttonStyle(PanelButtonStyle(square: true))
                         .help(texts.showInFinder)

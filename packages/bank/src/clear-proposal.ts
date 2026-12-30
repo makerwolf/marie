@@ -2,7 +2,7 @@
  * The rule of the proposal that may be booked by itself (ADR-0020, amendment of 2026-12-20). One pure function; everything it looks at is
  * handed in. A proposal is clear only when ALL of these hold: it is a single document (never a collective payment, never an entry that
  * exists), the document's own number (not only its payment reference) stands in the text of the movement and the amount equals what is open (step 1), it is the strong one
- * and the winner, no other candidate at all was found for the movement (any step), the movement and the document are in the currency of the
+ * and the winner, no other candidate at all was found for the movement (any step) and no entry of the books that is very likely it, the movement and the document are in the currency of the
  * books, and the movement was never linked (a reversed booking is not booked again by the rule). A proposal that fits only with the bank's
  * charges is never clear: how much the bank kept is read from a free text, so a person confirms it.
  */
@@ -26,12 +26,14 @@ export interface ClearInput {
   readonly baseCurrency: string;
   /** Links of the movement of any kind, a reversed one included. */
   readonly linkCount: number;
+  /** An entry that is booked already fits the movement as well: it may be this very payment, booked by hand. */
+  readonly hasStrongEntry: boolean;
   /** The amounts fit only together with the charges the text names. */
   readonly needsCharges: boolean;
 }
 
 export function isClearProposal(input: ClearInput): boolean {
   if (input.winner !== 'document' || input.step !== 1 || input.candidateCount !== 1) return false;
-  if (!input.documentNumberInText || input.linkCount !== 0 || input.needsCharges) return false;
+  if (!input.documentNumberInText || input.linkCount !== 0 || input.hasStrongEntry || input.needsCharges) return false;
   return input.transactionCurrency === input.baseCurrency && (input.documentCurrency ?? input.transactionCurrency) === input.baseCurrency;
 }

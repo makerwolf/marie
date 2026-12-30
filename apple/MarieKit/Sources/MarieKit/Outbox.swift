@@ -7,8 +7,9 @@ public struct Outbox: Sendable {
         public let id: String
         /// Nil for something that was shared but could not be read.
         public let file: URL?
-
-        public var name: String { file?.lastPathComponent ?? "" }
+        public let name: String
+        /// Too large for any server, so only its name was kept.
+        public let isTooLarge: Bool
 
         /// The installation it was meant for; nil: whatever is the standard when it is sent.
         public var target: UUID? {
@@ -19,6 +20,11 @@ public struct Outbox: Sendable {
 
     /// Key of the Info.plist of both the app and the extension: the app group, named after the team that signed them.
     public static let groupKey = "MarieGroup"
+
+    /// No server takes more. In here, because the share extension is compiled without the upload.
+    static let most = 200 * 1024 * 1024
+    /// Stands in for a file that is too large and holds its name. No file is called so: `DownloadName.safe` takes the dot away.
+    private static let tooLarge = ".too-large"
 
     public let folder: URL
 
@@ -48,8 +54,18 @@ public struct Outbox: Sendable {
     }
 
     public func prepare() throws {
+        #if os(iOS)
+        // Not `.complete`: a receipt saved right before the iPhone is locked is still being sent then (`Sender`).
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700, .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        var folder = folder, values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        #else
         try FileManager.default.createDirectory(
             at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        #endif
     }
 
     /// Oldest first.
@@ -63,21 +79,30 @@ public struct Outbox: Sendable {
                 guard let values = try? url.resourceValues(forKeys: keys), values.isDirectory == true else { return nil }
                 // Also a name that starts with a dot.
                 let inside = (try? files.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+                let created = values.creationDate ?? .distantPast, id = url.lastPathComponent
+                if let note = inside.first(where: { $0.lastPathComponent == Self.tooLarge }) {
+                    let name = (try? String(contentsOf: note, encoding: .utf8)) ?? ""
+                    return (created, Item(id: id, file: nil, name: name, isTooLarge: true))
+                }
                 let file = inside.first { $0.lastPathComponent != ".DS_Store" }
-                return (values.creationDate ?? .distantPast, Item(id: url.lastPathComponent, file: file))
+                return (created, Item(id: id, file: file, name: file?.lastPathComponent ?? "", isTooLarge: false))
             }
             .sorted { ($0.0, $0.1.id) < ($1.0, $1.1.id) }
             .map(\.1)
     }
 
-    /// Copies a file in. It is written under a hidden name and appears whole.
+    /// Copies a file in. It is written under a hidden name and appears whole. Of one that is too large only the name is noted, so
+    /// that the app can say so. Not for the main thread: a copy from another volume takes its time.
     public func add(copyOf source: URL) throws {
         // A folder or a bundle is no file; a link is followed.
         let real = source.resolvingSymlinksInPath()
-        guard try real.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-            throw CocoaError(.fileReadUnsupportedScheme)
+        let values = try real.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, let size = values.fileSize else { throw CocoaError(.fileReadUnsupportedScheme) }
+        let name = DownloadName.safe(source.lastPathComponent)
+        guard size <= Self.most else {
+            return try place { try Data(name.utf8).write(to: $0.appending(path: Self.tooLarge)) }
         }
-        try place { try FileManager.default.copyItem(at: real, to: $0.appending(path: source.lastPathComponent)) }
+        try place { try FileManager.default.copyItem(at: real, to: $0.appending(path: name, directoryHint: .notDirectory)) }
     }
 
     /// Content that was never a file.
