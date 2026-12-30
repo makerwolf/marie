@@ -420,7 +420,7 @@ What came out of it:
 
 ## 8. The first models (2026-12-30)
 
-The prompt, the call and its schema are in `packages/extraction/src/calculation/ask.ts`, the command is `calculate` of `@marie/bench`. It asks an Ollama on the same machine only (loopback).
+The prompt, the call and its schema are in `packages/extraction/src/calculation/ask.ts`, the command is `calculate` of `@marie/bench`. It asked an Ollama on the same machine only (loopback) in the runs of this section.
 In the answer the words now stand before the number, so that a model quotes before it says a value; and "60 Prozent" answered as 0.6 is read as the 60 percent it is.
 
 **No model passed.** The best, a Qwen4 of 35 billion parameters with thinking, got 23 of 36 estimates right to the cent when it saw the items; the model that reads the receipts got 3.

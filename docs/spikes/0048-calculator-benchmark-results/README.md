@@ -69,7 +69,7 @@ pnpm --filter @marie/bench calculate -- --rescore <file.json>
 - **The same three projects fail in every model.** P02, P03 and P09 make up 8 of the 12 wrong sums of GLM with effort high, 9 of 12 with low, and 9 of 13 of Qwen with thinking:
   - P02: "28 Kilometer, einfach" is counted once, without the way back, in all nine answers of these three runs. The sum is 1 to 3 % too low; no measure but the sum shows it.
   - P03: "beide Seiten und oben" is multiplied (by 2 or 3) in 8 of the 9.
-  - P09: GLM adds the waste as a part of its own ("plus 8 percent more" beside the three rooms) in all six answers. The code reads that as 0.08 m², so the material is 1 to 8 % short. What is meant
+  - P09: GLM adds the waste as a part of its own ("plus 8 percent more" beside the three rooms) in all six answers. The code reads that as 1.08 m² more, so the material is 3 to 7 % short. What is meant
     is plain, and the code could read it. Qwen did the same once, and went wrong altogether twice. With effort low GLM also adds the waste to the laying, twice of three times.
 - **So the next thing to change is the contract between model and code, not the model:** waste as a field of the line (or a part of its own that counts for the sum before it), the way back as a question or a field, conversions that the
   code does alone. GLM answered "two years" converted to months and times 12 once more (P05, 7.7 times too high), and a wall in metres "converted" to m² (P01, P09), which the code refuses and
