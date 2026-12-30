@@ -606,9 +606,9 @@ None is met yet.
   a changed contract between model and code a local model passes since
   2026-12-30 when it sees the items, none does without them
   ([results](spikes/0048-calculator-benchmark-results/README.md)). Tables,
-  commands, job, setting and consent are built (2026-12-30); open: the page in
-  the web app, before it the warning for estimates to consumers, then telling
-  a project in the app
+  commands, job, setting and consent, the page in the web app and the warning
+  for estimates to consumers are built (2026-12-30); open: telling a project
+  in the app
 - A native app for Android (scan with edge detection, offline queue)
 - Private bookings broken down by purpose (living, insurance, tax
   payments, savings, ...), so the owner sees where private withdrawals go.

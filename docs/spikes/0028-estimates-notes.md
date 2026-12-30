@@ -40,8 +40,8 @@ is also at `GET /api/estimates/<id>/preview.pdf`. `invoice.list` lists invoices 
 
 ## 4. Open
 
-- The "non-binding" clause and the warning for estimates to consumers (KSchG § 5, ABGB § 1170a): needs a country-module
-  rule and wording reviewed by the tax advisor or a lawyer. Until then the text can be typed into the footer.
+- The wording of a "non-binding" clause for estimates to consumers (KSchG § 5, ABGB § 1170a) needs a lawyer; the text is typed into
+  the footer. The warning when nothing on the paper says it is built (2026-12-30, [ADR-0079](../adr/0079-calculator-from-a-told-project-to-an-estimate-draft.md), slice 3).
 - Sending by e-mail (with the invoices), logo.
 - Retention: the estimate PDF is kept as long as an issued invoice (`issued_invoice`); whether a shorter period would do
   is not checked.

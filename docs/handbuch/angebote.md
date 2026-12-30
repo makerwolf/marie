@@ -9,6 +9,7 @@ Zahlungen und keine E-Rechnungs-Daten; es ist ein PDF mit eigener Nummer.
 - Navigation: **Angebote** (Bereich Arbeit), Pfad `/estimates`.
 - Tastatur: `g` und danach `o` springt zu den Angeboten. Die Befehlspalette bietet **Neues Angebot** an.
 - Neues Angebot: Pfad `/estimates/new`; ein einzelnes Angebot liegt unter `/estimates/<id>`.
+- Ein Entwurf kann auch aus dem [Kalkulator](kalkulator.md) kommen, dem Sie ein Projekt ansagen.
 
 ## Die Liste
 
@@ -65,7 +66,8 @@ bleibt beim Wechsel des Reiters und beim Filtern und Suchen erhalten.
 
 Der Steuersatz jeder Position richtet sich nach dem Angebotsdatum; die Rechnung, die später daraus entsteht,
 rechnet für ihr eigenes Datum neu. Die Prüfregeln für Rechnungen gelten für Angebote nicht; MARIE prüft nur
-technisch (Firmendaten, Kontakt, Währung, Positionen, Gültigkeit, Hinweise zur Steuer). Hinweise, die eine
+technisch (Firmendaten, Kontakt, Währung, Positionen, Gültigkeit, Hinweise zur Steuer) und warnt bei
+[Angeboten an Privatkunden](#angebote-an-privatkunden). Hinweise, die eine
 Rechnung später tragen müsste (etwa der Kleinunternehmer-Hinweis), druckt MARIE auch auf das Angebot.
 
 ### Artikel aus dem Katalog
@@ -102,6 +104,18 @@ Die Nummer kommt aus einer eigenen, lückenlosen Reihe für Angebote (Voreinstel
 neu); die Reihe lässt sich unter **Meine Firma** ändern, siehe [Einstellungen](einstellungen.md). Eine vergebene
 Nummer wird nie wieder vergeben. Scheitert das Erstellen des PDF, wird nichts fertiggestellt und keine Nummer
 verbraucht.
+
+### Angebote an Privatkunden
+
+Ist der Kunde kein Unternehmen und steht nirgends auf dem Angebot, dass es unverbindlich ist, warnt MARIE. Der Grund: Legt ein Unternehmer
+gegenüber einem Verbraucher einen Kostenvoranschlag zugrunde, gilt dessen Richtigkeit als gewährleistet, wenn nicht das Gegenteil ausdrücklich
+erklärt ist (§ 5 Abs 2 KSchG); dann können Sie auch für unvorhergesehene Arbeit nicht mehr verlangen (§ 1170a Abs 1 ABGB).
+
+- MARIE sucht in Titel, **Einleitungstext**, **Schlusstext**, **Zahlungsbedingungen** und in den Texten Ihrer Firmendaten und des Layouts nach
+  Worten wie „unverbindlich“, „nicht verbindlich“ oder „ohne Gewähr“, auch auf Englisch.
+- Die Warnung hält nichts auf: Ein fester Preis kann gewollt sein. Sie bestätigen sie beim Fertigstellen.
+- MARIE schreibt keinen Text für Sie. Der passende Wortlaut braucht eine juristische Beratung, ebenso die Frage, wann ein Angebot ein
+  Kostenvoranschlag in diesem Sinn ist.
 
 ## Das fertige Angebot
 
@@ -173,8 +187,8 @@ Referenz: [befehle/estimate.md](befehle/estimate.md).
 
 ## Grenzen
 
-- Kein „unverbindlich“-Hinweis und keine Warnung bei Angeboten an Verbraucher: das braucht eine Regel des
-  Länder-Moduls und einen geprüften Wortlaut. Bis dahin können Sie den Text in den **Schlusstext** schreiben.
+- Die Warnung bei Angeboten an Privatkunden sucht Worte und versteht keinen Text: Ein Satz, der „unverbindlich“ anders meint, genügt ihr.
+  Sie gilt nach österreichischem Recht, auch wenn der Kunde im Ausland wohnt, und wurde von keiner Juristin und keinem Juristen geprüft.
 - Keine Annahme durch die Kundin oder den Kunden online und keine elektronische Unterschrift.
 - Das PDF hat keine E-Rechnungs-Daten.
 - Der rechtliche Rahmen ist nicht von einer Steuerberatung geprüft; siehe [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md).
