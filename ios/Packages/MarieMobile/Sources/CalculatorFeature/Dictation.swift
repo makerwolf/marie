@@ -114,17 +114,30 @@ actor SpeechDictation: Dictation {
         let sound = try Sound(from: source, as: format) { [weak self] in Task { await self?.stop() } }
         self.analyzer = analyzer
         self.sound = sound
-        do {
-            try await analyzer.start(inputSequence: sound.pieces)
-            tell(.listening)
-            try await ear.words(tell)
-            try Task.checkCancellation()
-        } catch {
+        defer {
             sound.close()
-            await analyzer.cancelAndFinishNow()
-            throw error
+            // `stop` may have taken them already, and the next run may have set its own.
+            if self.analyzer === analyzer {
+                self.analyzer = nil
+                self.sound = nil
+            }
         }
-        sound.close()
+        // The words may not come to an end by themselves when nobody listens any more, so the microphone is closed at once.
+        try await withTaskCancellationHandler {
+            do {
+                try await analyzer.start(inputSequence: sound.pieces)
+                tell(.listening)
+                try await ear.words(tell)
+                try Task.checkCancellation()
+            } catch {
+                sound.close()
+                await analyzer.cancelAndFinishNow()
+                throw error
+            }
+        } onCancel: {
+            sound.close()
+            Task { await analyzer.cancelAndFinishNow() }
+        }
     }
 
     func stop() async {
@@ -149,6 +162,8 @@ struct SoundSource: Sendable {
 /// The sound in the format the recognition wants. Nothing of it is kept.
 @available(iOS 26, *)
 private final class Sound: @unchecked Sendable {
+    /// About a minute; if the recognition falls further behind, the oldest is dropped rather than the memory filled.
+    private static let most = 700
     let pieces: AsyncStream<AnalyzerInput>
     private let input: AsyncStream<AnalyzerInput>.Continuation
     private let engine = AVAudioEngine()
@@ -159,7 +174,7 @@ private final class Sound: @unchecked Sendable {
 
     /// `lost`: a call came in, or the headset went away.
     init(from source: SoundSource, as format: AVAudioFormat, lost: @escaping @Sendable () -> Void) throws {
-        (pieces, input) = AsyncStream.makeStream()
+        (pieces, input) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(Self.most))
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(source.category)
         try session.setActive(true)

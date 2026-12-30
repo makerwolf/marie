@@ -70,6 +70,21 @@ private let local = #"{"state":"on","url":"http://127.0.0.1:11434","model":"m","
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
+    @Test func aProjectThatCannotBeReadYetIsNotWrittenOver() throws {
+        let file = scratch(), folder = file.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        ProjectDraft(file: file).text = "Sechs Türen."
+        #expect(try URL(filePath: folder.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let draft = ProjectDraft(file: file)
+        #expect(draft.isEmpty)
+        draft.readAgain()
+        draft.text = "Zwei Tage."
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        draft.readAgain()
+        #expect(draft.text == "Sechs Türen. Zwei Tage." && ProjectDraft(file: file).text == draft.text)
+    }
+
     @Test func wordsThatWereNotSettledWhenItBrokeOffAreKept() async throws {
         let draft = ProjectDraft(file: scratch()), saying = Saying(), flow = flow(saying, draft)
         flow.listen()
@@ -173,9 +188,8 @@ private let local = #"{"state":"on","url":"http://127.0.0.1:11434","model":"m","
         #expect(spokenLocale(["fr-FR"]).identifier == "en-GB")
     }
 
-    /// The real recognition, with a sound file in place of the microphone. The simulator has none, so this runs only by hand (ios/README.md).
-    @available(iOS 26, *)
-    @Test(.enabled(if: spokenFile != nil)) func aSpokenProjectBecomesText() async throws {
+    /// The sound file in place of the microphone, and how long it is.
+    private func spoken() throws -> (SoundSource, Double) {
         let file = try AVAudioFile(forReading: URL(filePath: try #require(spokenFile)))
         let source = SoundSource(isAllowed: { true }, category: .playback) { engine in
             let player = AVAudioPlayerNode()
@@ -191,14 +205,36 @@ private let local = #"{"state":"on","url":"http://127.0.0.1:11434","model":"m","
             }
             return player
         }
+        return (source, Double(file.length) / file.processingFormat.sampleRate)
+    }
+
+    /// The real recognition, with a sound file in place of the microphone. The simulator has none, so this runs only by hand (ios/README.md).
+    @available(iOS 26, *)
+    @Test(.enabled(if: spokenFile != nil)) func aSpokenProjectBecomesText() async throws {
+        let (source, seconds) = try spoken()
         let draft = ProjectDraft(file: scratch())
         let flow = TellFlow(draft: draft, dictation: SpeechDictation(Locale(identifier: "de-AT"), source: source), server: { nil }, cookies: { [] }, created: { _ in })
         flow.listen()
         try await until { flow.phase == .listening }
-        try await Task.sleep(for: .seconds(Double(file.length) / file.processingFormat.sampleRate))
+        try await Task.sleep(for: .seconds(seconds))
         await flow.stop()
         print("Heard: \(draft.text)")
         #expect(draft.text.contains("Türen") && draft.text.contains("Euro") && flow.alert == nil)
+    }
+
+    /// Whoever leaves in the middle lets go of the microphone, and the next one can listen.
+    @available(iOS 26, *)
+    @Test(.enabled(if: spokenFile != nil)) func listeningCanBeBrokenOffAndBegunAgain() async throws {
+        let dictation = SpeechDictation(Locale(identifier: "de-AT"), source: try spoken().0)
+        for _ in 0..<3 {
+            var heard: [Heard] = []
+            let listening = Task { for try await one in dictation.hear() { heard.append(one) } }
+            try await until { heard.contains(.listening) }
+            listening.cancel()
+            _ = await listening.result
+        }
+        // Nothing is left to stop.
+        await dictation.stop()
     }
 
     /// The time in the sound has to stay the time that was spoken.
