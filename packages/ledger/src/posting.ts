@@ -64,7 +64,7 @@
  * carries the net on the category and the payment, without tax fields: the figures of the return come from the first entry alone.
  * Tax that could not be deducted waited on the system account `owed_tax` until now and becomes an expense with the payment
  * (`BookingLine.owedTaxWaiting`): D category tax, C owed_tax tax, again next to each other, by which the annual report knows the
- * part of a category that is such tax. Cash-basis profit counts nothing before it is paid (in Austria § 19 Abs 2 EStG).
+ * part of a category that is such tax. Cash-basis profit counts nothing before it is paid.
  *
  * Deductible means: the scheme may deduct input VAT and the tax code is
  * input-deductible. The deductibility cap of an account (`deductibleBp`, for
