@@ -27,7 +27,7 @@ const account = (id: string, key: string, name: string, kind: Account['kind'] = 
 const accounts = [account('a1', '4000', 'Büromaterial'), account('a2', '2800', 'Bank', 'asset', true), account('a3', '9999', '=Formel')];
 
 const line = (position: number, accountId: string, amount: number, extra: Partial<HandoverEntry['lines'][number]> = {}): HandoverEntry['lines'][number] => ({
-  position, accountId, amount, currency: 'EUR', taxCode: null, taxAmount: null, originalAmount: null, originalCurrency: null, receiptId: null, documentId: null, ...extra,
+  position, accountId, amount, currency: 'EUR', taxCode: null, taxAmount: null, taxBase: null, taxPointDate: null, originalAmount: null, originalCurrency: null, receiptId: null, documentId: null, ...extra,
 });
 const entry = (extra: Partial<HandoverEntry> & Pick<HandoverEntry, 'id' | 'sequenceNo' | 'lines'>): HandoverEntry => ({
   entryDate: '2026-03-02', description: 'Papier', sourceType: 'receipt', sourceId: null, postedAt: '2026-03-02T10:00:00.000Z', postedBy: 'Olga Owner', reversesSequenceNo: null, reversedBySequenceNo: null, ...extra,
@@ -38,7 +38,7 @@ const receipt = (extra: Partial<HandoverReceipt> = {}): HandoverReceipt => ({
   net: 10000, tax: 2000, gross: 12000, paidBase: null, paidOn: '2026-03-02', entryNumbers: [1], files: [], ...extra,
 });
 const invoice = (extra: Partial<HandoverInvoice> = {}): HandoverInvoice => ({
-  id: 'd1-0000', number: 'RE-1', type: 'invoice', status: 'issued', issueDate: '2026-05-10', contactName: 'Kunde AG', currency: 'EUR', net: 100000, tax: 20000, gross: 120000,
+  id: 'd1-0000', number: 'RE-1', type: 'invoice', status: 'issued', issueDate: '2026-05-10', contactName: 'Kunde AG', contactVatId: null, currency: 'EUR', net: 100000, tax: 20000, gross: 120000,
   paid: 0, paidOn: null, deducted: 0, entryNumbers: [], files: [], ...extra,
 });
 const paths: PathIndex = { receipt: new Map([['r1-0000', ['dokumente/belege/R-1_scan.pdf']]]), invoice: new Map([['d1-0000', ['dokumente/rechnungen/RE-1_RE-1.pdf']]]) };

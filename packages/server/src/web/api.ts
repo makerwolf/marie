@@ -7,7 +7,7 @@
  * An unauthenticated caller never makes the server read a large body.
  */
 import type { GrantResolver } from '@marie/auth-server';
-import { CommandExecutor, DomainError, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry, type PendingAction } from '@marie/core';
+import { BOOKING_FILE_STORE, CommandExecutor, DomainError, type Actor, type CommandContext, type CommandRegistry, type CountryRegistry, type PendingAction } from '@marie/core';
 import { FileError, base64Length, decodeBase64, readFileStream, sniffMimeType } from '@marie/files';
 import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/db';
 
@@ -24,7 +24,8 @@ import { decideAgentDraft, withAgentDrafts } from '../agent-drafts.js';
 import { searchApprovals, type ApprovalSearch } from '../approval-search.js';
 import { checkRange } from '../handover/commands.js';
 import { handoverBusy, handoverSlots } from '../handover/limit.js';
-import { buildPlan } from '../handover/plan.js';
+import { buildPlan, type PlanEntry } from '../handover/plan.js';
+import { buildBookingFile } from '../booking-file/plan.js';
 import { ZipStreamWriter } from '../handover/zip.js';
 import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupArchiveService } from './backup-archive-service.js';
@@ -879,6 +880,46 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     res.end();
   });
 
+  /** Streams an archive; every stored document is read, hash-checked and logged (kind `export`) in a unit of work of its own. True when the last byte went out. */
+  const sendArchive = async (res: ServerResponse, label: string, context: CommandContext, fileName: string, entries: readonly PlanEntry[]): Promise<boolean> => {
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': contentDisposition('attachment', fileName),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+    const send = async (chunk: Uint8Array): Promise<void> => {
+      if (!(await writeChunk(res, chunk))) throw new ClientGoneError();
+    };
+    try {
+      const writer = new ZipStreamWriter(send, context.now);
+      for (const entry of entries) {
+        if (entry.kind === 'bytes') {
+          await writer.addBytes(entry.path, entry.bytes, entry.compress);
+          continue;
+        }
+        const content = await unitOfWork.run(context, (scope) => readFileStream({ ...context, tx: scope.tx }, entry.fileId, { kind: 'export' }));
+        if (content.file.sha256 !== entry.sha256) throw new Error(`The file ${entry.path} changed while the package was made.`);
+        await writer.addStream(entry.path, content.openStream());
+      }
+      await writer.finish();
+      res.end();
+      return true;
+    } catch (error) {
+      // The client went away: nothing to report, nobody to tell.
+      if (error instanceof ClientGoneError) {
+        res.destroy();
+        return false;
+      }
+      // The headers are out: all that is left is to break the response, so that the client sees an incomplete download and not a short archive.
+      const failure = error instanceof Error ? error : new Error(String(error));
+      options.onCommandError?.({ command: label, ref: newErrorRef(), error: failure });
+      if (options.onCommandError === undefined) log(`[error] ${label}: ${failure.name}: ${failure.message}`);
+      res.destroy(failure);
+      return false;
+    }
+  };
+
   // The handover package of a period (ADR-0048 section 7): one ZIP, streamed. The plan is made in one unit of work, the audit event is written before the
   // first byte leaves, and every document file is read, hash-checked and logged (kind `export`) in a unit of work of its own while it streams.
   route('GET', '/api/handover-package', async (req, res, info) => {
@@ -926,40 +967,64 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       } catch (error) {
         return internalError(res, 'handover.record_export', error);
       }
-      res.writeHead(200, {
-        'Content-Type': 'application/zip',
-        'Content-Disposition': contentDisposition('attachment', `${plan.locale === 'de' ? 'uebergabepaket' : 'handover-package'}_${from}_${to}.zip`),
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'private, no-store',
-      });
-      const send = async (chunk: Uint8Array): Promise<void> => {
-        if (!(await writeChunk(res, chunk))) throw new ClientGoneError();
-      };
+      await sendArchive(res, 'GET /api/handover-package', context, `${plan.locale === 'de' ? 'uebergabepaket' : 'handover-package'}_${from}_${to}.zip`, plan.entries);
+    } finally {
+      release();
+    }
+  });
+
+  // The booking file for the tax advisor's program (ADR-0080): made like the handover package, with the same places and the same log. That the file covers these
+  // entries is remembered only once the last byte went out, so a download that broke off counts for nothing.
+  route('GET', '/api/booking-file', async (req, res, info) => {
+    const signed = await authenticate(req);
+    if (!signed.scopes.has('handover:export')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
+    const query = info.url.searchParams;
+    const from = query.get('from');
+    const to = query.get('to');
+    const flag = (name: string): boolean => {
+      const value = query.get(name);
+      if (value !== 'true' && value !== 'false') throw new HttpError(400, 'invalid_input', `Say ${name}=true or ${name}=false in the query.`);
+      return value === 'true';
+    };
+    if (from === null || to === null) throw new HttpError(400, 'invalid_input', 'Name the period in the query: ?from=YYYY-MM-DD&to=YYYY-MM-DD');
+    const [onlyNew, withAssets] = [flag('onlyNew'), flag('withAssets')];
+    try {
+      checkRange(from, to);
+    } catch (error) {
+      if (error instanceof DomainError) throw new HttpError(400, error.code, error.message);
+      throw error;
+    }
+    const release = handoverSlots.tryAcquire();
+    if (release === undefined) {
+      const busy = handoverBusy();
+      throw new HttpError(503, busy.code, busy.message, { headers: { 'Retry-After': '30' } });
+    }
+    try {
+      const context = commandContext(signed);
+      let plan;
       try {
-        const writer = new ZipStreamWriter(send, context.now);
-        for (const entry of plan.entries) {
-          if (entry.kind === 'bytes') {
-            await writer.addBytes(entry.path, entry.bytes, entry.compress);
-            continue;
-          }
-          const content = await unitOfWork.run(context, (scope) => readFileStream({ ...context, tx: scope.tx }, entry.fileId, { kind: 'export' }));
-          if (content.file.sha256 !== entry.sha256) throw new Error(`The file ${entry.path} changed while the package was made.`);
-          await writer.addStream(entry.path, content.openStream());
-        }
-        await writer.finish();
-        res.end();
+        plan = await unitOfWork.run(context, async (scope) => {
+          const made = await buildBookingFile({ ...context, tx: scope.tx }, options.countries, { from, to }, { onlyNew, withAssets });
+          if (made.openAssignments.length > 0) throw new DomainError('booking_file_accounts_open', `${made.openAssignments.length} account(s) have no number of the tax advisor's chart yet.`);
+          if (made.written === 0 && made.skipped.length === 0) throw new DomainError('booking_file_empty', 'There is no entry to hand over in this period.');
+          await scope.audit.append({
+            organizationId: context.organizationId,
+            occurredAt: context.now.toISOString(),
+            actorType: context.actor.type,
+            actorId: context.actor.id,
+            channel: context.channel,
+            command: 'booking_file.record_export',
+            input: { from, to, onlyNew, withAssets, program: made.program.key, entries: made.written, skipped: made.skipped.length, documents: made.documents },
+            output: { recorded: true },
+          });
+          return made;
+        });
       } catch (error) {
-        // The client went away: nothing to report, nobody to tell.
-        if (error instanceof ClientGoneError) {
-          res.destroy();
-          return;
-        }
-        // The headers are out: all that is left is to break the response, so that the client sees an incomplete download and not a short archive.
-        const failure = error instanceof Error ? error : new Error(String(error));
-        options.onCommandError?.({ command: 'GET /api/handover-package', ref: newErrorRef(), error: failure });
-        if (options.onCommandError === undefined) log(`[error] GET /api/handover-package: ${failure.name}: ${failure.message}`);
-        res.destroy(failure);
+        if (error instanceof DomainError) throw new HttpError(409, error.code, error.message);
+        return internalError(res, 'GET /api/booking-file', error);
       }
+      const sent = await sendArchive(res, 'GET /api/booking-file', context, `${plan.program.key}_${from}_${to}.zip`, plan.files);
+      if (sent) await unitOfWork.run(context, (scope) => scope.tx.get(BOOKING_FILE_STORE).recordRun({ from, to, withAssets, lastEntryNumber: plan.lastEntryNumber }));
     } finally {
       release();
     }

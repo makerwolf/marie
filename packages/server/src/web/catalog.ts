@@ -32,6 +32,12 @@ export const ADVISOR_INQUIRY_SCOPES: readonly string[] = ['inquiries:read', 'inq
  */
 export const ADVISOR_HANDOVER_SCOPES: readonly string[] = ['handover:export'];
 
+/**
+ * What both advisor roles hold for the booking file (ADR-0080): uploading the office's own chart of accounts and assigning accounts to it. It changes no books, so the
+ * reading level holds it too, like inquiries. Never an agent.
+ */
+export const ADVISOR_BOOKING_FILE_SCOPES: readonly string[] = ['booking_file:write'];
+
 /** Scopes every role holds, because they only concern the user's own agents: disconnecting one must never need write access. */
 export const SELF_SERVICE_SCOPES: ReadonlySet<string> = new Set(['agents:write']);
 
@@ -47,7 +53,7 @@ export interface RoleScopes {
  *  - `member`: every scope except the owner-only ones;
  *  - `advisor_reads`: the scopes all of whose commands have risk `read`, except the owner-only ones, and the self-service scope `agents:write`. A scope that has at least one
  *    command that changes something is left out as a whole (and listed in `mixed` when it also has a read command).
- *    Both advisor roles also hold `ADVISOR_INQUIRY_SCOPES` and `ADVISOR_HANDOVER_SCOPES` (as far as the registry has them).
+ *    Both advisor roles also hold `ADVISOR_INQUIRY_SCOPES`, `ADVISOR_HANDOVER_SCOPES` and `ADVISOR_BOOKING_FILE_SCOPES` (as far as the registry has them).
  *  - `advisor_books`: everything `advisor_reads` holds, plus `ADVISOR_BOOKS_EXTRA_SCOPES` (as far as the registry has them).
  */
 export function roleScopes(registry: CommandRegistry): RoleScopes {
@@ -62,7 +68,7 @@ export function roleScopes(registry: CommandRegistry): RoleScopes {
     if (reads === commands.length && !OWNER_ONLY_SCOPES.has(scope)) readOnly.add(scope);
     else if (reads > 0 && reads < commands.length) mixed.push(scope);
   }
-  const advisorReads = new Set([...readOnly, ...[...SELF_SERVICE_SCOPES, ...ADVISOR_INQUIRY_SCOPES, ...ADVISOR_HANDOVER_SCOPES].filter((scope) => all.has(scope))]);
+  const advisorReads = new Set([...readOnly, ...[...SELF_SERVICE_SCOPES, ...ADVISOR_INQUIRY_SCOPES, ...ADVISOR_HANDOVER_SCOPES, ...ADVISOR_BOOKING_FILE_SCOPES].filter((scope) => all.has(scope))]);
   return {
     scopes: new Map<MembershipRole, ReadonlySet<string>>([
       ['owner', all],

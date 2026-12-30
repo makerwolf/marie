@@ -432,6 +432,10 @@ project is written down".
   real mail server and no agent ever wrote a draft through MCP; a reactivated membership counts unread from its first
   start; the side navigation scrolls in a low window since this work (not looked at).
 
+- Booking file for RZL (ADR-0080, built 2026-12-30, `GET /api/booking-file`, `booking_file.*`, page `/booking-file`; limits in
+  the ADR's "As built"): never read by RZL; the chart was tried with made files only (CSV, pasted text, a small .xlsx made in
+  the test), never with one of an office or one written by Excel; page not seen on a phone; BMD is open.
+
 - Handover package (ADR-0048 section 7, built 2026-12-11, `GET /api/handover-package`, `handover.preview`, page
   `/handover`, limits in the ADR's "As built"): an invoice in a foreign currency has no base amounts in its list, a
   foreign receipt the paid base gross only; no asset register for a year the country module does not reach (before

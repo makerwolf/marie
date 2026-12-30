@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 326 Befehle in 54 Gruppen.
+Stand: 331 Befehle in 55 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -39,6 +39,7 @@ Stand: 326 Befehle in 54 Gruppen.
 | [`bank_statement.*`](bank_statement.md) | 5 | [Bank](../bank.md) |
 | [`bank_transaction.*`](bank_transaction.md) | 22 | [Bank](../bank.md) |
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
+| [`booking_file.*`](booking_file.md) | 5 | – |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
 | [`contact_person.*`](contact_person.md) | 6 | – |
@@ -94,6 +95,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 2 | ja | – | – | – |
 | `bank_fetch_key:write` | 4 | ja | – | – | – |
+| `booking_file:write` | 2 | ja | ja | ja | ja |
 | `contacts:read` | 5 | ja | ja | ja | ja |
 | `contacts:write` | 8 | ja | ja | – | ja |
 | `documents:send` | 1 | ja | ja | – | – |
@@ -105,7 +107,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `file_access:read` | 1 | ja | – | – | – |
 | `files:read` | 4 | ja | ja | ja | ja |
 | `filings:write` | 7 | ja | ja | – | ja |
-| `handover:export` | 1 | ja | ja | ja | ja |
+| `handover:export` | 4 | ja | ja | ja | ja |
 | `import:read` | 13 | ja | ja | ja | ja |
 | `import:write` | 36 | ja | ja | – | – |
 | `inquiries:read` | 6 | ja | ja | ja | ja |
@@ -206,6 +208,11 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_transaction.transfer_proposals`](bank_transaction.md#bank_transactiontransfer_proposals) | `bank:read` | `read` |
 | [`bank_transaction.unignore`](bank_transaction.md#bank_transactionunignore) | `bank:write` | `draft` |
 | [`bank_transaction.unmatch`](bank_transaction.md#bank_transactionunmatch) | `bank:write` | `draft` |
+| [`booking_file.assign`](booking_file.md#booking_fileassign) | `booking_file:write` | `draft` |
+| [`booking_file.get`](booking_file.md#booking_fileget) | `handover:export` | `read` |
+| [`booking_file.preview`](booking_file.md#booking_filepreview) | `handover:export` | `read` |
+| [`booking_file.read_chart`](booking_file.md#booking_fileread_chart) | `handover:export` | `read` |
+| [`booking_file.set_chart`](booking_file.md#booking_fileset_chart) | `booking_file:write` | `draft` |
 | [`booking.record_expense`](booking.md#bookingrecord_expense) | `ledger:write` | `draft` |
 | [`booking.record_income`](booking.md#bookingrecord_income) | `ledger:write` | `draft` |
 | [`chart.install_country_template`](chart.md#chartinstall_country_template) | `ledger:write` | `book` |

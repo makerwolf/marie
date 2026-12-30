@@ -53,6 +53,10 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Übergabepaket herunterladen', text: 'Das Übergabepaket eines Zeitraums ansehen (Vorschau) und als ZIP herunterladen: Journal, Salden, Belege, Rechnungen und alle Dokumentdateien. Jeder Download wird protokolliert. Nur für Personen, nie für einen Agenten.' },
     en: { title: 'Download the handover package', text: 'See what the handover package of a period holds (preview) and download it as a ZIP: journal, balances, receipts, invoices and every document file. Every download is logged. For people only, never for an agent.' },
   },
+  'booking_file:write': {
+    'de-AT': { title: 'Kontenplan der Steuerberatung hochladen und zuordnen', text: 'Den Kontenplan der Kanzlei hochladen und die Konten von MARIE seinen Nummern zuordnen. Gebucht wird dabei nichts. Nur für Personen, nie für einen Agenten.' },
+    en: { title: "Upload and assign the tax advisor's chart of accounts", text: "Upload the office's chart of accounts and assign MARIE's accounts to its numbers. Nothing is booked by this. For people only, never for an agent." },
+  },
   'inquiries:read': {
     'de-AT': { title: 'Rückfragen lesen', text: 'Die Rückfragen zwischen der Organisation und ihrer Steuerberatung mit allen Beiträgen lesen, auch die eigenen Entwürfe.' },
     en: { title: 'Read inquiries', text: 'Read the inquiries between the organization and its tax advisors with all their posts, including your own drafts.' },

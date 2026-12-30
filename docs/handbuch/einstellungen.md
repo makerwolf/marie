@@ -34,6 +34,7 @@ Akzente zählen nicht); es sagt, wie viele Einstellungen es gefunden hat. Mit Es
 | **Daten** | **Import aus dem alten System** | `/settings/import` | [import-sevdesk.md](import-sevdesk.md) |
 | | **Eröffnungssalden** | `/settings/opening-balances` | [eroeffnung.md](eroeffnung.md) |
 | | **Übergabepaket** | `/handover` | [uebergabepaket.md](uebergabepaket.md) |
+| | **Buchungen für die Steuerberatung** | `/booking-file` | [buchungsdatei.md](buchungsdatei.md) |
 | | **Backup** | `/settings/backup` | [sicherung.md](sicherung.md) |
 | | **Zugriffsprotokoll** | `/settings/access-log` (nur Inhaber) | unten |
 | | **Einrichtung** | nur wenn die Einrichtungsliste ausgeblendet ist; die Zeile hat statt des Links den Knopf **Einrichtungsliste wieder anzeigen** | [erste-schritte.md](erste-schritte.md) |

@@ -19,6 +19,7 @@ import { extractionProviderEn } from './messages-extractionProvider-en';
 import { extractionSetupEn } from './messages-extractionSetup-en';
 import { membersEn } from './messages-members-en';
 import { handoverEn } from './messages-handover-en';
+import { bookingFileEn } from './messages-bookingFile-en';
 import { inquiriesEn } from './messages-inquiries-en';
 import { openingEn } from './messages-opening-en';
 import { vehiclesEn } from './messages-vehicles-en';
@@ -62,6 +63,7 @@ export const en: Record<keyof typeof de, string> = {
   ...extractionProviderEn,
   ...membersEn,
   ...handoverEn,
+  ...bookingFileEn,
   ...inquiriesEn,
   ...openingEn,
   ...vehiclesEn,

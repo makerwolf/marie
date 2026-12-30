@@ -90,11 +90,12 @@ Die Hinweise halten den Download nicht auf. Sie zeigen nur, was im Zeitraum noch
 ## Was es nicht gibt
 
 - Keine Listen als PDF, außer dem Anlageverzeichnis.
-- Keine Buchungsdateien im Format des Programms der Steuerberatung.
+- Keine Buchungen im Format des Programms der Steuerberatung. Dafür gibt es eine eigene Seite, siehe
+  [buchungsdatei.md](buchungsdatei.md).
 - Kein gespeichertes und kein zeitgesteuertes Paket: Es entsteht nur beim Herunterladen.
 - Keine Gewähr für Vollständigkeit oder Rechtsfolgen: Das Paket gibt wieder, was in MARIE steht. Ob es für einen
   bestimmten Zweck genügt, entscheidet nicht MARIE. Es ist nicht von einer Steuerberatung geprüft.
 - Das Paket enthält vertrauliche und personenbezogene Daten; geben Sie es nur weiter, wo es hingehört.
 
-Siehe auch: [personen.md](personen.md), [rueckfragen.md](rueckfragen.md), [sicherung.md](sicherung.md)
+Siehe auch: [buchungsdatei.md](buchungsdatei.md), [personen.md](personen.md), [rueckfragen.md](rueckfragen.md), [sicherung.md](sicherung.md)
 (ein Backup ist etwas anderes: es dient der Wiederherstellung von MARIE selbst).

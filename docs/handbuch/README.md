@@ -73,6 +73,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 | [Layouts](layouts.md) | Wie Rechnungen und Angebote aussehen: Editor, Vorschau, Versionen, Standard |
 | [Personen und Steuerberaterzugang](personen.md) | Personen einladen, Zugang der Steuerberatung, Einladungslink, Zugang beenden |
 | [Übergabepaket](uebergabepaket.md) | Die Bücher eines Zeitraums als Dateien herunterladen: Vorschau, Hinweise, Inhalt |
+| [Buchungen für die Steuerberatung](buchungsdatei.md) | Importdatei für RZL: Kontenplan der Kanzlei hochladen, Konten zuordnen, Buchungen mit Belegen herunterladen |
 | [Rückfragen an die Steuerberatung](rueckfragen.md) | Fragen und Antworten zu einem Beleg, einer Rechnung oder einer Buchung, Zähler, Benachrichtigung |
 | [Backup](sicherung.md) | Backup-Schlüssel und Wiederherstellungsblatt |
 | [Agenten](agenten.md) | KI-Agenten über MCP verbinden, Rechte, Freigaben, Aktivität |

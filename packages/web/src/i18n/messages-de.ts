@@ -24,6 +24,7 @@ import { extractionProviderDe } from './messages-extractionProvider-de';
 import { extractionSetupDe } from './messages-extractionSetup-de';
 import { membersDe } from './messages-members-de';
 import { handoverDe } from './messages-handover-de';
+import { bookingFileDe } from './messages-bookingFile-de';
 import { inquiriesDe } from './messages-inquiries-de';
 import { openingDe } from './messages-opening-de';
 import { vehiclesDe } from './messages-vehicles-de';
@@ -63,6 +64,7 @@ export const de = {
   ...extractionProviderDe,
   ...membersDe,
   ...handoverDe,
+  ...bookingFileDe,
   ...inquiriesDe,
   ...openingDe,
   ...vehiclesDe,

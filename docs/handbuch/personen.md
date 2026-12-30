@@ -129,8 +129,8 @@ Schaltfläche **Steuerberatung fragen** hierher.
 
 ## Was es noch nicht gibt
 
-- Keine Buchungsdateien für die Programme der Kanzleien. Das **Übergabepaket** (die Bücher eines
-  Zeitraums als Dateien) gibt es: [uebergabepaket.md](uebergabepaket.md).
+- Buchungsdateien gibt es nur für RZL ([buchungsdatei.md](buchungsdatei.md)), nicht für andere Programme der
+  Kanzleien. Das **Übergabepaket** braucht kein Programm: [uebergabepaket.md](uebergabepaket.md).
 - **Nur ein Inhaber** pro Organisation: Eine zweite Inhaberin einzuladen oder die Inhaberschaft zu
   übertragen geht nicht.
 - Eine Benachrichtigung über die Einladung gibt es nicht; die eingeladene Person erfährt nur durch den Link
