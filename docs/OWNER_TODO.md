@@ -112,7 +112,7 @@ only what it needs beyond it:
   over that window it went to the standard installation, as it must). Say
   whether the notice after a scan should offer "Ablehnen".
 
-- Calculator (ADR-0079, proposed 2026-12-29): read it and answer the five questions under "Open for the owner".
+- Calculator (ADR-0079): the questions are answered (2026-12-30); say when slice 0 (units) or slice 1 (benchmark) may start.
 
 - App for iOS (ADR-0078, 2026-12-29): scanning on the iPhone worked on the same day. If not done yet: a receipt with
   several pages, and one without a network, which has to wait and go out by itself. Say whether MARIE reads the scans well. Decide: the bundle id
