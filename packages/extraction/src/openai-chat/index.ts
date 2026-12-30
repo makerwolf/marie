@@ -24,6 +24,8 @@ export interface OpenAiVisionOptions {
   readonly token?: string;
   /** `public` (https, the filtered lookup), `private` or `loopback` (http allowed). */
   readonly network: OpenAiNetwork;
+  /** Aborted: the requests of the client are closed (the check of a provider that ran out of time). */
+  readonly signal?: AbortSignal;
   /** Sent as `reasoning_effort` only when set. The right value differs per model (ADR-0063 section 2). */
   readonly reasoningEffort?: string;
   readonly maxPages?: number;
@@ -99,6 +101,7 @@ export function createOpenAiVision(options: OpenAiVisionOptions): OpenAiVisionEx
     ...(options.token === undefined ? {} : { token: options.token }),
     ...(options.resolve === undefined ? {} : { resolve: options.resolve }),
     ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
   const maxPages = options.maxPages ?? OPENAI_DEFAULTS.maxPages;
   const maxLongSide = options.maxLongSide ?? OPENAI_DEFAULTS.maxLongSide;

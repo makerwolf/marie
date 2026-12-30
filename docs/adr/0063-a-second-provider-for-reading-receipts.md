@@ -1021,10 +1021,10 @@ Departures and limits:
   its reading; the job writes no log line and the cache key holds the time
   of the token, not the token.
 - The pause lives in the server's memory: a restart lifts it.
-- A rules reading stored after a failed model call carries no host and no
-  tokens, so tokens the provider billed for a failed call are not in the
-  month's sum. The in-memory store keeps one run per receipt and
-  undercounts.
+- A rules reading stored after a failed model call carries the host and the
+  tokens the provider reported for that call (since 2026-12-30), so the
+  month's sum has them; `receipt.get` does not show them on that run. The
+  in-memory store keeps one run per receipt and undercounts.
 - The words that tell the consumption cap from the rate limit in a 429 are
   still the guess of tickets 1 and 2.
 - No "never send this receipt" switch, no limit of MARIE's own, no token of

@@ -131,9 +131,9 @@ export class CalculatorJob {
   async models(address: ProviderAddress, token: string | undefined): Promise<ModelList> {
     try {
       const calculator = await import('@marie/extraction/calculation');
-      return await (this.#options.gate ?? externalCalls).run(LIST_TIMEOUT_MS, async (): Promise<ModelList> => {
-        if (address.provider === 'openai_compatible') return { status: 'ok', models: await new calculator.OpenAiClient({ baseUrl: address.url, network: address.network, ...(token !== undefined && { token }) }).models(LIST_TIMEOUT_MS) };
-        const entries = await new calculator.OllamaClient(address.url, 'private').tags(LIST_TIMEOUT_MS);
+      return await (this.#options.gate ?? externalCalls).run(LIST_TIMEOUT_MS, async (signal): Promise<ModelList> => {
+        if (address.provider === 'openai_compatible') return { status: 'ok', models: await new calculator.OpenAiClient({ baseUrl: address.url, network: address.network, signal, ...(token !== undefined && { token }) }).models(LIST_TIMEOUT_MS) };
+        const entries = await new calculator.OllamaClient(address.url, 'private', signal).tags(LIST_TIMEOUT_MS);
         const names = entries.filter((entry) => !calculator.hasRemoteMarker(entry) && !/cloud/iu.test(`${entry.name ?? ''} ${entry.model ?? ''}`)).flatMap((entry) => entry.name ?? entry.model ?? []);
         return { status: 'ok', models: names };
       });

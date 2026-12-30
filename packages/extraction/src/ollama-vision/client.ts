@@ -154,8 +154,11 @@ export class OllamaClient {
 
   readonly network: OllamaNetwork;
   private readonly lookup: ReturnType<typeof filteredLookup>;
+  private readonly signal: AbortSignal | undefined;
 
-  constructor(baseUrl: string, network: OllamaNetwork = 'loopback') {
+  /** `signal` aborted: the request under way is closed and fails with a timeout, and no further one is made. */
+  constructor(baseUrl: string, network: OllamaNetwork = 'loopback', signal?: AbortSignal) {
+    this.signal = signal;
     this.url = assertAllowedUrl(baseUrl, network);
     this.network = network;
     this.lookup = filteredLookup(network);
@@ -164,12 +167,20 @@ export class OllamaClient {
   private send(method: 'GET' | 'POST', path: string, body: unknown, timeoutMs: number, onLine?: (line: string) => void): Promise<RawResponse> {
     const payload = body === undefined ? undefined : JSON.stringify(body);
     return new Promise((resolve, reject) => {
+      const signal = this.signal;
+      const abortedError = (): OllamaTimeout => new OllamaTimeout('the call was given up');
+      if (signal?.aborted === true) return reject(abortedError());
       let settled = false;
       const finish = (fn: () => void): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
         fn();
+      };
+      const abort = (): void => {
+        finish(() => reject(abortedError()));
+        req.destroy();
       };
       const req = request(
         {
@@ -215,6 +226,7 @@ export class OllamaClient {
         req.destroy();
       }, timeoutMs);
       req.on('error', (e) => finish(() => reject(e instanceof OllamaError || e instanceof OllamaRefusal ? e : new OllamaError(`Ollama request failed: ${e.message}`))));
+      signal?.addEventListener('abort', abort, { once: true });
       if (payload !== undefined) req.write(payload);
       req.end();
     });

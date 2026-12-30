@@ -14,7 +14,7 @@
 import { lookup as dnsLookup } from 'node:dns';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { isIPv4, isIPv6 } from 'node:net';
+import { BlockList, isIPv4, isIPv6 } from 'node:net';
 import { isPrivateAddress } from '../ollama-vision/client.js';
 
 export type OpenAiErrorCode =
@@ -54,6 +54,10 @@ export type OpenAiNetwork = 'public' | 'private' | 'loopback';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost']);
 
+/** IPv6 ranges that are not the open internet and that the first group alone does not tell: NAT64 (it reaches any IPv4, also a private one), site-local, discard and documentation. */
+const RESERVED_IPV6 = new BlockList();
+for (const [network, prefix] of [['64:ff9b::', 96], ['64:ff9b:1::', 48], ['fec0::', 10], ['100::', 64], ['2001:db8::', 32]] as const) RESERVED_IPV6.addSubnet(network, prefix, 'ipv6');
+
 /** True for an address a public host may resolve to: not loopback, private, shared, link-local, unspecified, multicast, reserved or IPv4-mapped. */
 export function isPublicAddress(address: string): boolean {
   const bare = address.replace(/^\[|\]$/g, '');
@@ -63,7 +67,7 @@ export function isPublicAddress(address: string): boolean {
     return !(a === 0 || a >= 224 || (a === 169 && b === 254) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)));
   }
   if (isIPv6(bare)) {
-    if (isPrivateAddress(bare)) return false;
+    if (isPrivateAddress(bare) || RESERVED_IPV6.check(bare, 'ipv6')) return false;
     const first = bare.slice(0, bare.indexOf(':'));
     if (first === '') return false; // "::", "::1", IPv4-mapped forms
     const high = parseInt(first, 16);
@@ -120,6 +124,8 @@ export interface OpenAiClientOptions {
   readonly resolve?: ResolveAll;
   /** For tests: the wait between retries. */
   readonly sleep?: (ms: number) => Promise<void>;
+  /** Aborted: the request under way is closed and fails with `timeout`, and no further one is made. */
+  readonly signal?: AbortSignal;
 }
 
 export interface ChatUsage {
@@ -177,14 +183,18 @@ export function isBudgetText(message: string): boolean {
   return /token limit|consumption|budget|\bcap\b|quota|credit|spending/i.test(message) && !/rate limit/i.test(message);
 }
 
+const abortedError = (): OpenAiChatError => new OpenAiChatError('timeout', 'the call was given up');
+
 export class OpenAiClient {
   readonly url: URL;
   readonly network: OpenAiNetwork;
   readonly #token: string | undefined;
   readonly #lookup: ReturnType<typeof filteredLookup>;
   readonly #sleep: (ms: number) => Promise<void>;
+  readonly #signal: AbortSignal | undefined;
 
   constructor(options: OpenAiClientOptions) {
+    this.#signal = options.signal;
     this.url = assertAllowedBaseUrl(options.baseUrl, options.network);
     this.network = options.network;
     this.#token = options.token === undefined || options.token === '' ? undefined : options.token;
@@ -215,12 +225,19 @@ export class OpenAiClient {
     const payload = body === undefined ? undefined : JSON.stringify(body);
     const secure = this.url.protocol === 'https:';
     return new Promise((resolve, reject) => {
+      const signal = this.#signal;
+      if (signal?.aborted === true) return reject(abortedError());
       let settled = false;
       const finish = (fn: () => void): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
         fn();
+      };
+      const abort = (): void => {
+        finish(() => reject(abortedError()));
+        req.destroy();
       };
       const req = (secure ? httpsRequest : httpRequest)(
         {
@@ -259,6 +276,7 @@ export class OpenAiClient {
         req.destroy();
       }, timeoutMs);
       req.on('error', (e) => finish(() => reject(e instanceof OpenAiChatError ? e : new OpenAiChatError('provider_unavailable', `the request failed: ${this.#clean(e.message).slice(0, 120)}`))));
+      signal?.addEventListener('abort', abort, { once: true });
       if (payload !== undefined) req.write(payload);
       req.end();
     });
@@ -317,6 +335,7 @@ export class OpenAiClient {
     } catch {
       throw new OpenAiChatError('not_json', 'the model list is not JSON');
     }
+    if (parsed === null || typeof parsed !== 'object') throw new OpenAiChatError('not_json', 'the model list is not a JSON object');
     if (!Array.isArray(parsed.data)) throw new OpenAiChatError('not_json', 'the model list has no "data" array');
     return parsed.data.flatMap((m: unknown) => {
       if (m === null || typeof m !== 'object' || typeof (m as { id?: unknown }).id !== 'string') return [];
@@ -353,6 +372,7 @@ export class OpenAiClient {
     } catch {
       throw new OpenAiChatError('not_json', 'the answer of the server is not JSON');
     }
+    if (parsed === null || typeof parsed !== 'object') throw new OpenAiChatError('not_json', 'the answer of the server is not a JSON object');
     const choice = Array.isArray(parsed['choices']) ? (parsed['choices'][0] as Record<string, any> | undefined) : undefined;
     const raw = choice?.['message']?.['content'];
     const content = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.map((p: { text?: unknown }) => (typeof p?.text === 'string' ? p.text : '')).join('') : '';
