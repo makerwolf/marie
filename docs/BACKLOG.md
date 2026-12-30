@@ -1162,7 +1162,8 @@ project is written down".
   leads to it: a new page with a note does the same. The journal has a text search since then. The conflict of two
   writers and read-only roles were seen in component tests only; not on a real phone; the sentences were not read by the
   owner. Note and inquiries are boxes (`ui/RecordBlock.tsx`) since the same day: what else people add beside a record
-  takes it.
+  takes it. Since 2026-12-30 (migration 0135) the database keeps a note and a title (ADR-0068) with their record, counts
+  the versions of a note and stamps both; the same migration ties the exception for the key rotation to the owner role.
 
 - The focus ring stands 5 px outside a control, and every ancestor with an `overflow` other than `visible` cuts it (2026-12-26, web only): give such a
   container padding (`--ring` in `Review.module.css`) or the control `outline-offset: -3px`. `record-notes.spec.ts` checks the receipt form only; the

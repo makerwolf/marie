@@ -127,7 +127,7 @@ export const assetsEn = {
   'asset.dispose.done.bookValue': 'Book value {amount} as an expense',
   'asset.dispose.done.entry': 'Open entry',
   'asset.dispose.done.noEntry': 'no entry needed',
-  'asset.dispose.hint.depreciation_after_disposal': 'What to do: reverse the depreciation dated after the disposal date and try again. In the depreciation plan of the asset, the link of the year leads to the entry, where "Reverse" is.',
+  'asset.dispose.hint.depreciation_after_disposal': 'What to do: reverse this depreciation and try again. In the depreciation plan of the asset, the link of the year leads to the entry, where "Reverse" is.',
   'asset.dispose.hint.depreciation_missing': 'What to do: post the depreciation of the earlier years first in the asset register and try again.',
   'asset.dispose.hint.link': 'Open the asset register',
   'asset.dispose.hint.assetLink': 'Open the asset',

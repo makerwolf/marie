@@ -472,7 +472,8 @@ const contactRoute = createRoute({
   path: 'contacts/$contactId',
   component: function ContactRoute() {
     const { contactId } = contactRoute.useParams();
-    return <ContactPage contactId={contactId} />;
+    // Keyed: the form keeps what it was opened with, and would save the fields of the contact before under this one.
+    return <ContactPage key={contactId} contactId={contactId} />;
   },
 });
 const itemsRoute = createRoute({ getParentRoute: () => appRoute, path: 'items', component: ItemsPage });

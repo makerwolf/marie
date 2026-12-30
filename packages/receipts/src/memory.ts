@@ -1007,6 +1007,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const joined = input.files.filter((file) => file.joinInto !== undefined);
     if (to.fileIds.length + input.files.length - joined.length > MAX_RECEIPT_FILES) throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files.`);
     const late = this.#isFrozen(to);
+    if (late && joined.length > 0) throw new ReceiptError('frozen', 'The pages of a booked receipt cannot change.');
     for (const file of input.files) {
       const fromKey = `${from.record.id}|${file.fileId}`;
       if (file.joinInto !== undefined) {

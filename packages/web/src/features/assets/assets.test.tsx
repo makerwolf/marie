@@ -370,8 +370,8 @@ describe('disposing of an asset', () => {
     await user.click(await screen.findByRole('button', { name: 'Ausscheiden' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
-    expect(await within(dialog).findByText(/Abschreibung nach dem Ausscheidungsdatum gebucht/u)).toBeInTheDocument();
-    expect(within(dialog).getByTestId('dispose-hint')).toHaveTextContent('Was tun: Stornieren Sie die Abschreibung nach dem Datum des Ausscheidens');
+    expect(await within(dialog).findByText(/Abschreibung gebucht, die es nach dem Ausscheiden nicht geben darf/u)).toBeInTheDocument();
+    expect(within(dialog).getByTestId('dispose-hint')).toHaveTextContent('Was tun: Stornieren Sie diese Abschreibung');
     expect(within(dialog).getByRole('link', { name: 'Anlage öffnen' })).toHaveAttribute('href', '/assets/as-1');
   });
 

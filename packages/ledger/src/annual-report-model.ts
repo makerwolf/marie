@@ -19,8 +19,8 @@
  *    (the guide says tax the recipient owes is left out, Q-78; ADR-0070, 2026-12-30). So it is taken out of the category and off the VAT lines
  *    of its entry, also where it waited on the account `owed_tax` for the payment. Income and expenses are both smaller by it, the result is not.
  *  - under the gross treatment the input tax that was not deducted and sits in an expense line (the line is net plus tax, its tax snapshot
- *    says how much) moves from the line of its account to the line of VAT paid (E 2 note 24: "die verausgabte (abzugsfähige oder nicht
- *    abzugsfähige) USt in Kennzahl 9233"), part `vat_paid_non_deductible`. Only the distribution over lines changes, no total; the correction
+ *    says how much) moves from the line of its account to the line of VAT paid (`vatNetPresentation.paid`, where the form has one), part
+ *    `vat_paid_non_deductible`. Only the distribution over lines changes, no total; the correction
  *    share of a partly deductible account still comes from the whole amount of the account. Accounts without a line stay as they are.
  *
  * Totals, defined so that `result` equals `profitOfRange` under both treatments:

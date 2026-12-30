@@ -75,8 +75,10 @@ export class PgExtractionSettingRepository implements ExtractionSettingRepositor
 
   async withdrawConsent(): Promise<ExtractionSettingRecord | undefined> {
     try {
-      const before = await this.current();
-      if (before === undefined) return undefined;
+      // Locked: a setting saved at the same time would point at the provider again after the consent is gone.
+      const found = await this.#db.selectFrom('extraction_setting').selectAll().where('organization_id', '=', this.#organizationId).forUpdate().executeTakeFirst();
+      if (found === undefined) return undefined;
+      const before = toRecord(found);
       const pointsThere = before.externalConsent !== null && before.state === 'openai_compatible' && hostOfUrl(before.url) === before.externalConsent.host;
       const cleared = { external_consent: null, external_consent_at: null, external_consent_by: null };
       const row = await this.#db

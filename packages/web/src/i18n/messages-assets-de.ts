@@ -127,7 +127,7 @@ export const assetsDe = {
   'asset.dispose.done.bookValue': 'Buchwert {amount} als Aufwand',
   'asset.dispose.done.entry': 'Buchung öffnen',
   'asset.dispose.done.noEntry': 'keine Buchung nötig',
-  'asset.dispose.hint.depreciation_after_disposal': 'Was tun: Stornieren Sie die Abschreibung nach dem Datum des Ausscheidens und versuchen Sie es noch einmal. Im Abschreibungsplan der Anlage führt der Link des Jahres zur Buchung, dort steht „Stornieren“.',
+  'asset.dispose.hint.depreciation_after_disposal': 'Was tun: Stornieren Sie diese Abschreibung und versuchen Sie es noch einmal. Im Abschreibungsplan der Anlage führt der Link des Jahres zur Buchung, dort steht „Stornieren“.',
   'asset.dispose.hint.depreciation_missing': 'Was tun: Buchen Sie zuerst die Abschreibung der früheren Jahre im Anlageverzeichnis und versuchen Sie es noch einmal.',
   'asset.dispose.hint.link': 'Anlageverzeichnis öffnen',
   'asset.dispose.hint.assetLink': 'Anlage öffnen',

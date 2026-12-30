@@ -170,6 +170,11 @@ Limits:
   like any other; its mark `added_late` stays until it goes to another
   receipt.
 
+## As built (2026-12-30, after a review)
+
+`receipt.add_late_file` refuses (`frozen`) another receipt that holds pages of a file the booked receipt holds too: joining the two ranges
+would change the pages of a booked receipt. Reverse the booking first, or keep the other pages as a receipt of their own.
+
 ## As built (2026-12-20, slice 2)
 
 `morePages` of `receipt.capture` (no migration; `?read=pages` of the upload

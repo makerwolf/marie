@@ -53,6 +53,10 @@ function assertCanTake(context: HandlerContext, options: ReceiptCommandOptions, 
   if (source.extraction?.method === 'structured') throw new ReceiptError('structured_run', 'The values of the other receipt come from a structured e-invoice; it is a document of its own and cannot be merged.');
   if (source.direction !== target.direction) throw new ReceiptError('invalid_input', `The other receipt is ${source.direction === 'income' ? 'an income' : 'an expense'} receipt, this one is ${target.direction === 'income' ? 'an income' : 'an expense'} receipt; change the direction of one first.`);
   if (source.files.length === 0) throw new ReceiptError('file_not_found', 'The other receipt has no file to move.');
+  // Two ranges of one split file would join (`joinedRange`): that changes the pages of the target, which are fixed once it is booked.
+  if (isFrozen(target) && source.files.some((file) => target.files.some((held) => held.id === file.id))) {
+    throw new ReceiptError('frozen', 'This receipt is booked, imported or has a booking and holds pages of the same file; its pages cannot change any more. Reverse the booking first, or keep the other pages as a receipt of their own.');
+  }
   if (options.extraction?.isBusy(context.organizationId, source.id) === true) throw new ReceiptError('job_running', 'A job is reading the other receipt; wait until it is done.');
   if (target.files.length + source.files.length > MAX_RECEIPT_FILES) {
     throw new ReceiptError('too_many_files', `A receipt holds at most ${MAX_RECEIPT_FILES} files; this one has ${target.files.length}, the other ${source.files.length}.`);

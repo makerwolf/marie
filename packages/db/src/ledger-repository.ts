@@ -425,7 +425,7 @@ export class PgLedgerRepository implements LedgerRepository {
         WHERE e.id = ANY(${[...entryIds]}::uuid[])
         GROUP BY e.id`.execute(this.#db)
     ).rows;
-    for (const row of rows) result.set(row.id, { text: row.text, amounts: row.amounts.map(Number) });
+    for (const row of rows) result.set(row.id, { text: row.text, amounts: row.amounts.map(parseSafeInteger) });
     return result;
   }
 
