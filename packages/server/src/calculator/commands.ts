@@ -93,7 +93,7 @@ const lineOutput = z.object({
         .nullable(),
       waste: z.object({ percent: z.number(), words: z.string(), origin: z.enum(['told', 'assumed', 'rule']), doubt: z.enum(['words_not_found', 'number_not_in_words']).nullable() }).nullable(),
       way: z.enum(['one_way', 'both_ways', 'not_said']).nullable(),
-      assumptions: z.array(z.enum(['there_and_back', 'way_not_said', 'weeks_of_year', 'past_midnight', 'once'])),
+      assumptions: z.array(z.enum(['there_and_back', 'way_not_said', 'weeks_of_year', 'past_midnight', 'once', 'as_flat'])),
     })
     .nullable(),
   problems: z.array(z.string()),

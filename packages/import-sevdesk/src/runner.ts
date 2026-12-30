@@ -469,7 +469,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       await importContact(contact);
     }
     // persons of organisations and further addresses; what is there already is left out (a second run adds nothing)
-    const contactDetails = await addContactDetailsInBatches(contactDetailTargets(plan, contactIds, { fields: false }), call);
+    const contactDetails = await addContactDetailsInBatches(contactDetailTargets(plan, contactIds, { fields: false }), call, (code) => problems.add(rejectedReason(code), 'contact'));
     log(`contacts: ${counts.contacts.created} created, ${counts.contacts.existing} already there`);
 
     // the items (the parts of the export), whatever the years: ordinary items, before the invoices, whose lines point at them. Like the contacts:

@@ -44,7 +44,10 @@ function residualsBefore(positions: readonly unknown[], cutover: string): Map<st
     const row = asRow(raw);
     const asset = row === null ? null : idOf(row['asset']);
     if (row === null || asset === null) continue;
-    const year = Number(scalarText(row['year']));
+    // a year that is not there would count as the year 0, before every cut-over
+    const yearText = scalarText(row['year']);
+    if (yearText === null || !/^\d{4}$/.test(yearText)) continue;
+    const year = Number(yearText);
     const month = Number(scalarText(row['month']));
     if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) continue;
     const at = year * 12 + month;

@@ -257,6 +257,22 @@ describe('persons of an organisation and further addresses (ADR-0071)', () => {
     expect(count(plan, 'contact_e_invoice_address')).toBe(1);
   });
 
+  it('takes at most 100 further addresses and never cuts an e-mail address', () => {
+    const long = `${'a'.repeat(64)}@${`${'b'.repeat(60)}.`.repeat(3)}example`;
+    expect(long.length).toBeGreaterThan(200);
+    const plan = single((b) => {
+      keys(b);
+      b.contact({ id: 1, name: 'Thud Handels GmbH', email: long });
+      b.way(1, { type: 'EMAIL', value: long, key: 8 });
+      for (let index = 0; index < 103; index += 1) b.way(1, { type: 'PHONE', value: `+43 732 ${1000 + index}`, key: 2 });
+    });
+    // the first number is the contact's own
+    expect(byId(plan, '1')).toMatchObject({ email: null, eInvoiceAddress: null, waysLeftOut: 2 });
+    expect(byId(plan, '1')?.entries).toHaveLength(100);
+    expect(byId(plan, '1')?.entries.every((entry) => entry.email === null)).toBe(true);
+    expect(count(plan, 'contact_email_too_long')).toBe(1);
+  });
+
   it('without the table of kinds nothing is for invoices; an invoice address that is no e-mail address becomes an entry', () => {
     const without = single((b) => {
       b.contact({ id: 1, email: 'a@thud.example' });

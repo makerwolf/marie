@@ -122,6 +122,16 @@ describe('the booking file for RZL', () => {
     expect(rows[0]?.[36]).toBe('Belege\\105_Rechnung.pdf');
   });
 
+  it('lets no character that becomes a separator or starts a formula into a field', () => {
+    // Fullwidth "；", "＂" and "＝" turn into the plain ones in Windows-1252; the second line of the text is a field of its own.
+    const { rows } = build(entry([line(7600, 100), bank(-100)], { text: '＝Büro；Markt＂ und dazu noch viel Text =HYPERLINK("x")', reference: '＝1；2', documentName: '105_a；b\n.pdf' }));
+    expect(rows[0]).toHaveLength(37);
+    expect(rows[0]?.slice(23, 25)).toEqual(["Büro,Markt' und dazu noch viel Text", "HYPERLINK('x')"]);
+    expect(rows[0]?.[31]).toBe('1,2');
+    expect(rows[0]?.[36]).toBe('Belege\\105_a,b .pdf');
+    expect(textLines(`${'a'.repeat(30)} ${'b'.repeat(9)} ＝SUM(A1)`)[1]).toBe('SUM(A1)');
+  });
+
   it('knows every tax code of the module except owed tax without deduction', () => {
     const missing = austria.tax.codes('2026-12-01').flatMap((code) =>
       // An owed code is for purchases only, whatever its direction says.

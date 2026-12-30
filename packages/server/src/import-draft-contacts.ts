@@ -4,7 +4,7 @@
  * adds what is missing. Both read the export of the draft. Nothing is archived here.
  */
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
-import { contactDetailTargets, noContactDetails, type ImportPlan } from '@marie/import-sevdesk';
+import { contactDetailBatches, contactDetailTargets, noContactDetails, type ImportPlan } from '@marie/import-sevdesk';
 import { ARCHIVED_INVOICE_STORE, CONTACT_STORE, DOCUMENT_STORE, addContactDetails, contactDetailsInput, contactDetailsOutput } from '@marie/invoicing';
 import { IMPORT_STORE } from '@marie/ledger';
 import { z } from 'zod';
@@ -12,13 +12,11 @@ import { refTargets } from './import-draft-archive.js';
 import { needPlan, service, SOURCE_SYSTEM } from './import-draft-schemas.js';
 import { ImportDraftError, type ImportDraftService } from './import-draft-service.js';
 
-const BATCH = 500;
-
 async function details(context: HandlerContext, plan: ImportPlan, write: boolean): Promise<z.output<typeof contactDetailsOutput>> {
   const targets = contactDetailTargets(plan, await refTargets(context, 'contact'), { fields: true });
   const total = { ...noContactDetails };
-  for (let offset = 0; offset < Math.max(targets.contacts.length, targets.persons.length); offset += BATCH) {
-    const input = contactDetailsInput.parse({ sourceSystem: SOURCE_SYSTEM, contacts: targets.contacts.slice(offset, offset + BATCH), persons: targets.persons.slice(offset, offset + BATCH) });
+  for (const batch of contactDetailBatches(targets)) {
+    const input = contactDetailsInput.parse({ sourceSystem: SOURCE_SYSTEM, ...batch });
     const counts = await addContactDetails(context, input, write);
     for (const key of Object.keys(total) as Array<keyof typeof total>) total[key] += counts[key];
   }
