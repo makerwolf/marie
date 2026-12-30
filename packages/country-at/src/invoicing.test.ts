@@ -28,6 +28,16 @@ describe('country module AT: invoicing', () => {
     expect(austria.invoiceRules.requiredSellerStatements({ vatId: ' ', taxNumber: null, companyRegisterNumber: 'FN 123456 a' })).toEqual(['name', 'address', 'companyRegister']);
   });
 
+  it('warns when an estimate to a consumer nowhere says that it is not binding', () => {
+    const keys = (texts: string[], buyerIsBusiness = false) => austria.invoiceRules.validateEstimate({ buyerIsBusiness, texts }).map((issue) => `${issue.severity} ${issue.path} ${issue.messageKey}`);
+    const warned = ['warning footerText AT:estimate.consumer_without_non_binding'];
+    expect(keys([])).toEqual(warned);
+    expect(keys([], true)).toEqual([]);
+    for (const said of ['Dieser Kostenvoranschlag ist unverbindlich.', 'UNVERBINDLICHER Kostenvoranschlag', 'Die Preise sind nicht verbindlich.', 'Angaben ohne Gewähr.', 'This estimate is non-binding.', 'This estimate is not binding.']) expect(keys(['Danke!', said]), said).toEqual([]);
+    for (const other of ['Verbindliches Angebot', 'Dieses Angebot ist nicht unverbindlich.', 'Verkauf ohne Gewährleistung', 'Angebot freibleibend']) expect(keys([other]), other).toEqual(warned);
+    expect(austria.invoiceRules.validateEstimate({ buyerIsBusiness: false, texts: [] })[0]?.source).toMatchObject({ reviewedByTaxAdvisor: false, checkedOn: '2026-12-30' });
+  });
+
   it('has the words of the printed invoice in German and English, for every key', () => {
     for (const locale of ['de-AT', 'en']) {
       const table = austria.invoiceTexts.labels(locale);

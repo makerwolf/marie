@@ -761,8 +761,10 @@ register functions are out of scope.
   owed only if the consumer was told beforehand. **[L]** RIS KSchG § 5;
   RIS ABGB § 1170a.
 
-**MARIE:** "valid until" on estimates; the Austrian module offers a
-"non-binding" clause and warns when an estimate to a consumer lacks it.
+**MARIE:** "valid until" on estimates; the Austrian module warns when nothing
+printed on an estimate to a consumer says that it is non-binding (built
+2026-12-30, ADR-0079). It offers no clause: the wording needs a lawyer. Unclear:
+when an "Angebot" is a "Kostenvoranschlag" in this sense, and consumers abroad.
 
 ### 9.2 Late payment (after the MVP)
 

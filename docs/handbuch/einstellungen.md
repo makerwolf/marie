@@ -24,6 +24,7 @@ Akzente zählen nicht); es sagt, wie viele Einstellungen es gefunden hat. Mit Es
 |---|---|---|---|
 | **Unternehmen** | **Meine Firma** | `/settings/company` | unten |
 | | **Layouts** | `/settings/layouts` | [layouts.md](layouts.md) |
+| | **Kalkulator** | `/settings/calculator` (Stand für alle, ändern nur Inhaber) | [kalkulator.md](kalkulator.md#einrichten) |
 | | **Kategorien** | `/settings/categories` | unten |
 | | **Fahrzeuge** | `/settings/vehicles` | unten |
 | | **Personen** | `/settings/members` (nur Inhaber) | [personen.md](personen.md) |

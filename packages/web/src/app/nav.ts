@@ -11,8 +11,8 @@ import type { IconName } from '../ui/Icon';
 export type NavGroup = 'work' | 'records' | 'system';
 
 export interface NavItem {
-  readonly id: 'overview' | 'receipts' | 'bank' | 'invoices' | 'estimates' | 'approvals' | 'inquiries' | 'journal' | 'yearEnd' | 'private' | 'assets' | 'vat' | 'contacts' | 'items' | 'agents' | 'settings';
-  readonly to: '/' | '/receipts' | '/bank' | '/invoices' | '/estimates' | '/approvals' | '/inquiries' | '/journal' | '/year-end' | '/private' | '/assets' | '/vat' | '/contacts' | '/items' | '/agents' | '/settings';
+  readonly id: 'overview' | 'receipts' | 'bank' | 'invoices' | 'estimates' | 'calculator' | 'approvals' | 'inquiries' | 'journal' | 'yearEnd' | 'private' | 'assets' | 'vat' | 'contacts' | 'items' | 'agents' | 'settings';
+  readonly to: '/' | '/receipts' | '/bank' | '/invoices' | '/estimates' | '/calculator' | '/approvals' | '/inquiries' | '/journal' | '/year-end' | '/private' | '/assets' | '/vat' | '/contacts' | '/items' | '/agents' | '/settings';
   readonly label: MessageKey;
   readonly icon: IconName;
   readonly group: NavGroup;
@@ -27,6 +27,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'overview', to: '/', label: 'nav.overview', icon: 'overview', group: 'work', chord: 'u' },
   { id: 'estimates', to: '/estimates', label: 'nav.estimates', icon: 'estimate', group: 'work', chord: 'o' },
+  { id: 'calculator', to: '/calculator', label: 'nav.calculator', icon: 'calculator', group: 'work', chord: 'l', scope: 'estimates:read' },
   { id: 'invoices', to: '/invoices', label: 'nav.invoices', icon: 'invoice', group: 'work', chord: 'i' },
   { id: 'receipts', to: '/receipts', label: 'nav.receipts', icon: 'receipt', group: 'work', chord: 'r' },
   { id: 'bank', to: '/bank', label: 'nav.bank', icon: 'bank', group: 'work', chord: 'b', scope: 'bank:read' },

@@ -7,7 +7,8 @@ Server**; die App führt keine Bücher. Sie läuft auch auf dem iPad.
 > Die App ist neu und erst wenig erprobt. Heben Sie das Papier auf, bis Sie
 > den Beleg in MARIE gesehen haben.
 
-Geplant sind eigene Seiten für Angebote und Rechnungen und ein Kalkulator, dem Sie ein Projekt ansagen; heute gibt es
+Geplant sind eigene Seiten für Angebote und Rechnungen und für das Ansagen eines Projekts; den [Kalkulator](kalkulator.md) gibt es
+schon als Seite der Web-Anwendung. Heute gibt es
 beides noch nicht.
 
 ## Wo Sie es finden

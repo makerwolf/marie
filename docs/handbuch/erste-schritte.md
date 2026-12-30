@@ -157,7 +157,7 @@ Benutzermenü.
 
 | Gruppe | Bereiche (Kürzel mit `g`) |
 |---|---|
-| Täglich | **Übersicht** (`g u`), **Angebote** (`g o`), **Rechnungen** (`g i`), **Belege** (`g r`), **Bank** (`g b`), **Freigaben** (`g a`), **Rückfragen** (`g f`) |
+| Täglich | **Übersicht** (`g u`), **Angebote** (`g o`), **Kalkulator** (`g l`), **Rechnungen** (`g i`), **Belege** (`g r`), **Bank** (`g b`), **Freigaben** (`g a`), **Rückfragen** (`g f`) |
 | Aufzeichnungen | **Journal** (`g j`), **Anlagen** (`g n`), **Jahresabschluss** (`g y`), **Privat** (`g p`), **Umsatzsteuer** (`g v`), **Kontakte** (`g k`), **Artikel** (`g t`) |
 | System | **Agenten** (`g c`), **Einstellungen** (`g s`) |
 
@@ -166,7 +166,7 @@ Neben **Freigaben** steht die Zahl der offenen Freigaben, wenn es welche gibt; M
 neu abgefragt); siehe [rueckfragen.md](rueckfragen.md).
 
 Die Seiten der einzelnen Bereiche: [belege.md](belege.md), [bank.md](bank.md),
-[rechnungen.md](rechnungen.md), [angebote.md](angebote.md), [journal.md](journal.md),
+[rechnungen.md](rechnungen.md), [angebote.md](angebote.md), [kalkulator.md](kalkulator.md), [journal.md](journal.md),
 [anlagen.md](anlagen.md), [privat.md](privat.md), [umsatzsteuer.md](umsatzsteuer.md),
 [kontakte.md](kontakte.md), [artikel.md](artikel.md), [agenten.md](agenten.md),
 [einstellungen.md](einstellungen.md).
@@ -196,7 +196,7 @@ alle Wörter in seinem Namen oder seinen Stichwörtern vorkommen (Groß- und Kle
 Akzente zählen nicht). Pfeiltasten wählen, `Eingabe` öffnet, `Esc` schließt. Die Palette bietet:
 
 - **Gehe zu**: jeden Bereich der Navigation, den Sie sehen dürfen,
-- **Aktionen**: **Neues Angebot** (mit dem Recht, Angebote zu ändern), mit dem Recht für die Bank
+- **Aktionen**: **Neues Angebot** und **Projekt kalkulieren** (mit dem Recht, Angebote zu ändern), mit dem Recht für die Bank
   **Offene Bankbewegungen ansehen**, **Bankkonten verwalten**, **Eröffnungssalden verwalten** und
   (mit Schreibrecht) **Kontoauszug hochladen**; außerdem **Hell oder dunkel umschalten**, **Sprache
   wechseln (Deutsch / English)** und **Tastenkürzel**.
@@ -215,6 +215,7 @@ Buchstaben wirken nicht, solange Sie in einem Feld tippen oder ein Dialog offen 
 | `g` dann `b` | Gehe zu Bank |
 | `g` dann `i` | Gehe zu Rechnungen |
 | `g` dann `o` | Gehe zu Angebote |
+| `g` dann `l` | Gehe zu Kalkulator |
 | `g` dann `a` | Gehe zu Freigaben |
 | `g` dann `f` | Gehe zu Rückfragen |
 | `g` dann `j` | Gehe zu Journal |
@@ -270,7 +271,8 @@ Seite **Profil** (**Rolle**).
 
 Welche Bereiche in der Navigation erscheinen, hängt zusätzlich von den Berechtigungen ab: **Bank**
 braucht das Leserecht für die Bank, **Anlagen** und **Privat** das Leserecht für das Hauptbuch,
-**Artikel** das Leserecht für Artikel. Das Recht, den Backup-Schlüssel zu setzen, hat unabhängig von
+**Artikel** das Leserecht für Artikel. Den **Kalkulator** sehen Sie mit dem Leserecht für Angebote, sobald
+ein Anbieter eingerichtet ist ([kalkulator.md](kalkulator.md)); der Inhaber sieht ihn immer. Das Recht, den Backup-Schlüssel zu setzen, hat unabhängig von
 der Rolle nur der Inhaber der Installation, siehe [sicherung.md](sicherung.md).
 
 ## Für Agenten

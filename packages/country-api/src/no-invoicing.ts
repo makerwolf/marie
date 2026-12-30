@@ -11,6 +11,7 @@ const unsupported = (what: string): never => {
 export const NO_INVOICING: Pick<CountryModule, 'invoiceRules' | 'identifiers' | 'invoiceTexts'> & { readonly resolve: CountryModule['tax']['resolve'] } = {
   invoiceRules: {
     validate: () => unsupported('invoice rules'),
+    validateEstimate: () => [],
     requiredNotes: () => unsupported('invoice rules'),
     simplified: () => unsupported('invoice rules'),
     advanceFinalSupport: () => ({ supported: false, reason: { en: 'This country module does not support advance and final invoices.' } }),
