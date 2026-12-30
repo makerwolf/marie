@@ -2,10 +2,10 @@
  * What MARIE does with the answer of the model (ADR-0079 section 3): it looks for every told number in the text, converts, multiplies and adds up, and takes
  * the prices from the items or from the words of the person. The model's own claims never reach the result unchecked.
  */
-import type { Answer, AnswerLine, Factor, LineUnit } from './answer.js';
+import type { Answer, AnswerLine, Factor, LineUnit, Way } from './answer.js';
 import type { CatalogueItem } from './items.js';
 import { holdsNumber, standsIn } from './numbers.js';
-import { converted, fraction, minus, over, plus, rounded, times, type Fraction } from './quantity.js';
+import { fraction, minus, over, plus, productOf, rounded, times, unitOf, withPercent, type Fraction } from './quantity.js';
 
 export interface CalculationContext {
   readonly text: string;
@@ -20,7 +20,12 @@ export type Doubt = 'words_not_found' | 'number_not_in_words';
 
 export interface CheckedFactor extends Factor {
   readonly doubt: Doubt | null;
+  /** False where the unit of the line leaves the number out ("beide Seiten" in a line that counts metres). It is shown and not multiplied. */
+  readonly counted: boolean;
 }
+
+/** What the code itself took for granted. The page shows it beside the quantity. */
+export type LineAssumption = 'there_and_back' | 'way_not_said' | 'weeks_of_year' | 'past_midnight' | 'once';
 
 export type LineProblem = 'unknown_item' | 'quantity_not_convertible' | 'quantity_not_positive' | 'price_not_in_text' | 'line_price_without_quantity';
 
@@ -30,6 +35,10 @@ export interface CheckedLine {
   readonly unit: LineUnit | null;
   readonly unitName: string | null;
   readonly parts: readonly { readonly sign: 'plus' | 'minus'; readonly factors: readonly CheckedFactor[] }[] | null;
+  /** Percent on the whole quantity, such as waste. */
+  readonly waste: { readonly percent: number; readonly words: string; readonly origin: Factor['origin']; readonly doubt: Doubt | null } | null;
+  readonly way: Way | null;
+  readonly assumptions: readonly LineAssumption[];
   /** Null while the quantity is open. */
   readonly quantityMilli: number | null;
   /** Net, in cents; null while the price is missing. */
@@ -50,47 +59,126 @@ export interface CheckedCalculation {
   readonly toldTotal: number | null;
 }
 
+/** The percentage where "60 Prozent" was answered as 0.6. */
+function asPercent(value: number, words: string): number | null {
+  const hundredfold = Math.round(value * 1e6) / 1e4;
+  return value < 1 && /%|pro\s?zent|percent/iu.test(words) && holdsNumber(words, hundredfold) ? hundredfold : null;
+}
+
 /** "60 Prozent" answered as 0.6 without a unit is the same share; it is shown as it was said. */
 function shareAsSaid(factor: Factor): Factor {
-  const hundredfold = Math.round(factor.value * 1e6) / 1e4;
-  return factor.unit === 'none' && factor.value < 1 && /%|pro\s?zent|percent/iu.test(factor.words) && holdsNumber(factor.words, hundredfold) ? { ...factor, value: hundredfold, unit: 'percent' } : factor;
+  const percent = factor.unit === 'none' ? asPercent(factor.value, factor.words) : null;
+  return percent === null ? factor : { ...factor, value: percent, unit: 'percent' };
 }
 
-function checkFactor(claimed: Factor, context: CalculationContext): CheckedFactor {
+/** Whether the words stand where they are said to, and the number in them. */
+function doubtOf(claim: { readonly origin: 'told' | 'rule'; readonly words: string; readonly value: number }, context: CalculationContext): Doubt | null {
+  const found = claim.origin === 'told' ? standsIn(context.text, claim.words) : context.rules.some((rule) => standsIn(rule, claim.words));
+  if (!found) return 'words_not_found';
+  // A rule can bring a line without naming a number ("den Erschwerniszuschlag verrechnen"): once is then the only number it stands for.
+  return holdsNumber(claim.words, claim.value) || (claim.origin === 'rule' && claim.value === 1) ? null : 'number_not_in_words';
+}
+
+function checkFactor(claimed: Factor, context: CalculationContext, said: readonly Factor[]): Omit<CheckedFactor, 'counted'> {
   const factor = shareAsSaid(claimed);
   if (factor.origin === 'assumed') return { ...factor, doubt: null };
-  const found = factor.origin === 'told' ? standsIn(context.text, factor.words) : context.rules.some((rule) => standsIn(rule, factor.words));
-  // A rule can bring a line without naming a number ("den Erschwerniszuschlag verrechnen"): once is then the only number it stands for.
-  const holds = holdsNumber(factor.words, factor.value) || (factor.origin === 'rule' && factor.value === 1);
-  if (found && holds) return { ...factor, doubt: null };
-  return { ...factor, origin: 'assumed', doubt: found ? 'number_not_in_words' : 'words_not_found' };
+  const doubt = doubtOf({ origin: factor.origin, words: factor.words, value: factor.value }, context);
+  // "In allen Räumen" stands for areas another line has quoted. The words of that line are shown. A plain count could mean anything and is not taken over.
+  const before = doubt === null || factor.origin !== 'told' || factor.unit === 'none' ? undefined : said.find((entry) => entry.value === factor.value && entry.unit === factor.unit && entry.per === factor.per);
+  if (before !== undefined) return { ...factor, words: before.words, doubt: null };
+  return doubt === null ? { ...factor, doubt } : { ...factor, origin: 'assumed', doubt };
 }
 
-function quantityOf(parts: NonNullable<CheckedLine['parts']>, unit: LineUnit | null): Fraction | undefined {
-  let sum: Fraction = { n: 0n, d: 1n };
-  for (const part of parts) {
-    let product: Fraction = { n: 1n, d: 1n };
-    for (const factor of part.factors) {
-      const value = converted(factor.value, factor.unit, factor.convertTo, unit);
-      if (value === undefined) return undefined;
-      product = factor.op === 'times' ? times(product, value) : over(product, value);
+interface Quantity {
+  readonly parts: NonNullable<CheckedLine['parts']>;
+  readonly exact: Fraction | undefined;
+  readonly assumptions: readonly LineAssumption[];
+}
+
+const ZERO: Fraction = { n: 0n, d: 1n };
+
+/** The parts added up in the unit of the line; `exact` is undefined when the units of one do not come out. */
+function addUp(parts: readonly { readonly sign: 'plus' | 'minus'; readonly factors: readonly Omit<CheckedFactor, 'counted'>[] }[], unit: LineUnit | null): Quantity {
+  const assumptions = new Set<LineAssumption>();
+  let sum: Fraction | undefined = ZERO;
+  /** A day more for the parts that end at a time of day. */
+  let nextDay: Fraction = ZERO;
+  let starts = false;
+  const checked = parts.map((part): NonNullable<CheckedLine['parts']>[number] => {
+    const add = part.sign === 'plus' ? plus : minus;
+    // "and 8 percent more" as a part of its own is a share of what stands before it.
+    if (part.factors.every((factor) => factor.unit === 'percent') && sum !== undefined && sum.n !== 0n) {
+      const share = part.factors.reduce((product, factor) => times(product, over(fraction(factor.value), fraction(100))), sum);
+      sum = add(sum, share);
+      return { sign: part.sign, factors: part.factors.map((factor) => ({ ...factor, counted: true })) };
     }
-    sum = part.sign === 'plus' ? plus(sum, product) : minus(sum, product);
+    const product = productOf(part.factors, unit);
+    if (product === undefined) sum = undefined;
+    else {
+      if (sum !== undefined) sum = add(sum, product.value);
+      if (product.weeksOfYear) assumptions.add('weeks_of_year');
+      if (part.factors.some((factor) => factor.unit === 'clock')) {
+        if (part.sign === 'minus') starts = true;
+        else nextDay = plus(nextDay, productOf(part.factors.map((factor) => (factor.unit === 'clock' ? { ...factor, value: 24 } : factor)), unit)?.value ?? ZERO);
+      }
+    }
+    return { sign: part.sign, factors: part.factors.map((factor, place) => ({ ...factor, counted: !(product?.leftOut.includes(place) ?? false) })) };
+  });
+  // From 18 to 2 o'clock
+  if (sum !== undefined && sum.n <= 0n && starts && nextDay.n > 0n) {
+    sum = plus(sum, nextDay);
+    assumptions.add('past_midnight');
   }
-  return sum;
+  return { parts: checked, exact: sum, assumptions: [...assumptions] };
 }
 
-function checkLine(line: AnswerLine, context: CalculationContext): CheckedLine {
+/** What is bought is often called "flat" although its quantity is told in litres or kilos: the numbers know better than the name of the unit. */
+function unitWithoutItem(line: AnswerLine): LineUnit | null {
+  if (line.unit !== 'flat' || line.quantity === null) return line.unit;
+  const units = new Set(line.quantity.filter((part) => !part.factors.every((factor) => factor.unit === 'percent')).map((part) => unitOf(part.factors)));
+  const [only] = units;
+  return units.size === 1 ? (only ?? line.unit) : line.unit;
+}
+
+const TRAVELLED: ReadonlySet<LineUnit> = new Set(['km', 'hour', 'minute']);
+
+function checkLine(line: AnswerLine, context: CalculationContext, said: readonly Factor[]): CheckedLine {
   const problems: LineProblem[] = [];
   const item = line.item === null ? null : (context.items.find((entry) => entry.number === line.item) ?? null);
   if (line.item !== null && item === null) problems.push('unknown_item');
-  const unit = item?.unit ?? line.unit;
+  // Something without a quantity that has a price for all of it is there once.
+  const once = line.quantity === null && item === null && line.price?.per === 'line';
+  const unit = once ? 'flat' : (item?.unit ?? unitWithoutItem(line));
   const unitName = item === null ? (unit === 'own' ? line.unitName : null) : (item.unitName ?? null);
 
-  const parts = line.quantity === null ? null : line.quantity.map((part) => ({ sign: part.sign, factors: part.factors.map((factor) => checkFactor(factor, context)) }));
-  let quantityMilli: number | null = null;
-  if (parts !== null) {
-    const exact = quantityOf(parts, unit);
+  const assumptions: LineAssumption[] = once ? ['once'] : [];
+  let parts: CheckedLine['parts'] = null;
+  let waste: CheckedLine['waste'] = null;
+  let way: CheckedLine['way'] = null;
+  let quantityMilli: number | null = once ? 1000 : null;
+  if (line.quantity !== null) {
+    const added = addUp(line.quantity.map((part) => ({ sign: part.sign, factors: part.factors.map((factor) => checkFactor(factor, context, said)) })), unit);
+    let { exact } = added;
+    parts = added.parts;
+    assumptions.push(...added.assumptions);
+    if (line.waste !== null) {
+      const { words, origin } = line.waste;
+      const percent = asPercent(line.waste.percent, words) ?? line.waste.percent;
+      const doubt = doubtOf({ origin, words, value: percent }, context);
+      waste = { percent, words, origin: doubt === null ? origin : 'assumed', doubt };
+      // Said once, counted once: a model may name the waste here and as a part as well.
+      if (exact !== undefined && !parts.some((part) => part.factors.every((factor) => factor.unit === 'percent' && factor.value === percent))) exact = withPercent(exact, percent);
+    }
+    if (line.way !== null && unit !== null && TRAVELLED.has(unit)) {
+      // How the distance is meant is only believed with words of the text.
+      way = standsIn(context.text, line.way.words) ? line.way.meaning : 'not_said';
+      const doubled = parts.some((part) => part.factors.some((factor) => factor.origin === 'assumed' && factor.doubt === null && factor.value === 2));
+      if (way === 'not_said') assumptions.push('way_not_said');
+      if (way === 'one_way') {
+        assumptions.push('there_and_back');
+        if (exact !== undefined && !doubled) exact = times(exact, fraction(2));
+      }
+    }
     if (exact === undefined) problems.push('quantity_not_convertible');
     else {
       const milli = rounded(exact, 1000n);
@@ -115,11 +203,12 @@ function checkLine(line: AnswerLine, context: CalculationContext): CheckedLine {
     }
   }
   const total = quantityMilli === null || unitPrice === null ? null : rounded({ n: BigInt(quantityMilli) * BigInt(unitPrice), d: 1000n });
-  return { name: line.name, item, unit, unitName, parts, quantityMilli, unitPrice, priceFrom, amount: total, problems };
+  return { name: line.name, item, unit, unitName, parts, waste, way, assumptions, quantityMilli, unitPrice, priceFrom, amount: total, problems };
 }
 
 export function checkAnswer(answer: Answer, context: CalculationContext): CheckedCalculation {
-  const lines = answer.lines.map((line) => checkLine(line, context));
+  const said = answer.lines.flatMap((line) => (line.quantity ?? []).flatMap((part) => part.factors)).filter((factor) => factor.origin === 'told' && doubtOf({ origin: 'told', words: factor.words, value: factor.value }, context) === null);
+  const lines = answer.lines.map((line) => checkLine(line, context, said));
   const { total } = answer;
   return {
     lines,

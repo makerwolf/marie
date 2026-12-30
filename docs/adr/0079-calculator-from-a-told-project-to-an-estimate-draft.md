@@ -1,6 +1,6 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units) and 1 (benchmark) are built, the calculator is not. No model measured so far passes.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units) and 1 (benchmark) are built, the calculator is not. A local model passes when it sees the items (second round), none does without them.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
   below is a proposal, except the points under "Decided by the owner" (2026-12-30).
@@ -228,6 +228,20 @@ Writing down the right answers for twelve projects showed that section 3 is too 
 - A quantity may stay open like a price, with a question; no draft while one is open.
 - A price said in the text counts as entered by the person: decided since, see decision 5.
 
+## Changed after the first measurement (2026-12-30): the model converts nothing
+
+Five runs failed in the same places, and a model twenty times larger did not help. The contract of section 3 asked the model for things the code does better. Now:
+
+- **Units cancel in the code.** The model gives a number, the unit it was said in and, for a rate, the unit after "per" (2 per month, 25 per hour, 0.3 litres per m²). It names no unit to convert
+  to. The code multiplies like on paper (2 per month × half a year × 90 minutes = 18 hours); what does not come out in the unit of the line stays open. Days and months have dimensions of their own: a day has
+  no hours unless the text or a rule says how many. 52 weeks count as a year, and the line says so.
+- **Waste is a field of the line** ("acht Prozent Verschnitt": 8), added to the whole quantity. A model that adds it as a last part "plus 8 percent" is understood as well.
+- **The way to the customer is a field:** one way, there and back, or not said. The code doubles the first and marks it as assumed; where it is not said it counts once and marks that.
+- **The sides of a thing** ("beide Seiten und oben") have a unit of their own. They count for an area and not for a running metre or a piece, whose price has them in it.
+- How long or big one thing is does not count in a line that counts things ("zehn Einheiten zu 50 Minuten"). A time past midnight ends the next day. A price for all of something without a quantity means one.
+
+A number that was left out, and everything the code took for granted, is in the result (`counted`, `assumptions`), so that the page can show it.
+
 ## As built (2026-12-30, slice 0: units)
 
 Migration 0128. New units for items, invoices and estimates: `minute`, `week`, `year`, `m`, `lfm` (linear metre), `m2`, `m3`, `g`, `kg`, `t`, `l`, and
@@ -253,3 +267,6 @@ The schema of the answer, the check of words and numbers, the arithmetic, twelve
 at most 73 % of them) are in the [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 7. The prompt, the command and the first figures followed on the same day: **no local model passes**; the best gets 23 of 36
 estimates right to the cent ([results](../spikes/0048-calculator-benchmark-results/README.md)). GLM 5.3 at the Hetzner Inference API, about twenty times larger, was measured after it and does not pass either: 24 of 36, with mistakes in the same projects. What has to change first is the contract
 between model and code (waste, the way back, conversions), not the size of the model.
+
+**Second round, same day,** with the contract changed as above and twelve new projects by a second author: the local Qwen4 35B passes with the items (29 of 36 right to the cent; the old contract got 16 of the same). None of its wrong sums
+could have become a draft, since a line stayed open in each; with the old contract 14 would have gone unnoticed. Without the items it does not pass, and among 150 items one sum was 3.7 times too high without a sign of it.

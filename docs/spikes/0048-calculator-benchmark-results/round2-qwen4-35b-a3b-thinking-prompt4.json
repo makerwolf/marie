@@ -1,0 +1,4273 @@
+{
+ "prompt": "4",
+ "runs": [
+  {
+   "project": "Q01",
+   "set": 0,
+   "sum": 11870,
+   "expected": 79271,
+   "ms": 13438,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Bodenfliesen verlegen",
+      "item": "F1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "3 Meter 20 lang",
+          "origin": "told",
+          "op": "times",
+          "value": 3.2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "2 Meter 40 breit",
+          "origin": "told",
+          "op": "times",
+          "value": 2.4,
+          "unit": "none",
+          "convertTo": "m2"
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "die Duschtasse mit einem Quadratmeter wird ausgespart",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Feinsteinzeug kaufen",
+      "item": "F2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "3 Meter 20 lang",
+          "origin": "told",
+          "op": "times",
+          "value": 3.2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "2 Meter 40 breit",
+          "origin": "told",
+          "op": "times",
+          "value": 2.4,
+          "unit": "none",
+          "convertTo": "m2"
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "die Duschtasse mit einem Quadratmeter wird ausgespart",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Verschnitt zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 10,
+          "unit": "percent",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Silikonfuge ziehen",
+      "item": "F3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "elf Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 11,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fahrtkosten",
+      "item": "F5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Fahrt sind 36 Kilometer, hin und retour schon zusammen",
+          "origin": "told",
+          "op": "times",
+          "value": 36,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q01",
+   "set": 1,
+   "sum": 98718,
+   "expected": 102275,
+   "ms": 13679,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Bodenfliesen verlegen",
+      "item": "F1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Meter lang",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "m",
+          "convertTo": null
+         },
+         {
+          "words": "zweieinhalb Meter breit",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "die Duschtasse mit 1,4 Quadratmetern",
+          "origin": "told",
+          "op": "times",
+          "value": 1.4,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Feinsteinzeug besorgen",
+      "item": "F2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Meter lang",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "m",
+          "convertTo": null
+         },
+         {
+          "words": "zweieinhalb Meter breit",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "die Duschtasse mit 1,4 Quadratmetern",
+          "origin": "told",
+          "op": "times",
+          "value": 1.4,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Verschnitt 12 Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "percent",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Silikonfuge ziehen",
+      "item": "F3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "13 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 13,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fahrtkosten",
+      "item": "F5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Fahrt sind vierundfünfzig Kilometer, hin und retour schon zusammen",
+          "origin": "told",
+          "op": "times",
+          "value": 54,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q01",
+   "set": 2,
+   "sum": 59203,
+   "expected": 60474,
+   "ms": 17373,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Bodenfliesen verlegen",
+      "item": "F1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "2,80 Meter lang",
+          "origin": "told",
+          "op": "times",
+          "value": 2.8,
+          "unit": "m",
+          "convertTo": null
+         },
+         {
+          "words": "2,10 Meter breit",
+          "origin": "told",
+          "op": "times",
+          "value": 2.1,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "die Duschtasse mit 0,8 Quadratmetern wird ausgespart",
+          "origin": "told",
+          "op": "times",
+          "value": 0.8,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Feinsteinzeug",
+      "item": "F2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "2,80 Meter lang",
+          "origin": "told",
+          "op": "times",
+          "value": 2.8,
+          "unit": "m",
+          "convertTo": null
+         },
+         {
+          "words": "2,10 Meter breit",
+          "origin": "told",
+          "op": "times",
+          "value": 2.1,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "die Duschtasse mit 0,8 Quadratmetern wird ausgespart",
+          "origin": "told",
+          "op": "times",
+          "value": 0.8,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Verschnitt acht Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "percent",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Silikonfuge ziehen",
+      "item": "F3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "neuneinhalb Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 9.5,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fahrtkosten",
+      "item": "F5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Fahrt sind 22 Kilometer, hin und retour schon zusammen",
+          "origin": "told",
+          "op": "times",
+          "value": 22,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q02",
+   "set": 0,
+   "sum": 6600,
+   "expected": 31300,
+   "ms": 9175,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Sicherheitsdienst am Einlass",
+      "item": "S1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "bis 2 Uhr in der Früh",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "von 19 Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 19,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "eine halbe Stunde Pause zieh ich davon ab",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Nachtzuschlag",
+      "item": "S2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Geht ein Einsatz über Mitternacht hinaus, einmal den Nachtzuschlag verrechnen",
+          "origin": "rule",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kilometergeld",
+      "item": "S4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "An Kilometern schreib ich 42 dazu",
+          "origin": "told",
+          "op": "times",
+          "value": 42,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q02",
+   "set": 1,
+   "sum": 5400,
+   "expected": 29150,
+   "ms": 11679,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Sicherheitsdienst am Einlass",
+      "item": "S1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "bis drei Uhr in der Früh",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "von 20 Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 20,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "eine Dreiviertelstunde Pause zieh ich davon ab",
+          "origin": "told",
+          "op": "times",
+          "value": 0.75,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Nachtzuschlag",
+      "item": "S2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Geht ein Einsatz über Mitternacht hinaus, einmal den Nachtzuschlag verrechnen",
+          "origin": "rule",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kilometergeld",
+      "item": "S4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "An Kilometern schreib ich achtzehn dazu",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q02",
+   "set": 2,
+   "sum": 7750,
+   "expected": 45750,
+   "ms": 6653,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Sicherheitsdienst am Einlass",
+      "item": "S1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "bis 4 Uhr in der Früh",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "von 17 Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 17,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "eine ganze Stunde Pause",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Nachtzuschlag",
+      "item": "S2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Geht ein Einsatz über Mitternacht hinaus, einmal den Nachtzuschlag verrechnen",
+          "origin": "rule",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kilometergeld",
+      "item": "S4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "An Kilometern schreib ich 65 dazu",
+          "origin": "told",
+          "op": "times",
+          "value": 65,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q03",
+   "set": 0,
+   "sum": 128640,
+   "expected": 142080,
+   "ms": 26887,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Köderboxen aufstellen",
+      "item": "P1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwölf Köderboxen auf",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Köderstationen kontrollieren",
+      "item": "P2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "alle miteinander",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zweimal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ein halbes Jahr lang",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "month",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt zu den Kontrollbesuchen",
+      "item": "P4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "14 Kilometer einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "km",
+          "convertTo": null
+         },
+         {
+          "words": "zweimal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ein halbes Jahr lang",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "month",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q03",
+   "set": 1,
+   "sum": 183360,
+   "expected": 227520,
+   "ms": 14962,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Köderboxen aufstellen",
+      "item": "P1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Köderboxen",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Köderstationen kontrollieren",
+      "item": "P2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Köderboxen",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "dreimal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "month",
+          "convertTo": null
+         },
+         {
+          "words": "acht Monate lang",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "month",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt zum Einsatzort",
+      "item": "P4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "23 Kilometer einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 23,
+          "unit": "km",
+          "convertTo": null
+         },
+         {
+          "words": "Für jeden Kontrollbesuch",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "month",
+          "convertTo": null
+         },
+         {
+          "words": "acht Monate lang",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "month",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q03",
+   "set": 2,
+   "sum": 152640,
+   "expected": 161280,
+   "ms": 12580,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Köderboxen aufstellen",
+      "item": "P1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Ich stelle 15 Köderboxen auf",
+          "origin": "told",
+          "op": "times",
+          "value": 15,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Köderstationen kontrollieren",
+      "item": "P2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "15 Köderboxen",
+          "origin": "told",
+          "op": "times",
+          "value": 15,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "einmal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "month",
+          "convertTo": null
+         },
+         {
+          "words": "ein ganzes Jahr lang",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "year",
+          "convertTo": "month"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt zum Einsatzort",
+      "item": "P4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "neun Kilometer einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "km",
+          "convertTo": null
+         },
+         {
+          "words": "einmal im Monat, und das ein ganzes Jahr lang",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "year",
+          "convertTo": "month"
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q04",
+   "set": 0,
+   "sum": 24780,
+   "expected": 38120,
+   "ms": 16462,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Digitaldruck auf Folie, beide Seiten",
+      "item": "W1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Hängeschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "60 mal 40 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 60,
+          "unit": "cm",
+          "convertTo": "m2"
+         },
+         {
+          "words": "60 mal 40 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 40,
+          "unit": "cm",
+          "convertTo": "m2"
+         },
+         {
+          "words": "Bedruckt werden beide Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Alu-Verbundplatte, Zuschnitt",
+      "item": "W2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Hängeschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "60 mal 40 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 60,
+          "unit": "cm",
+          "convertTo": "m2"
+         },
+         {
+          "words": "60 mal 40 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 40,
+          "unit": "cm",
+          "convertTo": "m2"
+         },
+         {
+          "words": "die Alu-Platte ist natürlich pro Schild nur eine",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Grafischer Entwurf",
+      "item": "W3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "rechne ich drei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Ösen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt (16 Stück gekauft)",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "um 12 Euro alles zusammen",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 12
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q04",
+   "set": 1,
+   "sum": 54924,
+   "expected": 54924,
+   "ms": 22100,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Hängeschilder beidseitig bedrucken",
+      "item": "W1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Hängeschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "80 mal",
+          "origin": "told",
+          "op": "times",
+          "value": 80,
+          "unit": "cm",
+          "convertTo": "m"
+         },
+         {
+          "words": "50 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 50,
+          "unit": "cm",
+          "convertTo": "m"
+         },
+         {
+          "words": "Bedruckt werden beide Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Alu-Verbundplatte zuschneiden",
+      "item": "W2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Hängeschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "80 mal",
+          "origin": "told",
+          "op": "times",
+          "value": 80,
+          "unit": "cm",
+          "convertTo": "m"
+         },
+         {
+          "words": "50 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 50,
+          "unit": "cm",
+          "convertTo": "m"
+         },
+         {
+          "words": "die Alu-Platte ist natürlich pro Schild nur eine",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Grafischer Entwurf",
+      "item": "W3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zweieinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Ösen",
+      "item": null,
+      "unit": "piece",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "24 Stück",
+          "origin": "told",
+          "op": "times",
+          "value": 24,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "um 18 Euro alles zusammen",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 18
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q04",
+   "set": 2,
+   "sum": 67128,
+   "expected": 67260,
+   "ms": 25871,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Digitaldruck auf Folie, beide Seiten",
+      "item": "W1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "3 Hängeschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "120 mal 70 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 120,
+          "unit": "cm",
+          "convertTo": "m"
+         },
+         {
+          "words": "120 mal 70 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 70,
+          "unit": "cm",
+          "convertTo": "m"
+         },
+         {
+          "words": "Bedruckt werden beide Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Alu-Verbundplatte, Zuschnitt",
+      "item": "W2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "3 Hängeschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "120 mal 70 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 120,
+          "unit": "cm",
+          "convertTo": "m"
+         },
+         {
+          "words": "120 mal 70 Zentimeter",
+          "origin": "told",
+          "op": "times",
+          "value": 70,
+          "unit": "cm",
+          "convertTo": "m"
+         },
+         {
+          "words": "die Alu-Platte ist natürlich pro Schild nur eine",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Grafischer Entwurf",
+      "item": "W3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Für den Entwurf rechne ich 4 Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Ösen (12 Stück)",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "alles zusammen",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "um 9 Euro alles zusammen, die verrechne ich ihm",
+       "kind": "selling",
+       "per": "line",
+       "amount": 9
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q05",
+   "set": 0,
+   "sum": 117764,
+   "expected": 88364,
+   "ms": 13282,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Geländer entrosten",
+      "item": "M1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "14 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Geländer lackieren",
+      "item": "M2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "14 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "von beiden Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Geländersteher tauschen",
+      "item": "M3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Steher",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Farbe",
+      "item": null,
+      "unit": "own",
+      "unitName": "Liter",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "14 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "0,2 Liter pro Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 0.2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "der Liter kostet mich 24 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 24
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q05",
+   "set": 1,
+   "sum": 79840,
+   "expected": 60940,
+   "ms": 20266,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Geländer entrosten",
+      "item": "M1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "neun Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Geländer lackieren",
+      "item": "M2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "neun Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "von beiden Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Farbe",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein Viertel Liter pro Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 0.25,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "neun Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "der Liter kostet mich 32 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 32
+      }
+     },
+     {
+      "name": "Geländersteher tauschen",
+      "item": "M3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Steher zu tauschen",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Gilt \"von beiden Seiten\" nur für das Lackieren oder auch fürs Entrosten?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q05",
+   "set": 2,
+   "sum": 145924,
+   "expected": 145924,
+   "ms": 53379,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Geländer entrosten",
+      "item": "M1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "22 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 22,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Geländer lackieren",
+      "item": "M2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "22 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 22,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Farbe",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "0,15 Liter pro Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 0.15,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "22 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 22,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "der Liter kostet mich 19 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 19
+      }
+     },
+     {
+      "name": "Geländersteher tauschen",
+      "item": "M3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "6 Steher",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Gelten die 22 Laufmeter schon für beide Seiten und rundherum, oder kommt für das Lackieren auf beiden Seiten noch einmal die Länge dazu?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q06",
+   "set": 0,
+   "sum": 139900,
+   "expected": 145450,
+   "ms": 11070,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorzimmer tapezieren",
+      "item": "T1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "38 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 38,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "16 Euro je Quadratmeter",
+       "kind": "selling",
+       "per": "unit",
+       "amount": 16
+      }
+     },
+     {
+      "name": "Vliestapete besorgen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "38 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 38,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "plus 15 Prozent Verschnitt",
+          "origin": "told",
+          "op": "times",
+          "value": 15,
+          "unit": "percent",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "um 8 Euro den Quadratmeter",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 8
+      }
+     },
+     {
+      "name": "Kleister besorgen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "38 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 38,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "0,2 Kilo pro Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 0.2,
+          "unit": "kg",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "das Kilo kostet mich 9 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 9
+      }
+     },
+     {
+      "name": "Vorher spachteln",
+      "item": "T2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "da sind wir zu zweit",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "brauchen jeder drei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q06",
+   "set": 1,
+   "sum": 220564,
+   "expected": 235231,
+   "ms": 26656,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorzimmer tapezieren",
+      "item": "T1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "52 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 52,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "18 Euro je Quadratmeter",
+       "kind": "selling",
+       "per": "unit",
+       "amount": 18
+      }
+     },
+     {
+      "name": "Vliestapete",
+      "item": null,
+      "unit": "m2",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "52 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 52,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "plus zwanzig Prozent Verschnitt",
+          "origin": "told",
+          "op": "times",
+          "value": 20,
+          "unit": "percent",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "um 11,50 Euro den Quadratmeter",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 11.5
+      }
+     },
+     {
+      "name": "Kleister",
+      "item": null,
+      "unit": "own",
+      "unitName": "Kilo",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "52 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 52,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "0,25 Kilo pro Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 0.25,
+          "unit": "kg",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "das Kilo kostet mich 12 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 12
+      }
+     },
+     {
+      "name": "Spachteln",
+      "item": "T2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zu dritt",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "jeder zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q06",
+   "set": 2,
+   "sum": 565144,
+   "expected": 144619,
+   "ms": 11598,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorzimmer tapezieren",
+      "item": "T1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "27 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 27,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "15 Euro je Quadratmeter",
+       "kind": "selling",
+       "per": "unit",
+       "amount": 15
+      }
+     },
+     {
+      "name": "Spachtelarbeiten",
+      "item": "T2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zu zweit",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "jeder viereinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 4.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Vliestapete",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "27 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 27,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "plus zehn Prozent Verschnitt",
+          "origin": "told",
+          "op": "times",
+          "value": 10,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "um 14 Euro den Quadratmeter",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 14
+      }
+     },
+     {
+      "name": "Kleister",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "27 Quadratmeter Wandfläche",
+          "origin": "told",
+          "op": "times",
+          "value": 27,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "0,15 Kilo pro Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 0.15,
+          "unit": "kg",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "das Kilo kostet mich 7 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 7
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q07",
+   "set": 0,
+   "sum": 0,
+   "expected": 249600,
+   "ms": 21654,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Alltagsbegleitung zu Hause",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zu der geh ich zweimal in der Woche",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "week",
+          "convertTo": null
+         },
+         {
+          "words": "seit neuestem sind's eineinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "hour",
+          "convertTo": null
+         },
+         {
+          "words": "Das machen wir vorerst ein halbes Jahr lang",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "year",
+          "convertTo": "week"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Arztbegleitung",
+      "item": "B2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie oft wird die Arztbegleitung gebraucht?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q07",
+   "set": 1,
+   "sum": 24000,
+   "expected": 312000,
+   "ms": 14937,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Alltagsbegleitung zu Hause",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "dreimal in der Woche",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "seit neuestem sind's zweieinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Arztbegleitung",
+      "item": "B2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Über wie viele Wochen läuft die Begleitung mit den drei Monaten?",
+      "assumed": null
+     },
+     {
+      "question": "Wie oft begleiten Sie sie zum Arzt?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q07",
+   "set": 2,
+   "sum": 665600,
+   "expected": 665600,
+   "ms": 17452,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Alltagsbegleitung zu Hause",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "seit neuestem sind's vier Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "hour",
+          "convertTo": null
+         },
+         {
+          "words": "zu der geh ich einmal in der Woche",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ein ganzes Jahr lang, einmal in der Woche = 52 Wochen",
+          "origin": "assumed",
+          "op": "times",
+          "value": 52,
+          "unit": "week",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Arztbegleitung",
+      "item": "B2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie oft begleiten Sie Frau Berger zum Arzt?",
+      "assumed": null
+     },
+     {
+      "question": "Sind es über das Jahr gerechnet 52 Besuche?",
+      "assumed": "52"
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q08",
+   "set": 0,
+   "sum": 142680,
+   "expected": 142680,
+   "ms": 13154,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Dachrinne montieren",
+      "item": "D1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vorn zwölf Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "hinten sind's acht Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fallrohre montieren",
+      "item": "D2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Stück",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "jedes fünf Meter hoch",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kehlblech erneuern",
+      "item": "D3",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "D5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "26 Kilometer eine Strecke",
+          "origin": "told",
+          "op": "times",
+          "value": 26,
+          "unit": "km",
+          "convertTo": null
+         },
+         {
+          "words": "eine Strecke, also hin und zurück",
+          "origin": "assumed",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie lang wird das Kehlblech?",
+      "assumed": null
+     },
+     {
+      "question": "Zählt die Anfahrt als einfache oder doppelte Strecke?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q08",
+   "set": 1,
+   "sum": 155190,
+   "expected": 157980,
+   "ms": 11670,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Dachrinne montieren",
+      "item": "D1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vorn 9 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "hinten sind's 7 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 7,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fallrohre montieren",
+      "item": "D2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Stück",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "jedes 6 Meter hoch",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kehlblech erneuern",
+      "item": "D3",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "D5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einunddreißig Kilometer eine Strecke",
+          "origin": "told",
+          "op": "times",
+          "value": 31,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie lang ist das Kehlblech?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q08",
+   "set": 2,
+   "sum": 245460,
+   "expected": 245460,
+   "ms": 15001,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Dachrinne montieren",
+      "item": "D1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vorn fünfzehn Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 15,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "hinten sind's elf Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 11,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fallrohre montieren",
+      "item": "D2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Stück",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "jedes sieben Meter hoch",
+          "origin": "told",
+          "op": "times",
+          "value": 7,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kehlblech erneuern",
+      "item": "D3",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "D5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "17 Kilometer eine Strecke",
+          "origin": "told",
+          "op": "times",
+          "value": 17,
+          "unit": "km",
+          "convertTo": null
+         },
+         {
+          "words": "Rückfahrt nicht genannt, assumed 2 für hin und zurück",
+          "origin": "assumed",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie lang ist das Kehlblech?",
+      "assumed": null
+     },
+     {
+      "question": "Zählt die Rückfahrt zur Anfahrt mit?",
+      "assumed": "2 (17 km eine Strecke mal 2)"
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q09",
+   "set": 0,
+   "sum": 54900,
+   "expected": 54900,
+   "ms": 18127,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Dreistöckige Hochzeitstorte",
+      "item": "K1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine dreistöckige Torte",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Cakepops",
+      "item": "K2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "60 Cakepops",
+          "origin": "told",
+          "op": "times",
+          "value": 60,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ich schaff 20 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 20,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Zutaten",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "Die Zutaten kosten mich ungefähr 85 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 85
+      }
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "für alles zusammen einen Pauschalpreis von 650 Euro",
+     "amount": 650
+    }
+   }
+  },
+  {
+   "project": "Q09",
+   "set": 1,
+   "sum": 92400,
+   "expected": 92400,
+   "ms": 12594,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Dreistöckige Hochzeitstorten",
+      "item": "K1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei dreistöckige Torten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Cakepops machen",
+      "item": "K2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "90 Cakepops",
+          "origin": "told",
+          "op": "times",
+          "value": 90,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "30 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 30,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Zutaten",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "ungefähr 140 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 140
+      }
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "für alles zusammen einen Pauschalpreis von 980 Euro",
+     "amount": 980
+    }
+   }
+  },
+  {
+   "project": "Q09",
+   "set": 2,
+   "sum": 67000,
+   "expected": 67000,
+   "ms": 11537,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Hochzeitstorte, dreistöckig",
+      "item": "K1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine dreistöckige Torte",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Cakepops machen",
+      "item": "K2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "120 Cakepops",
+          "origin": "told",
+          "op": "times",
+          "value": 120,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ich schaff 24 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 24,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Zutaten",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "ungefähr 110 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 110
+      }
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "einen Pauschalpreis von 720 Euro",
+     "amount": 720
+    }
+   }
+  },
+  {
+   "project": "Q10",
+   "set": 0,
+   "sum": 185000,
+   "expected": 185000,
+   "ms": 6875,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Klaviere stimmen",
+      "item": "Z1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "their four pianos",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "twice a year",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "for two years",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Saite ersetzen",
+      "item": "Z2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "Z3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "twice a year",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "for two years",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Every visit is 30 kilometres there and back",
+          "origin": "told",
+          "op": "times",
+          "value": 30,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Saiten müssen ersetzt werden?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q10",
+   "set": 1,
+   "sum": 208800,
+   "expected": 208800,
+   "ms": 9652,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Klaviere stimmen",
+      "item": "Z1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "their six pianos",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "once a year",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "for three years",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Saite ersetzen",
+      "item": "Z2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "Z3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Every visit is 48 kilometres there and back",
+          "origin": "told",
+          "op": "times",
+          "value": 48,
+          "unit": "km",
+          "convertTo": null
+         },
+         {
+          "words": "all in one visit each round, for three years",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Saiten müssen ersetzt werden?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q10",
+   "set": 2,
+   "sum": 207900,
+   "expected": 207900,
+   "ms": 14691,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Klaviere stimmen",
+      "item": "Z1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "their three pianos",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "four times a year",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "year",
+          "convertTo": null
+         },
+         {
+          "words": "for 18 months",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "month",
+          "convertTo": "year"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt zu den Stimmungen",
+      "item": "Z3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "four times a year",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "year",
+          "convertTo": null
+         },
+         {
+          "words": "for 18 months",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "month",
+          "convertTo": "year"
+         },
+         {
+          "words": "Every visit is 22 kilometres there and back",
+          "origin": "told",
+          "op": "times",
+          "value": 22,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Saiten ersetzen",
+      "item": "Z2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Saiten müssen ersetzt werden?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q11",
+   "set": 0,
+   "sum": 39880,
+   "expected": 44560,
+   "ms": 12887,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Hundetraining Einzelstunde",
+      "item": "H1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Einzelstunden",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zu je 45 Minuten",
+          "origin": "told",
+          "op": "times",
+          "value": 45,
+          "unit": "minute",
+          "convertTo": "hour"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "H4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Einzelstunden",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Anfahrt jedes Mal 12 Kilometer in eine Richtung",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Maulkorb",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Den Maulkorb besorge ich (einmal für das Projekt)",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "kostet mich 28 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 28
+      }
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wird die Anfahrt nur in eine Richtung berechnet oder auch die Rückfahrt?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q11",
+   "set": 1,
+   "sum": 58782,
+   "expected": 58782,
+   "ms": 9453,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Hundetraining Einzelstunde",
+      "item": "H1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Einzelstunden",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zu je 50 Minuten",
+          "origin": "told",
+          "op": "times",
+          "value": 50,
+          "unit": "minute",
+          "convertTo": "hour"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "H4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Einzelstunden",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "jedes Mal ... in eine Richtung, also hin und zurück",
+          "origin": "assumed",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "sieben Kilometer in eine Richtung",
+          "origin": "told",
+          "op": "times",
+          "value": 7,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Maulkorb",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Den Maulkorb besorge ich (einmal für das ganze Projekt)",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "der kostet mich 35 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 35
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q11",
+   "set": 2,
+   "sum": 70550,
+   "expected": 70550,
+   "ms": 11535,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Hundetraining, Einzelstunden",
+      "item": "H1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünf Einzelstunden",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zu je 90 Minuten",
+          "origin": "told",
+          "op": "times",
+          "value": 90,
+          "unit": "minute",
+          "convertTo": "hour"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "H4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünf Einzelstunden",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "19 Kilometer in eine Richtung",
+          "origin": "told",
+          "op": "times",
+          "value": 19,
+          "unit": "km",
+          "convertTo": null
+         },
+         {
+          "words": "für den Rückweg zu jeder Stunde",
+          "origin": "assumed",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Maulkorb",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Den Maulkorb besorge ich",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "der kostet mich 42 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 42
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   }
+  },
+  {
+   "project": "Q12",
+   "set": 0,
+   "sum": 122860,
+   "expected": 122860,
+   "ms": 6536,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Feuerlöscher überprüfen",
+      "item": "X1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Feuerlöscher überprüfen",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Brandsicherheitswache bei den Vorstellungen",
+      "item": "X2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "bei drei Vorstellungen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "da stehen wir zu zweit",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "pro Abend vier Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fluchtwegschilder besorgen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Fluchtwegschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "eines kostet mich 7 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 7
+      }
+     },
+     {
+      "name": "Feuerlöscher ersetzen",
+      "item": "X3",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Kilometergeld",
+      "item": "X4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "An Kilometern verrechne ich für den ganzen Auftrag 24",
+          "origin": "told",
+          "op": "times",
+          "value": 24,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Feuerlöscher müssen vor Ort ersetzt werden?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q12",
+   "set": 1,
+   "sum": 181085,
+   "expected": 181085,
+   "ms": 9522,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Feuerlöscher überprüfen",
+      "item": "X1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "elf Feuerlöscher überprüfen",
+          "origin": "told",
+          "op": "times",
+          "value": 11,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Brandsicherheitswache bei den Vorstellungen",
+      "item": "X2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünf Vorstellungen",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zu zweit",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "pro Abend dreieinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 3.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fluchtwegschilder besorgen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "neun Fluchtwegschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "eines kostet mich 9,50 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 9.5
+      }
+     },
+     {
+      "name": "Feuerlöscher ersetzen",
+      "item": "X3",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Kilometergeld",
+      "item": "X4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "An Kilometern verrechne ich für den ganzen Auftrag 38",
+          "origin": "told",
+          "op": "times",
+          "value": 38,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele abgelaufene Feuerlöscher müssen ersetzt werden?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  },
+  {
+   "project": "Q12",
+   "set": 2,
+   "sum": 292480,
+   "expected": 292480,
+   "ms": 8211,
+   "failure": null,
+   "answer": {
+    "lines": [
+     {
+      "name": "Feuerlöscher überprüfen",
+      "item": "X1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "14 Feuerlöscher überprüfen",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Brandsicherheitswache bei den Vorstellungen",
+      "item": "X2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "bei vier Vorstellungen",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "da stehen wir zu dritt",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "pro Abend 5 Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fluchtwegschilder besorgen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "besorge ich 12 Fluchtwegschilder",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "eines kostet mich 6 Euro",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 6
+      }
+     },
+     {
+      "name": "Abgelaufene Feuerlöscher ersetzen",
+      "item": "X3",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Kilometergeld",
+      "item": "X4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "An Kilometern verrechne ich für den ganzen Auftrag 16",
+          "origin": "told",
+          "op": "times",
+          "value": 16,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Feuerlöscher müssen ersetzt werden?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   }
+  }
+ ]
+}

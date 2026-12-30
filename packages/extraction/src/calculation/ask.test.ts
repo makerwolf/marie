@@ -45,7 +45,7 @@ describe('asking a model', () => {
 
   it('shows an example that is an answer', () => {
     const example = CALCULATE_SYSTEM_PROMPT.slice(CALCULATE_SYSTEM_PROMPT.indexOf('{"lines"'));
-    expect(readAnswer(example).lines).toHaveLength(4);
+    expect(readAnswer(example).lines).toHaveLength(7);
   });
 
   it('asks once when the answer can be used, twice at most when not', async () => {

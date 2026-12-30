@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Usage: pnpm --filter @marie/bench calculate -- --model <tag> [--practice] [--setting A,B,C] [--project P01,P02] [--set 1,2,3] [--think] [--out <file.json>]
+ * Usage: pnpm --filter @marie/bench calculate -- --model <tag> [--practice] [--round 1|2] [--setting A,B,C] [--project P01,P02] [--set 1,2,3] [--think] [--out <file.json>]
  *        pnpm --filter @marie/bench calculate -- --base-url <url> --model <id> [--effort <level>] [--parallel <n>] [the choices above, without --think]
  *        pnpm --filter @marie/bench calculate -- --rescore <file.json>
  * The invented projects of `fixtures/calculate` against a model: without `--base-url` of the Ollama on this machine (loopback only; nothing is downloaded, nothing
  * leaves it), with it of an OpenAI-compatible API (`remote.ts` says which hosts). There is no way to name other projects than those of the repository. The token
  * comes from the environment variable MARIE_BENCH_TOKEN, never from an argument, and is not printed or stored.
+ * It asks the second round of projects; `--round 1` the first, which only helps to write the prompt, and `--practice` the three projects for practice.
  * The answers are written after every call, so that a comparison that has changed can be repeated without asking again. A run that broke off goes on where it
  * stopped when it is started again with the same `--out` on the same day.
  */
@@ -86,18 +87,19 @@ const list = (value: string | undefined): string[] | undefined => value?.split('
 async function main(argv: string[]): Promise<void> {
   const { values } = parseArgs({
     args: argv.filter((arg, index) => !(arg === '--' && index === 0)),
-    options: { model: { type: 'string' }, 'ollama-url': { type: 'string' }, practice: { type: 'boolean' }, setting: { type: 'string' }, project: { type: 'string' }, set: { type: 'string' }, think: { type: 'boolean' }, 'base-url': { type: 'string' }, effort: { type: 'string' }, parallel: { type: 'string' }, out: { type: 'string' }, rescore: { type: 'string' } },
+    options: { model: { type: 'string' }, 'ollama-url': { type: 'string' }, practice: { type: 'boolean' }, round: { type: 'string' }, setting: { type: 'string' }, project: { type: 'string' }, set: { type: 'string' }, think: { type: 'boolean' }, 'base-url': { type: 'string' }, effort: { type: 'string' }, parallel: { type: 'string' }, out: { type: 'string' }, rescore: { type: 'string' } },
     strict: true,
   });
   const base = process.env['INIT_CWD'] ?? process.cwd();
   const directory = join(import.meta.dirname, '..', '..', '..', 'fixtures', 'calculate');
-  const projects = loadProjects(directory);
+  const first = loadProjects(directory, 1);
+  const projects = [...first, ...loadProjects(directory, 2)];
   const catalogue = loadCatalogue(directory);
 
   let stored: Stored;
   if (values.rescore !== undefined) stored = JSON.parse(await readFile(resolve(base, values.rescore), 'utf8')) as Stored;
   else {
-    if (values.model === undefined) throw new Error('Usage: calculate --model <tag> [--base-url <url> [--effort <level>] [--parallel <n>]] [--practice] [--setting A,B,C] [--project P01] [--set 1,2,3] [--think] [--out <file.json>] | --rescore <file.json>');
+    if (values.model === undefined) throw new Error('Usage: calculate --model <tag> [--base-url <url> [--effort <level>] [--parallel <n>]] [--practice] [--round 1|2] [--round 1|2] [--setting A,B,C] [--project P01] [--set 1,2,3] [--think] [--out <file.json>] | --rescore <file.json>');
     const parallel = Number(values.parallel ?? 1);
     if (!Number.isInteger(parallel) || parallel < 1 || parallel > 8) throw new Error('--parallel is a whole number from 1 to 8');
     const url = values['base-url'];
@@ -107,7 +109,8 @@ async function main(argv: string[]): Promise<void> {
     const settings = list(values.setting);
     const wanted = list(values.project);
     const sets = list(values.set)?.map((entry) => Number(entry) - 1);
-    const every: readonly Instance[] = values.practice === true ? projects.filter((project) => project.practice === true).flatMap((project) => (['A', 'B'] as const).flatMap((setting) => SETS.map((set) => instanceOf(project, set, setting, catalogue)))) : allInstances(projects, catalogue);
+    if (values.round !== undefined && values.round !== '1' && values.round !== '2') throw new Error('--round is 1 or 2');
+    const every: readonly Instance[] = values.practice === true ? first.filter((project) => project.practice === true).flatMap((project) => (['A', 'B'] as const).flatMap((setting) => SETS.map((set) => instanceOf(project, set, setting, catalogue)))) : allInstances(values.round === '1' ? first : projects.filter((project) => !first.includes(project)), catalogue);
     const instances = every.filter((instance) => (settings?.includes(instance.setting) ?? true) && (wanted?.includes(instance.project.id) ?? true) && (sets?.includes(instance.set) ?? true));
     const out = values.out === undefined ? undefined : resolve(base, values.out);
     const header = `${asked.header}, ${new Date().toISOString().slice(0, 10)}`;

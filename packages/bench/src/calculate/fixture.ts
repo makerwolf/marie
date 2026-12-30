@@ -4,11 +4,11 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LINE_UNITS, TOLD_UNITS, type Answer, type CalculationContext, type CatalogueItem, type Factor, type ToldUnit } from '@marie/extraction';
+import { LINE_UNITS, RATE_UNITS, TOLD_UNITS, WAYS, type Answer, type CalculationContext, type CatalogueItem, type Factor, type RateUnit, type ToldUnit, type Way } from '@marie/extraction';
 import { z } from 'zod';
 
 const itemFields = { name: z.string().min(1), unit: z.enum(LINE_UNITS), unitName: z.string().max(20).optional(), unitPriceNet: z.number().int().positive() };
-const said = z.strictObject({ words: z.string().min(1), value: z.number().positive(), unit: z.enum(TOLD_UNITS).optional() });
+const said = z.strictObject({ words: z.string().min(1), value: z.number().positive(), unit: z.enum(TOLD_UNITS).optional(), per: z.enum(RATE_UNITS).optional() });
 
 const ProjectSchema = z.strictObject({
   id: z.string(),
@@ -25,8 +25,12 @@ const ProjectSchema = z.strictObject({
         /** Parts of words, folded: one of them in the name of a line points to this one. */
         words: z.array(z.string()).min(1),
         item: z.string().nullable(),
-        /** `a*b + c`, `~2` an assumed number, `!1` one from a rule, `a@month` converted; null stays open. */
+        /** `a*b + c`, `~2` an assumed number, `!1` one from a rule; null stays open. */
         quantity: z.string().nullable(),
+        /** The slot of an addition in percent on the whole quantity. */
+        waste: z.string().optional(),
+        /** How the distance of a line for travel is told. */
+        way: z.enum(WAYS).optional(),
         unit: z.enum(LINE_UNITS).optional(),
         unitName: z.string().optional(),
         price: z.strictObject({ slot: z.string(), kind: z.enum(['selling', 'purchase']), per: z.enum(['unit', 'line']) }).optional(),
@@ -56,6 +60,8 @@ const ProjectSchema = z.strictObject({
   ),
   badlyTold: z.literal(true).optional(),
   practice: z.literal(true).optional(),
+  /** Also asked in setting C. */
+  long: z.literal(true).optional(),
   /** The sum of each set in cents, worked out apart from this code. */
   sums: z.tuple([z.number().int(), z.number().int(), z.number().int()]),
 });
@@ -67,8 +73,6 @@ export const CatalogueSchema = z.strictObject({ description: z.string(), items: 
 export const SETTINGS = ['A', 'B', 'C'] as const;
 export type Setting = (typeof SETTINGS)[number];
 export const CATALOGUE_SIZE = 150;
-/** The projects asked in setting C. */
-export const LONG_CATALOGUE_PROJECTS: readonly string[] = ['P02', 'P05', 'P09'];
 export type SetNumber = 0 | 1 | 2;
 export const SETS: readonly SetNumber[] = [0, 1, 2];
 
@@ -76,10 +80,11 @@ export interface SaidNumber {
   readonly words: string;
   readonly value: number;
   readonly unit: ToldUnit;
+  readonly per: RateUnit | null;
   readonly trap: boolean;
 }
 
-export type ExpectedFactor = { readonly op: 'times' | 'divide'; readonly convertTo: ToldUnit | null } & ({ readonly slot: string } | { readonly assumed: number } | { readonly rule: number });
+export type ExpectedFactor = { readonly op: 'times' | 'divide' } & ({ readonly slot: string } | { readonly assumed: number } | { readonly rule: number });
 export type ExpectedParts = readonly { readonly sign: 'plus' | 'minus'; readonly factors: readonly ExpectedFactor[] }[];
 
 export interface ExpectedLine {
@@ -89,6 +94,9 @@ export interface ExpectedLine {
   readonly unit: CatalogueItem['unit'] | null;
   readonly unitName: string | null;
   readonly parts: ExpectedParts | null;
+  /** A slot. */
+  readonly waste: string | null;
+  readonly way: Way | null;
   readonly price: { readonly slot: string; readonly kind: 'selling' | 'purchase'; readonly per: 'unit' | 'line' } | null;
   /** The line is there only because of a rule of the business. */
   readonly fromRule: boolean;
@@ -105,7 +113,10 @@ export interface Instance {
 }
 
 const readJson = (directory: string, name: string): unknown => JSON.parse(readFileSync(join(directory, name), 'utf8'));
-export const loadProjects = (directory: string): readonly Project[] => ProjectsSchema.parse(readJson(directory, 'projects.json')).projects;
+/** The first round (P01 to P12, and T01 to T03 for practice) is known to whoever writes the prompt and measures nothing any more; the second was written for prompt 5. */
+export const ROUNDS = [1, 2] as const;
+export type Round = (typeof ROUNDS)[number];
+export const loadProjects = (directory: string, round: Round): readonly Project[] => ProjectsSchema.parse(readJson(directory, `projects-${round}.json`)).projects;
 export type Catalogue = z.infer<typeof CatalogueSchema>['items'];
 export const loadCatalogue = (directory: string): Catalogue => CatalogueSchema.parse(readJson(directory, 'catalogue.json')).items;
 
@@ -116,10 +127,9 @@ export function parseQuantity(formula: string): ExpectedParts {
     factors: [...(match[2] as string).trim().matchAll(/(^|[*/])\s*([^*/\s]+)/gu)].map((factor): ExpectedFactor => {
       const op = factor[1] === '/' ? 'divide' : 'times';
       const token = factor[2] as string;
-      if (token.startsWith('~')) return { op, convertTo: null, assumed: Number(token.slice(1)) };
-      if (token.startsWith('!')) return { op, convertTo: null, rule: Number(token.slice(1)) };
-      const [slot = '', target] = token.split('@');
-      return { op, convertTo: target === undefined ? null : z.enum(TOLD_UNITS).parse(target), slot };
+      if (token.startsWith('~')) return { op, assumed: Number(token.slice(1)) };
+      if (token.startsWith('!')) return { op, rule: Number(token.slice(1)) };
+      return { op, slot: token };
     }),
   }));
   if (parts.length === 0 || parts.some((part) => part.factors.length === 0)) throw new Error(`unreadable quantity: ${formula}`);
@@ -143,8 +153,8 @@ export function instanceOf(project: Project, set: SetNumber, setting: Setting, c
   const said: Record<string, SaidNumber> = {};
   let text = typeof project.text === 'string' ? project.text : project.text[set];
   for (const [name, slot] of Object.entries(project.slots)) {
-    const { words, value, unit } = slot.sets[set];
-    said[name] = { words, value, unit: unit ?? 'none', trap: slot.trap === true };
+    const { words, value, unit, per } = slot.sets[set];
+    said[name] = { words, value, unit: unit ?? 'none', per: per ?? null, trap: slot.trap === true };
     text = text.replaceAll(`{${name}}`, words);
   }
   if (/[{}]/u.test(text)) throw new Error(`${project.id}: a place without a number`);
@@ -163,6 +173,8 @@ export function instanceOf(project: Project, set: SetNumber, setting: Setting, c
       unit: line.unit ?? null,
       unitName: line.unitName ?? null,
       parts,
+      waste: line.waste ?? null,
+      way: line.way ?? null,
       price: line.price ?? null,
       fromRule: parts?.some((part) => part.factors.some((factor) => 'rule' in factor)) ?? false,
     };
@@ -182,8 +194,11 @@ export function instanceOf(project: Project, set: SetNumber, setting: Setting, c
 /** Every call one model is asked: all counting projects in A and B, three in C, each with three sets of numbers. */
 export function allInstances(projects: readonly Project[], catalogue: Catalogue): readonly Instance[] {
   const counting = projects.filter((project) => project.practice !== true);
-  return SETTINGS.flatMap((setting) => counting.filter((project) => setting !== 'C' || LONG_CATALOGUE_PROJECTS.includes(project.id)).flatMap((project) => SETS.map((set) => instanceOf(project, set, setting, catalogue))));
+  return SETTINGS.flatMap((setting) => counting.filter((project) => setting !== 'C' || project.long === true).flatMap((project) => SETS.map((set) => instanceOf(project, set, setting, catalogue))));
 }
+
+/** The words of the first told number of a line. */
+const firstWords = ({ said }: Instance, line: ExpectedLine): string => (line.parts ?? []).flatMap((part) => part.factors).flatMap((factor) => ('slot' in factor ? [said[factor.slot]?.words ?? ''] : []))[0] ?? '';
 
 /** The answer of a model that makes no mistake. The comparison takes the right quantities from it, and the tests start from it. */
 export function perfectAnswer(instance: Instance): Answer {
@@ -194,11 +209,11 @@ export function perfectAnswer(instance: Instance): Answer {
     return found;
   };
   const factorOf = (factor: ExpectedFactor): Factor => {
-    const { op, convertTo } = factor;
-    if ('assumed' in factor) return { op, value: factor.assumed, unit: 'none', convertTo, origin: 'assumed', words: 'so angenommen' };
-    if ('rule' in factor) return { op, value: factor.rule, unit: 'none', convertTo, origin: 'rule', words: (project.rules?.[0] ?? '').slice(0, 120) };
-    const { value, unit, words } = slot(factor.slot);
-    return { op, value, unit, convertTo, origin: 'told', words };
+    const { op } = factor;
+    if ('assumed' in factor) return { op, value: factor.assumed, unit: 'none', per: null, origin: 'assumed', words: 'so angenommen' };
+    if ('rule' in factor) return { op, value: factor.rule, unit: 'none', per: null, origin: 'rule', words: (project.rules?.[0] ?? '').slice(0, 120) };
+    const { value, unit, per, words } = slot(factor.slot);
+    return { op, value, unit, per, origin: 'told', words };
   };
   const total = project.total === undefined ? null : slot(project.total);
   return {
@@ -209,6 +224,8 @@ export function perfectAnswer(instance: Instance): Answer {
       unit: line.unit ?? instance.context.items.find((item) => item.number === line.item)?.unit ?? null,
       unitName: line.unitName ?? instance.context.items.find((item) => item.number === line.item)?.unitName ?? null,
       quantity: line.parts === null ? null : line.parts.map((part) => ({ sign: part.sign, factors: part.factors.map(factorOf) })),
+      waste: line.waste === null ? null : { words: slot(line.waste).words, origin: 'told' as const, percent: slot(line.waste).value },
+      way: line.way === null ? null : { words: firstWords(instance, line), meaning: line.way },
       price: line.price === null ? null : { kind: line.price.kind, per: line.price.per, amount: slot(line.price.slot).value, words: slot(line.price.slot).words },
     })),
     questions: (project.questions ?? []).map((question) => ({ question: `${question.words.map((group) => group[0]).join(' ')}?`, assumed: null })),

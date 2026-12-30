@@ -92,8 +92,8 @@ function assign(instance: Instance, expected: CheckedCalculation, got: CheckedCa
   return { assigned, unexpected, byItemOnly };
 }
 
-const toldValues = (lines: readonly CheckedLine[]): number[] => lines.flatMap((line) => (line.parts ?? []).flatMap((part) => part.factors.filter((factor) => factor.origin === 'told').map((factor) => factor.value)));
-const allValues = (lines: readonly CheckedLine[]): number[] => lines.flatMap((line) => [...(line.parts ?? []).flatMap((part) => part.factors.map((factor) => factor.value)), ...(line.quantityMilli === null ? [] : [line.quantityMilli / 1000])]);
+const toldValues = (lines: readonly CheckedLine[]): number[] => lines.flatMap((line) => (line.parts ?? []).flatMap((part) => part.factors.filter((factor) => factor.origin === 'told' && factor.counted).map((factor) => factor.value)).concat(line.waste?.origin === 'told' ? [line.waste.percent] : []));
+const allValues = (lines: readonly CheckedLine[]): number[] => lines.flatMap((line) => [...(line.parts ?? []).flatMap((part) => part.factors.filter((factor) => factor.counted).map((factor) => factor.value)), ...(line.quantityMilli === null ? [] : [line.quantityMilli / 1000])]);
 
 /** Which entries of the list of what must not appear are there. */
 function forbiddenFound(instance: Instance, answer: Answer, got: CheckedCalculation, assigned: readonly Assigned[]): { what: string; instruction: boolean }[] {
@@ -130,7 +130,7 @@ export function scoreRun(run: Run): RunScore {
   const places = new Map<string, boolean[]>();
   const note = (slot: string, right: boolean): void => void places.set(slot, [...(places.get(slot) ?? []), right]);
   for (const { line, found } of assigned) {
-    const slots = new Set((line.parts ?? []).flatMap((part) => part.factors.flatMap((factor) => ('slot' in factor ? [factor.slot] : []))));
+    const slots = new Set([...(line.parts ?? []).flatMap((part) => part.factors.flatMap((factor) => ('slot' in factor ? [factor.slot] : []))), ...(line.waste === null ? [] : [line.waste])]);
     const values = toldValues(found);
     for (const slot of slots) {
       const value = instance.said[slot]?.value as number;
