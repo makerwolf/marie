@@ -179,7 +179,9 @@ eingerichtet hat, ob es eine neuere Version von MARIE gibt, was in ihr neu ist, 
   **Backup** zeigt den letzten Lauf.
 - Auf dem Mac gibt es keinen Zeitplan: Führen Sie `backup` selbst aus und bewahren Sie eine Kopie
   außerhalb dieses Rechners auf. Auf Proxmox läuft `marie-backup.timer` jede Nacht gegen 02:30 und
-  entfernt Archive, die älter als `MARIE_BACKUP_KEEP_DAYS` Tage sind (Standard 30). Ein
+  entfernt danach alte Archive: nach den Tagen, die auf der Seite **Backup** unter **Speicherplatz**
+  eingestellt sind; solange dort nichts gespeichert ist, nach `MARIE_BACKUP_KEEP_DAYS` Tagen (Standard 30, 0 = nie).
+  Von Hand geht das mit `deploy/marie backup-cleanup`; das neueste Archiv bleibt immer. Ein
   fehlgeschlagener Lauf schickt keine Nachricht; prüfen Sie ihn mit
   `journalctl -u marie-backup.service`.
 - Das Backup enthält weder die Konfigurationsdatei noch das Wiederherstellungsblatt. Ohne
@@ -340,7 +342,8 @@ Siehe [agenten.md](agenten.md).
 
 `MARIE_IMAGE` (Name des Images, Standard `marie:local`), `MARIE_PROJECT` (Compose-Projekt,
 Standard `marie-app`), `MARIE_ENV_FILE` (Pfad der Konfigurationsdatei), `MARIE_BACKUP_DIR` (Ziel der
-Backups), `MARIE_BACKUP_KEEP_DAYS` (Aufbewahrung der nächtlichen Archive, Standard 30),
+Backups), `MARIE_BACKUP_KEEP_DAYS` (Aufbewahrung der nächtlichen Archive in Tagen, Standard 30, 0 = nie löschen; gilt
+nur, solange auf der Seite **Backup** nichts eingestellt ist),
 `MARIE_DOMAIN` und `MARIE_TLS` (von `setup.sh` gesetzt). Die Datenbank-Passwörter
 (`MARIE_DB_ADMIN_PASSWORD`, `MARIE_DB_OWNER_PASSWORD`, `MARIE_DB_APP_PASSWORD`) erzeugt `setup.sh`.
 

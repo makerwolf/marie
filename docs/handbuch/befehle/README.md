@@ -109,7 +109,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `extraction_provider:write` | 4 | ja | – | – | – |
 | `extraction_settings:write` | 2 | ja | – | – | – |
 | `file_access:read` | 1 | ja | – | – | – |
-| `files:read` | 4 | ja | ja | – | – |
+| `files:read` | 4 | ja | ja | ja | ja |
 | `filings:write` | 7 | ja | ja | – | ja |
 | `handover:export` | 4 | ja | ja | ja | ja |
 | `import:read` | 13 | ja | ja | ja | ja |

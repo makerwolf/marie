@@ -244,7 +244,7 @@ describe('a sheet that no longer fits', () => {
   const STATUS = { isInstallationOwner: true, keySet: true, keySetAt: '2026-12-05T08:00:00.000Z', keyFingerprint: 'ab12cd34', keyCount: 1, lastBackup: null, sheetOutdated: true };
 
   it('is warned about at the top of the page "Sicherung"', async () => {
-    mockApi(signedInRoutes({ 'GET /api/installation/backup': () => ok(STATUS) }));
+    mockApi(signedInRoutes({ 'GET /api/installation/storage': () => fail(404, 'not_found', 'no'), 'GET /api/installation/backup': () => ok(STATUS) }));
     renderApp('/settings/backup');
     const warning = await screen.findByTestId('backup-outdated');
     expect(warning).toHaveTextContent('Das alte Blatt passt nicht mehr');
@@ -253,7 +253,7 @@ describe('a sheet that no longer fits', () => {
   });
 
   it('shows no warning when the server does not say it', async () => {
-    mockApi(signedInRoutes({ 'GET /api/installation/backup': () => ok({ ...STATUS, sheetOutdated: undefined }) }));
+    mockApi(signedInRoutes({ 'GET /api/installation/storage': () => fail(404, 'not_found', 'no'), 'GET /api/installation/backup': () => ok({ ...STATUS, sheetOutdated: undefined }) }));
     renderApp('/settings/backup');
     await screen.findByTestId('backup-key-state');
     expect(screen.queryByTestId('backup-outdated')).not.toBeInTheDocument();

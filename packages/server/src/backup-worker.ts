@@ -6,12 +6,13 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { chmod, mkdir, readdir, rename, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readdir, rename, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { runRestore, recoverRestore, type RestoreHost, type RestoreOptions } from './backup-restore.js';
+import { expiredArchives } from './backup-retention.js';
 import {
   asJobRequest,
   asJobState,
@@ -63,12 +64,17 @@ export interface BackupWorkerOptions {
   readonly runner: ToolRunner;
   readonly keys: WorkerKeys;
   readonly record: (run: { archiveName: string; fingerprint: string }) => Promise<void>;
+  /** After how many days old archives go (the setting of the page): null or 0 = none. Absent: none. */
+  readonly keepDays?: () => Promise<number | null>;
   readonly clock?: () => Date;
   readonly log?: (line: string) => void;
   readonly pollMs?: number;
   /** What a restore needs besides the above; absent: a restore request fails with `restore_not_available`. */
   readonly restore?: RestoreOptions;
 }
+
+/** How often the worker looks for archives that are too old; it also looks at its start and after every job. */
+export const CLEANUP_INTERVAL_MS = 10 * 60_000;
 
 export class JobError extends Error {
   constructor(readonly code: string, message: string) {
@@ -180,6 +186,27 @@ export class BackupWorker {
     if (request === undefined) return false;
     await this.#run(request);
     return true;
+  }
+
+  /**
+   * Removes the archives that are older than the setting says. Nothing while a request waits: it may be a restore of one of them. Jobs and this run one
+   * after the other in the loop, so no archive goes while a job reads it; a download that runs keeps its open file. Resolves with the names removed.
+   */
+  async cleanUp(): Promise<string[]> {
+    const keepDays = (await this.#o.keepDays?.()) ?? null;
+    if (keepDays === null || keepDays < 1) return [];
+    if ((await readdir(this.#dirs.jobs)).some((name) => JOB_FILE.test(name))) return [];
+    const archives: Array<{ name: string; createdAtMs: number }> = [];
+    for (const name of await readdir(this.#dirs.archives)) {
+      const info = await lstat(join(this.#dirs.archives, name)).catch(() => undefined);
+      if (info?.isFile() === true) archives.push({ name, createdAtMs: info.mtimeMs });
+    }
+    const expired = expiredArchives(archives, keepDays, this.#now().getTime());
+    for (const name of expired) {
+      await rm(join(this.#dirs.archives, name), { force: true });
+      this.#log(`[backup] removed ${name}: older than ${keepDays} days`);
+    }
+    return expired;
   }
 
   async #run(request: JobRequest): Promise<void> {
@@ -357,6 +384,7 @@ export class BackupWorker {
   start(): void {
     void this.heartbeat();
     this.#timer = setInterval(() => void this.heartbeat(), HEARTBEAT_INTERVAL_MS);
+    let cleanedAt = 0;
     this.#loop = (async () => {
       while (!this.#stopping) {
         let worked = false;
@@ -364,6 +392,10 @@ export class BackupWorker {
           worked = await this.tick();
         } catch (error) {
           this.#log(`[backup] ${error instanceof Error ? error.message : String(error)}`);
+        }
+        if (!this.#stopping && (worked || Date.now() - cleanedAt >= CLEANUP_INTERVAL_MS)) {
+          cleanedAt = Date.now();
+          await this.cleanUp().catch((error: unknown) => this.#log(`[backup] removing old archives failed: ${error instanceof Error ? error.message : String(error)}`));
         }
         if (!worked && !this.#stopping) await new Promise<void>((resolve) => { this.#wake = resolve; setTimeout(resolve, this.#o.pollMs ?? 2000).unref(); });
       }

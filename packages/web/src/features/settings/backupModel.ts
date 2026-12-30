@@ -1,4 +1,4 @@
-import type { Job, RecoverySheet } from '../../api/backup';
+import type { Archive, Job, RecoverySheet, StorageUse } from '../../api/backup';
 import type { useI18n } from '../../i18n';
 
 type I18n = ReturnType<typeof useI18n>;
@@ -92,9 +92,55 @@ export function restoreStepStates(job: Job, steps: readonly (typeof RESTORE_STEP
   });
 }
 
+export const KEEP_DAYS_MAX = 3650;
+export const KEEP_DAYS_DEFAULT = 30;
+
+/** The days a person typed, or undefined if that is no whole number from 1 to 3650. */
+export function parseKeepDays(value: string): number | undefined {
+  const text = value.trim();
+  if (!/^\d{1,4}$/u.test(text)) return undefined;
+  const days = Number(text);
+  return days >= 1 && days <= KEEP_DAYS_MAX ? days : undefined;
+}
+
+/** The archives of this page the backup service would remove with this setting: what is older, except the newest one made here (`expiredArchives` of the server). */
+export function archivesToRemove(archives: readonly Archive[], keepDays: number, now: number): readonly Archive[] {
+  if (keepDays < 1) return [];
+  const newest = archives.filter((a) => a.kind !== 'upload').reduce<Archive | undefined>((best, a) => (best === undefined || a.createdAt > best.createdAt ? a : best), undefined);
+  return archives.filter((a) => a !== newest && now - Date.parse(a.createdAt) > keepDays * 86_400_000);
+}
+
+export interface StorageSummary {
+  /** Everything all backups take, wherever they lie. */
+  readonly backupBytes: number;
+  /** The bar: shares of the disk in percent; null without a disk. */
+  readonly bar: { readonly backups: number; readonly rest: number } | null;
+  /** What is used on the disk and is none of the parts; null without a disk. */
+  readonly otherBytes: number | null;
+  /** The disk is almost full (`almostFull`). */
+  readonly low: boolean;
+}
+
+/** Less than a tenth is free and less than 20 GB: a tenth of a large disk is still plenty. */
+export const almostFull = (disk: { readonly totalBytes: number; readonly freeBytes: number }): boolean => disk.freeBytes < disk.totalBytes / 10 && disk.freeBytes < 20 * 1024 ** 3;
+
+/** The nightly folder counts on the disk of the data only if the host says it lies there. */
+export function storageSummary(use: StorageUse): StorageSummary {
+  const { backups, files, database, imports, diagnostics } = use.parts;
+  const nightly = use.nightly?.bytes ?? 0;
+  const backupBytes = (backups ?? 0) + nightly;
+  if (use.disk === null || use.disk.totalBytes <= 0) return { backupBytes, bar: null, otherBytes: null, low: false };
+  const { totalBytes, freeBytes } = use.disk;
+  const used = Math.max(0, totalBytes - freeBytes);
+  const here = Math.min(used, (backups ?? 0) + (use.nightly?.sameDisk === true ? nightly : 0));
+  const otherBytes = Math.max(0, used - here - (files ?? 0) - (database ?? 0) - (imports ?? 0) - (diagnostics ?? 0));
+  return { backupBytes, bar: { backups: (here / totalBytes) * 100, rest: ((used - here) / totalBytes) * 100 }, otherBytes, low: almostFull(use.disk) };
+}
+
 /** A size in MB or GB with the locale's separator. */
 export function sizeLabel(bytes: number, locale: string): string {
   const format = (value: number): string => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
+  if (bytes >= 1024 ** 4) return `${format(bytes / 1024 ** 4)} TB`;
   if (bytes >= 1024 ** 3) return `${format(bytes / 1024 ** 3)} GB`;
   if (bytes >= 1024 ** 2) return `${format(bytes / 1024 ** 2)} MB`;
   return `${format(Math.max(bytes, 1) / 1024)} KB`;

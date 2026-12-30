@@ -12,7 +12,7 @@ import { CommandExecutor, DOCUMENT_AVAILABLE_HOOK, HUMAN_ONLY_SCOPES } from '@ma
 import { documentAvailableHook } from '@marie/bank';
 import { OWED_TAX_PORT } from '@marie/ledger';
 import { owedTaxPort } from '@marie/receipts';
-import { GRANT_PROGRAMS_MAX, PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listOpenCalculationRuns, listReceiptSeriesSchedule, recordAgentProgram, sweepAgentDownloads, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
+import { GRANT_PROGRAMS_MAX, PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, databaseBytes, describeSchemaCheck, listOpenCalculationRuns, listReceiptSeriesSchedule, recordAgentProgram, sweepAgentDownloads, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpAuthInfo, type McpHttpEndpoint } from '@marie/mcp-server';
@@ -34,6 +34,7 @@ import { BackupArchiveService } from './backup-archive-service.js';
 import { ReleaseChecker } from '../update/release-checker.js';
 import { UpdateService } from '../update/update-service.js';
 import { BackupKeyService } from './backup-key-service.js';
+import { StorageService } from './storage-service.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
 import { AuthService, type AuthConfig } from './auth-service.js';
 import { portInUseError } from './port-in-use.js';
@@ -61,6 +62,8 @@ export interface WebServerOptions {
   /** Connection as the application role (`marie_app`); the migrations have been applied. */
   readonly db: ReturnType<typeof createDatabase>;
   readonly fileStore: FileStore;
+  /** Where the storage view of the page "Backup" measures: the folder of `fileStore` and the diagnostics volume. Absent: that view answers 404. */
+  readonly storageDirectories?: { readonly files: string; readonly diagnostics?: string | undefined };
   /** The data-encryption key (and earlier ones): TOTP secrets and signing keys are sealed with it. */
   readonly secrets: SecretBox;
   readonly host?: string;
@@ -217,6 +220,18 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     auth,
     backupKeys: new BackupKeyService({ store: new PgBackupKeyStore(options.db), secrets: options.secrets, auth, unitOfWork }),
     updates,
+    storage:
+      options.storageDirectories === undefined
+        ? undefined
+        : new StorageService({
+            store: new PgBackupKeyStore(options.db),
+            databaseBytes: () => databaseBytes(options.db),
+            clock,
+            filesDirectory: options.storageDirectories.files,
+            diagnosticsDirectory: options.storageDirectories.diagnostics,
+            backupDirectory: options.backupDirectory,
+            importDirectory: options.importDirectory,
+          }),
     backupArchives:
       options.backupDirectory === undefined
         ? undefined

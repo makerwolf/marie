@@ -365,8 +365,10 @@ one is due.
 ### Backups on Proxmox
 
 - `marie-backup.timer` makes an archive every night at about 02:30 and removes
-  archives older than 30 days (`MARIE_BACKUP_KEEP_DAYS` in the configuration)
-  after a successful run. Check with `systemctl list-timers marie-backup.timer`
+  old archives after a successful run (`deploy/marie backup-cleanup`): after
+  the days set on the page "Backup" of the web app, or, while nothing is set
+  there, after `MARIE_BACKUP_KEEP_DAYS` days of the configuration (default 30,
+  0 = never). The newest always stays. Check with `systemctl list-timers marie-backup.timer`
   and `journalctl -u marie-backup.service`. A failed run sends no message.
 - Archives on the same disk do not help when the disk is lost. Add the VM to a
   Proxmox backup job on another storage (it then includes `marie.env`; protect

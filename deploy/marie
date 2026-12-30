@@ -20,6 +20,8 @@ deploy/marie <command>
   backup [dir] [--unencrypted] [--no-import] [--scheduled]  database, files and the exports of the old system (the import folder) into an
                       encrypted archive (needs the backup key of the web app); --no-import leaves the exports out; --scheduled (the nightly
                       backup of a VM) takes them only if the web app's setting "Exporte auch im nächtlichen Backup mitsichern" is on
+  backup-cleanup      remove the archives of the backup folder that are older than the web app's setting says (page "Sicherung"; while nobody chose
+                      there, MARIE_BACKUP_KEEP_DAYS of the env file, default 30; 0 = never). The newest always stays. The nightly backup calls it
   restore <archive> [--yes]     replace database and files with a backup, and the exports if it holds some (may ask for the backup key of the recovery sheet)
   update-dir          the folder on this host where the volume of the update service of the web app lives (ADR-0064); fails quietly when the
                       volume does not exist yet
@@ -104,6 +106,47 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
+# The folder the archives go to when a command names none.
+backup_folder() { folder="$(setting MARIE_BACKUP_DIR)"; echo "${folder:-$here/../backups}"; }
+# What applies while nobody has chosen a number of days in the web app.
+keep_fallback() { days="$(setting MARIE_BACKUP_KEEP_DAYS)"; echo "${days:-30}"; }
+# "<changed, seconds since 1970> <bytes> <path>" of every finished archive in a folder (GNU and BSD stat).
+list_archives() {
+  if stat -c %s "$1" >/dev/null 2>&1; then set -- "$1" -c '%Y %s %n'; else set -- "$1" -f '%m %z %N'; fi
+  find "$1" -maxdepth 1 -type f \( -name 'marie-backup-*.tar' -o -name 'marie-backup-*.tar.enc' \) -exec stat "$2" "$3" {} +
+}
+device_of() { stat -c %d "$1" 2>/dev/null || stat -f %d "$1"; }
+# Tells the web app what the backup folder holds: its containers cannot see it. A failure (an older image, for example) changes nothing else.
+report_folder() {
+  numbers="$(list_archives "$1" | awk '{ n++; s += $2; if (n == 1 || $1 > max) max = $1; if (n == 1 || $1 < min) min = $1 } END { printf "%.0f %.0f %.0f %.0f", n, s, max, min }')"
+  # The columns are counted from the one with the percent sign: a device or a mount point may hold spaces.
+  disk="$(df -Pk "$1" | awk 'NR == 2 { for (i = 4; i <= NF; i++) if ($i ~ /^[0-9]+%$/) { print $(i-3), $(i-1); exit } }')"
+  same=unknown
+  volume="$(docker volume inspect -f '{{.Mountpoint}}' "${project}_files" 2>/dev/null || true)"
+  if [ -n "$volume" ] && [ -d "$volume" ]; then
+    if [ "$(device_of "$1")" = "$(device_of "$volume")" ]; then same=yes; else same=no; fi
+  fi
+  # shellcheck disable=SC2086 # the numbers are words of their own
+  admin backup-folder-report $numbers ${disk:-0 0} "$same" "$(keep_fallback)" >/dev/null 2>&1 || true
+}
+backup_cleanup() {
+  target="$(backup_folder)"
+  [ -d "$target" ] || die "The backup folder $target does not exist."
+  target="$(cd "$target" && pwd)"
+  start_postgres
+  keep="$(admin backup-keep-days "$(keep_fallback)" 2>/dev/null)" || keep=
+  case "$keep" in
+    ''|*[!0-9]*) echo "Could not find out after how many days old backups go (an image from before the setting, or MARIE_BACKUP_KEEP_DAYS is no number of days): nothing was removed." >&2 ;;
+    0) ;;
+    *)
+      limit=$(( $(date +%s) - keep * 86400 ))
+      list_archives "$target" | sort -rn | tail -n +2 | while read -r changed size path; do
+        if [ "$changed" -lt "$limit" ]; then rm -f -- "$path"; echo "Removed $path (older than $keep days)."; fi
+      done ;;
+  esac
+  report_folder "$target" || true
+}
+
 backup() {
   target= unencrypted= plain_if_no_key= with_import=1 scheduled=
   for argument in "$@"; do
@@ -116,8 +159,8 @@ backup() {
       *) target="$argument" ;;
     esac
   done
-  target="${target:-$(setting MARIE_BACKUP_DIR)}"
-  target="${target:-$here/../backups}"
+  usual_folder=
+  [ -n "$target" ] || { usual_folder=1; target="$(backup_folder)"; }
   has_image || die "No MARIE image yet. Run deploy/marie up first."
   start_postgres
   if [ -z "$unencrypted" ]; then
@@ -209,6 +252,8 @@ backup() {
   # Let the web app show when the last backup was made. A failure here does not fail the backup.
   admin backup-recorded "$(basename "$archive")" "${recorded[@]}" >/dev/null \
     || echo "Warning: the backup was written, but the web app could not be told (status $?). Its page \"Sicherung\" will not show this run." >&2
+  # The nightly job reports after its clean-up.
+  if [ -n "$usual_folder" ] && [ -z "$scheduled" ]; then report_folder "$target" || true; fi
   echo "$archive"
 }
 
@@ -531,6 +576,9 @@ case "$command" in
     [ -n "$token" ] || die "No setup token in the log: the first user probably exists already."
     setup_link "$token" ;;
   backup) backup "$@" ;;
+  backup-cleanup)
+    [ $# -eq 0 ] || die "Usage: deploy/marie backup-cleanup"
+    backup_cleanup ;;
   restore) restore "$@" ;;
   reset-user)
     [ $# -eq 1 ] || die "Usage: deploy/marie reset-user <email>"

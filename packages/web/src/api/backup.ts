@@ -11,6 +11,8 @@ export interface BackupStatus {
   readonly lastBackup: { readonly finishedAt: string; readonly encrypted: boolean } | null;
   /** The nightly backup of a server set up with the Proxmox files takes the exports of the old system along; only the installation owner is told, missing on a server from before it. */
   readonly nightlyIncludeImport?: boolean;
+  /** After how many days old backups are removed: null (or missing) while nobody chose, 0 = never; only the installation owner is told. */
+  readonly keepDays?: number | null;
   /** True: the installation holds a restored database whose backup key and sheet no longer fit; missing on a server from before it. */
   readonly sheetOutdated?: boolean;
   /** The newest restore from an archive that this database remembers; missing on a server from before it. */
@@ -48,6 +50,25 @@ export interface BackupServer {
   readonly importFolder?: boolean;
 }
 
+/** How the storage is used (sizes only). A part that is null does not exist on this server or could not be measured. */
+export interface StorageUse {
+  readonly measuredAt: string;
+  readonly disk: { readonly totalBytes: number; readonly freeBytes: number } | null;
+  readonly parts: { readonly backups: number | null; readonly files: number | null; readonly database: number | null; readonly imports: number | null; readonly diagnostics: number | null };
+  /** The folder of the nightly backups, as the host last reported it; null if it never did. */
+  readonly nightly: {
+    readonly measuredAt: string;
+    readonly archives: number;
+    readonly bytes: number;
+    readonly newestAt: string | null;
+    readonly oldestAt: string | null;
+    readonly disk: { readonly totalBytes: number; readonly freeBytes: number } | null;
+    /** Whether it lies on the disk of MARIE's data; null = the host does not know. */
+    readonly sameDisk: boolean | null;
+    readonly keepDays: number;
+  } | null;
+}
+
 export interface BackupKeyEntry {
   readonly key: string;
   readonly fingerprint: string;
@@ -64,6 +85,8 @@ export interface RecoverySheet {
 }
 
 export const BACKUP_STATUS_KEY = ['installation', 'backup'] as const;
+/** Below the key of the status: what makes that one stale (a deleted archive, an upload) makes this one stale too. */
+export const STORAGE_KEY = [...BACKUP_STATUS_KEY, 'storage'] as const;
 
 /** The code of a refusal: the `code` field if the server sets one, else its `reason`. */
 export function errorCodeOf(error: unknown): string | undefined {
@@ -138,6 +161,8 @@ export const backupApi = {
     apiRequest<{ job: Job }>('GET', `/api/installation/restore/${encodeURIComponent(id)}`, undefined, { redirectOnUnauthenticated: false, ...(signal !== undefined && { signal }) }).then((answer) => answer.job),
   downloadUrl: (name: string) => `/api/installation/backups/${encodeURIComponent(name)}`,
   setNightlyIncludeImport: (nightlyIncludeImport: boolean) => apiRequest<{ nightlyIncludeImport: boolean }>('PUT', '/api/installation/backup-settings', { nightlyIncludeImport }),
+  setKeepDays: (keepDays: number) => apiRequest<{ keepDays: number }>('PUT', '/api/installation/backup-settings', { keepDays }),
+  storage: (signal?: AbortSignal) => apiRequest<StorageUse>('GET', '/api/installation/storage', undefined, signal !== undefined ? { signal } : {}),
   createKey: (body: { currentPassword: string; code: string }) => apiRequest<RecoverySheet>('POST', '/api/installation/backup-key', body),
 };
 

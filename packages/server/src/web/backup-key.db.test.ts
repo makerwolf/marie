@@ -3,10 +3,14 @@
  * the recovery sheet data and what the audit log, the logs and the database keep of it. Needs MARIE_TEST_DATABASE_URL (pnpm test:db).
  */
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createOrganization, createDatabase, listBackupKeysSealed } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore } from '@marie/files';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { backupKeepDays } from './backup-admin.js';
 import { backupKeyFingerprint } from './backup-key-service.js';
 import { backupKeyAad } from './keys.js';
 import { hashPassword } from './password.js';
@@ -15,6 +19,8 @@ import { startWebServer, type WebServer } from './server.js';
 import { generateTotpSecret, timeStep, totp } from './totp.js';
 import { hashRecoveryCode, newRecoveryCode } from './tokens.js';
 
+const filesDirectory = mkdtempSync(join(tmpdir(), 'marie-storage-files-'));
+writeFileSync(join(filesDirectory, 'receipt'), '12345');
 const SECRET_BYTES = randomBytes(32);
 const KEY = new SecretBox(SECRET_BYTES);
 const FAST = { memory: 256, passes: 1, parallelism: 1 };
@@ -127,6 +133,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
       secrets: KEY,
       db: t.db,
       fileStore: new InMemoryFileStore(),
+      storageDirectories: { files: filesDirectory },
       port: 0,
       trustedProxies: 1,
       maxFileBytes: 64 * 1024,
@@ -150,6 +157,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
   afterAll(async () => {
     await app?.stop();
     await t?.drop();
+    rmSync(filesDirectory, { recursive: true, force: true });
   });
 
   const create = (client: Client, account: Account, extra: Record<string, unknown> = {}) =>
@@ -160,7 +168,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     const status = await ownerClient.get('/api/installation/backup');
     expect(status.status).toBe(200);
     expect(status.headers.get('cache-control')).toBe('no-store');
-    expect(status.json()).toEqual({ isInstallationOwner: true, nightlyIncludeImport: false, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
+    expect(status.json()).toEqual({ isInstallationOwner: true, nightlyIncludeImport: false, keepDays: null, keySet: false, keySetAt: null, keyFingerprint: null, keyCount: 0, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
   });
 
   it('shows any signed-in person the status, owner or not, and nobody who is not signed in', async () => {
@@ -217,6 +225,35 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     ]);
   });
 
+  it('lets only the installation owner set the days after which old backups go, a whole number from 0 to 3650, and writes it to the audit log', async () => {
+    const put = (client: Client, body: unknown) => client.send('PUT', '/api/installation/backup-settings', body);
+    const memberClient = await signIn(member);
+    expect((await put(memberClient, { keepDays: 14 })).json().error.reason).toBe('not_installation_owner');
+    for (const bad of ['14', 1.5, -1, 3651, null, true]) expect((await put(ownerClient, { keepDays: bad })).status, JSON.stringify(bad)).toBe(400);
+    const done = await put(ownerClient, { keepDays: 14 });
+    expect([done.status, done.json()]).toEqual([200, { keepDays: 14 }]);
+    expect((await ownerClient.get('/api/installation/backup')).json()).toMatchObject({ keepDays: 14, nightlyIncludeImport: false });
+    // a member never sees it
+    expect((await memberClient.get('/api/installation/backup')).json().keepDays).toBeNull();
+    const events = (await t.admin.query<{ entry: { input: unknown } }>(`SELECT entry FROM audit_event WHERE entry->>'command' = 'installation.backup_settings_set' ORDER BY seq DESC LIMIT 1`)).rows;
+    expect(events[0]?.entry.input).toEqual({ keepDays: 14 });
+    // the script of the host: the setting, else what its configuration says
+    const pool = t.ownerPool();
+    expect(await backupKeepDays(pool, 'nonsense')).toBe(14);
+    await t.admin.query('UPDATE backup_setting SET keep_days = NULL');
+    expect(await backupKeepDays(pool, '45')).toBe(45);
+    for (const bad of ['', '3o', '-1', '4000']) await expect(backupKeepDays(pool, bad), bad).rejects.toThrow(/MARIE_BACKUP_KEEP_DAYS/u);
+  });
+
+  it('shows the storage to the installation owner only', async () => {
+    expect((await new Client(app.origin).get('/api/installation/storage')).status).toBe(401);
+    expect((await (await signIn(member)).get('/api/installation/storage')).json().error.reason).toBe('not_installation_owner');
+    const use = (await ownerClient.get('/api/installation/storage')).json();
+    expect(use.parts).toEqual({ backups: null, files: 5, database: expect.any(Number), imports: null, diagnostics: null });
+    expect(use.disk.totalBytes).toBeGreaterThan(use.disk.freeBytes);
+    expect(use.nightly).toBeNull();
+  });
+
   it('needs the password and a fresh code, counts a wrong answer like a failed sign-in and then makes the person wait', async () => {
     const client = await signIn(owner);
     expect((await client.post('/api/installation/backup-key', { currentPassword: owner.password, code: '000000' })).json().error.reason).toBe('reauthentication_failed');
@@ -259,7 +296,7 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation throu
     expect(stored?.fingerprint).toBe(backupKeyFingerprint(key));
     // the status shows no secret
     const status = await ownerClient.get('/api/installation/backup');
-    expect(status.json()).toEqual({ isInstallationOwner: true, nightlyIncludeImport: false, keySet: true, keySetAt: now.toISOString(), keyFingerprint: stored?.fingerprint, keyCount: 1, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
+    expect(status.json()).toEqual({ isInstallationOwner: true, nightlyIncludeImport: false, keepDays: null, keySet: true, keySetAt: now.toISOString(), keyFingerprint: stored?.fingerprint, keyCount: 1, lastBackup: null, lastRestore: null, server: null, sheetOutdated: false });
     expect(status.text).not.toContain(sheet.backupKeys[0].key);
     expect(status.text).not.toContain(sheet.secretKey);
   });

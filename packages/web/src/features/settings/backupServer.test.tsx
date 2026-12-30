@@ -19,7 +19,7 @@ const ARCHIVES = [
 ];
 const job = (overrides: Record<string, unknown> = {}) => ({ id: 'job-1', kind: 'backup', status: 'running', step: 'dump', archiveName: null, startedAt: '2026-12-19T10:00:00.000Z', finishedAt: null, error: null, ...overrides });
 const withServer = (server: { archives?: unknown[]; job?: unknown; importFolder?: boolean } | null, overrides: Record<string, unknown> = {}) => ({ ...BASE, ...overrides, server: server === null ? null : { archives: ARCHIVES, job: null, ...server } });
-const routes = (status: unknown | (() => unknown), extra: Record<string, Handler> = {}) => signedInRoutes({ 'GET /api/installation/backup': () => ok(typeof status === 'function' ? (status as () => unknown)() : status), ...extra });
+const routes = (status: unknown | (() => unknown), extra: Record<string, Handler> = {}) => signedInRoutes({ 'GET /api/installation/backup': () => ok(typeof status === 'function' ? (status as () => unknown)() : status), 'GET /api/installation/storage': () => fail(404, 'not_found', 'no'), ...extra });
 
 describe('backups on the server', () => {
   it('shows the old card and none of the new controls when there is no backup service', async () => {

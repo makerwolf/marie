@@ -96,6 +96,20 @@ export class PgBackupKeyStore {
     }
   }
 
+  /** After how many days old backups are removed (migration 0131): null while nobody chose, 0 = never. */
+  async keepDays(): Promise<number | null> {
+    return await backupSettingKeepDays(this.#db);
+  }
+
+  /** Sets it (0 to 3650). Throws `NotInstallationOwnerError` unless `userId` owns the installation. */
+  async setKeepDays(userId: string, value: number, now: Date): Promise<void> {
+    try {
+      await sql`SELECT backup_keep_days_set(${userId}, ${value}, ${now})`.execute(this.#db);
+    } catch (error) {
+      throw isNotOwner(error) ? new NotInstallationOwnerError() : error;
+    }
+  }
+
   /** Stores a new key as the current one. Throws `NotInstallationOwnerError` unless `userId` owns the installation. */
   async addKey(userId: string, key: { readonly id: string; readonly keySealed: Buffer; readonly fingerprint: string }, now: Date): Promise<void> {
     try {
@@ -155,4 +169,16 @@ export async function recordRestoreRun(
 export async function backupSettingNightlyIncludeImport(db: Kysely<Database>): Promise<boolean> {
   const row = (await sql<{ value: boolean }>`SELECT backup_setting_get() AS value`.execute(db)).rows[0];
   return row?.value === true;
+}
+
+/** After how many days old backups are removed (`backup_keep_days_get`; the application role and the owner role may ask): null while nobody chose, 0 = never. */
+export async function backupSettingKeepDays(db: Kysely<Database>): Promise<number | null> {
+  const row = (await sql<{ value: number | null }>`SELECT backup_keep_days_get() AS value`.execute(db)).rows[0];
+  return row?.value ?? null;
+}
+
+/** The size of the database in bytes, as PostgreSQL counts it (tables and indexes; not its write-ahead log). */
+export async function databaseBytes(db: Kysely<Database>): Promise<number> {
+  const row = (await sql<{ value: string }>`SELECT pg_database_size(current_database())::text AS value`.execute(db)).rows[0];
+  return Number(row?.value ?? 0);
 }
