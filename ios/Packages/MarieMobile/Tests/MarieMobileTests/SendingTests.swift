@@ -75,6 +75,25 @@ import Testing
         #expect(connection.server?.id != first.id)
     }
 
+    @Test func onlyTheSessionOfTheServerCounts() async throws {
+        let marie = try await Answering(200, #"{"status":"ok"}"#)
+        defer { marie.listener.cancel() }
+        let connection = Connection(defaults: defaults())
+        try await connection.connect(marie.origin.description)
+        var changes = 0
+        connection.onSessionChange = { changes += 1 }
+        let store = try #require(connection.dataStore).httpCookieStore
+        func cookie(_ name: String, _ domain: String) -> HTTPCookie {
+            HTTPCookie(properties: [.name: name, .value: "invented", .domain: domain, .path: "/", .expires: Date().addingTimeInterval(600)])!
+        }
+        await store.setCookie(cookie("marie_session", "bank.example"))
+        await store.setCookie(cookie("other_marie_session", "127.0.0.1"))
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(changes == 0)
+        await store.setCookie(cookie("marie_session", "127.0.0.1"))
+        try await until { changes == 1 }
+    }
+
     @Test func whoIsSignedIn() {
         #expect(Connection.account(status: 200, body: Data(#"{"organization":{"name":"Muster"},"user":{},"scopes":["a:read"]}"#.utf8)) == .signedIn(organization: "Muster", scopes: ["a:read"]))
         #expect(Connection.Account.signedIn(organization: "Muster", scopes: ["a:read"]).may("a:write") == false)

@@ -83,6 +83,43 @@ private func picture(_ type: UTType, pages: Int = 1) -> Data {
     #expect(try FileManager.default.contentsOfDirectory(atPath: outbox.folder.path).isEmpty)
 }
 
+@Test func ofAFileThatIsTooLargeOnlyTheNameIsKept() async throws {
+    let base = try scratch()
+    defer { try? FileManager.default.removeItem(at: base) }
+    let outbox = Outbox(folder: base.appending(path: "Outbox"))
+    func file(_ name: String, _ size: Int) throws -> URL {
+        let url = base.appending(path: name)
+        #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+        // Takes no room on the disk.
+        try FileHandle(forWritingTo: url).truncate(atOffset: UInt64(size))
+        return url
+    }
+    try outbox.add(copyOf: file("Handbuch.pdf", Outbox.most + 1))
+    let item = try #require(outbox.items().first)
+    #expect(item.isTooLarge && item.name == "Handbuch.pdf" && item.file == nil)
+    let kept = try FileManager.default.subpathsOfDirectory(atPath: outbox.folder.path)
+    #expect(kept.allSatisfy { !$0.hasSuffix(".pdf") })
+    let origin = try TypedAddress.origin("https://marie.example")
+    #expect(await ReceiptUpload.deliver(item, to: origin, cookies: []) == .refused(.size))
+    outbox.remove(item.id)
+    try outbox.add(copyOf: file("Gerade noch.pdf", Outbox.most))
+    #expect(outbox.items().map(\.isTooLarge) == [false])
+}
+
+@Test func aCopyGetsASafeName() throws {
+    let base = try scratch()
+    defer { try? FileManager.default.removeItem(at: base) }
+    let outbox = Outbox(folder: base.appending(path: "Outbox"))
+    for name in ["Rechnung\u{202E}fdp.app", ".too-large"] {
+        let source = base.appending(path: name)
+        try Data("x".utf8).write(to: source)
+        try outbox.add(copyOf: source)
+        Thread.sleep(forTimeInterval: 0.02)
+    }
+    #expect(outbox.items().map(\.name) == ["Rechnungfdp.app", "too-large"])
+    #expect(outbox.items().allSatisfy { !$0.isTooLarge && $0.file != nil })
+}
+
 @Test func picturesTheServerDoesNotTakeBecomeJPEG() throws {
     let png = picture(.png), jpeg = picture(.jpeg), xml = Data("<?xml version=\"1.0\"?><a/>".utf8)
     #expect(try UploadFile.prepare(name: "a.png", data: png) == UploadFile(name: "a.png", data: png))
@@ -123,6 +160,12 @@ private func cookie(_ name: String, domain: String = "marie.example", path: Stri
     let plain = try TypedAddress.origin("http://127.0.0.1:3000")
     #expect(ReceiptUpload.request(name: "a", to: plain, cookies: [cookie("marie_session", domain: "127.0.0.1")]) == nil)
     #expect(ReceiptUpload.request(name: "a", to: plain, cookies: [cookie("marie_session", domain: "127.0.0.1", secure: false)]) != nil)
+}
+
+@Test func theSessionIsThatOfTheServerUnderItsExactName() throws {
+    let origin = try TypedAddress.origin("https://marie.example"), own = cookie("__Host-marie_session")
+    #expect(SessionRequest.session(in: [cookie("x_marie_session"), cookie("marie_session", domain: "bank.example"), own], at: origin) == own.value)
+    #expect(SessionRequest.session(in: [cookie("evil-marie_session"), cookie("marie_session", expires: .distantPast)], at: origin) == nil)
 }
 
 @Test func whatTheAnswerMeans() {

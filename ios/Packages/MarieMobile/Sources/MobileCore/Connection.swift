@@ -97,7 +97,9 @@ public final class Connection: NSObject, WKHTTPCookieStoreObserver {
 
     nonisolated public func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
         Task { @MainActor in
-            let session = await cookies().first { $0.name.hasSuffix("marie_session") }?.value
+            let all = await cookies()
+            // The store also holds the cookies of other sites, such as a bank's sign-in.
+            let session = server?.home.flatMap { SessionRequest.session(in: all, at: $0) }
             guard session != lastSession else { return }
             lastSession = session
             await refresh()

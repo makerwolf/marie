@@ -289,7 +289,10 @@ final class AppModel {
             NSApp.activate(ignoringOtherApps: true)
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
-        for file in files where (try? outbox.add(copyOf: file)) == nil { try? outbox.addUnreadable() }
+        // Not here: a copy from another volume takes its time. The outbox is watched and says when one is there.
+        Task.detached { [outbox] in
+            for file in files where (try? outbox.add(copyOf: file)) == nil { try? outbox.addUnreadable() }
+        }
     }
 
     /// The menu takes the place of the panel.
