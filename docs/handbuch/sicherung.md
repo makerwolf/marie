@@ -36,11 +36,51 @@ Die Karte **Stand** zeigt:
 
 Die Karte **So wird gesichert** erklärt: Ein Backup starten Sie auf dieser Seite; auf dem Server
 macht es auch das Skript `deploy/marie backup` (auf einer VM, die mit den Proxmox-Dateien
-eingerichtet wurde, läuft es jede Nacht), dessen Archive die Seite nicht zeigt. Hat die
+eingerichtet wurde, läuft es jede Nacht). Die Archive des Skripts listet die Seite nicht auf; wie viel
+Platz sie brauchen, steht unter **Speicherplatz**. Hat die
 Installation keinen Backup-Dienst (zum Beispiel ein Entwicklungsserver), startet diese Seite kein
 Backup und zeigt nur diesen Stand. Solange kein Backup-Schlüssel besteht, bricht das Skript ab, außer es
 wird mit `--unencrypted` aufgerufen. Backup und Wiederherstellung auf der Kommandozeile stehen in
 [betrieb.md](betrieb.md) und [../DEPLOYMENT.md](../DEPLOYMENT.md).
+
+## Speicherplatz
+
+Nur für den Inhaber der Installation. Die Karte **Speicherplatz** zeigt, wie viel auf dem Datenträger
+frei ist, auf dem MARIE seine Daten hat, und was alle Backups zusammen brauchen. Der Balken teilt den
+Datenträger in Backups (farbig), alles andere (grau) und freien Platz (leer). Die Tabelle darunter nennt
+die Größen:
+
+| Zeile | Inhalt |
+|---|---|
+| **Backups dieser Seite** | Die Archive der Liste **Backups auf dem Server** (während ein Backup läuft, auch dessen Zwischendateien) |
+| **Nächtliche Backups** | Der Backup-Ordner des Skripts auf dem Server: Anzahl, das älteste, Größe und von wann die Angabe ist. Das Skript meldet sie nach jedem nächtlichen Backup und nach `deploy/marie backup`; vorher fehlt die Zeile, und die Seite sagt es. Liegt der Ordner auf einem anderen Datenträger, steht dort, wie viel auf diesem frei ist |
+| **Belege und andere Dateien** | Alles, was in MARIE abgelegt ist |
+| **Datenbank** | Die Buchhaltung selbst |
+| **Exporte aus dem alten System** | Die Dateien des Imports, wenn der Server einen Importordner hat |
+| **Diagnosedaten des Bankabrufs** | Nur wenn es welche gibt |
+| **Anderes auf diesem Datenträger** | Betriebssystem, Programme und Dateien, die nicht zu MARIE gehören |
+| **Frei** | Was noch Platz hat |
+
+Sind weniger als ein Zehntel des Datenträgers und weniger als 20 GB frei, warnt die Karte.
+
+### Alte Backups automatisch löschen
+
+1. Haken Sie **Alte Backups automatisch löschen** an und geben Sie bei **Backups behalten (Tage)** eine
+   Zahl von 1 bis 3650 ein.
+2. Wählen Sie **Speichern**. Wären dadurch schon Backups zu alt, nennt ein Dialog Anzahl und Größe, und
+   erst **Speichern und löschen lassen** speichert. Gelöschte Backups lassen sich nicht zurückholen: Laden
+   Sie vorher herunter, was Sie behalten wollen.
+
+Die Einstellung gilt für alle Backups auf dem Server: hier gemachte, hochgeladene, vor einer
+Wiederherstellung gemachte und nächtliche. Das neueste hier gemachte und das neueste nächtliche Backup
+bleiben immer, auch wenn sie älter sind. Backups dieser Seite löscht der Backup-Dienst innerhalb von zehn
+Minuten, nächtliche das Skript nach dem nächsten nächtlichen Backup.
+
+| Einstellung | Backups dieser Seite | Nächtliche Backups |
+|---|---|---|
+| Noch nichts gespeichert | bleiben | nach 30 Tagen gelöscht (oder nach `MARIE_BACKUP_KEEP_DAYS` der Konfiguration) |
+| Häkchen aus, gespeichert | bleiben | bleiben |
+| Häkchen an | nach den Tagen gelöscht | nach den Tagen gelöscht |
 
 ## Backups auf dem Server
 
@@ -57,7 +97,7 @@ eine Kopie an einem anderen Ort auf.
 - **Exporte auch im nächtlichen Backup mitsichern**: Dieser Schalter erscheint unter der Schaltfläche,
   ebenfalls nur bei einem Server mit Importordner. Er gilt für das nächtliche Backup, das ein Server
   macht, der mit den Proxmox-Dateien eingerichtet wurde. Standardmäßig ist er aus, weil sonst jedes
-  nächtliche Backup (30 Tage lang aufbewahrt) eine volle Kopie der Exporte enthielte. Ein Backup, das
+  nächtliche Backup eine volle Kopie der Exporte enthielte. Ein Backup, das
   Sie auf dieser Seite oder mit `deploy/marie backup` von Hand starten, ist davon nicht betroffen. Die
   Änderung wird sofort gespeichert; schlägt das fehl, sagt die Seite es und der Schalter bleibt, wie er war.
 - **Backup jetzt starten**: Die Schaltfläche ist gesperrt, solange kein Backup-Schlüssel besteht
@@ -177,7 +217,8 @@ Menschen, nicht eines Agenten. Sie laufen über Routen der Sitzung (`GET /api/in
 `POST /api/installation/backup-key`, `/api/installation/backups…`, `/api/installation/restore…`),
 die ein Agent mit seinem Token nicht erreicht; kein Befehl gibt einen Schlüssel heraus. Dem Änderungsprotokoll der Organisation fügt MARIE
 den Eintrag `installation.backup_key_create` mit der Kennung hinzu, dazu `installation.backup_start`,
-`backup_download`, `backup_delete`, `backup_upload` und `restore_start` (mit dem Namen des Archivs). Der Eintrag
+`backup_download`, `backup_delete`, `backup_upload` und `restore_start` (mit dem Namen des Archivs) und
+`backup_settings_set` (mit dem neuen Wert). Der Eintrag
 zum Start einer Wiederherstellung liegt in dem Stand, der ersetzt wird; er bleibt im Backup, die MARIE
 davor macht. Der wiederhergestellte Stand nennt die Wiederherstellung in der Karte **Stand**. Es gibt deshalb keine Seite unter
 [befehle/README.md](befehle/README.md).
@@ -198,7 +239,10 @@ davor macht. Der wiederhergestellte Stand nennt die Wiederherstellung in der Kar
   (`--no-import` lässt sie weg); das nächtliche Backup nimmt sie nur mit, wenn der Schalter „Exporte auch
   im nächtlichen Backup mitsichern“ an ist; das Backup vor einem `deploy/marie update` lässt sie weg.
 - Die Backups der Seite liegen in einem eigenen Volume auf demselben Rechner; nichts kopiert sie an einen
-  anderen Ort und nichts räumt alte weg. Die nächtlichen Backups des Skripts zeigt die Seite nicht.
+  anderen Ort. Die nächtlichen Backups des Skripts lassen sich auf der Seite weder herunterladen noch löschen.
+- Was automatisch gelöscht wurde, steht nur im Protokoll des Servers (`deploy/marie logs backup`,
+  `journalctl -u marie-backup.service`), nicht im Änderungsprotokoll.
+- Eine Wiederherstellung bringt auch die Einstellung zum Löschen aus dem Backup mit.
 - Bleibt der Backup-Dienst mitten in einer Wiederherstellung für immer stehen, bleibt MARIE in der Wartung,
   bis er wieder läuft.
 - Nicht auf einer echten Installation ausprobiert; die neuen Teile der Seite (Backups, Wiederherstellung)

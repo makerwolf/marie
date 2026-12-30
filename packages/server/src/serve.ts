@@ -80,6 +80,7 @@ const db = createDatabase(pool);
 const app = await startWebServer({
   db,
   fileStore,
+  storageDirectories: { files: settings.fileDirectory, diagnostics: settings.diagnosticsDirectory },
   secrets,
   host: settings.host,
   port: settings.port,

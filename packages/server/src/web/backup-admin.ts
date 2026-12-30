@@ -4,8 +4,9 @@
  * through stdin and stdout, the fingerprint of the key used goes to stderr. The format of the archive is the one of `backup-crypto.ts`.
  */
 import type { Readable, Writable } from 'node:stream';
-import { backupSettingNightlyIncludeImport, createDatabase, listBackupKeysSealed, recordBackupRun, type createPool } from '@marie/db';
+import { backupSettingKeepDays, backupSettingNightlyIncludeImport, createDatabase, listBackupKeysSealed, recordBackupRun, type createPool } from '@marie/db';
 import { BackupCryptoError, decryptBackupStream, encryptBackupStream } from '../backup-crypto.js';
+import { KEEP_DAYS_MAX } from '../backup-retention.js';
 import { backupKeyAad } from './keys.js';
 import type { SecretBox } from './secret-box.js';
 
@@ -30,6 +31,17 @@ export async function backupKeyExists(pool: Pool): Promise<boolean> {
 /** Whether the nightly backup takes the exports of the old system along (the setting of the web app, migration 0105; false until switched on). */
 export async function nightlyBackupIncludesImport(pool: Pool): Promise<boolean> {
   return await backupSettingNightlyIncludeImport(createDatabase(pool));
+}
+
+/**
+ * After how many days the script of the host removes its archives (0 = never): the setting of the web app (migration 0131) or, while nobody chose,
+ * `fallback` (MARIE_BACKUP_KEEP_DAYS of the env file, default 30). Throws if that is no number of days: then nothing may be removed.
+ */
+export async function backupKeepDays(pool: Pool, fallback: string): Promise<number> {
+  const chosen = await backupSettingKeepDays(createDatabase(pool));
+  if (chosen !== null) return chosen;
+  if (!/^\d{1,4}$/u.test(fallback) || Number(fallback) > KEEP_DAYS_MAX) throw new Error(`MARIE_BACKUP_KEEP_DAYS must be a whole number from 0 (never) to ${KEEP_DAYS_MAX}.`);
+  return Number(fallback);
 }
 
 /** Encrypts `input` to `output` with the current key; the fingerprint of that key, or undefined (nothing was read or written) if no key is stored. */

@@ -30,6 +30,8 @@ import { ZipStreamWriter } from '../handover/zip.js';
 import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupArchiveService } from './backup-archive-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
+import { KEEP_DAYS_MAX } from '../backup-retention.js';
+import type { StorageService } from './storage-service.js';
 import type { UpdateService } from '../update/update-service.js';
 import type { YaxiArchives } from '../yaxi-archives.js';
 import { handleAgentUpload } from './agent-uploads.js';
@@ -83,6 +85,8 @@ export interface ApiOptions {
   readonly agentGrants?: (() => GrantResolver | undefined) | undefined;
   /** The backup key of the installation (ADR-0034); absent: its routes answer 404. */
   readonly backupKeys?: BackupKeyService | undefined;
+  /** How the storage is used (ADR-0034); absent: its route answers 404. */
+  readonly storage?: StorageService | undefined;
   /** Backups started and downloaded in the web app; absent (no MARIE_BACKUP_DIR): `server` of the status is null and the routes answer 409 `backup_service_unavailable`. */
   readonly backupArchives?: BackupArchiveService | undefined;
   /** Updates from the web app (ADR-0064); absent: its routes answer 404. */
@@ -535,14 +539,25 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     res.end();
   });
-  // The settings of the backups (ADR-0034): the installation owner only; `nightlyIncludeImport` must be a boolean, nothing else is accepted.
+  // What the data and the backups take, and what is free: the installation owner only.
+  route('GET', '/api/installation/storage', async (req, res) => {
+    const signed = await authenticate(req);
+    if (options.storage === undefined) throw new HttpError(404, 'not_found', 'No such endpoint.');
+    sendJson(res, 200, await options.storage.view(signed), { 'Cache-Control': 'no-store' });
+  });
+  // The settings of the backups (ADR-0034): the installation owner only. `nightlyIncludeImport` (strictly a boolean), `keepDays` (a whole number of days, 0 = never) or both.
   route('PUT', '/api/installation/backup-settings', async (req, res) => {
     const signed = await authenticate(req);
     const body = await readJson(req, SMALL_BODY_LIMIT);
-    const value = optionalBoolean(body, 'nightlyIncludeImport');
-    if (value === undefined) throw new HttpError(400, 'invalid_input', '"nightlyIncludeImport" must be true or false.');
-    await backupKeys().setNightlyIncludeImport(signed, value);
-    sendJson(res, 200, { nightlyIncludeImport: value }, { 'Cache-Control': 'no-store' });
+    const nightlyIncludeImport = optionalBoolean(body, 'nightlyIncludeImport');
+    const keepDays = (body as Record<string, unknown>)['keepDays'];
+    if (keepDays !== undefined && (typeof keepDays !== 'number' || !Number.isInteger(keepDays) || keepDays < 0 || keepDays > KEEP_DAYS_MAX)) {
+      throw new HttpError(400, 'invalid_input', `"keepDays" must be a whole number from 0 to ${KEEP_DAYS_MAX}.`);
+    }
+    if (nightlyIncludeImport === undefined && keepDays === undefined) throw new HttpError(400, 'invalid_input', '"nightlyIncludeImport" (true or false) or "keepDays" is required.');
+    if (nightlyIncludeImport !== undefined) await backupKeys().setNightlyIncludeImport(signed, nightlyIncludeImport);
+    if (keepDays !== undefined) await backupKeys().setKeepDays(signed, keepDays);
+    sendJson(res, 200, { ...(nightlyIncludeImport !== undefined && { nightlyIncludeImport }), ...(keepDays !== undefined && { keepDays }) }, { 'Cache-Control': 'no-store' });
   });
   // Updates from the web app (ADR-0064): the installation owner only, by their session; an agent's token reaches none of these routes.
   const updates = (): UpdateService => {

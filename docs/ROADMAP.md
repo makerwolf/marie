@@ -48,7 +48,9 @@ Built in December 2026, beside the areas below:
   from one
   ([ADR-0034](adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md),
   amendment of 2026-12-19 with its limits). Not tried on a real
-  installation
+  installation. The page shows how the storage is used, and old backups
+  are removed after a number of days if the owner sets one (amendment of
+  2026-12-30)
 - Updates from the web app: the server looks for the newest release on
   GitHub, the owner of the installation starts the update on the page
   "Aktualisierung", and a service on the host installs it with `update.sh`;

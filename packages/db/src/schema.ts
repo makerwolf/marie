@@ -1540,6 +1540,7 @@ export interface UpdateSettingTable {
 export interface BackupSettingTable {
   singleton: Generated<boolean>;
   nightly_include_import: Generated<boolean>;
+  keep_days: number | null;
   updated_at: Generated<Date>;
   updated_by_user: string | null;
 }

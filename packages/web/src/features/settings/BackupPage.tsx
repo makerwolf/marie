@@ -10,6 +10,7 @@ import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { useReauthFields } from './reauth';
+import { StorageCard } from './StorageCard';
 import { RestoreProgress, ServerBackupCard, pollInterval } from './BackupServerCards';
 import { RESTORE_JOB_STORAGE, jobActive, restoreSteps, sheetAsText } from './backupModel';
 import styles from './Backup.module.css';
@@ -321,6 +322,7 @@ export function BackupPage() {
           )}
           <StatusCard status={status.data} />
           <HowCard service={status.data.server != null} />
+          {status.data.isInstallationOwner && <StorageCard status={status.data} />}
           {status.data.isInstallationOwner && status.data.server != null && <ServerBackupCard status={status.data} server={status.data.server} onRestoreStarted={startedRestore} />}
           {!status.data.isInstallationOwner && (
             <p className="muted" data-testid="backup-not-owner">

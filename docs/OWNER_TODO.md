@@ -308,8 +308,9 @@ only what it needs beyond it:
 - External service for the Belegerkennung (ADR-0063): say whether a "never send this receipt" switch or a limit of
   MARIE's own should follow.
 
-- Backups in the web app (ADR-0034): say whether old archives should be removed by themselves and whether the nightly
-  archives should show on the page.
+- Storage and clean-up of backups (ADR-0034, 2026-12-30): on "Einstellungen, Backup" look at the card "Speicherplatz" after
+  the update and again after the first night (then it shows the nightly backups too); choose the days and save. Read the
+  sentences. Say whether the nightly archives should also be listed there, to download and delete.
 
 - Website: to publish, choose "Pages, Build and deployment, Source: GitHub Actions" in the repository settings, then
   push `main`; the address is https://makerwolf.github.io/marie/. Say whether a domain of its own is wanted, and whether
