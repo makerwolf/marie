@@ -602,8 +602,9 @@ None is met yet.
   the server, for the app, the web app and agents. Proposed in
   [ADR-0079](adr/0079-calculator-from-a-told-project-to-an-estimate-draft.md);
   the units it needs (m², m, kg, own names, …) are built (2026-12-30), and
-  so is the benchmark ([plan](spikes/0048-calculator-benchmark-plan.md)): two
-  local models and one at Hetzner were measured on 2026-12-30, none passes
+  so is the benchmark ([plan](spikes/0048-calculator-benchmark-plan.md)): with
+  a changed contract between model and code a local model passes since
+  2026-12-30 when it sees the items, none does without them
   ([results](spikes/0048-calculator-benchmark-results/README.md))
 - A native app for Android (scan with edge detection, offline queue)
 - Private bookings broken down by purpose (living, insurance, tax

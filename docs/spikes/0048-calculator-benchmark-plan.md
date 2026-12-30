@@ -108,7 +108,7 @@ Points 1 to 3 need no model and no token. Before point 4 sends anything to a pub
 
 ## 6. The projects
 
-The benchmark reads [projects.json](../../packages/bench/fixtures/calculate/projects.json), which holds all three sets; the tables here show the first, for reading.
+The benchmark reads [projects-1.json](../../packages/bench/fixtures/calculate/projects-1.json), which holds all three sets (the second round, section 9, is in `projects-2.json`); the tables here show the first, for reading.
 
 How to read the tables: every number in "Quantity" is told, unless it says "assumed" or "rule". The words are those the code must find in the text. "Open" and "missing" are right answers: a number there would be invented.
 Units and prices are net and as in the item. Where an item is given, the line takes its unit. Items keep their German names, because the catalogue of a business in Austria has them.
@@ -435,3 +435,20 @@ What could come next, none of it begun:
 1. (Done: a larger model at a public host.)
 2. **A better prompt or contract** for the errors found: waste as a field of its own instead of a factor, the way back, conversions by the code alone, a price for a whole line without a quantity. Needs new projects to measure it.
 3. **Slice 2 with this model as it is:** a proposal the person checks line by line, every number with its words beside it. The server then needs a machine that runs the 37 GB model.
+
+## 9. The second round (2026-12-30): a new contract
+
+Point 2 of section 8 is done. What changed in the contract is in [ADR-0079](../adr/0079-calculator-from-a-told-project-to-an-estimate-draft.md), "the model converts nothing". The first twelve projects had become known, so they only helped to write
+prompt 5 (three drafts; the last got 34 of 36 sums right there, which says nothing). Twelve new ones, Q01 to Q12 in
+[projects-2.json](../../packages/bench/fixtures/calculate/projects-2.json), were written by a second author and read by the one who wrote the prompt only after it was frozen.
+
+**The local model passes setting A with them:** 29 of 36 sums right to the cent, and every wrong one has an open line that keeps it from becoming a draft. The old contract got 16 of the same 36 right, and 14 of its wrong ones
+showed no sign of it. B and C do not pass. Figures and limits: [results](0048-calculator-benchmark-results/README.md).
+
+By section 4 this means: slice 2 can be built, with this model named as tried, and with the page saying next to the ticks how much is lost without the items. These projects are known now too: a further change of the prompt
+needs a third round. Seen and left as they are:
+
+- a frequency named twice in one line ("für jeden Kontrollbesuch" and "dreimal im Monat"): the line stays open; in setting C the trips were multiplied by the boxes, which nothing notices;
+- "pro Abend" answered as a rate per day: open;
+- "zwei Wochen" in a line of days counts 14 days, not 10 working days;
+- a discount in percent on a price ("minus 10 Prozent für Stammkunden") has no place in the answer.

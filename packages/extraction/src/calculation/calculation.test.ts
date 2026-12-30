@@ -90,6 +90,15 @@ describe('the check of an answer', () => {
     expect(inUnit('week', n(3, 'month'))).toMatchObject({ quantity: 13, assumptions: ['weeks_of_year'] });
   });
 
+  it('takes the unit of the numbers where a line without an item is called flat', () => {
+    const flat = (...factors: Factor[]) => one({ unit: 'flat', quantity: product(...factors) });
+    expect(flat(n(14, 'm'), n(0.2, 'litre', 'm'))).toMatchObject({ unit: 'l', quantityMilli: 2800 });
+    expect(flat(n(38, 'm2'), n(200, 'g', 'm2'))).toMatchObject({ unit: 'kg', quantityMilli: 7600 });
+    expect(flat(n(38, 'm2'))).toMatchObject({ unit: 'm2', quantityMilli: 38_000 });
+    expect(flat(n(1))).toMatchObject({ unit: 'flat', quantityMilli: 1000 });
+    expect(flat(n(2, 'm'), n(3, 'kg'))).toMatchObject({ unit: 'flat', problems: ['quantity_not_convertible'] });
+  });
+
   it('leaves out sizes where things are counted, and sides where the unit has them in it', () => {
     expect(inUnit('own', n(10), n(50, 'minute'))).toMatchObject({ quantity: 10, leftOut: [50] });
     expect(inUnit('lfm', n(40, 'm'), n(3, 'face'))).toMatchObject({ quantity: 40, leftOut: [3] });

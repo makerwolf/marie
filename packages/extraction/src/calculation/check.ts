@@ -5,7 +5,7 @@
 import type { Answer, AnswerLine, Factor, LineUnit, Way } from './answer.js';
 import type { CatalogueItem } from './items.js';
 import { holdsNumber, standsIn } from './numbers.js';
-import { fraction, minus, over, plus, productOf, rounded, times, withPercent, type Fraction } from './quantity.js';
+import { fraction, minus, over, plus, productOf, rounded, times, unitOf, withPercent, type Fraction } from './quantity.js';
 
 export interface CalculationContext {
   readonly text: string;
@@ -132,6 +132,14 @@ function addUp(parts: readonly { readonly sign: 'plus' | 'minus'; readonly facto
   return { parts: checked, exact: sum, assumptions: [...assumptions] };
 }
 
+/** What is bought is often called "flat" although its quantity is told in litres or kilos: the numbers know better than the name of the unit. */
+function unitWithoutItem(line: AnswerLine): LineUnit | null {
+  if (line.unit !== 'flat' || line.quantity === null) return line.unit;
+  const units = new Set(line.quantity.filter((part) => !part.factors.every((factor) => factor.unit === 'percent')).map((part) => unitOf(part.factors)));
+  const [only] = units;
+  return units.size === 1 ? (only ?? line.unit) : line.unit;
+}
+
 const TRAVELLED: ReadonlySet<LineUnit> = new Set(['km', 'hour', 'minute']);
 
 function checkLine(line: AnswerLine, context: CalculationContext, said: readonly Factor[]): CheckedLine {
@@ -140,7 +148,7 @@ function checkLine(line: AnswerLine, context: CalculationContext, said: readonly
   if (line.item !== null && item === null) problems.push('unknown_item');
   // Something without a quantity that has a price for all of it is there once.
   const once = line.quantity === null && item === null && line.price?.per === 'line';
-  const unit = once ? 'flat' : (item?.unit ?? line.unit);
+  const unit = once ? 'flat' : (item?.unit ?? unitWithoutItem(line));
   const unitName = item === null ? (unit === 'own' ? line.unitName : null) : (item.unitName ?? null);
 
   const assumptions: LineAssumption[] = once ? ['once'] : [];

@@ -1,6 +1,6 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units) and 1 (benchmark) are built, the calculator is not. No model measured so far passes.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units) and 1 (benchmark) are built, the calculator is not. A local model passes when it sees the items (second round), none does without them.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
   below is a proposal, except the points under "Decided by the owner" (2026-12-30).
@@ -267,3 +267,6 @@ The schema of the answer, the check of words and numbers, the arithmetic, twelve
 at most 73 % of them) are in the [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 7. The prompt, the command and the first figures followed on the same day: **no local model passes**; the best gets 23 of 36
 estimates right to the cent ([results](../spikes/0048-calculator-benchmark-results/README.md)). GLM 5.3 at the Hetzner Inference API, about twenty times larger, was measured after it and does not pass either: 24 of 36, with mistakes in the same projects. What has to change first is the contract
 between model and code (waste, the way back, conversions), not the size of the model.
+
+**Second round, same day,** with the contract changed as above and twelve new projects by a second author: the local Qwen4 35B passes with the items (29 of 36 right to the cent; the old contract got 16 of the same). None of its wrong sums
+could have become a draft, since a line stayed open in each; with the old contract 14 would have gone unnoticed. Without the items it does not pass, and among 150 items one sum was 3.7 times too high without a sign of it.

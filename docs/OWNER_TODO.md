@@ -112,9 +112,9 @@ only what it needs beyond it:
   over that window it went to the standard installation, as it must). Say
   whether the notice after a scan should offer "Ablehnen".
 
-- Calculator (ADR-0079): the questions are answered (2026-12-30); slice 0 (units) is built, and two
-  local models and GLM 5.3 at Hetzner were measured: none passes ([results](spikes/0048-calculator-benchmark-results/README.md)). Decide what comes next: a better contract between model and
-  code with new test projects (recommended), or the calculator with a model as it is, as a proposal to check.
+- Calculator (ADR-0079): the questions are answered (2026-12-30), slice 0 (units) is built, and the
+  contract between model and code was changed. With it a local model passes the benchmark when it sees the items ([results](spikes/0048-calculator-benchmark-results/README.md)).
+  Decide whether slice 2 is built (tables, commands, job, setting, consent), and whether you dictate a few projects of your own first, which stay on your machine.
 - Units (2026-12-30): in an estimate choose m² for one line and **Eigene** with a name for another, and look at the PDF.
 
 - App for iOS (ADR-0078, 2026-12-29): scanning on the iPhone worked on the same day. If not done yet: a receipt with

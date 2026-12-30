@@ -73,6 +73,24 @@ export interface Product {
   readonly weeksOfYear: boolean;
 }
 
+/** The unit the terms come out in, null where that is a plain number or no unit of a line: 0.2 litres per metre × 14 metres are litres. */
+export function unitOf(terms: readonly Term[]): LineUnit | null {
+  const powers = new Map<Dimension, number>();
+  const count = (unit: ToldUnit | RateUnit | null, sign: number): void => {
+    const known = unit === null ? undefined : SIZES[unit];
+    if (known !== undefined) powers.set(known.of, (powers.get(known.of) ?? 0) + sign * known.power);
+  };
+  for (const { op, unit, per } of terms) {
+    count(unit, op === 'times' ? 1 : -1);
+    count(per, op === 'times' ? -1 : 1);
+  }
+  const [only, ...more] = [...powers].filter(([, power]) => power !== 0);
+  if (only === undefined || more.length > 0) return null;
+  const [dimension, power] = only;
+  if (dimension === 'length') return power === 1 ? 'm' : power === 2 ? 'm2' : power !== 3 ? null : terms.some((term) => term.unit === 'litre' || term.unit === 'ml') ? 'l' : 'm3';
+  return power !== 1 ? null : ({ hours: 'hour', days: 'day', months: 'month', mass: 'kg' } as const)[dimension];
+}
+
 /** The product of the terms in the unit of the line, or undefined when the units do not come out. */
 export function productOf(terms: readonly Term[], line: LineUnit | null): Product | undefined {
   const target = line === null ? undefined : SIZES[line];
