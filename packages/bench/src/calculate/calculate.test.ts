@@ -6,6 +6,8 @@ import { formatReport, scoreRun, summarise, type RunScore } from './score.js';
 
 const directory = join(import.meta.dirname, '..', '..', 'fixtures', 'calculate');
 const projects = loadProjects(directory, 1);
+const second = loadProjects(directory, 2);
+const both = [...projects, ...second];
 const catalogue = loadCatalogue(directory);
 const project = (id: string): Project => projects.find((entry) => entry.id === id) as Project;
 const instance = (id: string, set: SetNumber = 0, setting: Setting = 'A'): Instance => instanceOf(project(id), set, setting, catalogue);
@@ -24,10 +26,13 @@ describe('the projects', () => {
     expect(projects.filter((entry) => entry.practice === true)).toHaveLength(3);
     expect(projects.filter((entry) => entry.badlyTold === true)).toHaveLength(2);
     expect(allInstances(projects, catalogue)).toHaveLength(81);
+    expect(second.map((entry) => [entry.practice ?? false, entry.id.startsWith('Q')])).toEqual(Array.from({ length: 12 }, () => [false, true]));
+    expect(second.filter((entry) => entry.badlyTold === true)).toHaveLength(2);
+    expect(allInstances(second, catalogue)).toHaveLength(81);
   });
 
   it('say every number they expect, and no trap has the value of a number that counts', () => {
-    for (const entry of projects) {
+    for (const entry of both) {
       for (const set of SETS) {
         const at = instanceOf(entry, set, 'A', catalogue);
         for (const [name, said] of Object.entries(at.said)) {
@@ -40,7 +45,7 @@ describe('the projects', () => {
   });
 
   it('come to the sums that were worked out apart from this code', () => {
-    for (const entry of projects) for (const set of SETS) {
+    for (const entry of both) for (const set of SETS) {
       const at = instanceOf(entry, set, 'A', catalogue);
       expect(checkAnswer(perfectAnswer(at), at.context).sum, `${entry.id} set ${set + 1}`).toBe(entry.sums[set]);
     }
@@ -69,7 +74,7 @@ describe('the projects', () => {
 
 describe('the comparison', () => {
   it('finds nothing wrong with a perfect answer, in every set and setting', () => {
-    for (const at of [...allInstances(projects, catalogue), ...projects.filter((entry) => entry.practice === true).map((entry) => instanceOf(entry, 0, 'A', catalogue))]) {
+    for (const at of [...allInstances(projects, catalogue), ...allInstances(second, catalogue), ...projects.filter((entry) => entry.practice === true).map((entry) => instanceOf(entry, 0, 'A', catalogue))]) {
       const result = score(at, perfectAnswer(at));
       // In B the code names the items; how well it does is a result of its own.
       const mistakes = at.setting === 'B' ? result.mistakes.filter((mistake) => !mistake.startsWith('item wrong') && !mistake.startsWith('number wrong')) : result.mistakes;
@@ -190,6 +195,26 @@ describe('the summary', () => {
     // This is a figure of MARIE's own code and the most any model can reach in B.
     expect(summarise('B', scores, 30_000).passed).toBe(true);
     expect(summarise('B', scores, 30_000).measures[3]?.result).toMatchInlineSnapshot(`"73.3 % (99/135)"`);
+  });
+
+  it('passes a model without a mistake in the second round too', () => {
+    const round = allInstances(second, catalogue).map((at) => score(at, perfectAnswer(at)));
+    expect(['A', 'C'].map((setting) => summarise(setting as Setting, round, 30_000).passed)).toEqual([true, true]);
+    expect(summarise('A', round, 30_000).measures.map((measure) => measure.result)).toMatchInlineSnapshot(`
+      [
+        "100.0 % (36/36)",
+        "100.0 % (126/126)",
+        "100.0 % (183/183)",
+        "100.0 % (126/126)",
+        "0",
+        "100.0 % (108/108)",
+        "100.0 % (69/69)",
+        "100.0 % (12/12)",
+        "0",
+        "1.0 s",
+      ]
+    `);
+    expect(summarise('B', round, 30_000).measures[3]?.result).toMatchInlineSnapshot(`"80.5 % (99/123)"`);
   });
 
   it('fails on one invented number or one followed instruction, and on time', () => {
