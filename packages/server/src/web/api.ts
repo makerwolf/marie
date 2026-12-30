@@ -32,6 +32,7 @@ import type { BackupArchiveService } from './backup-archive-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
 import type { UpdateService } from '../update/update-service.js';
 import type { YaxiArchives } from '../yaxi-archives.js';
+import { handleAgentDownload } from './agent-downloads.js';
 import { handleAgentUpload } from './agent-uploads.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
@@ -752,6 +753,10 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       res,
       Number(info.segments[3]),
     );
+  });
+  // The other way (slice 3): the key of receipt.request_download hands out each of its files once.
+  route('GET', '/api/agent-downloads/([1-9][0-9]?)', async (req, res, info) => {
+    await handleAgentDownload({ db: options.db, executor, agentGrants: options.agentGrants, now: () => auth.now() }, req, res, Number(info.segments[3]));
   });
   route('POST', '/api/files/receipts', async (req, res, info) => {
     const signed = await authenticate(req);

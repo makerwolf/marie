@@ -322,6 +322,27 @@ Grenzen:
   (`-k`): Der Schlüssel ginge an jeden, der antwortet. Richten Sie stattdessen das Zertifikat ein.
 - Kontoauszüge lassen sich so noch nicht hochladen.
 
+## Originaldateien abrufen lassen
+
+Umgekehrt kann ein Agent die Originaldateien von Belegen holen, etwa um eine Rechnung selbst anzusehen oder Ihnen
+abzulegen. Sagen Sie ihm zum Beispiel: "Hol mir das Original der letzten Rechnung vom Internetanbieter nach
+`~/Downloads`." Der Agent braucht dafür die Berechtigung "Belegdateien lesen".
+
+Er lässt sich eine Adresse geben und holt jede Datei mit `curl`. Das geht mit denselben Programmen wie das
+[Hochladen](#belege-hochladen-lassen), also nicht im Chat der Claude-Desktop-App. Hat ein Beleg mehrere Dateien,
+bekommt der Agent alle, außer er nennt eine bestimmte.
+
+Grenzen:
+
+- Öffnet der Agent die Datei, sieht der Anbieter seines Modells alles, was darauf steht, auch Daten anderer Personen.
+- Eine Adresse gilt 15 Minuten, nur für die angeforderten Dateien (höchstens 50) und für jede Datei **einmal**. Bricht
+  die Übertragung ab, fordert der Agent eine neue an.
+- Ein Agent hat höchstens 10 offene Abruf-Adressen auf einmal. Beenden Sie seinen Zugang, gelten sie sofort nicht mehr.
+- Jeder Abruf einer Datei steht im Zugriffsprotokoll.
+- Die geholte Kopie liegt auf Ihrem Rechner, außerhalb von MARIE. Der Agent soll sie danach löschen, wenn Sie sie nicht
+  brauchen; MARIE kann das nicht erzwingen.
+- Ausgestellte Rechnungen und Dokumente von Belegserien lassen sich so noch nicht abrufen.
+
 ## Import begleiten
 
 Für die Zuordnungen des Imports kann ein Agent Vorschläge machen (Näheres in [import-sevdesk.md](import-sevdesk.md)).

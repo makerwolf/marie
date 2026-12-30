@@ -26,6 +26,9 @@ export interface AgentUploadStore {
 
 export const AGENT_UPLOAD_STORE = storeKey<AgentUploadStore>('agent-uploads');
 
+/** Download addresses (ADR-0073, slice 3) are made and ended the same way; their keys lie in tables of their own, so neither kind of key does the other's work. */
+export const AGENT_DOWNLOAD_STORE = storeKey<AgentUploadStore>('agent-downloads');
+
 export class InMemoryAgentUploadStore implements AgentUploadStore {
   readonly uploads = new Map<string, NewAgentUpload & { cancelledAt: Date | null }>();
 

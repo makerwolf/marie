@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "71d8de0420c92917";
+export const GENERATED_COMMANDS_VERSION = "02a9156ef3d474ea";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -17511,7 +17511,7 @@ export interface CommandTypes {
       noteVersion: number;
     };
   };
-  /** The original document as base64 with its type and SHA-256. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log. */
+  /** The original document as base64 with its type and SHA-256. A model with a shell should use receipt.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log. */
   "receipt.get_file": {
     input: {
       receiptId: string;
