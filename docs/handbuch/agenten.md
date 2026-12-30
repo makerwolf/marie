@@ -324,8 +324,9 @@ Grenzen:
 
 ## Originaldateien abrufen lassen
 
-Umgekehrt kann ein Agent die Originaldateien von Belegen holen, etwa um eine Rechnung selbst anzusehen oder Ihnen
-abzulegen. Sagen Sie ihm zum Beispiel: "Hol mir das Original der letzten Rechnung vom Internetanbieter nach
+Umgekehrt kann ein Agent gespeicherte Dokumente holen, etwa um eine Rechnung selbst anzusehen oder Ihnen abzulegen:
+die Dateien von Belegen, ausgestellte Rechnungen, Stornobelege und Angebote, Rechnungen des Archivs und die Dokumente
+von Belegserien. Sagen Sie ihm zum Beispiel: "Hol mir das Original der letzten Rechnung vom Internetanbieter nach
 `~/Downloads`." Der Agent braucht dafür die Berechtigung "Belegdateien lesen".
 
 Er lässt sich eine Adresse geben und holt jede Datei mit `curl`. Das geht mit denselben Programmen wie das
@@ -341,7 +342,9 @@ Grenzen:
 - Jeder Abruf einer Datei steht im Zugriffsprotokoll.
 - Die geholte Kopie liegt auf Ihrem Rechner, außerhalb von MARIE. Der Agent soll sie danach löschen, wenn Sie sie nicht
   brauchen; MARIE kann das nicht erzwingen.
-- Ausgestellte Rechnungen und Dokumente von Belegserien lassen sich so noch nicht abrufen.
+- Holt ein Agent eine ausgestellte Rechnung, hat sie MARIE verlassen. Nach der üblichen Einstellung lässt sie sich dann
+  nicht mehr wieder öffnen, nur noch stornieren ([rechnungen.md](rechnungen.md)).
+- Exporte (etwa Jahresabschluss oder Umsatzsteuer) und Entwürfe lassen sich so nicht abrufen.
 
 ## Import begleiten
 

@@ -1,14 +1,14 @@
 /**
  * `GET /api/agent-downloads/<number>` (ADR-0073, slice 3): answers the bytes of one file, the credential is the key of
- * `receipt.request_download`. No session cookie is read. The grant behind the key, the person's membership and the scope are checked as for
- * every MCP call, and the file is read through `receipt.get_file` as that agent, so the hash check and the entry in the file access log are
- * those of the command. A number is used up before its bytes are read. Nothing here logs the key.
+ * `file.request_download`. No session cookie is read. The grant behind the key, the person's membership and the scope are checked as for
+ * every MCP call, and the file is read through the `get_file` command of its record as that agent, so the hash check and the entry in the file
+ * access log are those of the command. A number is used up before its bytes are read. Nothing here logs the key.
  */
 import type { GrantResolver } from '@marie/auth-server';
 import type { Actor, CommandExecutor } from '@marie/core';
 import { findAgentDownload, takeAgentDownload, type createDatabase } from '@marie/db';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { agentDownloadSpec } from '../agent-downloads.js';
+import { agentDownloadSpec, readCommandOf } from '../agent-downloads.js';
 import { agentUploadKeyHash } from '../agent-uploads.js';
 import { HttpError, sendJson, toHttpResult } from './http.js';
 import { contentDisposition } from './security.js';
@@ -25,7 +25,7 @@ const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/u;
 const SCOPE = 'files:read';
 
 /** One answer for every way a key can be wrong: unknown, expired, cancelled, revoked grant, lost right. */
-const invalidKey = (): HttpError => new HttpError(401, 'invalid_download_key', 'This download key is not valid. Ask for a new one with receipt.request_download.');
+const invalidKey = (): HttpError => new HttpError(401, 'invalid_download_key', 'This download key is not valid. Ask for a new one with file.request_download.');
 
 export async function handleAgentDownload(options: AgentDownloadRouteOptions, req: IncomingMessage, res: ServerResponse, number: number): Promise<void> {
   const key = BEARER.exec(req.headers.authorization ?? '')?.[1];
@@ -38,11 +38,12 @@ export async function handleAgentDownload(options: AgentDownloadRouteOptions, re
   if (grant === undefined || grant.grantId !== found.grantId || grant.organizationId !== found.organizationId || grant.allowedScopes?.has(SCOPE) !== true) throw invalidKey();
 
   if (!(await takeAgentDownload(options.db, found.downloadId, number, now))) {
-    throw new HttpError(409, 'download_already_used', 'The file of this number was handed out already. Ask for a new address with receipt.request_download.');
+    throw new HttpError(409, 'download_already_used', 'The file of this number was handed out already. Ask for a new address with file.request_download.');
   }
 
   const actor: Actor = { type: 'agent', id: found.clientId, onBehalfOfUserId: found.userId, grantId: found.grantId, scopes: new Set([SCOPE]) };
-  const result = await options.executor.execute('receipt.get_file', agentDownloadSpec.parse(found.spec), { actor, channel: 'mcp', organizationId: found.organizationId, now });
+  const { command, input } = readCommandOf(agentDownloadSpec.parse(found.spec));
+  const result = await options.executor.execute(command, input, { actor, channel: 'mcp', organizationId: found.organizationId, now });
   if (result.status !== 'executed') {
     const refusal = toHttpResult(result);
     sendJson(res, refusal.status, refusal.body, refusal.headers);

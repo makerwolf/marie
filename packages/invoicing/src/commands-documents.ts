@@ -818,7 +818,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'invoice.get_file',
       description:
-        'The issued PDF of a document as base64 with its SHA-256. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. ' +
+        'The issued PDF of a document as base64 with its SHA-256. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. ' +
         'The web app downloads the same file from GET /api/files/<pdfFileId>.',
       input: z.object({ id, revision: z.int().min(1).optional() }),
       output: z.object({ fileId: id, name: z.string(), mimeType: z.string(), sha256: z.string(), size: z.int(), contentBase64: z.string() }),

@@ -169,7 +169,8 @@ Mehr dazu in [bank.md](bank.md).
 Befehle (Details in [befehle/receipt_series.md](befehle/receipt_series.md)):
 
 - `receipt_series.list` und `receipt_series.get` lesen Serien, Versionen und Perioden; `receipt_series.get_file`
-  liest das Dokument einer Serie oder Version (Bereich `files:read`).
+  liest das Dokument einer Serie oder Version als Base64, `file.request_download` gibt einem Agenten eine Adresse dafür
+  ([agenten.md](agenten.md#originaldateien-abrufen-lassen)) (beide Bereich `files:read`).
 - `receipt_series.create` legt eine Serie an (Risiko `irreversible`: ein Agent wartet auf eine Person);
   `receipt_series.update` ändert Name, Beschreibung und Ende.
 - `receipt_series.set_template` legt eine Vorlagenversion an; `receipt_series.remove_template_version` entfernt eine

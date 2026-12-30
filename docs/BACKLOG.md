@@ -1143,9 +1143,8 @@ project is written down".
 - Upload address for agents (ADR-0073 slice 1, built 2026-12-25, migration 0119, limits in its "As built"): the handbook
   sentences were not read by the owner.
 
-- Download address for agents (ADR-0073 slice 3, built 2026-12-30, migration 0132, limits in its "As built"): receipts
-  only; documents of series, issued and archived invoices and the exports still go through the model as Base64. The
-  handbook sentences were not read by the owner.
+- Download address for agents (ADR-0073 slice 3, built 2026-12-30, migration 0132, limits in its "As built"): the
+  exports still go through the model as Base64. The handbook sentences were not read by the owner.
 
 - Drafts of an agent under "Freigaben" and the receipt tab "Entwurf" (ADR-0074, built 2026-12-26, migration 0121, limits
   in its "As built"): the backfill saw invented rows only; never used by a real agent; the sentences were not read by

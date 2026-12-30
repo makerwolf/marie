@@ -16,9 +16,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
   page stay, nightly ones go after `MARIE_BACKUP_KEEP_DAYS` days (default 30).
   New command: `deploy/marie backup-cleanup`. `MARIE_BACKUP_KEEP_DAYS=0` now
   means "never delete"; before, it deleted what was older than a day.
-- A connected agent that can run `curl` fetches the original files of
-  receipts from a short-lived address (`receipt.request_download`). The
-  address works 15 minutes and once per file, and every fetch is in the
+- A connected agent that can run `curl` fetches stored documents (files of
+  receipts, issued and archived invoices, estimates, documents of receipt
+  series) from a short-lived address (`file.request_download`). The address
+  works 15 minutes and once per file, and every fetch is in the
   access log. It needs the permission "Belegdateien lesen".
 - Connected agents carry the name of their program ("Claude Code",
   "OpenCode") instead of "Local agent", from their next request on.

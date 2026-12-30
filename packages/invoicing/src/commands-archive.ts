@@ -243,7 +243,7 @@ export function registerArchiveCommands(registry: CommandRegistry, countries: Co
   registry.register(
     defineCommand({
       name: 'archived_invoice.get_file',
-      description: 'The original PDF of an archived invoice, base64. The read is written to the file access log. The web app downloads it from GET /api/files/<fileId>.',
+      description: 'The original PDF of an archived invoice, base64. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. The read is written to the file access log. The web app downloads it from GET /api/files/<fileId>.',
       input: z.object({ id }),
       output: z.object({ fileId: id, name: z.string(), mimeType: z.string(), sha256: z.string(), size: z.int(), contentBase64: z.string() }),
       scope: 'files:read',

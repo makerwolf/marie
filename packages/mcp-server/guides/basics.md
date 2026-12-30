@@ -62,7 +62,7 @@ Every booked line has a tax point date; the VAT return counts by it, not by the 
 
 - **Receipt** (Beleg, a document of another party): `inbox` → `needs_review` → `ready` → `booked`; also `rejected`, `duplicate`, `imported`. Direction `expense` or `income`. Booking makes a journal draft; the receipt is `booked` once that is posted.
 - **Estimate and invoice** (own documents): draft → issued (legal gapless number, PDF with EN 16931 data, write-once) → partly paid → paid; cancelled by a cancellation document; reopened only under the invoice policy. Kinds: regular, advance, final. A payment is a journal entry (cash basis: income counts when paid).
-- **Invoice archive**: invoices of closed imported years are no documents; find them with `archived_invoice.list` (not in `invoice.list`), read with `archived_invoice.get` and `archived_invoice.get_file`.
+- **Invoice archive**: invoices of closed imported years are no documents; find them with `archived_invoice.list` (not in `invoice.list`), read with `archived_invoice.get`, the PDF with `file.request_download`.
 - **Bank transaction** (from camt.053, CSV or the bank fetch): `open` → `drafted` (an entry is a draft) → `matched` (every entry posted); or `ignored`, `before_start`.
 - **Journal entry**: draft (no number, counts nowhere) → posted (gapless number, never changes) → reversed by a mirrored entry in the original period. Amounts are signed integer cents, debit positive, sum zero per currency.
 - **VAT period**: computed → prepared → submitted (marked by a person; MARIE does not transmit) → locked until a correction is started. A **fiscal year** closed with `fiscal_year.close` never opens again.
@@ -75,7 +75,7 @@ Imported closed years (from sevdesk) are shown but not recomputed; open imported
 - Roles: `owner`, `member`, `advisor_reads` (tax advisor, reads), `advisor_books` (tax advisor, books). Inquiries (`inquiry.*`) carry questions between the business and its advisor.
 - An agent acts for the person who granted it, with the scopes ticked on the consent page (never more than that person's role; about 90 days). Agents, mail settings, the bank fetch key and the access log are for people only.
 - Risk per command: `read` and `draft` run; `book` waits for a person under **Freigaben** unless the grant allows it; `irreversible` always waits. A waiting call returns `confirmation_required` and changes nothing. Say why with `approvalReason` (or the command's own reason field), name the model you run on with `agentModel` if you were told it, and read the decision and the person's note with `approval.status`. A draft entry you leave without asking to post it stands under **Freigaben** too; declining it, or your `journal.post`, discards the draft.
-- Original files of receipts: `receipt.request_download`, then `curl` (guide `booking`); needs the scope `files:read`. Every read is written to the access log.
+- Stored documents (receipts, issued invoices and estimates, the archive, receipt series): `file.request_download`, then `curl` (guide `booking`); needs the scope `files:read`. Every read is written to the access log.
 
 ## Where things are in the web app
 

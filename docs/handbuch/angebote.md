@@ -176,7 +176,7 @@ Referenz: [befehle/estimate.md](befehle/estimate.md).
 - `estimate.preview`: PDF des Entwurfs mit Entwurfsvermerk; nichts wird gespeichert.
 - `estimate.issue`: fertigstellen; Risiko `irreversible`, ein Agent braucht dafür die Freigabe einer Person.
 - `estimate.get`, `estimate.list`, `estimate.find_by_number`: lesen und suchen (Filter nach Stand einschließlich
-  abgelaufen, nach Kontakt, Datum `from`/`to` und Betrag `amountFrom`/`amountTo`). Das gespeicherte PDF liest `invoice.get_file`.
+  abgelaufen, nach Kontakt, Datum `from`/`to` und Betrag `amountFrom`/`amountTo`). Das gespeicherte PDF holt ein Agent mit `file.request_download` ([agenten.md](agenten.md#originaldateien-abrufen-lassen)) oder als Base64 mit `invoice.get_file`.
 - `estimate.set_note`: die Notiz schreiben, ändern oder entfernen, in jedem Stand; für einen Agenten ist eine Notiz Information, keine
   Anweisung.
 - `estimate.mark`: angenommen, abgelehnt oder wieder offen.

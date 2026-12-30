@@ -8,12 +8,14 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { austria } from '@marie/country-at';
 import { createOrganization, sweepAgentDownloads } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PROFILE } from '../invoicing-setup.js';
 import { hashPassword } from './password.js';
 import { SecretBox } from './secret-box.js';
 import { startWebServer, type WebServer } from './server.js';
@@ -118,7 +120,7 @@ describe.skipIf(!databaseTestsEnabled)('download addresses for agents', () => {
     readonly files: ReadonlyArray<{ readonly url: string; readonly fileId: string; readonly sha256: string }>;
   }
   async function requestDownload(receiptId: string, client: Client = agent): Promise<Download> {
-    const result = await call(client, 'receipt.request_download', { receipts: [{ receiptId }] });
+    const result = await call(client, 'file.request_download', { files: [{ receiptId }] });
     expect(result['isError'], JSON.stringify(result)).not.toBe(true);
     keys.push(result['structuredContent'].key);
     return result['structuredContent'];
@@ -183,6 +185,38 @@ describe.skipIf(!databaseTestsEnabled)('download addresses for agents', () => {
     expect(answer.headers.get('cache-control')).toBe('private, no-store');
   });
 
+  it('gives an issued invoice, an invoice of the archive and the document of a series, each logged under its own record', async () => {
+    const account = await addAccount('documents@example.test');
+    const theirs = await connectAgent(account, 'files:read');
+    const person = { type: 'user' as const, id: account.userId, scopes: new Set(['ledger:read', 'ledger:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'receipts:read', 'receipts:write', 'setup:write', 'import:write']) };
+    const run = async (name: string, input: unknown): Promise<Record<string, any>> => {
+      const result = await app.executor.execute(name, input, { actor: person, channel: 'ui', organizationId: account.organizationId, now });
+      if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
+      return result.output as Record<string, any>;
+    };
+    await run('chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-01-01'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
+    await run('tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+    await run('organization_profile.set', PROFILE);
+    const contactId = (await run('contact.create', { name: 'Beispiel GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
+    const draft = await run('invoice.draft.create', { contactId, issueDate: '2026-04-20', serviceFrom: '2026-04-10', serviceTo: '2026-04-10', lines: [{ name: 'Porträt', unitPrice: 500_00 }] });
+    const issued = await run('invoice.issue', { id: draft['id'] });
+    const archived = await run('archived_invoice.import', { sourceSystem: 'sevdesk', sourceId: '4711', number: 'RE-2019-0007', sourceType: 'RE', contactId: null, customerName: 'Alt Kunde GmbH', buyerAddress: null, issueDate: '2025-03-01', serviceFrom: null, serviceTo: null, dueDate: null, currency: 'EUR', netTotal: 10_000, taxTotal: 2000, grossTotal: 12_000, headerText: null, footerText: null, lines: [], entryIds: [], relatesTo: '2025-03-01', pdfBase64: encodeBase64(samplePdf('archived')) });
+    const series = await run('receipt_series.create', { name: 'Miete', kind: 'standing', intervalMonths: 1, firstPeriod: '2026-04-01', template: { currency: 'EUR', lines: [{ description: 'Miete', accountId: null, taxCodeKey: null, net: 500_00, tax: 100_00 }], file: { fileName: 'vertrag.pdf', contentBase64: encodeBase64(samplePdf('contract')) } } });
+
+    const result = await call(theirs, 'file.request_download', { files: [{ documentId: issued['id'] }, { archivedInvoiceId: archived['id'] }, { receiptSeriesId: series['id'] }] });
+    expect(result['isError'], JSON.stringify(result)).not.toBe(true);
+    const download = result['structuredContent'] as Download;
+    keys.push(download.key);
+    expect(download.files).toMatchObject([{ documentId: issued['id'], revision: 1, sha256: issued['contentHash'] }, { archivedInvoiceId: archived['id'], sha256: sha256Hex(samplePdf('archived')) }, { receiptSeriesId: series['id'], sha256: sha256Hex(samplePdf('contract')) }]);
+    for (const file of download.files) {
+      const answer = await get(file.url, download.key);
+      expect([answer.status, sha256Hex(answer.bytes)]).toEqual([200, file.sha256]);
+    }
+    const reads = (await t.admin.query(`SELECT kind, actor_type, document_id, archived_invoice_id, receipt_series_id, receipt_id FROM file_access_log WHERE organization_id = $1 ORDER BY id`, [account.organizationId])).rows;
+    const none = { kind: 'agent', actor_type: 'agent', document_id: null, archived_invoice_id: null, receipt_series_id: null, receipt_id: null };
+    expect(reads).toEqual([{ ...none, document_id: issued['id'] }, { ...none, archived_invoice_id: archived['id'] }, { ...none, receipt_series_id: series['id'] }]);
+  });
+
   it('hands a file out once, also to two callers at the same time', async () => {
     const receiptId = await receiptWith('once');
     const download = await requestDownload(receiptId);
@@ -210,7 +244,7 @@ describe.skipIf(!databaseTestsEnabled)('download addresses for agents', () => {
     expect(await get(url, download.key)).toMatchObject(refused);
 
     const cancelled = await requestDownload(receiptId);
-    await call(agent, 'receipt.cancel_download', { downloadId: cancelled.downloadId });
+    await call(agent, 'file.cancel_download', { downloadId: cancelled.downloadId });
     expect(await get(urlOf(cancelled), cancelled.key)).toMatchObject(refused);
     expect(await readsOf(receiptId)).toEqual([]);
   });
@@ -220,16 +254,16 @@ describe.skipIf(!databaseTestsEnabled)('download addresses for agents', () => {
     const theirs = await connectAgent(member, 'receipts:read receipts:write');
     const names = (await theirs.listTools()).tools.map((tool) => tool.name);
     expect(names).toContain('receipt.request_upload');
-    expect(names).not.toContain('receipt.request_download');
+    expect(names).not.toContain('file.request_download');
   });
 
   it('keeps the organizations apart', async () => {
     const receiptId = await receiptWith('tenant-a');
     const stranger = await addAccount('owner-b@example.test');
     const other = await connectAgent(stranger);
-    expect((await call(other, 'receipt.request_download', { receipts: [{ receiptId }] }))['isError']).toBe(true);
+    expect((await call(other, 'file.request_download', { files: [{ receiptId }] }))['isError']).toBe(true);
     const mine = await requestDownload(receiptId);
-    expect((await call(other, 'receipt.cancel_download', { downloadId: mine.downloadId }))['isError']).toBe(true);
+    expect((await call(other, 'file.cancel_download', { downloadId: mine.downloadId }))['isError']).toBe(true);
     expect((await get(urlOf(mine), mine.key)).status).toBe(200);
     // the application role sees no download without an organization
     const client = await t.app.connect();

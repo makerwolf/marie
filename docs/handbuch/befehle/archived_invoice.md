@@ -80,7 +80,7 @@ Eingabe:
 
 ## archived_invoice.get_file
 
-The original PDF of an archived invoice, base64. The read is written to the file access log. The web app downloads it from GET /api/files/&lt;fileId&gt;.
+The original PDF of an archived invoice, base64. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. The read is written to the file access log. The web app downloads it from GET /api/files/&lt;fileId&gt;.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
