@@ -42,7 +42,7 @@ now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 write_json() { # host AT INSTALLED | state ID TAG FROM STEP ERROR STARTED ENDED  (empty = null)
   local kind="$1"; shift
   python3 -I -c '
-import json, os, sys, tempfile
+import json, os, shutil, sys, tempfile
 kind, path, a = sys.argv[1], sys.argv[2], sys.argv[3:]
 def nul(v):
     return v if v else None
@@ -56,7 +56,12 @@ try:
         f.write(json.dumps(obj) + "\n")
         # By the descriptor, not the path: the container can write this folder and could put a link in its place.
         os.fchmod(f.fileno(), 0o644)
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except IsADirectoryError:
+        # The server can write this folder and put a directory in the place of the file. rmtree follows no link.
+        shutil.rmtree(path)
+        os.replace(tmp, path)
 except BaseException:
     try:
         os.unlink(tmp)

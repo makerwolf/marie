@@ -6,8 +6,10 @@
 #   update.sh --check      says what is installed and what is newest, changes nothing
 #   update.sh --force      also an older release, or one that cannot be compared with the installed version
 #
-# Downloads the source over HTTPS, unpacks it as a new directory under /opt/marie/releases, switches `current`
-# and runs `deploy/marie update`, which makes a backup first. If the download or unpacking fails, `current` stays.
+# Downloads the source over HTTPS, unpacks it as a new directory under /opt/marie/releases, runs `deploy/marie update` of that
+# directory, which makes a backup, builds, switches `current` and starts. If the download, the unpacking, the backup or the build
+# fails, `current` stays and the update can be tried again. If the start fails, `current` is switched all the same: the new
+# containers may run and the database may be migrated.
 #
 # For the update service of the web app (ADR-0064, update-agent.sh): with MARIE_UPDATE_STEP_FILE set, the name of the step that starts is
 # written to that file (downloading here; backup, building, starting by `deploy/marie update`) and the exit status tells the cause:
@@ -88,10 +90,24 @@ step downloading
 echo "Downloading $want ..."
 curl -fsSL --proto '=https' --tlsv1.2 -o "$work/source.tar.gz" "$download_base/$want.tar.gz" || fail 10 "The download of $want failed. Nothing was changed."
 marie_unpack_release "$work/source.tar.gz" "$want" || fail 11 "Unpacking failed. Nothing was changed; $installed stays active."
-marie_switch_current "$want"
-echo "Active now: $want (before: $installed). Updating ..."
-# The units (backup, update service) of the new source, so that a release can bring a newer update service. A failure is no reason to stop.
-if [ -x "$target/current/deploy/proxmox/install-units.sh" ]; then
-  "$target/current/deploy/proxmox/install-units.sh" || echo "Warning: the systemd units could not be installed again; run $target/current/deploy/proxmox/install-units.sh" >&2
+# `current` is switched by `deploy/marie update` between the build and the start; here once more, for a release that does not do so. Installs the units (backup, update service) of the new source, so that a release can bring a newer
+# update service. A failure of the units is no reason to stop.
+activate() {
+  marie_switch_current "$want"
+  echo "Active now: $want (before: $installed)."
+  if [ -x "$target/current/deploy/proxmox/install-units.sh" ]; then
+    "$target/current/deploy/proxmox/install-units.sh" || echo "Warning: the systemd units could not be installed again; run $target/current/deploy/proxmox/install-units.sh" >&2
+  fi
+}
+# The step reached decides what a failure leaves behind, so there is always a step file, asked for or not.
+stepfile="${MARIE_UPDATE_STEP_FILE:-$work/step}"
+echo "Updating to $want ..."
+if MARIE_UPDATE_SWITCH=1 MARIE_UPDATE_STEP_FILE="$stepfile" "$target/releases/$want/deploy/marie" update; then
+  activate
+elif [ "$(cat "$stepfile" 2>/dev/null)" = starting ]; then
+  activate
+  fail 12 "The update to $want did not finish. $want is the active source already. After fixing the cause run: $target/current/deploy/marie update"
+else
+  again="$target/current/deploy/proxmox/update.sh$([ "$force" != 1 ] || echo ' --force') $want"
+  fail 12 "The update to $want did not finish; $installed stays active. After fixing the cause simply try again: $again"
 fi
-"$target/current/deploy/marie" update || fail 12 "The update to $want did not finish. $want is the active source already. After fixing the cause run: $target/current/deploy/marie update"

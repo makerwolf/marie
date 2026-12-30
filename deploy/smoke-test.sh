@@ -175,6 +175,18 @@ compose exec -T marie bash -euo pipefail -c '
   [ "${file_count:-0}" -gt 4000 ]
 ' || fail "GNU tar 4000-file check"
 
+step "a backup folder that is a link (releases/<name>/backups on a VM)"
+mkdir -p "$tmp/real-backups"; ln -s "$tmp/real-backups" "$tmp/linked-backups"
+for n in 1 2; do echo old > "$tmp/real-backups/marie-backup-2020010${n}T000000Z-00000000.tar"; touch -t "2020010${n}0000" "$tmp/real-backups/marie-backup-2020010${n}T000000Z-00000000.tar"; done
+sql "SELECT backup_keep_days_set(owner_user_id, 7, now()) FROM installation" >/dev/null || fail "setting the days"
+cp "$MARIE_ENV_FILE" "$tmp/env.before-link"
+echo "MARIE_BACKUP_DIR=$tmp/linked-backups" >> "$MARIE_ENV_FILE"
+"$here/marie" backup-cleanup >/dev/null 2>&1 || fail "backup-cleanup of a linked folder"
+cp "$tmp/env.before-link" "$MARIE_ENV_FILE"
+[ ! -e "$tmp/real-backups/marie-backup-20200101T000000Z-00000000.tar" ] && [ -f "$tmp/real-backups/marie-backup-20200102T000000Z-00000000.tar" ] \
+  || fail "backup-cleanup did nothing in a linked folder"
+host_report | grep -q '"archives":1,' || fail "the host report of a linked folder does not count its archive"
+
 step "the nightly backup of the VM"
 nightly="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly backup"
 [ -f "$nightly" ] && [ -f "$archive" ] || fail "nightly backup removed or missed an archive"

@@ -833,7 +833,6 @@ project is written down".
   database container can (the changelog says to treat the token like a password; restoring as `marie_owner` was not tried);
   `requestTimeout` is one hour for every request once `MARIE_BACKUP_DIR` is set (`packages/server/src/web/server.ts`), not for the upload
   routes only; an upload that stalls is said to keep backups and restores waiting until that hour ends (read by a subagent, not checked);
-  `update.sh` switches `current` before `deploy/marie update` runs, so a failed build leaves the new tree beside the old containers;
   an unpacked release of a name is never fetched again; the image build needs apt.postgresql.org; the installer's default finds a
   published GitHub release only, not a bare tag; a garage ticket that says "Parkgebühr" and prints no tax gets the code without input tax.
 
