@@ -328,8 +328,9 @@ export function DocumentViewer({
     else setPage((value) => Math.min(Math.max(value + delta, lo), hi));
   };
 
-  // Keys, while the focus is not in something one types into and no dialog is open.
-  useEffect(() => {
+  // Keys, while the focus is not in something one types into and no dialog is open. A layout effect: the keys count from the page that is shown, also
+  // for a key pressed right after it appeared.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target) || document.querySelector('dialog[open]') !== null) return;
       if (keysWithin && !root.current?.contains(event.target as Node)) return;
