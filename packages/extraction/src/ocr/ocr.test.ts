@@ -128,6 +128,12 @@ describe('reading a page', () => {
     expect(page.confidence).toBeCloseTo(0.99);
   });
 
+  it('stops before the next line when the call is given up', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(readPage(networks, pageWithBar(), 1, controller.signal)).rejects.toThrow('aborted');
+  });
+
   it('answers with nothing for an empty page', async () => {
     expect(await readPage(networks, white(200, 100), 1)).toMatchObject({ layout: [], confidence: 0, turned: 0 });
   });

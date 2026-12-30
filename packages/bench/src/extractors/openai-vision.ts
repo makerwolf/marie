@@ -3,14 +3,15 @@
  * environment variable `MARIE_BENCH_TOKEN` (read by the command line, never an argument) and is never printed or stored. A public host counts as `cloud`,
  * so the privacy guard of the runner keeps it away from every data set that is not synthetic.
  */
-import { createOpenAiVision, type OpenAiNetwork, type OpenAiVisionOptions } from '@marie/extraction';
+import { isIPv4 } from 'node:net';
+import { createOpenAiVision, isPrivateAddress, type OpenAiNetwork, type OpenAiVisionOptions } from '@marie/extraction';
 import type { Extractor } from '../extractor.js';
 
 export const TOKEN_VARIABLE = 'MARIE_BENCH_TOKEN';
 
 export type OpenAiBenchOptions = Partial<Omit<OpenAiVisionOptions, 'network'>>;
 
-/** The network class of a base URL: loopback and private literals (and `localhost`) are local, everything else is a public host. */
+/** The network class of a base URL: loopback and private IP literals (and `localhost`) are local, everything else, also a name that only begins like such a literal, is a public host. */
 export function networkOf(baseUrl: string): OpenAiNetwork {
   let host: string;
   try {
@@ -18,9 +19,9 @@ export function networkOf(baseUrl: string): OpenAiNetwork {
   } catch {
     throw new Error(`--base-url is not a valid URL: ${baseUrl}`);
   }
-  if (host === 'localhost' || host === '[::1]' || /^127\./.test(host)) return 'loopback';
-  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(host) || /^\[f[cd]/i.test(host)) return 'private';
-  return 'public';
+  if (host === 'localhost' || host === '[::1]' || (isIPv4(host) && host.startsWith('127.'))) return 'loopback';
+  // false for anything that is no IP literal
+  return isPrivateAddress(host) ? 'private' : 'public';
 }
 
 export function createOpenAiVisionExtractor(options: OpenAiBenchOptions): Extractor {

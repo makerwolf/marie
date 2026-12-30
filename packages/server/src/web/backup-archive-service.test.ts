@@ -115,6 +115,13 @@ describe('BackupArchiveService', () => {
     expect(JSON.parse(await readFile(join(dirs(root).jobs, `${plain.id}.json`), 'utf8'))).not.toHaveProperty('includeImport');
   });
 
+  it('shows a person who is not the owner that the service runs, and nothing of its jobs or its folders', async () => {
+    await heartbeat();
+    await service().start(context(OWNER));
+    expect(await service({ importFolder: true }).serverView(false)).toEqual({ archives: [], job: null, importFolder: false });
+    expect((await service().serverView(true))?.job).toMatchObject({ status: 'queued' });
+  });
+
   it('refuses everything without the backup service', async () => {
     expect(await code(service().start(context(OWNER)))).toBe('409 backup_service_unavailable');
     expect(await code(service().openDownload(context(OWNER), 'marie-backup-20261218T100000Z-aaaaaaaa.tar.enc'))).toBe('409 backup_service_unavailable');

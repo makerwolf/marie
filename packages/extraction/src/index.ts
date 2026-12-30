@@ -4,7 +4,7 @@ export { extractTextLines } from './pdf-text.js';
 export { createOllamaVision, DEFAULT_OLLAMA_URL, OllamaClient, hasRemoteMarker, OLLAMA_DEFAULTS, type OllamaVisionExtractor, type OllamaVisionOptions } from './ollama-vision/index.js';
 export { EXTRACTOR_VERSION, POSTPROCESS_VERSION, PROMPT_VERSION, SCHEMA_VERSION, extractorVersion, INTERMEDIATE_JSON_SCHEMA } from './ollama-vision/spec.js';
 export { pdfPageCount, renderPdfPage } from './ollama-vision/render.js';
-export { OllamaError, OllamaRefusal, OllamaTimeout, verifyLocalModel, withDefaultTag, type VerifiedModel } from './ollama-vision/client.js';
+export { isPrivateAddress, OllamaError, OllamaRefusal, OllamaTimeout, verifyLocalModel, withDefaultTag, type VerifiedModel } from './ollama-vision/client.js';
 export { inProcessPdf, readPdfText, type PdfProcessor, type PdfTextEvidence } from './ollama-vision/pdf-port.js';
 export { renderDocument, renderPdf, selectPages, type DocumentFile, type RenderOptions, type RenderedPages, type RenderPort } from './ollama-vision/render.js';
 export { assignCategories, ASSIGN_VERSION, ASSIGN_TIMEOUT_MS, type AssignCandidate } from './ollama-vision/assign.js';

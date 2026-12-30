@@ -36,6 +36,8 @@ export interface ProviderCheckInput {
   /** Milliseconds for the list and for the reading. */
   readonly listTimeoutMs?: number;
   readonly readTimeoutMs?: number;
+  /** Aborted: the requests of the check are closed. */
+  readonly signal?: AbortSignal;
   /** For tests. */
   readonly resolve?: OpenAiVisionOptions['resolve'];
   readonly sleep?: OpenAiVisionOptions['sleep'];
@@ -110,6 +112,7 @@ export async function runProviderCheck(input: ProviderCheckInput): Promise<Provi
       ...(input.token === undefined ? {} : { token: input.token }),
       ...(input.resolve === undefined ? {} : { resolve: input.resolve }),
       ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
   } catch {
     return failed('address_not_allowed', { ...skipped, models: 'address_not_allowed' });
@@ -133,6 +136,7 @@ export async function runProviderCheck(input: ProviderCheckInput): Promise<Provi
     timeoutMs: input.readTimeoutMs ?? 45_000,
     ...(input.resolve === undefined ? {} : { resolve: input.resolve }),
     ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
   try {
     const reading = await reader.extractWithUsage({ bytes: CHECK_PAGE_JPEG, mimeType: 'image/jpeg' });

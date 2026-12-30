@@ -7,9 +7,9 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pdfPageCount } from '@marie/extraction';
 import { networkOf } from '../extractors/openai-vision.js';
-import type { Manifest, ManifestEntry } from '../dataset.js';
+import { ManifestSchema, type ManifestEntry, type ManifestInput } from '../dataset.js';
 import { FIELD_NAMES, TruthFileSchema, type FieldName, type TaxLine, type TruthFile } from '../schema.js';
-import { assertOutputIgnored } from '../sevdesk/guard.js';
+import { assertOutputIgnored, insideDirectory } from '../sevdesk/guard.js';
 import { defaultTextLayerLength, MIN_TEXT_CHARACTERS } from '../sevdesk/import.js';
 
 export const COOKIE_VARIABLE = 'MARIE_EXPORT_COOKIE';
@@ -222,7 +222,7 @@ class Session {
 
   /** The bytes of a file; null when the server does not give it. */
   async file(id: string): Promise<Uint8Array | null> {
-    const path = `/api/files/${id}?download=1`;
+    const path = `/api/files/${encodeURIComponent(id)}?download=1`;
     const response = await this.#request('GET', path);
     if (response.status === 401) throw this.#failed(path, response);
     if (!response.ok) return null;
@@ -231,6 +231,12 @@ class Session {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** An id of the server goes into a file name and a URL: what is not one ends the export before anything is written. */
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+function assertSafeId(id: unknown): asserts id is string {
+  if (typeof id !== 'string' || !SAFE_ID.test(id)) throw new ExportError('the server sent an id that is not one: nothing is written');
+}
 
 export async function runExport(options: ExportOptions): Promise<ExportSummary> {
   const base = serverOrigin(options.server);
@@ -292,6 +298,8 @@ export async function runExport(options: ExportOptions): Promise<ExportSummary> 
       if (pages.some((f) => f.pageFrom != null)) { skip('pages_of_a_file'); continue; }
       const file = pages.find((f) => MIME_EXTENSION[f.mimeType] !== undefined);
       if (file === undefined) { skip('file_type_unsupported'); continue; }
+      assertSafeId(receipt.id);
+      assertSafeId(file.id);
       const mapped = truthOf(receipt);
       if ('skip' in mapped) { skip(mapped.skip); continue; }
       const bytes = await session.file(file.id);
@@ -314,6 +322,26 @@ export async function runExport(options: ExportOptions): Promise<ExportSummary> 
     afterId = page.nextAfterId;
   }
 
+  // The manifest and every path are checked before anything is removed or written.
+  let manifest: ManifestInput | undefined;
+  if (entries.length > 0) {
+    manifest = {
+      name: 'marie-export',
+      version: options.today ?? new Date().toISOString().slice(0, 10),
+      privacy: 'private',
+      labelStatus: 'verified',
+      ...(options.allowHosts === undefined || options.allowHosts.length === 0 ? {} : { allowedHosts: [...new Set(options.allowHosts)] }),
+      documents: entries,
+    };
+    if (!ManifestSchema.safeParse(manifest).success) throw new ExportError('the manifest of this export is not valid (an --allow-host that is no host name, or an id the server sent twice): nothing is written');
+  }
+  const targets = pending.map((item) => {
+    const document = join(outDir, 'documents', `${item.id}.${item.ext}`);
+    const truth = join(outDir, 'truth', `${item.id}.json`);
+    if (!insideDirectory(outDir, document) || !insideDirectory(outDir, truth)) throw new ExportError('a file would be written outside the output directory: nothing is written');
+    return { ...item, document, truthPath: truth };
+  });
+
   // nothing is written before everything was read: a failed session leaves no half-made set
   if (options.replace === true) {
     await rm(join(outDir, 'documents'), { recursive: true, force: true });
@@ -322,21 +350,11 @@ export async function runExport(options: ExportOptions): Promise<ExportSummary> 
   }
   await mkdir(join(outDir, 'documents'), { recursive: true });
   await mkdir(join(outDir, 'truth'), { recursive: true });
-  for (const item of pending) {
-    await writeFile(join(outDir, 'documents', `${item.id}.${item.ext}`), item.bytes);
-    await writeFile(join(outDir, 'truth', `${item.id}.json`), JSON.stringify(item.truth, null, 2) + '\n');
+  for (const item of targets) {
+    await writeFile(item.document, item.bytes);
+    await writeFile(item.truthPath, JSON.stringify(item.truth, null, 2) + '\n');
   }
-  if (entries.length > 0) {
-    const manifest: Manifest = {
-      name: 'marie-export',
-      version: options.today ?? new Date().toISOString().slice(0, 10),
-      privacy: 'private',
-      labelStatus: 'verified',
-      ...(options.allowHosts === undefined || options.allowHosts.length === 0 ? {} : { allowedHosts: [...new Set(options.allowHosts)] }),
-      documents: entries,
-    };
-    await writeFile(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  }
+  if (manifest !== undefined) await writeFile(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return { exported: entries.length, skipped, tags: tagCounts };
 }
 

@@ -5,7 +5,8 @@
  */
 import { DomainError, type AdvisorChartAccount } from '@marie/core';
 import { XMLParser } from 'fast-xml-parser';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { unzipBounded } from './unzip-bounded.js';
 
 export const MAX_CHART_BYTES = 5 * 1024 * 1024;
 const MAX_UNPACKED_BYTES = 40 * 1024 * 1024;
@@ -54,17 +55,11 @@ const columnIndex = (reference: string): number => {
 
 function sheetsOf(bytes: Uint8Array): Table[] {
   const unreadable = (): DomainError => refuse('chart_file_unreadable', 'The Excel file cannot be read. Save it again as .xlsx or as CSV.');
-  let total = 0;
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(bytes, {
-      filter: (file) => {
-        if (!/^xl\/(sharedStrings\.xml|worksheets\/sheet\d{1,3}\.xml)$/u.test(file.name)) return false;
-        total += file.originalSize;
-        if (total > MAX_UNPACKED_BYTES) throw refuse('chart_file_too_large', 'The Excel file is too large for a chart of accounts.');
-        return true;
-      },
-    });
+    const found = unzipBounded(bytes, (name) => /^xl\/(sharedStrings\.xml|worksheets\/sheet\d{1,3}\.xml)$/u.test(name), MAX_UNPACKED_BYTES);
+    if (found === 'too_large') throw refuse('chart_file_too_large', 'The Excel file is too large for a chart of accounts.');
+    files = found;
   } catch (error) {
     if (error instanceof DomainError) throw error;
     throw unreadable();

@@ -316,6 +316,14 @@ describe('receipt.store_extraction with the method rules', () => {
     expect(await refused(env, 'receipt.store_extraction', { receiptId: receipt['id'], fileId: receipt['files'][0].id, method: 'rules', pipelineVersion: 'v', durationMs: 1, result: { status: 'read', prediction: reading() } })).toMatchObject({ reason: expect.any(String) });
   });
 
+  it('takes a provider host and token counts only as what a model that failed was billed', async () => {
+    const receipt = await newReceipt();
+    const billed = { providerHost: 'inference.hetzner.com', tokens: { prompt: 900, cached: 0, completion: 80, reasoning: null } };
+    expect((await refused(env, 'receipt.store_extraction', { receiptId: receipt['id'], fileId: receipt['files'][0].id, method: 'rules', pipelineVersion: 'v', durationMs: 1, ...billed, result: { status: 'read', prediction: reading() } }, user, 'job')).code).toBe('invalid_input');
+    expect(await storeRules(env, receipt, reading(), { modelFailure: 'invalid_output', ...billed })).toMatchObject({ outcome: 'applied' });
+    expect(await run(env, 'extraction_settings.get', {})).toMatchObject({ usageThisMonth: { runs: 1, prompt: 900, cached: 0, completion: 80, reasoning: 0 } });
+  });
+
   it('keeps the run and leaves the receipt alone when it was changed meanwhile', async () => {
     const receipt = await newReceipt();
     await run(env, 'receipt.update', { id: receipt['id'], documentNumber: 'MINE' });

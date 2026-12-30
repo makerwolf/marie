@@ -461,7 +461,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const signed = await authenticate(req);
     const status = await backupKeys().status(signed);
     const server = options.backupArchives === undefined ? null : await options.backupArchives.serverView(status.isInstallationOwner);
-    const lastRestore = options.backupArchives === undefined ? null : await options.backupArchives.lastRestore();
+    const lastRestore = options.backupArchives === undefined || !status.isInstallationOwner ? null : await options.backupArchives.lastRestore();
     sendJson(res, 200, { ...status, server, lastRestore }, { 'Cache-Control': 'no-store' });
   });
   const backupArchives = (): BackupArchiveService => {

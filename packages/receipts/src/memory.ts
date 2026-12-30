@@ -11,6 +11,7 @@ import {
   type PageRange,
   MAX_RECEIPT_FILES,
   type ExtractionSummary,
+  type RunTokens,
   type NewExtractionRun,
   type NewModelRun,
   type NewRulesRun,
@@ -100,6 +101,8 @@ interface Stored {
   mergedIntoId?: string;
   lines: ReceiptLineRecord[];
   extraction: ExtractionSummary | null;
+  /** Of the latest run when it is a run of the rules that stands in for a billed model: what was billed (the columns a model run has too). */
+  rulesBilled?: { readonly providerHost: string; readonly tokens: RunTokens | null; readonly createdAt: string } | undefined;
   /** The parsed e-invoice of the structured run, as PostgreSQL keeps it (JSON). */
   structuredResult?: unknown;
 }
@@ -696,6 +699,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     if (further.some((fileId) => !stored.fileIds.includes(fileId))) throw new ReceiptError('file_not_found', 'No such file.');
     const fileIds = [run.fileId, ...further];
     const fields = run.fields.map((field) => ({ ...field, reasons: [...field.reasons] }));
+    stored.rulesBilled = run.method === 'rules' && run.providerHost != null ? { providerHost: run.providerHost, tokens: run.tokens ?? null, createdAt: new Date().toISOString() } : undefined;
     stored.extraction =
       run.method === 'rules'
         ? { method: 'rules', outcome: run.outcome, pipelineVersion: run.pipelineVersion, durationMs: run.durationMs, problems: run.problems, fields, fileIds, ...(run.documentRanges !== undefined && run.documentRanges.length >= 2 && { documentRanges: run.documentRanges.map((range) => ({ ...range })) }), createdAt: new Date().toISOString() }
@@ -719,8 +723,8 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   async modelUsageSince(since: Date): Promise<{ runs: number; prompt: number; cached: number; completion: number; reasoning: number }> {
     const total = { runs: 0, prompt: 0, cached: 0, completion: 0, reasoning: 0 };
     for (const stored of this.#receipts) {
-      const run = stored.extraction;
-      if (run === null || run.method !== 'model' || run.providerHost == null || new Date(run.createdAt) < since) continue;
+      const run = stored.extraction?.method === 'model' ? stored.extraction : stored.rulesBilled;
+      if (run === undefined || run.providerHost == null || new Date(run.createdAt) < since) continue;
       total.runs += 1;
       total.prompt += run.tokens?.prompt ?? 0;
       total.cached += run.tokens?.cached ?? 0;

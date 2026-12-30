@@ -468,7 +468,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         '(only when the country module has exactly one such code, and not for a supplier whose VAT id starts with the organization\'s own country code). If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) ' +
         'stores a problem code and no values. A rules run takes no provider, model, digest, categories or failure result (replaces it takes, for a second reading without a model) (a failed or empty reading stores no run); its supplier name is never the reader\'s guess: the command ' +
         'looks the VAT id up among the contacts and the earlier receipts of the same direction (name_by_vat_id) and, else, the guess (supplierNameGuess, never stored or audited) as a search key (name_by_search); none found, no name. ' +
-        'A model run may carry providerHost (the host of the OpenAI-compatible provider that answered) and tokens (prompt, cached, completion and reasoning counts the provider reported, reading and assigning together); a rules run takes neither. ' +
+        'A model run may carry providerHost (the host of the OpenAI-compatible provider that answered) and tokens (prompt, cached, completion and reasoning counts the provider reported, reading and assigning together); a rules run takes them only together with modelFailure, as what the failed model was billed. ' +
         'A rules run may carry modelFailure (the code of a model that was asked first and failed): its problem is added to the run, the receipt gets the values of the rules. ' +
         'A model run may carry rulesVersion: the rules read the text of the document (text layer or recognised text) next to the model and the prediction is the merge of both (reasons readers_agree, readers_differ, read_by_rules); the stored pipeline version is then ' +
         '"<pipelineVersion>+<rulesVersion>", and for such a run the VAT id of the merge, when the rules read it, looks up the supplier name in the books first (name_by_vat_id, the model\'s name differing from it adds readers_differ), ' +
@@ -488,9 +488,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         model: z.string().min(1).max(200).optional(),
         /** Model runs only. */
         modelDigest: z.string().min(1).max(200).nullable().optional(),
-        /** Model runs only: the host of the OpenAI-compatible provider that answered (ADR-0063 point 7). */
+        /** Model runs, and rules runs with `modelFailure`: the host of the OpenAI-compatible provider that answered (ADR-0063 point 7). */
         providerHost: z.string().min(1).max(253).optional(),
-        /** Model runs only: the token counts the provider reported, reading and assigning together (ADR-0063 point 6). */
+        /** Model runs, and rules runs with `modelFailure`: the token counts the provider reported, reading and assigning together (ADR-0063 point 6). */
         tokens: z.object({ prompt: z.int().min(0).nullable(), cached: z.int().min(0).nullable(), completion: z.int().min(0).nullable(), reasoning: z.int().min(0).nullable() }).optional(),
         /** What the reader guessed for the supplier's name (rules runs only): a search key for the names of the books, never a value, never stored, never audited. */
         supplierNameGuess: z.string().min(1).max(300).optional(),
@@ -563,7 +563,10 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const byRules = input.method === 'rules';
         // Strict per method: each takes only its own fields.
         if (byRules) {
-          if (input.provider !== undefined || input.model !== undefined || input.modelDigest !== undefined || input.providerHost !== undefined || input.tokens !== undefined || input.assignFailed !== undefined || input.rulesVersion !== undefined) {
+          if (input.modelFailure === undefined && (input.providerHost !== undefined || input.tokens !== undefined)) {
+            throw new ReceiptError('invalid_input', 'A run of the rules has a provider host and token counts only for a model that was asked first and failed.');
+          }
+          if (input.provider !== undefined || input.model !== undefined || input.modelDigest !== undefined || input.assignFailed !== undefined || input.rulesVersion !== undefined) {
             throw new ReceiptError('invalid_input', 'A run of the rules has no provider, model, digest, assign flag or rules version.');
           }
           if (input.result.status !== 'read' || input.result.categories !== undefined) throw new ReceiptError('invalid_input', 'A run of the rules stores values only: a failed or empty reading is no run, and the rules assign no categories.');
@@ -590,7 +593,16 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           return { outcome: 'not_applied' as const, fieldsStored: 0 };
         }
         const run = byRules
-          ? { method: 'rules' as const, receiptId: input.receiptId, fileId: input.fileId, furtherFileIds, pipelineVersion: input.pipelineVersion, durationMs: input.durationMs }
+          ? {
+              method: 'rules' as const,
+              receiptId: input.receiptId,
+              fileId: input.fileId,
+              furtherFileIds,
+              ...(input.providerHost !== undefined && { providerHost: input.providerHost }),
+              ...(input.tokens !== undefined && { tokens: input.tokens }),
+              pipelineVersion: input.pipelineVersion,
+              durationMs: input.durationMs,
+            }
           : {
               method: 'model' as const,
               receiptId: input.receiptId,

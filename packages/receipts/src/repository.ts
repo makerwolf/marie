@@ -497,6 +497,9 @@ export interface NewRulesRun {
   readonly fileId: string;
   /** The page files after the first that the run read (ADR-0065). */
   readonly furtherFileIds?: readonly string[] | undefined;
+  /** What a model that was asked first and failed was billed for: the host and the token counts; counted in the usage of the month, not part of the run's summary. */
+  readonly providerHost?: string | null;
+  readonly tokens?: RunTokens | null;
   readonly outcome: ExtractionOutcome;
   readonly pipelineVersion: string;
   readonly durationMs: number;
