@@ -54,6 +54,12 @@ Debian 13.8 on amd64, 2 cores, 4 GB, Docker 29.10.2, Tailscale 1.106.6.
   metadata with the `https` origin, forged forwarding headers replaced, port
   3950 closed in the local network.
 - A restart of the VM: MARIE answered again after 28 s, without help.
+- `tailscale funnel` on the same VM (2026-12-30, Tailscale 1.106.6): the page
+  and a valid certificate through the public relay address, 401 without a
+  sign-in for the session, commands, backup page and MCP, forged forwarding
+  headers replaced by the real address of the visitor, the tailnet way
+  unchanged. Not tested: a restart of the VM with Funnel on, an upload of a
+  large file, a person signing in from another network.
 - The move of an installation from a Mac through the restore during the
   first-run setup (archive of about 400 MB, another `MARIE_SECRET_KEY`,
   migration 0104 applied on the way). Every file matched its checksum in the

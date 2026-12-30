@@ -72,6 +72,12 @@ Internet. Jedes Gerät braucht dafür Tailscale. Auf dem Server:
 3. `deploy/setup.sh --behind-proxy https://marie.<Ihr-Tailnet>.ts.net` und `deploy/marie up` ausführen, dann
    `tailscale serve --bg 3950`.
 
+**Für eine Person ohne Tailscale**, zum Beispiel Ihre Steuerberatung, öffnen Sie dieselbe Adresse mit
+`tailscale funnel --bg 3950` für das Internet. Beim ersten Mal nennt der Befehl einen Link, über den Sie Funnel in
+Tailscale freigeben; danach führen Sie ihn noch einmal aus. Sie brauchen keine eigene Domain und keinen offenen Port
+im Router. Die Anmeldeseite sieht dann jeder: Schließen Sie vorher die Ersteinrichtung ab und verwenden Sie starke
+Passwörter. `tailscale serve --bg 3950` macht MARIE wieder nur für Ihre eigenen Geräte erreichbar.
+
 ### Auf Proxmox
 
 Das Skript `deploy/proxmox/create-vm.sh` legt die Maschine an und installiert MARIE darin. Sie laden es auf den

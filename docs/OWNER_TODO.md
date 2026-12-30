@@ -348,7 +348,7 @@ only what it needs beyond it:
 - Document layouts (ADR-0050): say whether the checkbox for the statements of the business on an own letter paper is the
   right answer; read the font list of section 5 and strike or add.
 
-- Booking file for RZL (ADR-0080): invite the tax advisor (reading is enough), ask for the upload of the office's chart and
+- Booking file for RZL (ADR-0080): update the VM first (its version of 2026-12-29 does not have it), invite the tax advisor (reading is enough), ask for the upload of the office's chart and
   the assignment, and for a trial run ("Probelauf") in RZL with one month before anything is imported. Ask whether the office
   has the module "Belegverarbeitung", runs the depreciation itself, and is content with the tax keys. Q-86 goes along.
 
@@ -366,7 +366,8 @@ only what it needs beyond it:
   `checked` per entry you agree with; doubtful ones are the wage accounts, vehicle leasing/parking without a tax code,
   freight under postage, "Kleingeräte" as low-value assets.
 
-- The owner's installation runs on a Proxmox VM behind Tailscale since 2026-12-20
+- The owner's installation runs on a Proxmox VM behind Tailscale since 2026-12-20, open to the internet through Funnel since
+  2026-12-30 for the tax advisor (`tailscale serve --bg 3950` on the VM closes it)
   (docs/spikes/0033-deployment-notes.md); the one on port 3950 of the Mac is stopped and its data kept. Open there: a
   new backup with the new key, the first nightly run, the bank fetch, the receipt recognition (address of Ollama), a
   Proxmox backup job on another storage, an agent with the new address.
