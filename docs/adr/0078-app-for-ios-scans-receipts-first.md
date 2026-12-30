@@ -63,7 +63,7 @@ checks before issuing come from the server. An editor on the phone is therefore 
 nothing itself. Open is how the Swift types follow the command schemas: generated like `packages/web/src/api/generated.ts`,
 decided with the first editor.
 
-### 6. The calculator (later)
+### 6. The calculator (built 2026-12-30, ADR-0079 slice 4)
 
 Planned in [ADR-0079](0079-calculator-from-a-told-project-to-an-estimate-draft.md) since 2026-12-29, which departs from point 3: no price comes
 from the model, marked or not.
@@ -115,8 +115,8 @@ which data the model may see at which host, how good it is on test projects, wha
 
 - `ios/` needs Xcode to build. The server and the web app do not need it, and `pnpm check` does not cover it; CI builds and tests it.
 - A change in `apple/MarieKit` touches two apps.
-- The version of the app does not depend on the server's as long as an area is the web app. The first native editor ends
-  that: it needs a rule for a server older than the app.
+- The version of the app does not depend on the server's as long as an area is the web app. "Projekt ansagen" is the first area of its own
+  (ADR-0079, slice 4, 2026-12-30): it calls commands, and a server that does not know one (`unknown_command`) is answered with a sentence that it is too old.
 
 ## Alternatives considered
 

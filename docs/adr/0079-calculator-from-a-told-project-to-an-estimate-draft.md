@@ -1,6 +1,6 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units), 1 (benchmark), 2 (the calculator on the server, through commands) and 3 (the page in the web app, the warning for consumers) are built; open is slice 4 (telling a project in the app). A local model passes when it sees the items (second round), none does without them.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. All slices are built: 0 (units), 1 (benchmark), 2 (the calculator on the server, through commands), 3 (the page in the web app, the warning for consumers) and 4 (telling a project in the app). A local model passes when it sees the items (second round), none does without them.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
   below is a proposal, except the points under "Decided by the owner" (2026-12-30).
@@ -185,7 +185,7 @@ Below the bar locally, the page says that the model is not recommended for this.
 | 1 | The benchmark with a local model and Hetzner's | figures; the owner decides whether it goes on |
 | 2 | Tables, commands, job, setting and consent | a calculation through the commands |
 | 3 | The page in the web app, handbook; before it the warning for consumers | the owner calculates real projects, on the iPhone through the web view |
-| 4 | "Projekt ansagen" as a native area of the app | |
+| 4 | "Projekt ansagen" as a native area of the app | a project told on the iPhone; the owner tries it with the real microphone |
 
 ## Consequences
 
@@ -327,3 +327,26 @@ Limits:
 - Marked are words that stand in the text letter by letter, for quantities only: not for prices, and not in the answers.
 - Days count as working time (slice 2), so a ladder rented by the day gets the reserve too. The line shows it and a tick takes it off.
 - The warning looks for words and does not understand them. It follows Austrian law, also for a consumer abroad. Nobody with legal training has read it.
+
+## As built (2026-12-30, slice 4: telling a project in the app)
+
+"Projekt ansagen" is an area of the app for iPhone and iPad (`CalculatorFeature` in `ios/Packages/MarieMobile`): tell, read, correct, send. The app calculates nothing. It calls
+`calculation_settings.get` and `calculation.create` and then opens the calculation as a page of the web app.
+
+- **Speech becomes text with `SpeechAnalyzer` of iOS 26.** Apple writes that its modules send no audio of the person's voice to Apple's servers
+  ([Asking permission to use speech recognition](https://developer.apple.com/documentation/speech/asking-permission-to-use-speech-recognition), read 2026-12-30). The app writes no sound to a file and sends none.
+- **No `SFSpeechRecognizer`, which departs from section 10.** It would serve iOS 18 to 25 with `requiresOnDeviceRecognition`, but nobody here has tried it. There, and on a device without the recognition, the
+  screen says so and points to the microphone key of the keyboard. What that key sends to Apple is a matter of the device's settings, as section 10 says.
+- **The language model is loaded from Apple only after a question**, once, if the device does not have it.
+- **The text stays on the device until the server has it.** It survives a restart of the app and a server that does not answer. Before it is sent the screen says where it goes and what the model sees, from the
+  server's own setting; while that is unknown, nothing can be sent.
+- **Without a model** the same button creates an empty calculation, as on the page.
+- The area is shown to whoever may write estimates.
+
+Limits:
+
+- **The microphone of a real iPhone is not tried.** The code from the sound to the text ran on a Mac with a sound file (`ios/README.md`) and got every word and number of one sentence right; the simulator has the recognition but takes no sound.
+- The spoken language is the first German or English one among the languages of the device.
+- Listening ends when the app goes to the background, a call comes in or a headset goes away. What was heard until then stays.
+- If the answer of the server is lost after it stored the text, sending again makes a second calculation. It can be deleted.
+- The questions of the model and the lines are answered on the web page, not in the area.
