@@ -37,6 +37,17 @@ describe('asking a model', () => {
     expect(calculateUserPrompt({ text: 'x', items: null, rules: [] })).not.toMatch(/Rules|Schleif/u);
   });
 
+  it('adds prices, descriptions, percentages and answers only where they are asked for', () => {
+    const plain = calculateUserPrompt({ text: 'x', items: ITEMS, rules: [] });
+    expect(calculateUserPrompt({ text: 'x', items: ITEMS, rules: [], answers: [], itemDescriptions: false, itemPrices: false })).toBe(plain);
+    const described = [{ ...(ITEMS[0] as CatalogueItem), description: `Mit\nMaschine ${'x'.repeat(200)}` }];
+    const all = calculateUserPrompt({ text: 'x', items: described, rules: [], itemDescriptions: true, itemPrices: true, percentages: { surchargeBp: 2000, reserveBp: 250 }, answers: [{ question: 'Wie viele?', answer: 'sechs "Türen"' }] });
+    expect(all).toMatch(/7 \| Schleif arbeiten \| hour \| 55\.00 \| Mit Maschine x+\n/u);
+    expect(all).not.toContain('x'.repeat(80));
+    expect(all).toContain('adds 20 percent to what is bought and 2.5 percent to working time');
+    expect(all).toContain('{"question":"Wie viele?","answer":"sechs \\"Türen\\""}');
+  });
+
   it('lets only the items of the list be chosen, and none without a list', () => {
     expect(JSON.stringify(calculateSchema(ITEMS))).toContain('"enum":["7","12"]');
     expect(JSON.stringify(calculateSchema(null))).toContain('"item":{"type":"null"}');

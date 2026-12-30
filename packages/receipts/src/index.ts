@@ -14,4 +14,4 @@ export * from './series-periods.js';
 export * from './structured.js';
 export * from './supplier-history.js';
 export * from './supplier-name.js';
-export { assertEditable, assertKindFits, direction, extractionHintInput, hintOf, kind, requireReceipt } from './commands-shared.js';
+export { assertEditable, assertKindFits, direction, extractionHintInput, hintOf, kind, openedProviderToken, requireReceipt } from './commands-shared.js';

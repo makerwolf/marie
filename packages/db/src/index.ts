@@ -17,6 +17,7 @@ export * from './bank-statement-repository.js';
 export * from './bootstrap.js';
 export * from './connection.js';
 export * from './errors.js';
+export * from './calculation-repository.js';
 export * from './extraction-setting-repository.js';
 export * from './extraction-token-repository.js';
 export * from './file-access-log.js';

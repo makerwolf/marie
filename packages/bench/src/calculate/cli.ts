@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Usage: pnpm --filter @marie/bench calculate -- --model <tag> [--practice] [--round 1|2] [--setting A,B,C] [--project P01,P02] [--set 1,2,3] [--think] [--out <file.json>]
+ * Usage: pnpm --filter @marie/bench calculate -- --model <tag> [--practice] [--round 1|2] [--setting A,B,C] [--project P01,P02] [--set 1,2,3] [--think] [--all-kinds] [--out <file.json>]
  *        pnpm --filter @marie/bench calculate -- --base-url <url> --model <id> [--effort <level>] [--parallel <n>] [the choices above, without --think]
  *        pnpm --filter @marie/bench calculate -- --rescore <file.json>
  * The invented projects of `fixtures/calculate` against a model: without `--base-url` of the Ollama on this machine (loopback only; nothing is downloaded, nothing
  * leaves it), with it of an OpenAI-compatible API (`remote.ts` says which hosts). There is no way to name other projects than those of the repository. The token
  * comes from the environment variable MARIE_BENCH_TOKEN, never from an argument, and is not printed or stored.
  * It asks the second round of projects; `--round 1` the first, which only helps to write the prompt, and `--practice` the three projects for practice.
+ * `--all-kinds` lets the model see the prices of the items, the surcharge and a reserve of 10 percent too, as MARIE does where a person has ticked them. The projects have no descriptions.
  * The answers are written after every call, so that a comparison that has changed can be repeated without asking again. A run that broke off goes on where it
  * stopped when it is started again with the same `--out` on the same day.
  */
@@ -87,7 +88,7 @@ const list = (value: string | undefined): string[] | undefined => value?.split('
 async function main(argv: string[]): Promise<void> {
   const { values } = parseArgs({
     args: argv.filter((arg, index) => !(arg === '--' && index === 0)),
-    options: { model: { type: 'string' }, 'ollama-url': { type: 'string' }, practice: { type: 'boolean' }, round: { type: 'string' }, setting: { type: 'string' }, project: { type: 'string' }, set: { type: 'string' }, think: { type: 'boolean' }, 'base-url': { type: 'string' }, effort: { type: 'string' }, parallel: { type: 'string' }, out: { type: 'string' }, rescore: { type: 'string' } },
+    options: { model: { type: 'string' }, 'ollama-url': { type: 'string' }, practice: { type: 'boolean' }, round: { type: 'string' }, setting: { type: 'string' }, project: { type: 'string' }, set: { type: 'string' }, think: { type: 'boolean' }, 'all-kinds': { type: 'boolean' }, 'base-url': { type: 'string' }, effort: { type: 'string' }, parallel: { type: 'string' }, out: { type: 'string' }, rescore: { type: 'string' } },
     strict: true,
   });
   const base = process.env['INIT_CWD'] ?? process.cwd();
@@ -113,7 +114,7 @@ async function main(argv: string[]): Promise<void> {
     const every: readonly Instance[] = values.practice === true ? first.filter((project) => project.practice === true).flatMap((project) => (['A', 'B'] as const).flatMap((setting) => SETS.map((set) => instanceOf(project, set, setting, catalogue)))) : allInstances(values.round === '1' ? first : projects.filter((project) => !first.includes(project)), catalogue);
     const instances = every.filter((instance) => (settings?.includes(instance.setting) ?? true) && (wanted?.includes(instance.project.id) ?? true) && (sets?.includes(instance.set) ?? true));
     const out = values.out === undefined ? undefined : resolve(base, values.out);
-    const header = `${asked.header}, ${new Date().toISOString().slice(0, 10)}`;
+    const header = `${asked.header}${values['all-kinds'] === true ? ', with prices and percentages' : ''}, ${new Date().toISOString().slice(0, 10)}`;
     const place = (run: { project: string; set: SetNumber; setting: Setting }): number => instances.findIndex((instance) => instance.project.id === run.project && instance.set === run.set && instance.setting === run.setting);
     const runs = out === undefined ? [] : await earlier(out, header);
     stored = { header, limitMs: asked.limitMs, runs };
@@ -123,8 +124,9 @@ async function main(argv: string[]): Promise<void> {
     const askNext = async (): Promise<void> => {
       for (let instance = open.shift(); instance !== undefined; instance = open.shift()) {
         const started = performance.now();
-        const { text, items, rules } = instance.context;
-        const result = await asked.ask({ text, items: instance.setting === 'B' ? null : items, rules }).catch((error: unknown) => {
+        const { text, items, rules, surchargeBp } = instance.context;
+        const further = values['all-kinds'] === true && instance.setting !== 'B' ? { itemPrices: true, percentages: { surchargeBp, reserveBp: 1000 } } : {};
+        const result = await asked.ask({ text, items: instance.setting === 'B' ? null : items, rules, ...further }).catch((error: unknown) => {
           // Nobody asks on once the connection failed.
           if (!isTimeout(error)) {
             open.length = 0;

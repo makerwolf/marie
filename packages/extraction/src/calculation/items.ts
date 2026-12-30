@@ -12,6 +12,8 @@ export interface CatalogueItem {
   readonly unitName?: string | null | undefined;
   /** In cents. */
   readonly unitPriceNet: number;
+  /** For the model only, where the person lets it see the descriptions. */
+  readonly description?: string | null | undefined;
 }
 
 const IGNORED = new Set(['und', 'mit', 'fur', 'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'von', 'vom', 'zum', 'zur', 'bis', 'inkl', 'the', 'and', 'for', 'with', 'per', 'pro', 'neu', 'neue', 'neuer', 'new']);
@@ -33,6 +35,24 @@ function score(name: readonly string[], item: readonly string[]): number {
   if (name.length === 0 || item.length === 0) return 0;
   const sum = (from: readonly string[], to: readonly string[]): number => from.reduce((total, word) => total + Math.max(0, ...to.map((other) => alike(word, other))), 0);
   return (sum(name, item) + sum(item, name)) / (name.length + item.length);
+}
+
+/** How much two names say the same, from 0 to 1, whatever the order of their words. */
+export const likeness = (a: string, b: string): number => score(wordsOf(a), wordsOf(b));
+
+/** The items that go to a model when there are more than it should read: those that share most words with the text, in the order of the catalogue. */
+export function pickItems<T extends { readonly name: string }>(text: string, items: readonly T[], limit: number): readonly T[] {
+  if (items.length <= limit) return items;
+  const said = [...new Set(wordsOf(text))];
+  const ranked = items.map((item, place) => {
+    const words = wordsOf(item.name);
+    return { item, place, shared: words.reduce((sum, word) => sum + Math.max(0, ...said.map((other) => alike(word, other))), 0) / Math.max(1, words.length) };
+  });
+  return ranked
+    .sort((a, b) => b.shared - a.shared || a.place - b.place)
+    .slice(0, limit)
+    .sort((a, b) => a.place - b.place)
+    .map(({ item }) => item);
 }
 
 export function proposeItem(name: string, unit: LineUnit | null, items: readonly CatalogueItem[]): CatalogueItem | null {

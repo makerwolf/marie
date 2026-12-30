@@ -52,7 +52,7 @@ describe('roles to scopes', () => {
     expect([...books].filter((scope) => !reads.has(scope)).sort()).toEqual(['bank:write', 'contacts:write', 'filings:write', 'ledger:post', 'ledger:write', 'receipts:write']);
     expect([...reads].every((scope) => books.has(scope))).toBe(true);
     // the scopes that were split off, and everything else the advisor must not hold, are out
-    for (const scope of ['bank_connections:write', 'setup:write', 'invoices:write', 'invoices:issue', 'estimates:write', 'estimates:issue', 'documents:send', 'items:write', 'import:write', 'members:read', 'members:write', 'mail_settings:write', 'bank_fetch_key:write', 'file_access:read', 'extraction_settings:write']) {
+    for (const scope of ['bank_connections:write', 'setup:write', 'invoices:write', 'invoices:issue', 'estimates:write', 'estimates:issue', 'documents:send', 'items:write', 'import:write', 'members:read', 'members:write', 'mail_settings:write', 'bank_fetch_key:write', 'file_access:read', 'extraction_settings:write', 'calculation_settings:write']) {
       expect(books.has(scope), scope).toBe(false);
     }
   });
@@ -87,7 +87,7 @@ describe('roles to scopes', () => {
   });
 
   it('finds no scope that mixes reads and writes in the registry, except the bank connection (its search is a read that advisors must not reach) and the extraction settings (the check of an address is a read, owner only)', () => {
-    expect(mixed).toEqual(['bank_connections:write', 'extraction_settings:write']);
+    expect(mixed).toEqual(['bank_connections:write', 'calculation_settings:write', 'extraction_settings:write']);
   });
 
   it('would leave out a mixed scope and report it', () => {
@@ -102,7 +102,7 @@ describe('roles to scopes', () => {
       handler: () => ({}),
     });
     const result = roleScopes(copy);
-    expect(result.mixed).toEqual(['bank_connections:write', 'extraction_settings:write', 'ledger:write']);
+    expect(result.mixed).toEqual(['bank_connections:write', 'calculation_settings:write', 'extraction_settings:write', 'ledger:write']);
     expect(result.scopes.get('advisor_reads')?.has('ledger:write')).toBe(false);
   });
 });

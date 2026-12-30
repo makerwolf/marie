@@ -224,6 +224,8 @@ export class ExtractionJob implements ExtractionPort {
   readonly #options: ExtractionJobOptions;
   readonly #busy = new Set<string>();
   readonly #queue: ModelExtractionRequest[] = [];
+  /** Questions of the calculator (ADR-0079): in the same lane, because two models at once overload a small machine, but before receipts that wait, because here a person is waiting. */
+  readonly #first: (() => Promise<void>)[] = [];
   /** The lane of the rules: one at a time, apart from the model's. */
   readonly #rulesQueue: RulesExtractionRequest[] = [];
   #working = false;
@@ -257,6 +259,8 @@ export class ExtractionJob implements ExtractionPort {
   /** Stops accepting/starting new work and waits up to `timeoutMs` for an active extraction to finish cleanly. */
   async stop(timeoutMs = 10_000): Promise<void> {
     this.#stopped = true;
+    // The calculator's questions are rows of the database and are asked after the next start.
+    this.#first.splice(0);
     const queued = [...this.#queue.splice(0), ...this.#rulesQueue.splice(0)];
     for (const item of queued) this.release(item.organizationId, item.receiptId);
     const draining = Promise.all([this.#drainPromise, this.#rulesDrainPromise]);
@@ -438,9 +442,20 @@ export class ExtractionJob implements ExtractionPort {
     }
   }
 
+  /** Runs work that needs the model before every receipt that waits, after the one being read. The work handles its own failures. */
+  runFirst(work: () => Promise<void>): void {
+    if (this.#stopped) return;
+    this.#first.push(work);
+    void this.#drain();
+  }
+
+  get stopped(): boolean {
+    return this.#stopped;
+  }
+
   /** Resolves when both queues are empty and nothing works (tests wait for it). */
   async idle(): Promise<void> {
-    while (this.#working || this.#rulesWorking || this.#queue.length > 0 || this.#rulesQueue.length > 0) await new Promise((resolve) => setTimeout(resolve, 5));
+    while (this.#working || this.#rulesWorking || this.#first.length > 0 || this.#queue.length > 0 || this.#rulesQueue.length > 0) await new Promise((resolve) => setTimeout(resolve, 5));
   }
 
   #drainRules(): Promise<void> {
@@ -717,7 +732,14 @@ export class ExtractionJob implements ExtractionPort {
     this.#working = true;
     const run = (async () => {
       try {
-        for (let request = this.#queue.shift(); request !== undefined && !this.#stopped; request = this.#queue.shift()) {
+        while (!this.#stopped) {
+          const work = this.#first.shift();
+          if (work !== undefined) {
+            await work().catch(() => this.#log('[extraction] a question of the calculator ended with an error'));
+            continue;
+          }
+          const request = this.#queue.shift();
+          if (request === undefined) break;
           try {
             await this.#process(request);
           } catch {

@@ -642,6 +642,9 @@ importers:
       '@marie/receipts':
         specifier: workspace:*
         version: link:../receipts
+      '@marie/richtext':
+        specifier: workspace:*
+        version: link:../richtext
       '@marie/shared-ui':
         specifier: workspace:*
         version: link:../shared-ui

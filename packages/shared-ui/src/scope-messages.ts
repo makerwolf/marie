@@ -69,6 +69,10 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Belegerkennung einrichten', text: 'Die Adresse der Ollama-Installation prüfen (sie wird nach ihren Modellen gefragt, es wird kein Dokument gesendet) und festlegen, ob und mit welchem Modell Belege gelesen werden. Die Adresse bestimmt, wohin Ihre Dokumente geschickt werden: jede Änderung wartet auf Ihre Freigabe.' },
     en: { title: 'Set up document reading', text: 'Check the address of the Ollama installation (it is asked for its models, no document is sent) and decide whether and with which model documents are read. The address decides where your documents are sent: each change waits for your approval.' },
   },
+  'calculation_settings:write': {
+    'de-AT': { title: 'Kalkulator einrichten', text: 'Festlegen, welches Modell angesagte Projekte liest, was es dabei sehen darf, und Aufschlag, Reserve und eigene Regeln. Die Einstellung bestimmt, wohin der Text Ihrer Projekte geschickt wird: jede Änderung wartet auf Ihre Freigabe. Einen öffentlichen Anbieter erlauben nur Sie selbst.' },
+    en: { title: 'Set up the calculator', text: 'Decide which model reads the projects you tell, what it may see, and the surcharge, the reserve and your own rules. The setting decides where the text of your projects is sent: each change waits for your approval. Only you yourself can allow a public provider.' },
+  },
   'extraction_provider:write': {
     'de-AT': { title: 'Anbieter für die Belegerkennung freigeben', text: 'Nur für Personen: erlauben, dass Belege an einen öffentlichen Anbieter (zum Beispiel Hetzner) gesendet werden, die Zustimmung widerrufen sowie das Token des Anbieters eintragen und entfernen. Das Token wird nie angezeigt.' },
     en: { title: 'Release a provider for document reading', text: 'People only: allow documents to be sent to a public provider (for example Hetzner), withdraw that consent, and store and remove the provider\'s token. The token is never shown.' },
@@ -114,12 +118,12 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     en: { title: 'Issue and cancel invoices', text: 'Issue invoices with a consecutive number, cancel them and set number series. An issued invoice can no longer be changed; each of these actions waits for your approval.' },
   },
   'estimates:read': {
-    'de-AT': { title: 'Angebote ansehen', text: 'Angebote mit Positionen, Beträgen, Status und Gültigkeit lesen, Entwürfe prüfen und als Vorschau ansehen.' },
-    en: { title: 'View estimates', text: 'Read estimates with lines, amounts, status and validity, check drafts and preview them.' },
+    'de-AT': { title: 'Angebote ansehen', text: 'Angebote mit Positionen, Beträgen, Status und Gültigkeit lesen, Entwürfe prüfen und als Vorschau ansehen. Auch die Kalkulationen dazu lesen, mit Einkaufspreisen, Aufschlag und Reserve.' },
+    en: { title: 'View estimates', text: 'Read estimates with lines, amounts, status and validity, check drafts and preview them. Also read the calculations behind them, with purchase prices, surcharge and reserve.' },
   },
   'estimates:write': {
-    'de-AT': { title: 'Angebotsentwürfe vorbereiten', text: 'Angebotsentwürfe anlegen, ändern, verwerfen und duplizieren, ausgestellte Angebote als angenommen oder abgelehnt markieren. Ausstellen ist eine eigene Berechtigung.' },
-    en: { title: 'Prepare estimate drafts', text: 'Create, change, discard and duplicate estimate drafts, mark issued estimates accepted or declined. Issuing is a permission of its own.' },
+    'de-AT': { title: 'Angebotsentwürfe vorbereiten', text: 'Angebotsentwürfe anlegen, ändern, verwerfen und duplizieren, ausgestellte Angebote als angenommen oder abgelehnt markieren. Projekte kalkulieren, auch mit dem dafür eingerichteten Modell. Ausstellen ist eine eigene Berechtigung.' },
+    en: { title: 'Prepare estimate drafts', text: 'Create, change, discard and duplicate estimate drafts, mark issued estimates accepted or declined. Calculate projects, also with the model set up for it. Issuing is a permission of its own.' },
   },
   'estimates:issue': {
     'de-AT': { title: 'Angebote ausstellen', text: 'Angebote mit fortlaufender Nummer ausstellen. Ein ausgestelltes Angebot lässt sich nicht mehr ändern; jede dieser Handlungen wartet auf Ihre Freigabe.' },

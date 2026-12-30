@@ -48,6 +48,23 @@ The old contract and prompt 4 were asked the same 36 texts, with the same model:
 - **C, items among 150, does not pass** by one project: with 45 numbers a single mistake is too many already (two were made, 95.6 %). 8 of 9 sums are right. The ninth is **3.7 times too high without a sign of it**: the trips were
   multiplied by the number of bait boxes. So the page still has to show every number with its words, and should ask back when one line is most of the sum.
 
+### The same model with prices and percentages
+
+The calculator can let a model see the prices of the items, the surcharge and the reserve too. The same 36 texts were asked again with these three (`--all-kinds`; items and rules as in A;
+[answers compared](round2-qwen4-35b-a3b-thinking-prompt5-prices-percentages.md)):
+
+| Setting A | Without (corrected code) | With prices and percentages |
+|---|---|---|
+| 1 answer fits the schema | 100 % | **97.2 %**: one answer never ended |
+| 3 told numbers | 98.9 % | **96.2 %** |
+| Sum right to the cent | 34 of 36 | 33 of 36 |
+| Wrong without a sign of it | 0 | **1**: a quarter of the right sum |
+| | passed | **not passed** |
+
+- In the sum that is wrong unnoticed (Q07, set 3) the speaker corrects himself, "drei Stunden, stimmt nicht mehr, vier". The model subtracted the old number from the new one, and every number stood in the text.
+- The difference is one or two answers in 36, with one run each and 33 of 36 answers worded differently: it does not show that prices do harm. It shows no gain either, and that "never wrong without a sign" is no property to rely on.
+- The time says little: tests ran on the same machine meanwhile.
+
 **What the figures do not say.** One run per column. The projects were ordered to contain what the new contract is about (waste, ways, rates, midnight), so the distance to the old one is larger than it would be on a random
 project. The texts are clean German written by a model; real dictation is worse. The larger models were not asked again.
 

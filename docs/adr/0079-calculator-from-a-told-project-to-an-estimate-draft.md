@@ -1,6 +1,6 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units) and 1 (benchmark) are built, the calculator is not. A local model passes when it sees the items (second round), none does without them.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units), 1 (benchmark) and 2 (the calculator on the server, through commands) are built; there is no page for it yet (slice 3). A local model passes when it sees the items (second round), none does without them.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
   below is a proposal, except the points under "Decided by the owner" (2026-12-30).
@@ -132,7 +132,7 @@ fill the lines by hand.
 ### 9. Commands
 
 `calculation.create`, `.get`, `.list`, `.update` (lines, with `expectedVersion`), `.answer`, `.run` (again), `.to_estimate`,
-`.delete`; `calculation_settings.get` and `.set`. Reading needs `estimates:read`, the rest `estimates:write`; settings and consent the owner. Risk
+`.delete`; `calculation_settings.get`, `.check` (which models there are) and `.set`; `calculation_consent.give` and `.withdraw` for a public host. Reading needs `estimates:read`, the rest `estimates:write`; settings and consent the owner. Risk
 `draft`: nothing here binds anybody. `estimate.issue` stays the only step that does, with its rights and approvals as they are.
 
 ### 10. Web app and iPhone
@@ -270,3 +270,35 @@ between model and code (waste, the way back, conversions), not the size of the m
 
 **Second round, same day,** with the contract changed as above and twelve new projects by a second author: the local Qwen4 35B passes with the items (29 of 36 right to the cent; the old contract got 16 of the same). None of its wrong sums
 could have become a draft, since a line stayed open in each; with the old contract 14 would have gone unnoticed. Without the items it does not pass, and among 150 items one sum was 3.7 times too high without a sign of it.
+
+## As built (2026-12-30, slice 2: the calculator on the server)
+
+Migration 0130 (`calculation_setting`, `calculation`, `calculation_run`), the commands of section 9, the job, setting and consent. **No page yet**; a person reaches it through a connected agent only. The code is in `packages/server/src/calculator`.
+What the sections above left open was decided so:
+
+- **The address is a copy.** The calculator takes provider and address from the reading when it is turned on and keeps them. Reading turned off (its consent withdrawn, say) leaves the calculator as it is;
+  reading that moves to another provider stops it (`calculator_provider_changed`) until the owner sets it again. So a text never goes to a host that nobody chose for it.
+- **What may be sent is decided when the question is asked,** not when it was ordered. A tick taken away or a consent withdrawn holds for questions that wait. A kind once taken away for a public host comes back only with a new consent.
+- **An agent** may change the setting only with the approval of a person, and can never give or withdraw a consent.
+- **The queue is the table** `calculation_run`: one open question per calculation. A question goes before receipts that wait, not into one being read. After a restart it is asked again; one that was begun twice without an end is given up as `interrupted`.
+- **The next answer and the lines of the person.** Lines a person made or changed stay, in front. A line of the answer that means the same (the same item and a similar name, or nearly the same name) is not added, nor is one that a person
+  took out; both are named in `leftOut`, so that nothing disappears silently. All other lines are replaced.
+- **Answers count like the text:** a number that stands in an answer is *told*.
+- **The reserve** starts on lines counted in minutes, hours, days or weeks and can be switched for each line. It does not touch what is bought or a price said for a whole line. Surcharge and reserve are copied into the calculation when it is made and can be
+  changed there; a later change of the setting changes no calculation.
+- **An item chosen by hand** gives the line its unit, and the quantity is measured again from the words of the text. If it does not come out in that unit, it is open.
+- **`shareOfSum`** says how much of the sum a line is, because of the sum that was 3.7 times too high (second round of the benchmark): the page has to make a line stand out that is most of the sum.
+- **The estimate** is made by the ordinary commands in the same transaction. A fixed price is first made with all its lines, so that accounts and tax codes are found as always, and then joined per account and tax code.
+- **The audit log holds no text,** name, price, rule or answer, only ids, counts and which fields changed. A deleted calculation is gone; that a model was asked stays (host, kinds, tokens).
+- `measured` in the setting says `passed` only for the model and the ticks that did: the names of the items, with or without the rules.
+
+**Measured with prices and percentages too** (same model, same 36 texts): it does not pass, narrowly, and one sum was a quarter of the right one without a sign of it
+([results](../spikes/0048-calculator-benchmark-results/README.md)). One run, so no proof that they do harm; but no gain. Section 6 ticks both at the start in the own network. That is built as written; whether it should stay so is for the owner to decide.
+
+Limits:
+
+- Whether one line means the same as another is decided by their words. A changed line whose counterpart is named quite differently in the next answer stands there twice; the person sees both.
+- A calculation has at most 100 lines. What an answer has beyond that is not taken over and named in `leftOut`, so it is not in the sum.
+- The flat line is called "Pauschale" when neither a name nor a title is given, also in an English estimate.
+- The kinds a benchmark run did not cover (descriptions of the items, the answers of a second round) are not measured.
+- The warning for estimates to consumers without "unverbindlich" is still missing and belongs before slice 3.

@@ -810,6 +810,71 @@ export interface ExtractionTokenTable {
   set_by_actor_id: Derived<string>;
 }
 
+/** How the organization calculates (0130, ADR-0079). */
+export interface CalculationSettingTable {
+  organization_id: string;
+  state: 'off' | 'on';
+  provider: 'ollama' | 'openai_compatible' | null;
+  url: string | null;
+  trusted_network: Generated<boolean>;
+  model: string | null;
+  reasoning_effort: string | null;
+  send: Generated<string[]>;
+  send_host: string | null;
+  consent: ColumnType<unknown, string | null, string | null>;
+  consent_at: Date | null;
+  consent_by: string | null;
+  surcharge_bp: Generated<number>;
+  reserve_bp: Generated<number>;
+  rules: Generated<string[]>;
+  updated_at: Derived<Date>;
+  updated_by_actor_type: Derived<string>;
+  updated_by_actor_id: Derived<string>;
+}
+
+export interface CalculationTable {
+  id: Generated<string>;
+  organization_id: string;
+  title: string | null;
+  told: string;
+  version: Generated<number>;
+  lines: ColumnType<unknown, string | undefined, string>;
+  removed: ColumnType<unknown, string | undefined, string>;
+  left_out: Generated<string[]>;
+  questions: ColumnType<unknown, string | undefined, string>;
+  told_total: number | null;
+  surcharge_bp: number;
+  reserve_bp: number;
+  estimate_id: string | null;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+  updated_at: Created;
+}
+
+/** One question of the calculator to a model (0130). */
+export interface CalculationRunTable {
+  id: Generated<string>;
+  organization_id: string;
+  calculation_id: string | null;
+  state: Generated<'waiting' | 'working' | 'done' | 'failed'>;
+  requested_by: string;
+  starts: Generated<number>;
+  failure: string | null;
+  provider: string | null;
+  host: string | null;
+  model: string | null;
+  prompt_version: string | null;
+  sent: Generated<string[]>;
+  items_sent: Generated<number>;
+  items_total: Generated<number>;
+  tokens_in: Generated<number>;
+  tokens_out: Generated<number>;
+  duration_ms: number | null;
+  created_at: Created;
+  finished_at: Date | null;
+}
+
 export interface OrganizationSetupTable {
   organization_id: string;
   origin: 'sevdesk' | 'new' | null;
@@ -1560,6 +1625,9 @@ export interface Database {
   bank_fetch_key: BankFetchKeyTable;
   bank_erste_connect: BankErsteConnectTable;
   organization_setup: OrganizationSetupTable;
+  calculation_setting: CalculationSettingTable;
+  calculation: CalculationTable;
+  calculation_run: CalculationRunTable;
   extraction_setting: ExtractionSettingTable;
   extraction_token: ExtractionTokenTable;
   bank_statement: BankStatementTable;

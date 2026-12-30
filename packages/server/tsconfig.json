@@ -24,6 +24,9 @@
       "path": "../receipts"
     },
     {
+      "path": "../richtext"
+    },
+    {
       "path": "../invoicing"
     },
     {
