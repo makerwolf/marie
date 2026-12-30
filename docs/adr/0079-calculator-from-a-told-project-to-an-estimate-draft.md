@@ -228,6 +228,20 @@ Writing down the right answers for twelve projects showed that section 3 is too 
 - A quantity may stay open like a price, with a question; no draft while one is open.
 - A price said in the text counts as entered by the person: decided since, see decision 5.
 
+## Changed after the first measurement (2026-12-30): the model converts nothing
+
+Five runs failed in the same places, and a model twenty times larger did not help. The contract of section 3 asked the model for things the code does better. Now:
+
+- **Units cancel in the code.** The model gives a number, the unit it was said in and, for a rate, the unit after "per" (2 per month, 25 per hour, 0.3 litres per m²). It names no unit to convert
+  to. The code multiplies like on paper (2 per month × half a year × 90 minutes = 18 hours); what does not come out in the unit of the line stays open. Days and months have dimensions of their own: a day has
+  no hours unless the text or a rule says how many. 52 weeks count as a year, and the line says so.
+- **Waste is a field of the line** ("acht Prozent Verschnitt": 8), added to the whole quantity. A model that adds it as a last part "plus 8 percent" is understood as well.
+- **The way to the customer is a field:** one way, there and back, or not said. The code doubles the first and marks it as assumed; where it is not said it counts once and marks that.
+- **The sides of a thing** ("beide Seiten und oben") have a unit of their own. They count for an area and not for a running metre or a piece, whose price has them in it.
+- How long or big one thing is does not count in a line that counts things ("zehn Einheiten zu 50 Minuten"). A time past midnight ends the next day. A price for all of something without a quantity means one.
+
+A number that was left out, and everything the code took for granted, is in the result (`counted`, `assumptions`), so that the page can show it.
+
 ## As built (2026-12-30, slice 0: units)
 
 Migration 0128. New units for items, invoices and estimates: `minute`, `week`, `year`, `m`, `lfm` (linear metre), `m2`, `m3`, `g`, `kg`, `t`, `l`, and

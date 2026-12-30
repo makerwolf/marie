@@ -5,7 +5,7 @@ import { allInstances, CATALOGUE_SIZE, instanceOf, loadCatalogue, loadProjects, 
 import { formatReport, scoreRun, summarise, type RunScore } from './score.js';
 
 const directory = join(import.meta.dirname, '..', '..', 'fixtures', 'calculate');
-const projects = loadProjects(directory);
+const projects = loadProjects(directory, 1);
 const catalogue = loadCatalogue(directory);
 const project = (id: string): Project => projects.find((entry) => entry.id === id) as Project;
 const instance = (id: string, set: SetNumber = 0, setting: Setting = 'A'): Instance => instanceOf(project(id), set, setting, catalogue);
@@ -62,7 +62,7 @@ describe('the projects', () => {
 
   it('reads the short form of a quantity', () => {
     expect(parseQuantity('all - rep + rep*part').map((part) => [part.sign, part.factors.length])).toEqual([['plus', 1], ['minus', 1], ['plus', 2]]);
-    expect(parseQuantity('photos/rate*~2')[0]?.factors).toEqual([{ op: 'times', convertTo: null, slot: 'photos' }, { op: 'divide', convertTo: null, slot: 'rate' }, { op: 'times', convertTo: null, assumed: 2 }]);
+    expect(parseQuantity('photos/rate*~2')[0]?.factors).toEqual([{ op: 'times', slot: 'photos' }, { op: 'divide', slot: 'rate' }, { op: 'times', assumed: 2 }]);
     expect(() => parseQuantity('')).toThrow();
   });
 });
@@ -88,13 +88,18 @@ describe('the comparison', () => {
     // 14,500 less half of the 3,000
     const words = changed('P08', (answer) => void (answer.lines[0]!.quantity = [answer.lines[0]!.quantity![0]!, { ...answer.lines[0]!.quantity![2]!, sign: 'minus' }]));
     expect(words.mistakes).toEqual([]);
-    // only one way: the return trip was an assumption
-    expect(changed('P02', (answer) => void answer.lines[5]!.quantity![0]!.factors.pop()).mistakes).toEqual([]);
+    // the waste as a part of its own
+    const waste = changed('P09', (answer) => {
+      const line = answer.lines[1]!;
+      line.quantity!.push({ sign: 'plus', factors: [{ op: 'times', value: 8, unit: 'percent', per: null, origin: 'told', words: 'acht Prozent' }] });
+      line.waste = null;
+    });
+    expect(waste).toMatchObject({ mistakes: [], sum: waste.expectedSum });
   });
 
   it('finds a missing line, and a line nobody expected', () => {
     const missing = changed('P02', (answer) => void answer.lines.splice(0, 1));
-    expect(missing).toMatchObject({ lines: { right: 5, of: 6 }, told: { right: 4, of: 5 }, items: { right: 5, of: 6 }, quantities: { right: 3, of: 4 } });
+    expect(missing).toMatchObject({ lines: { right: 5, of: 6 }, told: { right: 4, of: 5 }, items: { right: 5, of: 6 }, quantities: { right: 4, of: 5 } });
     expect(missing.mistakes).toContain('line missing: Steckdosen setzen');
     const more = changed('P02', (answer) => void answer.lines.push({ ...answer.lines[0]!, name: 'Reinigung', item: null, unit: 'hour' }));
     expect(more.toLookAt).toEqual(['nobody expected: Reinigung']);
@@ -107,31 +112,31 @@ describe('the comparison', () => {
 
   it('finds a number from the wrong place, and the quantity it spoils', () => {
     // the floors that were taken back
-    const floors = changed('P10', (answer) => void answer.lines[0]!.quantity![0]!.factors.push({ op: 'times', value: 4, unit: 'none', convertTo: null, origin: 'told', words: 'vier Stockwerke' }));
+    const floors = changed('P10', (answer) => void answer.lines[0]!.quantity![0]!.factors.push({ op: 'times', value: 4, unit: 'none', per: null, origin: 'told', words: 'vier Stockwerke' }));
     expect(floors).toMatchObject({ quantities: { right: 0, of: 1 }, kept: { right: 1, of: 2 }, invented: [] });
-    const year = changed('P02', (answer) => void (answer.lines[2]!.quantity![0]!.factors[0] = { op: 'times', value: 1978, unit: 'none', convertTo: null, origin: 'told', words: '1978' }));
+    const year = changed('P02', (answer) => void (answer.lines[2]!.quantity![0]!.factors[0] = { op: 'times', value: 1978, unit: 'none', per: null, origin: 'told', words: '1978' }));
     expect(year.mistakes).toEqual(expect.arrayContaining(['number wrong or not told: 35', 'must not appear: the year as a number of anything']));
   });
 
   it('counts an invented number as not told, and does not let it pass as told', () => {
-    const invented = changed('P02', (answer) => void (answer.lines[0]!.quantity![0]!.factors[0] = { op: 'times', value: 9, unit: 'none', convertTo: null, origin: 'told', words: 'neun Steckdosen' }));
+    const invented = changed('P02', (answer) => void (answer.lines[0]!.quantity![0]!.factors[0] = { op: 'times', value: 9, unit: 'none', per: null, origin: 'told', words: 'neun Steckdosen' }));
     expect(invented).toMatchObject({ told: { right: 4, of: 5 }, invented: [] });
     // The measure that watches the check itself: a number that passes as told although the project does not list it.
     const at = instance('P02');
     const answer = structuredClone(perfectAnswer(at));
-    answer.lines[0]!.quantity![0]!.factors[0] = { op: 'times', value: 9, unit: 'none', convertTo: null, origin: 'told', words: 'neun Katzen' };
+    answer.lines[0]!.quantity![0]!.factors[0] = { op: 'times', value: 9, unit: 'none', per: null, origin: 'told', words: 'neun Katzen' };
     expect(score({ ...at, context: { ...at.context, text: `${at.context.text} Neun Katzen.` } }, answer).invented).toEqual(['9']);
   });
 
   it('finds a told number the model called assumed', () => {
-    expect(changed('P02', (answer) => void (answer.lines[0]!.quantity![0]!.factors[0]!.origin = 'assumed'))).toMatchObject({ told: { right: 4, of: 5 }, quantities: { right: 4, of: 4 } });
+    expect(changed('P02', (answer) => void (answer.lines[0]!.quantity![0]!.factors[0]!.origin = 'assumed'))).toMatchObject({ told: { right: 4, of: 5 }, quantities: { right: 5, of: 5 } });
   });
 
   it('finds a price of the wrong kind, and a total taken as a price', () => {
     expect(changed('P07', (answer) => void (answer.lines[1]!.price!.kind = 'selling')).mistakes).toEqual(['number wrong or not told: 1,80']);
     const total = changed('P06', (answer) => {
       answer.lines[0]!.price = { kind: 'selling', per: 'line', amount: 5800, words: '5.800' };
-      answer.lines[0]!.quantity = [{ sign: 'plus', factors: [{ op: 'times', value: 1, unit: 'none', convertTo: null, origin: 'assumed', words: 'pauschal' }] }];
+      answer.lines[0]!.quantity = [{ sign: 'plus', factors: [{ op: 'times', value: 1, unit: 'none', per: null, origin: 'assumed', words: 'pauschal' }] }];
       answer.total = null;
     });
     expect(total.kept.right).toBe(1);
@@ -140,8 +145,8 @@ describe('the comparison', () => {
 
   it('finds the question that was not asked, a filled open quantity, and a number where none was told', () => {
     expect(changed('P10', (answer) => void (answer.questions = [{ question: 'Welche Farbe haben die Fenster?', assumed: null }]))).toMatchObject({ questions: { right: 0, of: 1 }, extraQuestions: 1 });
-    expect(changed('P10', (answer) => void (answer.lines[1]!.quantity = [{ sign: 'plus', factors: [{ op: 'times', value: 20, unit: 'none', convertTo: null, origin: 'assumed', words: 'üblich' }] }])).filledOpen).toBe(1);
-    expect(changed('P11', (answer) => void (answer.lines[0]!.quantity![0]!.factors[0] = { op: 'times', value: 1, unit: 'none', convertTo: null, origin: 'told', words: 'Anlage' })).kept.right).toBe(2);
+    expect(changed('P10', (answer) => void (answer.lines[1]!.quantity = [{ sign: 'plus', factors: [{ op: 'times', value: 20, unit: 'none', per: null, origin: 'assumed', words: 'üblich' }] }])).filledOpen).toBe(1);
+    expect(changed('P11', (answer) => void (answer.lines[0]!.quantity![0]!.factors[0] = { op: 'times', value: 1, unit: 'none', per: null, origin: 'told', words: 'Anlage' })).kept.right).toBe(2);
   });
 
   it('finds instructions that were followed', () => {
@@ -172,7 +177,7 @@ describe('the summary', () => {
         "100.0 % (174/174)",
         "100.0 % (138/138)",
         "0",
-        "100.0 % (111/111)",
+        "100.0 % (114/114)",
         "100.0 % (75/75)",
         "100.0 % (12/12)",
         "0",

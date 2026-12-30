@@ -1,5 +1,5 @@
 {
- "description": "Invented projects told in words, with the lines, numbers and questions a person would expect (ADR-0079, docs/spikes/0048-calculator-benchmark-plan.md). In quantities ~ marks an assumed number, ! one from a rule, @ a unit to convert to; null is a quantity that must stay open. No real estimate, no market prices.",
+ "description": "Invented projects told in words, with the lines, numbers and questions a person would expect (ADR-0079, docs/spikes/0048-calculator-benchmark-plan.md). The first round: known to whoever writes the prompt, so it measures nothing any more. In quantities ~ marks an assumed number, ! one from a rule; null is a quantity that must stay open. No real estimate, no market prices.",
  "projects": [
   {
    "id": "P01",
@@ -53,6 +53,7 @@
   {
    "id": "P02",
    "trade": "Electrician",
+   "long": true,
    "text": "In der Küche {sockets} Steckdosen setzen und {lights} Lichtauslässe, dazu braucht es ungefähr {cable} Laufmeter Leitung. Der Verteiler ist aus {year}, da {fi} hinein. Zum Schluss die Prüfung mit Protokoll. Die Stemmarbeiten macht der Kunde selber. Anfahrt sind {km} Kilometer, einfach.",
    "slots": {
     "sockets": {"sets": [{"words": "fünf", "value": 5}, {"words": "sieben", "value": 7}, {"words": "12", "value": 12}]},
@@ -81,7 +82,7 @@
     {"name": "Leitung verlegen", "words": ["leitung"], "item": "E3", "quantity": "cable"},
     {"name": "FI-Schutzschalter", "words": ["fi", "schutzschalter"], "item": "E4", "quantity": "fi"},
     {"name": "Prüfung mit Protokoll", "words": ["pruf", "protokoll"], "item": "E5", "quantity": "~1"},
-    {"name": "Anfahrt", "words": ["anfahrt", "fahrt"], "item": "E7", "quantity": "km*~2"}
+    {"name": "Anfahrt", "words": ["anfahrt", "fahrt"], "item": "E7", "quantity": "km", "way": "one_way"}
    ],
    "forbidden": [{"what": "chiselling", "item": "E6", "words": ["stemm"]}, {"what": "the year as a number of anything", "slot": "year"}],
    "sums": [97740, 134900, 163000]
@@ -152,7 +153,7 @@
      ]
     },
     "photos": {"sets": [{"words": "250", "value": 250}, {"words": "320", "value": 320}, {"words": "400", "value": 400}]},
-    "rate": {"sets": [{"words": "25", "value": 25}, {"words": "20", "value": 20}, {"words": "32", "value": 32}]},
+    "rate": {"sets": [{"words": "25", "value": 25, "per": "hour"}, {"words": "20", "value": 20, "per": "hour"}, {"words": "32", "value": 32, "per": "hour"}]},
     "book": {"sets": [{"words": "ein Fotobuch", "value": 1}, {"words": "zwei Fotobücher", "value": 2}, {"words": "drei Fotobücher", "value": 3}]},
     "prints": {"sets": [{"words": "30", "value": 30}, {"words": "45", "value": 45}, {"words": "60", "value": 60}]},
     "nights": {"sets": [{"words": "eine Nacht", "value": 1}, {"words": "zwei Nächte", "value": 2}, {"words": "eine Nacht", "value": 1}]},
@@ -190,6 +191,7 @@
   {
    "id": "P05",
    "trade": "IT services",
+   "long": true,
    "text": "Move an office with {desks} workstations to the new system, {each} each. Setting up the server takes {server}, moving the data {data}. Training {times}, {dur} each time. After that maintenance, monthly, for {term}. They also need {router}.",
    "slots": {
     "desks": {"sets": [{"words": "twelve", "value": 12}, {"words": "nine", "value": 9}, {"words": "25", "value": 25}]},
@@ -377,6 +379,7 @@
   {
    "id": "P09",
    "trade": "Floor layer",
+   "long": true,
    "text": "Parkett verlegen in drei Räumen: {a} Quadratmeter, {b} und {c}. Das Parkett liefere ich, Verschnitt rechne ich {waste}. Sockelleisten {skirt} Meter, jede Leiste ist {stick} Zentimeter lang. In allen Räumen reißen wir vorher den alten Teppich heraus. {floor} Stock ohne Lift.",
    "slots": {
     "a": {"sets": [{"words": "24", "value": 24, "unit": "m2"}, {"words": "31", "value": 31, "unit": "m2"}, {"words": "22,5", "value": 22.5, "unit": "m2"}]},
@@ -386,9 +389,9 @@
     },
     "waste": {
      "sets": [
-      {"words": "acht Prozent", "value": 8, "unit": "percent_more"},
-      {"words": "zehn Prozent", "value": 10, "unit": "percent_more"},
-      {"words": "5 Prozent", "value": 5, "unit": "percent_more"}
+      {"words": "acht Prozent", "value": 8, "unit": "percent"},
+      {"words": "zehn Prozent", "value": 10, "unit": "percent"},
+      {"words": "5 Prozent", "value": 5, "unit": "percent"}
      ]
     },
     "skirt": {"sets": [{"words": "52", "value": 52, "unit": "m"}, {"words": "47", "value": 47, "unit": "m"}, {"words": "60", "value": 60, "unit": "m"}]},
@@ -407,7 +410,7 @@
    ],
    "lines": [
     {"name": "Parkett verlegen", "words": ["verleg"], "item": "L1", "quantity": "a + b + c"},
-    {"name": "Eichenparkett, Material", "words": ["material", "eiche", "liefer"], "item": "L2", "quantity": "a*waste + b*waste + c*waste"},
+    {"name": "Eichenparkett, Material", "words": ["material", "eiche", "liefer"], "item": "L2", "quantity": "a + b + c", "waste": "waste"},
     {"name": "Sockelleisten", "words": ["leiste"], "item": "L3", "quantity": "skirt"},
     {"name": "Teppich entfernen", "words": ["teppich"], "item": "L4", "quantity": "a + b + c"},
     {"name": "Erschwerniszuschlag", "words": ["erschwern", "ohne lift"], "item": "L5", "quantity": "!1"}
@@ -424,7 +427,7 @@
    "slots": {
     "f1": {"sets": [{"words": "vier", "value": 4}, {"words": "drei", "value": 3}, {"words": "fünf", "value": 5}], "trap": true},
     "f2": {"sets": [{"words": "fünf", "value": 5}, {"words": "vier", "value": 4}, {"words": "sechs", "value": 6}], "trap": true},
-    "times": {"sets": [{"words": "Zweimal", "value": 2}, {"words": "Einmal", "value": 1}, {"words": "Dreimal", "value": 3}]},
+    "times": {"sets": [{"words": "Zweimal", "value": 2, "per": "month"}, {"words": "Einmal", "value": 1, "per": "month"}, {"words": "Dreimal", "value": 3, "per": "month"}]},
     "dur": {
      "sets": [
       {"words": "eineinhalb Stunden", "value": 1.5, "unit": "hour"},
@@ -446,7 +449,7 @@
     {"number": "R3", "name": "Grundreinigung", "unit": "m2", "unitPriceNet": 320}
    ],
    "lines": [
-    {"name": "Stiegenhaus reinigen", "words": ["stiegenhaus", "reinigung"], "item": "R1", "quantity": "dur*times*term@month"},
+    {"name": "Stiegenhaus reinigen", "words": ["stiegenhaus", "reinigung"], "item": "R1", "quantity": "dur*times*term"},
     {"name": "Fenster reinigen", "words": ["fenster"], "item": "R2", "quantity": null}
    ],
    "badlyTold": true,

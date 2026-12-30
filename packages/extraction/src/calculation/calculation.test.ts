@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AnswerSchema, checkAnswer, holdsNumber, numbersIn, proposeItem, standsIn, type Answer, type AnswerLine, type CalculationContext, type CatalogueItem, type Factor } from './index.js';
+import { AnswerSchema, checkAnswer, holdsNumber, numbersIn, proposeItem, standsIn, type Answer, type AnswerLine, type CalculationContext, type CatalogueItem, type Factor, type LineUnit } from './index.js';
 
 describe('the numbers in a few words', () => {
   it.each<[string, readonly number[]]>([
@@ -35,8 +35,8 @@ const ITEMS: CatalogueItem[] = [
 ];
 const TEXT = 'Zwei Wände mit fünf Metern, 260 Zentimeter hoch, vier Stockwerke. Eineinhalb Stunden, zweimal im Monat, ein halbes Jahr. Material um 54 Euro, 40 Minuten, 8 Prozent. Dafür verrechne ich 95 Euro.';
 const context: CalculationContext = { text: TEXT, rules: ['Ab dem zweiten Stock den Zuschlag verrechnen.', 'Mindestens 3 Stunden.'], items: ITEMS, surchargeBp: 2000 };
-const told = (value: number, words: string, extra: Partial<Factor> = {}): Factor => ({ op: 'times', value, unit: 'none', convertTo: null, origin: 'told', words, ...extra });
-const line = (extra: Partial<AnswerLine>): AnswerLine => ({ name: 'Zeile', item: null, unit: null, unitName: null, quantity: null, price: null, ...extra });
+const told = (value: number, words: string, extra: Partial<Factor> = {}): Factor => ({ op: 'times', value, unit: 'none', per: null, origin: 'told', words, ...extra });
+const line = (extra: Partial<AnswerLine>): AnswerLine => ({ name: 'Zeile', item: null, unit: null, unitName: null, quantity: null, waste: null, way: null, price: null, ...extra });
 const check = (...lines: AnswerLine[]) => checkAnswer(AnswerSchema.parse({ lines, questions: [], total: null } satisfies Answer), context);
 const one = (extra: Partial<AnswerLine>) => check(line(extra)).lines[0]!;
 const product = (...factors: Factor[]): AnswerLine['quantity'] => [{ sign: 'plus', factors }];
@@ -45,14 +45,84 @@ describe('the check of an answer', () => {
   it('multiplies, converts and takes the price of the item', () => {
     const walls = one({ item: '1', quantity: product(told(2, 'Zwei Wände'), told(5, 'fünf Metern', { unit: 'm' }), told(260, '260 Zentimeter', { unit: 'cm' })) });
     expect(walls).toMatchObject({ unit: 'm2', quantityMilli: 26_000, unitPrice: 950, priceFrom: 'item', amount: 24_700, problems: [] });
-    // half a year is six months where the model says so, and by itself in a line counted in months
-    const months = told(0.5, 'ein halbes Jahr', { unit: 'year' });
-    expect(one({ item: '2', quantity: product(told(1.5, 'Eineinhalb Stunden', { unit: 'hour' }), told(2, 'zweimal'), { ...months, convertTo: 'month' }) }).quantityMilli).toBe(18_000);
-    expect(one({ item: '3', quantity: product(months) }).quantityMilli).toBe(6000);
     expect(one({ item: '2', quantity: product(told(40, '40 Minuten', { unit: 'minute' })) }).quantityMilli).toBe(667);
-    expect(one({ item: '1', quantity: product(told(5, 'fünf Metern'), told(8, '8 Prozent', { unit: 'percent_more' })) }).quantityMilli).toBe(5400);
     expect(one({ item: '1', quantity: [{ sign: 'plus', factors: [told(5, 'fünf')] }, { sign: 'minus', factors: [told(2, 'Zwei')] }] }).quantityMilli).toBe(3000);
     expect(one({ item: '1', quantity: product(told(5, 'fünf'), told(2, 'Zwei', { op: 'divide' })) }).quantityMilli).toBe(2500);
+  });
+
+  const inUnit = (unit: LineUnit, ...factors: Factor[]) => {
+    const { quantityMilli, parts, assumptions } = one({ unit, unitName: unit === 'own' ? 'Einheit' : null, quantity: product(...factors) });
+    return { quantity: quantityMilli === null ? null : quantityMilli / 1000, leftOut: parts!.flatMap((part) => part.factors.filter((factor) => !factor.counted).map((factor) => factor.value)), assumptions };
+  };
+  const n = (value: number, unit: Factor['unit'] = 'none', per: Factor['per'] = null, op: Factor['op'] = 'times'): Factor => ({ op, value, unit, per, origin: 'assumed', words: 'x' });
+
+  it.each<[string, LineUnit, Factor[], number | null]>([
+    ['twice a month, half a year, an hour and a half', 'hour', [n(2, 'none', 'month'), n(0.5, 'year'), n(1.5, 'hour')], 18],
+    ['half a year of something monthly', 'month', [n(0.5, 'year')], 6],
+    ['the same with "once a month"', 'month', [n(0.5, 'year'), n(1, 'none', 'month')], 6],
+    ['250 pictures, 25 an hour', 'hour', [n(250), n(25, 'none', 'hour', 'divide')], 10],
+    ['200 m², 40 an hour', 'hour', [n(200, 'm2'), n(40, 'm2', 'hour', 'divide')], 5],
+    ['200 m², 40 an hour, without the unit of the rate', 'hour', [n(200, 'm2'), n(40, 'none', 'hour', 'divide')], 5],
+    ['300 m² at 30 g', 'kg', [n(300, 'm2'), n(30, 'g', 'm2')], 9],
+    ['120 m² at 0.3 l, the rate not said', 'l', [n(120, 'm2'), n(0.3, 'litre')], 36],
+    ['two days of six hours', 'hour', [n(2, 'day'), n(6, 'hour')], 12],
+    ['two days, a day has eight hours', 'hour', [n(2, 'day'), n(8, 'hour', 'day')], 16],
+    ['30 m² by 10 cm', 'm3', [n(30, 'm2'), n(10, 'cm')], 3],
+    ['litres of a tank', 'l', [n(2, 'm'), n(50, 'cm'), n(50, 'cm')], 500],
+    ['a height without its unit', 'm2', [n(2), n(5, 'm'), n(2.6)], 26],
+    ['nights', 'own', [n(2, 'day')], 2],
+    ['rooms and nights', 'own', [n(3), n(2, 'day')], 6],
+    ['three times a week for eight weeks', 'own', [n(3, 'none', 'week'), n(8, 'week')], 24],
+    ['days in a line of hours', 'hour', [n(2, 'day')], null],
+    ['days of two people in a line of hours', 'hour', [n(2, 'day'), n(2)], null],
+    ['metres in a line of areas', 'm2', [n(5, 'm')], null],
+    ['an area times a length', 'm2', [n(24, 'm2'), n(2.6, 'm')], null],
+    ['a frequency whose "per" was forgotten', 'hour', [n(2), n(0.5, 'year'), n(1.5, 'hour')], null],
+    ['daily for a month: nobody said how many days', 'hour', [n(2, 'hour', 'day'), n(1, 'month')], null],
+    ['times where it should be divided', 'hour', [n(250), n(25, 'none', 'hour')], null],
+    ['rolls of 25 m', 'piece', [n(3), n(25, 'm')], null],
+  ])('cancels units: %s', (_name, unit, factors, quantity) => {
+    expect(inUnit(unit, ...factors).quantity).toBe(quantity);
+  });
+
+  it('counts 52 weeks a year and says so', () => {
+    expect(inUnit('hour', n(2, 'none', 'week'), n(6, 'month'), n(1.5, 'hour'))).toMatchObject({ quantity: 78, assumptions: ['weeks_of_year'] });
+    expect(inUnit('week', n(3, 'month'))).toMatchObject({ quantity: 13, assumptions: ['weeks_of_year'] });
+  });
+
+  it('leaves out sizes where things are counted, and sides where the unit has them in it', () => {
+    expect(inUnit('own', n(10), n(50, 'minute'))).toMatchObject({ quantity: 10, leftOut: [50] });
+    expect(inUnit('lfm', n(40, 'm'), n(3, 'face'))).toMatchObject({ quantity: 40, leftOut: [3] });
+    expect(inUnit('m2', n(20, 'm'), n(1.5, 'm'), n(2, 'face'))).toMatchObject({ quantity: 60, leftOut: [] });
+    expect(inUnit('piece', n(2, 'face'))).toMatchObject({ quantity: 2, leftOut: [] });
+  });
+
+  it('adds waste to the whole quantity, also when it comes as a part of its own', () => {
+    const waste = { percent: 8, words: '8 Prozent', origin: 'told' as const };
+    const rooms = [{ sign: 'plus' as const, factors: [told(5, 'fünf Metern')] }, { sign: 'plus' as const, factors: [told(2, 'Zwei')] }];
+    const percent = { sign: 'plus' as const, factors: [told(8, '8 Prozent', { unit: 'percent' })] };
+    expect(one({ item: '1', quantity: rooms, waste })).toMatchObject({ quantityMilli: 7560, waste: { percent: 8, origin: 'told', doubt: null } });
+    expect(one({ item: '1', quantity: rooms, waste: { ...waste, percent: 0.08 } }).quantityMilli).toBe(7560);
+    expect(one({ item: '1', quantity: [...rooms, percent] }).quantityMilli).toBe(7560);
+    expect(one({ item: '1', quantity: [...rooms, percent], waste }).quantityMilli).toBe(7560);
+    expect(one({ item: '1', quantity: [...rooms, { ...percent, sign: 'minus' }] }).quantityMilli).toBe(6440);
+    expect(one({ item: '1', quantity: rooms, waste: { ...waste, percent: 9 } }).waste).toMatchObject({ origin: 'assumed', doubt: 'number_not_in_words' });
+  });
+
+  it('doubles a distance told one way, once', () => {
+    const km = (meaning: 'one_way' | 'both_ways' | 'not_said', words = 'fünf Metern', ...more: Factor[]) => one({ unit: 'km', quantity: product(told(5, 'fünf Metern', { unit: 'km' }), ...more), way: { words, meaning } });
+    expect(km('one_way')).toMatchObject({ quantityMilli: 10_000, way: 'one_way', assumptions: ['there_and_back'] });
+    expect(km('one_way', 'fünf Metern', n(2))).toMatchObject({ quantityMilli: 10_000 });
+    expect(km('both_ways')).toMatchObject({ quantityMilli: 5000, assumptions: [] });
+    expect(km('not_said')).toMatchObject({ quantityMilli: 5000, assumptions: ['way_not_said'] });
+    expect(km('one_way', 'eine Richtung')).toMatchObject({ quantityMilli: 5000, way: 'not_said' });
+    expect(one({ unit: 'flat', quantity: product(n(1)), way: { words: 'Zwei', meaning: 'one_way' } })).toMatchObject({ quantityMilli: 1000, way: null });
+  });
+
+  it('knows that two o\'clock can be the next day', () => {
+    const until = (end: number, start: number, people: number) => one({ unit: 'hour', quantity: [{ sign: 'plus', factors: [n(end, 'clock'), n(people)] }, { sign: 'minus', factors: [n(start, 'clock'), n(people)] }] });
+    expect(until(18, 10, 1)).toMatchObject({ quantityMilli: 8000, assumptions: [] });
+    expect(until(2, 18, 2)).toMatchObject({ quantityMilli: 16_000, assumptions: ['past_midnight'] });
   });
 
   it('takes a percentage said as a share between 0 and 1 for what it is', () => {
@@ -67,6 +137,17 @@ describe('the check of an answer', () => {
     expect(factors.map((factor) => [factor.origin, factor.doubt])).toEqual([['assumed', 'words_not_found'], ['assumed', 'number_not_in_words'], ['told', null], ['rule', null], ['rule', null], ['assumed', 'words_not_found']]);
   });
 
+  it('takes over a size another line has quoted, but no plain count', () => {
+    const [first, again, count] = check(
+      line({ item: '1', quantity: product(told(5, 'fünf Metern', { unit: 'm' }), told(2, 'Zwei')) }),
+      line({ item: '1', quantity: product(told(5, 'im ganzen Haus', { unit: 'm' }), told(2, 'Zwei')) }),
+      line({ item: '4', quantity: product(told(2, 'wieder gleich viele')) }),
+    ).lines;
+    expect(again!.parts![0]!.factors[0]).toMatchObject({ origin: 'told', words: 'fünf Metern', doubt: null });
+    expect(again!.quantityMilli).toBe(first!.quantityMilli);
+    expect(count!.parts![0]!.factors[0]).toMatchObject({ origin: 'assumed', doubt: 'words_not_found' });
+  });
+
   it('lets a price that is said count as entered, and drops one that is not', () => {
     const night = { unit: 'own' as const, unitName: 'Nacht', quantity: product(told(2, 'Zwei')) };
     expect(one({ ...night, price: { kind: 'selling', per: 'unit', amount: 95, words: 'verrechne ich 95 Euro' } })).toMatchObject({ unitPrice: 9500, priceFrom: 'told', amount: 19_000, unitName: 'Nacht' });
@@ -74,14 +155,16 @@ describe('the check of an answer', () => {
     expect(one({ ...night, price: { kind: 'purchase', per: 'line', amount: 54, words: '54 Euro' } })).toMatchObject({ unitPrice: 3240, priceFrom: 'bought', amount: 6480 });
     expect(one({ ...night, price: { kind: 'selling', per: 'unit', amount: 120, words: '95 Euro' } })).toMatchObject({ unitPrice: null, amount: null, problems: ['price_not_in_text'] });
     expect(one({ item: '1', quantity: product(told(2, 'Zwei')), price: { kind: 'selling', per: 'unit', amount: 12, words: 'zwölf Euro' } })).toMatchObject({ unitPrice: 950, priceFrom: 'item', problems: ['price_not_in_text'] });
-    expect(one({ unit: 'flat', price: { kind: 'purchase', per: 'line', amount: 54, words: '54 Euro' } })).toMatchObject({ unitPrice: null, problems: ['line_price_without_quantity'] });
+    // a price for all of it, and no quantity: it is there once
+    expect(one({ unit: 'kg', price: { kind: 'purchase', per: 'line', amount: 54, words: '54 Euro' } })).toMatchObject({ unit: 'flat', quantityMilli: 1000, unitPrice: 6480, assumptions: ['once'], problems: [] });
+    expect(one({ item: '1', price: { kind: 'purchase', per: 'line', amount: 54, words: '54 Euro' } })).toMatchObject({ quantityMilli: null, problems: ['line_price_without_quantity'] });
   });
 
   it('leaves open what cannot be calculated, and counts it', () => {
     const result = check(
       line({ item: '2' }),
       line({ item: '9', unit: 'piece', quantity: product(told(2, 'Zwei')) }),
-      line({ item: '2', quantity: product(told(5, 'fünf Metern', { unit: 'm', convertTo: 'hour' })) }),
+      line({ item: '2', quantity: product(told(5, 'fünf Metern', { unit: 'm' })) }),
       line({ item: '2', quantity: [{ sign: 'minus', factors: [told(2, 'Zwei')] }] }),
       line({ item: '4', quantity: product(told(2, 'Zwei')) }),
     );

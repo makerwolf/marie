@@ -1,5 +1,9 @@
-/** The arithmetic of a calculation: exact fractions, rounded once at the end (a quantity to three decimals, a price to the cent). */
-import type { LineUnit, ToldUnit } from './answer.js';
+/**
+ * The arithmetic of a calculation: exact fractions, rounded once at the end (a quantity to three decimals, a price to the cent).
+ * Units cancel as on paper: 2 per month × half a year × 90 minutes is 18 hours. The model says what a number was told in and converts nothing; what does not come out
+ * in the unit of the line stays open instead of being multiplied anyway.
+ */
+import type { LineUnit, RateUnit, ToldUnit } from './answer.js';
 
 export interface Fraction {
   readonly n: bigint;
@@ -12,10 +16,14 @@ export function fraction(value: number): Fraction {
   return { n: BigInt(whole + part), d: 10n ** BigInt(part.length) };
 }
 
+const ONE: Fraction = { n: 1n, d: 1n };
+const HUNDRED: Fraction = { n: 100n, d: 1n };
 export const times = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.n, d: a.d * b.d });
 export const over = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.d, d: a.d * b.n });
 export const plus = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });
 export const minus = (a: Fraction, b: Fraction): Fraction => plus(a, { n: -b.n, d: b.d });
+/** The value and so many percent of it. */
+export const withPercent = (value: Fraction, percent: number): Fraction => times(value, over(plus(HUNDRED, fraction(percent)), HUNDRED));
 
 /** Half away from zero, `scale` steps per one. */
 export function rounded(value: Fraction, scale = 1n): number {
@@ -26,38 +34,121 @@ export function rounded(value: Fraction, scale = 1n): number {
   return Number(negative ? -result : result);
 }
 
-/** Units that convert into each other without a doubt, by their size. A day has no fixed hours and a month no fixed days, so those need a factor of their own. */
-const SIZES: readonly Readonly<Partial<Record<ToldUnit, readonly [number, number]>>>[] = [
-  { minute: [1, 60], hour: [1, 1], clock: [1, 1] },
-  { day: [1, 1], week: [7, 1] },
-  { month: [1, 1], year: [12, 1] },
-  { mm: [1, 1000], cm: [1, 100], m: [1, 1], km: [1000, 1] },
-  { g: [1, 1000], kg: [1, 1], t: [1000, 1] },
-  { ml: [1, 1000], l: [1, 1] },
-];
+/** A day has no fixed hours and a month no fixed days, so days and months are dimensions of their own. */
+type Dimension = 'hours' | 'days' | 'months' | 'length' | 'mass';
+interface Size {
+  readonly of: Dimension;
+  readonly power: number;
+  readonly n: bigint;
+  readonly d: bigint;
+}
+const size = (of: Dimension, n = 1, d = 1, power = 1): Size => ({ of, power, n: BigInt(n), d: BigInt(d) });
+const SIZES: Readonly<Partial<Record<ToldUnit | LineUnit, Size>>> = {
+  minute: size('hours', 1, 60), hour: size('hours'), clock: size('hours'),
+  day: size('days'), week: size('days', 7),
+  month: size('months'), year: size('months', 12),
+  mm: size('length', 1, 1000), cm: size('length', 1, 100), m: size('length'), lfm: size('length'), km: size('length', 1000),
+  m2: size('length', 1, 1, 2), m3: size('length', 1, 1, 3), l: size('length', 1, 1000, 3), litre: size('length', 1, 1000, 3), ml: size('length', 1, 1_000_000, 3),
+  g: size('mass', 1, 1000), kg: size('mass'), t: size('mass', 1000),
+};
+/** 52 weeks a year. */
+const DAYS_PER_MONTH: Fraction = { n: 7n * 52n, d: 12n };
+/** What can be counted one by one where the text says "je": "zwei Tage je sechs Stunden", "30 Quadratmeter, je zehn Minuten". Not a month or a year: a rate was forgotten then. */
+const COUNTABLE: ReadonlySet<ToldUnit> = new Set(['day', 'week', 'm', 'm2', 'm3', 'kg', 't', 'litre']);
+/** Lines whose thing has its sides in the price. */
+const PRICED_AS_A_WHOLE: ReadonlySet<LineUnit> = new Set(['piece', 'set', 'm', 'lfm', 'km']);
 
-const sizesOf = (unit: ToldUnit) => SIZES.find((sizes) => sizes[unit] !== undefined);
-
-/** The unit a number is brought to when the model does not say: that of the line, and metres for running metres, areas and volumes. */
-function targetOf(unit: ToldUnit, line: LineUnit | null): ToldUnit {
-  const sizes = sizesOf(unit);
-  if (sizes === undefined || line === null) return unit;
-  const wanted: ToldUnit | undefined = line === 'lfm' || line === 'm2' || line === 'm3' ? 'm' : (line as ToldUnit);
-  return sizes[wanted] === undefined ? unit : wanted;
+export interface Term {
+  readonly op: 'times' | 'divide';
+  readonly value: number;
+  readonly unit: ToldUnit;
+  readonly per: RateUnit | null;
 }
 
-/** The number as a factor in the unit of the line, or undefined when it cannot be converted as asked. */
-export function converted(value: number, unit: ToldUnit, convertTo: ToldUnit | null, line: LineUnit | null): Fraction | undefined {
-  const base = fraction(value);
-  const hundred = { n: 100n, d: 1n };
-  if (unit === 'percent') return over(base, hundred);
-  if (unit === 'percent_more') return over(plus(hundred, base), hundred);
-  if (unit === 'percent_less') return value >= 100 ? undefined : over(minus(hundred, base), hundred);
-  const target = convertTo ?? targetOf(unit, line);
-  if (target === unit) return base;
-  const sizes = sizesOf(unit);
-  const from = sizes?.[unit];
-  const to = sizes?.[target];
-  if (from === undefined || to === undefined) return undefined;
-  return over(times(base, { n: BigInt(from[0]), d: BigInt(from[1]) }), { n: BigInt(to[0]), d: BigInt(to[1]) });
+export interface Product {
+  readonly value: Fraction;
+  /** Places of the terms that were left out: a size where things are counted, the sides of a thing priced as a whole. */
+  readonly leftOut: readonly number[];
+  /** Weeks were counted as 52 a year. */
+  readonly weeksOfYear: boolean;
+}
+
+/** The product of the terms in the unit of the line, or undefined when the units do not come out. */
+export function productOf(terms: readonly Term[], line: LineUnit | null): Product | undefined {
+  const target = line === null ? undefined : SIZES[line];
+  const kept = terms.map((term, place) => ({ ...term, place }));
+  type Kept = (typeof kept)[number];
+
+  function measure(current: readonly Kept[], weeksOfYear: boolean): Product | undefined {
+    const powers: Record<Dimension, number> = { hours: 0, days: 0, months: 0, length: 0, mass: 0 };
+    let value = ONE;
+    for (const term of current) {
+      const sign = term.op === 'times' ? 1 : -1;
+      let amount = fraction(term.value);
+      const unit = SIZES[term.unit];
+      const per = term.per === null ? undefined : SIZES[term.per];
+      if (term.unit === 'percent') amount = over(amount, HUNDRED);
+      if (unit !== undefined) {
+        amount = times(amount, unit);
+        powers[unit.of] += sign * unit.power;
+      }
+      if (per !== undefined) {
+        amount = over(amount, per);
+        powers[per.of] -= sign * per.power;
+      }
+      value = sign === 1 ? times(value, amount) : over(value, amount);
+    }
+    if (weeksOfYear) {
+      value = times(value, DAYS_PER_MONTH);
+      powers.months -= 1;
+      powers.days += 1;
+    }
+    const left = target === undefined ? 0 : powers[target.of] - target.power;
+    const foreign = (Object.keys(powers) as Dimension[]).filter((dimension) => dimension !== target?.of && powers[dimension] !== 0);
+    const done = (result: Fraction): Product => ({ value: result, leftOut: terms.map((_, place) => place).filter((place) => !current.some((term) => term.place === place)), weeksOfYear });
+    const without = (gone: readonly Kept[]): Product | undefined => (gone.length === 0 || gone.length === current.length ? undefined : measure(current.filter((term) => !gone.includes(term)), weeksOfYear));
+    const counted = (one: Kept): Product | undefined => measure(current.map((term) => (term === one ? { ...term, unit: 'none' as const } : term)), weeksOfYear);
+
+    if (foreign.length === 0 && left === 0) return done(target === undefined ? value : over(value, target));
+
+    // "Dreimal die Woche, ein halbes Jahr"
+    const days = current.flatMap((term) => [term.unit, term.per]).filter((unit) => unit !== null && SIZES[unit]?.of === 'days');
+    const wantedDays = target?.of === 'days' ? target.power : 0;
+    const wantedMonths = target?.of === 'months' ? target.power : 0;
+    if (!weeksOfYear && powers.months - wantedMonths === 1 && powers.days - wantedDays === -1 && days.every((unit) => unit === 'week') && (days.length > 0 || line === 'week')) return measure(current, true);
+
+    // "Einmal im Monat" in a line that counts months says nothing new.
+    const same = current.filter((term) => term.unit === 'none' && term.value === 1 && term.per !== null && SIZES[term.per]?.of === target?.of);
+    if (same.length > 0 && left < 0) return without(same);
+
+    if (target === undefined) {
+      // Things are counted: how long one of them takes is no factor ("zehn Einheiten zu 50 Minuten"), nights are.
+      if (powers.hours !== 0) {
+        const long = current.filter((term) => SIZES[term.unit]?.of === 'hours' && term.per === null);
+        const only = long[0];
+        return current.length === 1 && only !== undefined ? counted(only) : without(long);
+      }
+    } else if (left < 0 && foreign.length === 0 && (powers[target.of] === 0 || (powers[target.of] > 0 && target.n === target.d)) && current.some((term) => term.unit === 'none' && term.per === null)) {
+      // A number said without its unit: "Raumhöhe 2,60", "für das Formular zwei".
+      return done(value);
+    }
+
+    // "Zwei Tage je sechs Stunden": the days are counted.
+    if (left === 0 || target === undefined) {
+      const units = current.filter((term) => term.op === 'times' && term.per === null && COUNTABLE.has(term.unit) && foreign.includes(SIZES[term.unit]?.of as Dimension));
+      const one = units[0];
+      const allowed = target !== undefined || (one !== undefined && (current.length === 1 || SIZES[one.unit]?.of === 'days'));
+      if (one !== undefined && units.length === 1 && allowed) return counted(one);
+    }
+    // "120 Quadratmeter, 0,3 Liter je Quadratmeter": the litres are the quantity, the area is counted.
+    if (line === 'l' && left === 2 && foreign.length === 0) {
+      const [area, ...more] = current.filter((term) => term.op === 'times' && term.per === null && term.unit === 'm2');
+      if (area !== undefined && more.length === 0) return counted(area);
+    }
+    return undefined;
+  }
+
+  const faces = kept.filter((term) => term.unit === 'face');
+  const plain = line !== null && PRICED_AS_A_WHOLE.has(line) && faces.length < kept.length ? kept.filter((term) => term.unit !== 'face') : kept;
+  return measure(plain, false);
 }
