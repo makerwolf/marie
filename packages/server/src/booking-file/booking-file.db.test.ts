@@ -197,14 +197,18 @@ describe.skipIf(!databaseTestsEnabled)('the booking file through HTTP', () => {
     expect(rows[0]?.[31]).toBe('R-2026-1');
 
     // the same entries are not handed over twice, unless the person wants it; an entry booked later into the period is found
+    // (the server remembers a run after the last byte went out, so the answer can be here first)
+    const remembered = (runs: number) => expect.poll(async () => (await call('booking_file.get', {})).body.runs.length, { timeout: 10_000 }).toBe(runs);
+    await remembered(1);
     expect((await client.get(query(true))).json().error.reason).toBe('booking_file_empty');
     expect(rowsOf((await client.get(query(false))).body)).toHaveLength(10);
+    await remembered(2);
     const late = await run(a, 'journal.draft.create', { entryDate: '2026-03-05', description: '=Nachtrag; spät', lines: [{ accountId: accountsA['AT:ea.bank_fees'], amount: 5_00, currency: 'EUR' }, { accountId: accountsA['AT:sys.bank'], amount: -5_00, currency: 'EUR' }] });
     await post(a, late['id']);
     expect((await call('booking_file.preview', range)).body).toMatchObject({ written: 1, before: 5 });
     const later = rowsOf((await client.get(query(true))).body);
     expect(later.map((row) => row[23])).toEqual(['Nachtrag, spät', 'Nachtrag, spät']);
-    expect((await call('booking_file.get', {})).body.runs).toHaveLength(3);
+    await remembered(3);
 
     // the downloads and the changes stand in the audit log, without the content of the chart
     const audit = (await t.admin.query<{ command: string; entry: unknown }>(`SELECT command, entry FROM audit_event WHERE organization_id = $1 AND command LIKE 'booking_file.%' ORDER BY command`, [a.id])).rows;
