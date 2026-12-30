@@ -405,8 +405,26 @@ with version 1.106.6, as MARIE needs it.
    ```
 
 The first request took about half a minute, probably while the certificate was
-issued. Do not use `tailscale funnel`: it opens the page to the internet. A
-person you invite, such as a tax advisor, needs access to the tailnet too.
+issued. With `serve` a person you invite, such as a tax advisor, needs
+Tailscale and access to this machine too.
+
+**For a person without Tailscale: Funnel.** It opens the same address to the
+internet, without a domain of your own and without an open port in the router
+([Tailscale Funnel](https://tailscale.com/kb/1223/funnel), in beta, with
+bandwidth limits you cannot change). Tailscale's relays pass the encrypted
+connection on; TLS ends on the host. The address stays, so apps and agents
+need no change. The sign-in page is then public: finish the first-run setup
+before, and use strong passwords.
+
+```bash
+tailscale funnel --bg 3950
+```
+
+The first time it prints a link: an administrator of the tailnet has to allow
+Funnel there, then run the command again. The public name can take some
+minutes to appear. `tailscale serve --bg 3950` makes MARIE private again. The
+last of the two commands counts, so do not run `serve` again while Funnel is
+wanted.
 
 ### Other ways
 
