@@ -140,7 +140,7 @@ only what it needs beyond it:
 
 - The published app for macOS (ADR-0072, slice 2; first in `2026.12.0-alpha.8`, 2026-12-27): load the image
   from the release, drag MARIE to `/Applications` and open it: macOS should ask once and not warn. Try it on a second Mac or in
-  a second account too. With the next release see whether the app updates itself.
+  a second account too. With `2026.12.0-alpha.9` see whether the app updates itself.
 
 - Share menu of the app for macOS (ADR-0072; an attachment of Mail worked on 2026-12-27): share a file of the Finder and a
   picture of Photos too, and once while signed out. Say whether the income should be chosen while sharing.
@@ -292,7 +292,7 @@ only what it needs beyond it:
   (it installs the timer); then `systemctl list-timers marie-update.timer` on the VM, and the page there should offer
   the button. On that VM do not press it before a release exists that is newer than the source `ship.sh` sent: the page
   cannot compare the two, and with the confirmation it would install an older one. The safe first try is a throw-away
-  VM without data, one release behind (`create-vm.sh --version v2026.12.0-alpha.7`, then the button to alpha.8): watch
+  VM without data, one release behind (`create-vm.sh --version v2026.12.0-alpha.8`, then the button to alpha.9): watch
   the steps and look at `/var/log/marie-update.log`. After the next `ship.sh` the folder of the service belongs to the
   server (`docker exec marie-app-marie-1 stat -c %u /data/update` says 1000). Read the sentences. Say whether updates at night without a click should follow (ADR-0064
   wants signed releases first).

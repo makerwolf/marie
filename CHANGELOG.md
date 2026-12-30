@@ -2,58 +2,156 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
-## Unreleased
+## 2026.12.0-alpha.9 (2026-12-31)
 
-### New
+The ninth alpha: scan receipts with an app for the iPhone, give the tax
+advisor a booking file for RZL, and tell a project to get an estimate draft.
 
-- "Einstellungen, Backup" shows how the storage is used: what is free on the
-  disk, what all backups take (the nightly ones too, once the first one was
-  made with this version) and what the receipts, the database and the rest
-  take.
-- Old backups can be deleted automatically after a number of days, set on the
-  same page. The setting covers the backups of the page and the nightly ones;
-  the newest always stays. Until it is saved nothing changes: backups of the
-  page stay, nightly ones go after `MARIE_BACKUP_KEEP_DAYS` days (default 30).
-  New command: `deploy/marie backup-cleanup`. `MARIE_BACKUP_KEEP_DAYS=0` now
-  means "never delete"; before, it deleted what was older than a day.
-- A connected agent that can run `curl` fetches stored documents (files of
-  receipts, issued and archived invoices, estimates, documents of receipt
-  series) from a short-lived address (`file.request_download`). The address
-  works 15 minutes and once per file, and every fetch is in the
-  access log. It needs the permission "Belegdateien lesen".
-- Connected agents carry the name of their program ("Claude Code",
-  "OpenCode") instead of "Local agent", from their next request on.
-- "Agenten" shows one line per connected agent; its permissions, activity and
-  "Zugriff beenden" fold out. The permissions stand in three groups (change,
-  prepare, view), one line each, with the explanation and commands on demand.
-- "Freigaben" shows which language model an agent runs on, if the agent names
-  it. MARIE does not check it; older requests say "nicht genannt".
-- When connecting a bank through YAXI fails, the server keeps YAXI's encrypted
-  diagnostic archive of the call for 30 days, for YAXI's support. The owner
-  downloads it under "Einstellungen, Bankabruf"; `deploy/marie yaxi-archives
-  <dir>` copies all of them out on the server. MARIE sends them to nobody. A new volume `diagnostics` (`MARIE_DIAGNOSTICS_DIR`), created by
-  the update; it is not part of the backups.
+These notes list what got better, area by area.
 
-### Fixed
+**Still an alpha.** Nothing has been reviewed by a tax advisor, and many
+screens were not yet tried with real books; what is open is listed in
+[docs/ROADMAP.md](docs/ROADMAP.md) and
+[docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md).
 
-- The closing text of an invoice or estimate ("Schlusstext") was stored but
-  never printed. It now stands below the totals on the PDF and is a note of
-  the e-invoice. Documents already issued keep their PDF; a cancellation
-  document no longer copies the text.
-- "Einstellungen, Aktualisierung" could not start an update on a server where
-  the folder shared with the update service belonged to root. That happened
-  when an installation was updated from a version without that folder. The
-  next update on the server (`ship.sh`, `update.sh` or `deploy/marie update`)
-  corrects it, and every start checks all data folders (service
-  `data-folders`). Until then the page names the reason and the command for
-  the server instead of offering the button.
-- A person who is not the owner of the installation no longer gets the running
-  backup job, the import folder or the last restore on "Einstellungen, Backup".
-- Tokens that a provider billed for a failed reading count in the month's sum
-  on "Belegerkennung".
-- A crafted Excel file as chart of accounts could keep the server busy for a
-  long time; what is unpacked is now limited by its real size.
-- A call to a model that ran out of time now closes its connection.
+**Look at these before you go on:**
+
+- The closing text ("Schlusstext") of invoices and estimates reaches your
+  customers from now on. Read it in open drafts, and look at issued documents
+  that needed it: it is missing on their PDF.
+- Did you book owed VAT that you may not deduct before the purchase was paid?
+  Those entries stay an expense of the tax point ("Receipts").
+
+### App for the Mac
+
+- A file from another site, for example your bank's sign-in, is loaded only
+  after a question; loaded files carry the quarantine mark of macOS.
+- Plain `http` works in private networks only; everywhere else the app needs
+  `https`.
+- Addresses with sign-in or invitation tokens are no longer stored.
+
+### App for iPhone and iPad (new)
+
+- Scan paper receipts page by page and send them to the inbox, also later when
+  there is no network. The rest of MARIE is shown as in the browser
+  (ADR-0078, [handbook](docs/handbuch/app-fuer-iphone.md), German).
+- Tell a project for the calculator; speech becomes text on the device (from
+  iOS 26). Not yet tried with the microphone of a real iPhone.
+- The app is not in the App Store. It is built with Xcode and needs iOS 18.
+
+### Tax advisor
+
+- Booking file for RZL with the receipts (ADR-0080,
+  [handbook](docs/handbuch/buchungsdatei.md), German): the office uploads its
+  own chart of accounts and assigns the accounts, MARIE proposes some. A
+  preview says what is in the file and what has to be booked by hand. No RZL
+  has read such a file yet: start with a trial run.
+- The deployment guide describes how a tax advisor without Tailscale reaches
+  MARIE (Tailscale Funnel).
+
+### Agents and approvals
+
+- "Freigaben" has a search over open and decided approvals: by action, agent,
+  reason, supplier, account or amount.
+- Approvals show which program asks ("Claude Code") and which model it runs
+  on, if the agent says so.
+- "Agenten" is one line per agent; permissions fold out in three groups
+  (change, prepare, view).
+- An agent that can run `curl` fetches stored documents from an address that
+  works for 15 minutes and once per file (`file.request_download`; permission
+  "Belegdateien lesen"). Every fetch is in the access log.
+
+### Backup and storage
+
+- "Einstellungen, Backup" shows what is free on the disk and what backups,
+  receipts and the database take.
+- Old backups can be deleted after a number of days, the nightly ones too; the
+  newest always stays. Until you save the setting nothing changes. By hand:
+  `deploy/marie backup-cleanup`. `MARIE_BACKUP_KEEP_DAYS=0` now means "never
+  delete".
+- Only the owner of the installation sees a running backup, the import folder
+  and the last restore.
+
+### Calculator (new)
+
+Tell a project in your own words, and MARIE makes lines, quantities and a sum
+of it, and an estimate draft if you want one (ADR-0079,
+[handbook](docs/handbuch/kalkulator.md), German).
+
+- A language model only names services and quantities. MARIE looks up every
+  number in your text and marks what is assumed; prices come from your items,
+  your text or you, never from the model.
+- It asks back when something is missing, keeps the lines you changed, and
+  reckons a markup on what you buy and a reserve on working time.
+- You decide with ticks what the model may see. A provider on the internet
+  needs a consent of its own. Without a model you fill in the lines yourself.
+- It uses the provider of the receipt recognition, with a model of its own. So
+  far it was measured with invented projects only: check every line.
+
+### Invoices and estimates
+
+- The closing text is printed below the totals and stands in the e-invoice.
+  Before, it was stored and never printed.
+- More units: minute, week, year, metre, running metre, m², m³, gram, kg, tonne
+  and litre, and units with a name of your own ("Nacht", "Palette"). Items have
+  them too, and the import from sevdesk keeps unknown units by name.
+- MARIE warns before an estimate to a consumer that nowhere says it is
+  non-binding (§ 5 (2) KSchG). The warning stops nothing, and no lawyer has
+  read it.
+
+### Receipts
+
+- Files can be dropped when you add them to a receipt, several at once.
+- Owed VAT that you may not deduct (reverse charge, intra-Community
+  acquisition) becomes an expense when the purchase is paid, no longer at the
+  tax point. Entries made before stay as they are.
+- A receipt can no longer have its owed tax booked twice when the tax and the
+  payment are booked at the same moment, and a file added later never changes
+  the pages of a booked receipt.
+
+### Bank
+
+- "Clear" matches and transfers are stricter: another movement that fits the
+  same receipt, also on another account, or an entry that probably is the
+  payment already keeps MARIE from booking by itself. Transfers respect closed
+  years and submitted periods on both sides.
+- When connecting through YAXI fails, you can download YAXI's encrypted
+  diagnostic archive under "Einstellungen, Bankabruf" and send it to its
+  support. MARIE sends it to nobody and keeps it for 30 days.
+
+### Updates and operation
+
+- "Einstellungen, Aktualisierung" could not start an update where the shared
+  folder belonged to root. The next update on the server corrects that; until
+  then the page names the command.
+- If the backup or the build of an update fails, the old release stays in
+  place and the update can be tried again (from the update after this one).
+- The deployment guide describes the security updates of Debian.
+
+### Receipt recognition
+
+- Tokens billed for a failed reading count in the month's sum.
+- A call that ran out of time closes its connection.
+
+### Smaller corrections
+
+- Going straight from one contact to another could save the fields of the first
+  under the second.
+- A crafted Excel file or an absurd date in a request could keep the server
+  busy or use up its memory.
+- An asset returned to the supplier keeps no depreciation in the year of the
+  return, also on 31 December.
+
+### When updating
+
+- Update with `deploy/marie update`; it applies nine database migrations
+  (0127 to 0135) and creates the volume `diagnostics`, which is not part of
+  the backups. On a VM with the update service the page "Aktualisierung"
+  offers this release, unless its folder belongs to root (see above).
+- The app for the Mac updates itself from 2026.12.0-alpha.8 on. Update the
+  server first.
+- Agents see what is new after they connect again.
+- For development: `pnpm db:migrate`, `pnpm web:build`.
 
 ## 2026.12.0-alpha.8 (2026-12-27)
 
