@@ -137,7 +137,10 @@ export interface PrintableInvoice {
   readonly documentDiscount?: PrintableDocumentDiscount | undefined;
   /** Legal notes (exemption, recipient liability), printed below the totals. */
   readonly notes: readonly string[];
+  /** The closing text of the document: below the totals and the legal notes, above the payment details; it may go on over several pages. Absent: the page is as without it. */
+  readonly closingText?: string | undefined;
   readonly paymentTerms?: string | undefined;
+  /** The footer text of the business (its profile), in the footer of the page. Not the closing text of the document. */
   readonly footerText?: string | undefined;
   /**
    * Print the ScanToPay code (ADR-0039): the value frozen at the issue. Absent or false: no code. The renderer prints it only on an issued

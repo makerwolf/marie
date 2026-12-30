@@ -73,6 +73,7 @@ export interface DocumentView {
   readonly language: 'de-AT' | 'en';
   readonly priceMode: 'net' | 'gross';
   readonly headerText: string | null;
+  /** The closing text (Schlusstext), printed below the totals. The footer of the page is the profile's `invoiceFooterText`. */
   readonly footerText: string | null;
   readonly paymentTerms: string | null;
   readonly totals: DocumentTotals;
@@ -378,7 +379,9 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     ...(advanceFinal !== undefined && { advanceFinal }),
     ...(view.kind === 'advance' && view.expectedSupply === 'none_agreed' && { hideServiceDate: true }),
     notes: [...input.notes.map((note) => note.texts[locale] ?? Object.values(note.texts)[0] ?? '')],
+    ...(blankToUndefined(view.footerText) !== undefined && { closingText: view.footerText as string }),
     ...(blankToUndefined(view.paymentTerms) !== undefined && { paymentTerms: view.paymentTerms as string }),
+    // the footer of the page is the profile's; the document's own `footerText` is its closing text (above)
     ...(blankToUndefined(organization.invoiceFooterText) !== undefined && { footerText: organization.invoiceFooterText as string }),
     // The payment code (ADR-0039): only on an invoice a customer is asked to pay; the draft's choice, else the organization's setting. The renderer checks the rest.
     ...(view.type === 'invoice' && (view.scanToPay ?? organization.scanToPay ?? false) && { scanToPay: true }),
@@ -478,7 +481,11 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       },
     }),
   };
-  const notesText = notes.filter((note) => !Object.values(exemptionReasons).includes(note.texts[view.language] ?? '')).map((note) => note.texts[view.language] ?? '');
+  const notesText = [
+    ...notes.filter((note) => !Object.values(exemptionReasons).includes(note.texts[view.language] ?? '')).map((note) => note.texts[view.language] ?? ''),
+    // BT-22, unstructured information about the invoice as a whole: who reads only the data reads the closing text too
+    ...(blankToUndefined(view.footerText) !== undefined ? [view.footerText as string] : []),
+  ];
   const invoice: Invoice = {
     number: view.number,
     // A corrected invoice with the same number: 384 and a reference to the preceding version (BG-3), the same number and its date.

@@ -376,7 +376,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       contact: args.contact,
       taxProfile: { scheme: environment.scheme.key, vatBasis: environment.taxPeriod.vatBasis },
       legalNotes: args.notes,
-      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }), ...(scanToPay && { scanToPay }), ...(printable.subject !== undefined && { title: printable.subject }), ...(layoutFrozen !== null && { layout: layoutFrozen }) },
+      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }), ...(scanToPay && { scanToPay }), ...(printable.subject !== undefined && { title: printable.subject }), ...(printable.closingText !== undefined && { closingText: true }), ...(layoutFrozen !== null && { layout: layoutFrozen }) },
       acknowledgedWarnings: [...args.acknowledged],
       pdf: {
         sha256: blob.sha256,
@@ -872,8 +872,10 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         requireAcknowledged(evaluated.issues, input.acknowledgedWarnings);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
         const contactSnapshot = contactSnapshotOf(contact, await personOf(context, draft));
+        // a closing text the earlier page did not carry (issued before MARIE printed it) is printed now: the page is another one
+        const closingTextIsNew = (draft.footerText ?? '').trim() !== '' && draft.rendering?.closingText !== true;
         // the title is printed but is no part of the revision (ADR-0068): a changed one is a change
-        if (draft.status === 'reopened' && (draft.title ?? undefined) === draft.rendering?.title && (await context.tx.get(DOCUMENT_STORE).sameAsCurrentRevision(draft.id))) {
+        if (draft.status === 'reopened' && !closingTextIsNew && (draft.title ?? undefined) === draft.rendering?.title && (await context.tx.get(DOCUMENT_STORE).sameAsCurrentRevision(draft.id))) {
           // Header and lines are those of the revision; the profile, the contact and the notes decide whether anything else changed.
           // A layout chosen for the new revision is a change as far as this shortcut goes; the rendered page decides (below, the same hash check).
           const same =
@@ -1120,7 +1122,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       language: original.language,
       priceMode: original.priceMode,
       headerText: input.reason ?? null,
-      footerText: original.footerText,
+      // the closing text and the payment terms speak to the customer about the invoice, not about its cancellation
+      footerText: null,
       paymentTerms: null,
       totals,
       discount: original.discountBp !== null ? { percentBp: original.discountBp } : original.discountAmount !== null ? { amount: -original.discountAmount } : null,

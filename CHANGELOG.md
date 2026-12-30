@@ -36,6 +36,10 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### Fixed
 
+- The closing text of an invoice or estimate ("Schlusstext") was stored but
+  never printed. It now stands below the totals on the PDF and is a note of
+  the e-invoice. Documents already issued keep their PDF; a cancellation
+  document no longer copies the text.
 - "Einstellungen, Aktualisierung" could not start an update on a server where
   the folder shared with the update service belonged to root. That happened
   when an installation was updated from a version without that folder. The

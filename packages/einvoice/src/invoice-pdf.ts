@@ -33,6 +33,8 @@ const INK = '#111111';
 const INFO_ABOVE_TITLE = 4;
 const DRAFT_MAX_SIZE = 72;
 const DRAFT_WIDTH = 380;
+/** The type size of the closing text at base size 9: the one of the text above the table. */
+const CLOSING_SIZE = 9.5;
 
 export interface InvoiceRenderOptions {
   /** Creation and modification time of the PDF. Pass the issue date (a fixed value) to get reproducible bytes. */
@@ -79,7 +81,7 @@ export interface DrawHooks {
 
 /** Where the renderer drew an element of the page (ADR-0050 slice 3): millimetres from the top-left corner of the page, page numbers from 1. */
 export interface LayoutFrame {
-  /** `logo`, `contact`, `returnAddress`, `addressField`, `infoBlock`, `table`, `paymentCode`, `footer`, `footerColumn`, `extra`, and since 2026-12-15 `title`, `text` (texts above the table, notes below the totals), `totals`, `payment`. */
+  /** `logo`, `contact`, `returnAddress`, `addressField`, `infoBlock`, `table`, `paymentCode`, `footer`, `footerColumn`, `extra`, and since 2026-12-15 `title`, `text` (texts above the table, notes and closing text below the totals), `totals`, `payment`. */
   readonly element: string;
   /** The id of an `extra` (a free text field or a further image of the layout). */
   readonly id?: string;
@@ -963,6 +965,49 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     return at + 34 * k.totals;
   }
 
+  /** The first part of a text that fits in `room` when drawn as the closing text is: whole lines, cut between words; empty when not even two lines (or the whole text) fit. */
+  const fittingPart = (value: string, room: number): string => {
+    const needs = (part: string): number => height(part, WIDTH, CLOSING_SIZE, 'regular', k.text);
+    if (needs(value) <= room) return value;
+    if (needs('x\nx') > room) return '';
+    let fits = 0;
+    let tooLong = value.length;
+    while (tooLong - fits > 1) {
+      const middle = Math.floor((fits + tooLong) / 2);
+      if (needs(value.slice(0, middle)) <= room) fits = middle;
+      else tooLong = middle;
+    }
+    if (/\s/u.test(value.charAt(fits))) return value.slice(0, fits).trimEnd();
+    const words = value.slice(0, fits).replace(/\S+$/u, '').trimEnd();
+    // One word longer than the page: it is cut where the page ends (never inside a character of two code units).
+    return words !== '' ? words : value.slice(0, /[\uDC00-\uDFFF]/u.test(value.charAt(fits)) ? fits - 1 : fits);
+  };
+  /** Draws the closing text from `from` on and returns where it ends. A short one is kept together, a long one goes on over the following pages. */
+  const drawClosingText = (value: string, from: number): number => {
+    const pageTop = CONTINUATION_TOP + 14 * s;
+    let at = from;
+    const whole = height(value, WIDTH, CLOSING_SIZE, 'regular', k.text);
+    if (at + whole > BODY_BOTTOM && whole <= (BODY_BOTTOM - pageTop) / 4) {
+      plainPage();
+      at = pageTop;
+    }
+    let rest = value;
+    while (rest !== '') {
+      const part = fittingPart(rest, BODY_BOTTOM - at);
+      if (part !== '') {
+        const used = text(part, LEFT, at, { k: k.text, size: CLOSING_SIZE });
+        frame('text', LEFT, at, WIDTH, used);
+        at += used;
+        rest = rest.slice(part.length).trimStart();
+      }
+      if (rest !== '') {
+        plainPage();
+        at = pageTop;
+      }
+    }
+    return at;
+  };
+
   // Totals: kept together on one page.
   const totalRows: Array<{ caption: string; amount: number; bold?: boolean }> = [];
   const taxed = invoice.byRate.filter((rate) => rate.rateBp !== 0 || rate.tax !== 0);
@@ -1015,6 +1060,15 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const notesTop = y;
   for (const note of invoice.notes) y += text(note, LEFT, y, { k: k.text, size: 9 }) + 4 * k.text;
   if (y > notesTop) frame('text', LEFT, notesTop, WIDTH, y - notesTop);
+  const closingText = invoice.closingText?.trim() ?? '';
+  if (closingText !== '') {
+    y = drawClosingText(closingText, y + 4 * s) + 4 * k.text;
+    // The payment details stay together; without a closing text the totals have kept room for them.
+    if (y + 4 * s + paymentHeight > BODY_BOTTOM) {
+      plainPage();
+      y = CONTINUATION_TOP + 14 * s;
+    }
+  }
   y += 4 * s;
   const paymentTop = y;
   for (const row of paymentBlock) y += text(row, LEFT, y, { k: k.payment, size: 8.5, color: GRAY }) + 2 * k.payment;

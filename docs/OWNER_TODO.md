@@ -129,6 +129,9 @@ only what it needs beyond it:
   project and read what it wrote, above all numbers, units and names. The real microphone has not been tried by anybody. Also: a call coming in while you speak, a headset, flight mode.
 - Estimates to consumers (2026-12-30): MARIE warns when nothing on the paper says "unverbindlich" (§ 5 Abs 2 KSchG). Have a lawyer read the
   warning and give you a sentence for your **Schlusstext**; MARIE offers none.
+- Closing text (2026-12-30): until now the **Schlusstext** of an invoice or estimate was stored but never printed. Issued
+  documents stay as they are; look whether one of them needed the sentence. Look at the PDF of a draft with a closing
+  text, and read the texts you usually type there: they reach the customer from now on.
 - Units (2026-12-30): in an estimate choose m² for one line and **Eigene** with a name for another, and look at the PDF.
 
 - App for iOS (ADR-0078, 2026-12-29): scanning on the iPhone worked on the same day. If not done yet: a receipt with

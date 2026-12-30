@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { domesticStandard, labelsDeAt, samples } from '../samples/invoices.js';
+import { domesticStandard, euReverseCharge, labelsDeAt, samples } from '../samples/invoices.js';
 import type { Invoice } from '../src/index.js';
 import { renderHybridInvoice, renderInvoicePdf, writeCii } from '../src/index.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
@@ -164,7 +164,11 @@ const blockLayoutCase: DocumentLayout = {
   infoBlock: { free: { anchor: 'left', xMm: 20, yMm: 92, widthMm: 170, maxHeightMm: 19 } },
 };
 
+/** A closing text of a person: several paragraphs over more than one page, and a note of the XML (BT-22) next to the legal note. */
+const closingText = Array.from({ length: 40 }, (_, index) => `${index + 1}. Danke für den Auftrag & bis bald: „Wir freuen uns auf die Zusammenarbeit.“ <Zahlung> bitte mit Rechnungsnummer.`).join('\n\n');
+
 const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [
+  ['layout-closing-text', { ...euReverseCharge, notes: ['Rechtlicher Hinweis', closingText] }, { ...toPrintable(euReverseCharge), closingText }, MARIE_STANDARD_LAYOUT],
   ['layout-own-font', domesticStandard, toPrintable(domesticStandard), ownFontLayout],
   ['layout-own-font-glyph-fallback-long', longInvoice(64), { ...toPrintable(longInvoice(64)), buyer: { ...toPrintable(longInvoice(64)).buyer, name: greekBuyer.buyer.name } }, ownFontLayout],
   ['layout-extras-long', longInvoice(64), toPrintable(longInvoice(64)), extrasLayout],

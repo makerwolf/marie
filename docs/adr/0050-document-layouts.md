@@ -860,3 +860,26 @@ Limits: in its place the room is about 39 mm (form B), so with "untereinander" a
 arrangements, with few facts or in a free frame. A block growing upwards can meet the logo, the contact block or another element above its frame, and
 reaches into the unprintable top edge when it is very high; `checkLayout` checks the frame only. An older MARIE refuses a layout file with this field;
 no e2e; the editor and a printed page were not looked at by eye, on a phone, in dark mode or in English; the sentences were not read by the owner.
+
+## As built (2026-12-30, the closing text)
+
+The body of section 2 names a closing text, and the documents have had one since the start (`footerText`, "Schlusstext"), but it was never drawn:
+`printableOf` filled the printable's `footerText` from the profile only (the footer of the page) and dropped the document's own. The history gives no
+reason; the two share a name. Meanwhile `AT:estimate.consumer_without_non_binding` counted it as printed.
+
+- The printable has a field of its own, `closingText`. It stands after the totals (of a final invoice: after the deductions) and the legal notes, and
+  before the payment details, in the type size of the block `text`, on every page with and without a layout. No switch, no schema version, no migration.
+- Page breaks: a text of at most a quarter of the body stays together and moves to the next page; a longer one goes on over the following pages, cut
+  between words, never with a single line left at the bottom of a page. The payment details stay together below it. The totals do not make room for it.
+- E-invoice: it is a note of the invoice (BT-22, `IncludedNote`), after the legal notes. The standard defines the element as unstructured information
+  relevant to the invoice as a whole ([Peppol, BT-22](https://docs.peppol.eu/tdd/sk/tdd-sk/trn-tdd/semantic-model/bt-022/), read as a search excerpt on
+  2026-12-30, not in the standard itself). A recipient who reads only the data would miss it otherwise.
+- A cancellation document no longer copies the closing text of its invoice (it is stored as null, like the payment terms).
+- Issued documents keep their stored PDF; nothing renders them again. A page without a closing text gives the same bytes (golden hashes unchanged). The
+  frozen rendering says `closingText: true` when it was printed. An invoice issued before, reopened and issued again without another change is therefore
+  not refused with `nothing_changed`: its new revision carries the text.
+
+Limits: the introduction (`headerText`) is not in the e-invoice; an estimate turned into an invoice takes its closing text along, also a sentence that
+fits only the estimate; nothing in the app marks the issued documents whose closing text was not printed; a single last line may stand alone on the next
+page; Peppol allows one note per document (rule PEPPOL-EN16931-R002, outside Germany), which matters once MARIE writes for Peppol. The sentences of the
+handbook were not read by the owner.

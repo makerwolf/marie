@@ -112,12 +112,20 @@ Jahre nachholen](import-sevdesk.md#rechnungen-abgeschlossener-jahre-nachholen).
 | **Sprache der Rechnung** | **Deutsch** oder **Englisch**, gilt für das gedruckte Dokument, nicht für die Oberfläche |
 | **Preise eingeben als** | **Netto (ohne Umsatzsteuer)** oder **Brutto (mit Umsatzsteuer)**; bei Brutto rechnet der Server auf Nettopreise um, die Summe kann deshalb um einige Cent von Menge mal Preis abweichen |
 | **Titel** | eine Zeile (höchstens 200 Zeichen), worum es geht, siehe [Der Titel](#der-titel) |
-| **Einleitungstext**, **Schlusstext**, **Zahlungsbedingungen** | frei, die ersten stehen über, der Schlusstext unter den Positionen |
+| **Einleitungstext**, **Schlusstext**, **Zahlungsbedingungen** | frei. Der Einleitungstext steht über den Positionen, der Schlusstext unter den Summen und über den Zahlungsangaben; ein langer Schlusstext geht auf der nächsten Seite weiter. Die **Fußzeile der Rechnung** aus [Meine Firma](einstellungen.md#meine-firma) ist etwas anderes: Sie steht unten auf jedem Beleg. Siehe auch [Der Schlusstext](#der-schlusstext) |
 | **Zahlen mit Code** | siehe unten |
 | **Layout** | wie der Beleg gezeichnet wird; erscheint nur, wenn Sie mindestens ein eigenes Layout haben, siehe [Layouts](layouts.md). **Standard (Name)** nimmt das Standard-Layout, dazu **MARIE Standard** und Ihre Layouts. Bei einer zur Korrektur geöffneten Rechnung heißt die erste Wahl **Wie ausgestellt (Name)**: das Layout vom Tag der Ausstellung. Wurde das gewählte Layout inzwischen gelöscht, steht der Standard da, mit einem Hinweis. Eine Kopie einer ausgestellten Rechnung übernimmt deren Layout, solange es besteht. |
 | Art des Dokuments | **Rechnung**, **Anzahlungsrechnung** oder **Schlussrechnung**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md) |
 
 Rechnungen in Fremdwährung gibt es noch nicht; der Server meldet das beim Speichern.
+
+### Der Schlusstext
+
+- Er steht auf dem PDF und als Bemerkung in den Daten der E-Rechnung.
+- Ein Stornobeleg übernimmt ihn nicht: Er richtet sich an den Kunden der Rechnung, nicht der Stornierung.
+- Bis zum 30. Dezember 2026 hat MARIE den Schlusstext zwar gespeichert, aber nicht gedruckt. Rechnungen, die mit einer
+  früheren Fassung von MARIE ausgestellt wurden, bleiben, wie sie sind. Öffnen Sie eine davon wieder und stellen sie
+  neu aus, steht der Schlusstext auf der neuen Fassung, auch wenn Sie sonst nichts ändern.
 
 ### Ansprechperson und Ihre Referenz
 
@@ -139,9 +147,10 @@ Beim Ausstellen werden Ansprechperson und Referenz mit dem Kunden eingefroren. D
 | Referenz des Käufers | **Ihre Referenz** |
 | Ansprechperson des Käufers mit Telefon und E-Mail-Adresse | die gewählte Ansprechperson |
 | Elektronische Adresse des Käufers | die **Adresse für E-Rechnungen** des Kontakts, sonst seine **E-Mail-Adresse** |
+| Bemerkung zur Rechnung | rechtliche Hinweise und der **Schlusstext** |
 | Ihre Kontaktangaben | **Ansprechperson für Rechnungen** (sonst der Firmenname), **Telefon** und **E-Mail-Adresse** aus [Meine Firma](einstellungen.md#meine-firma) |
 
-Ein Stornobeleg übernimmt die Angaben der Rechnung. Wird ein Angebot in eine Rechnung umgewandelt, kommt die
+Ein Stornobeleg übernimmt diese Angaben der Rechnung, den Schlusstext nicht. Wird ein Angebot in eine Rechnung umgewandelt, kommt die
 Ansprechperson mit, und **Ihre Referenz** kommt vom Kontakt.
 
 ### Der Titel

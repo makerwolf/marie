@@ -1217,3 +1217,6 @@ project is written down".
   security updates of Debian (docs/DEPLOYMENT.md describes it by hand). Every update makes a full backup that stays 30
   days, so an installation updated several times a day fills its disk with archives; nothing looks at the free space
   before a backup or a build, and the build cache of Docker is never trimmed.
+
+- The closing text of a document is printed (built 2026-12-30, no migration, ADR-0050 "As built (2026-12-30, the closing text)", limits there): the
+  introduction is still missing in the e-invoice; nothing marks the documents issued before without their closing text.
