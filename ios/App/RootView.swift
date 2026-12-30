@@ -1,3 +1,4 @@
+import CalculatorFeature
 import MobileCore
 import ScanFeature
 import SwiftUI
@@ -15,6 +16,8 @@ struct RootView: View {
                     .navigationDestination(for: Area.self) { area in
                         switch area {
                         case .bookkeeping: if let page = model.page { WebScreen(page: page).modifier(HomeButton(path: $model.path)) }
+                        case .calculator:
+                            TellView(flow: model.tell, signIn: { model.path = [.bookkeeping] }, showAll: { model.open("/calculator") })
                         }
                     }
             }
@@ -32,13 +35,13 @@ private struct HomeButton: ViewModifier {
             .navigationBarBackButtonHidden()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(Texts.current.home, systemImage: "doc.viewfinder") { path = [] }
+                    Button(Texts.current.home, systemImage: "house") { path = [] }
                 }
             }
     }
 }
 
-/// The first screen: scanning first, then what became of the last receipts, then the rest of MARIE.
+/// The first screen: scanning first, then what became of the last receipts, telling a project, and the rest of MARIE.
 struct HomeView: View {
     let model: AppModel
     @State private var showsSettings = false
@@ -56,21 +59,19 @@ struct HomeView: View {
             if !model.sender.entries.isEmpty {
                 Section(texts.receiptsOnTheirWay) {
                     ForEach(model.sender.entries.reversed()) { entry in
-                        SentRow(entry: entry, sender: model.sender, host: host, signIn: { model.path = [.bookkeeping] }, open: model.open)
+                        SentRow(entry: entry, sender: model.sender, host: host, signIn: { model.path = [.bookkeeping] }, open: { model.open("/receipts/\($0.lowercased())") })
                     }
                 }
             }
             Section {
-                NavigationLink(value: Area.bookkeeping) {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(model.connection.account == .signedOut ? texts.signIn : texts.bookkeeping)
-                            Text(texts.text(model.connection.account, host: host)).font(.subheadline).foregroundStyle(Theme.muted)
-                        }
-                    } icon: {
-                        Image(systemName: "book.closed")
-                    }
+                if model.connection.account.may("estimates:write") {
+                    AreaLink(
+                        area: .calculator, title: texts.tellProject, symbol: "mic",
+                        about: model.tell.draft.isEmpty ? texts.tellProjectAbout : texts.tellProjectBegun)
                 }
+                AreaLink(
+                    area: .bookkeeping, title: model.connection.account == .signedOut ? texts.signIn : texts.bookkeeping,
+                    symbol: "book.closed", about: texts.text(model.connection.account, host: host))
             }
         }
         .scrollContentBackground(.hidden)
@@ -83,6 +84,26 @@ struct HomeView: View {
                     showsSettings = false
                     model.serverChanged()
                 }
+            }
+        }
+    }
+}
+
+private struct AreaLink: View {
+    let area: Area
+    let title: String
+    let symbol: String
+    let about: String
+
+    var body: some View {
+        NavigationLink(value: area) {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(about).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+            } icon: {
+                Image(systemName: symbol)
             }
         }
     }
@@ -168,5 +189,5 @@ struct ConnectView: View {
 }
 
 extension Texts {
-    var home: String { t("Scannen", "Scan") }
+    var home: String { t("Start", "Home") }
 }

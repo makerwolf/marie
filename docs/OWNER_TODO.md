@@ -119,8 +119,9 @@ only what it needs beyond it:
 
 - Calculator (ADR-0079): the page is built ([handbook](handbuch/kalkulator.md)). Run `pnpm db:migrate`, `pnpm web:build` and restart the
   server, choose the model under **Einstellungen, Kalkulator**, and calculate a few real projects, on the iPhone too (`/calculator`): compare
-  each quantity with what you said, above all where you corrected yourself. No real model has been asked through the page yet. After that decide on
-  slice 4, "Projekt ansagen" as an area of the app.
+  each quantity with what you said, above all where you corrected yourself. No real model has been asked through the page yet.
+- "Projekt ansagen" in the app for iPhone (ADR-0079 slice 4, [handbook](handbuch/app-fuer-iphone.md#ein-projekt-ansagen)): install the app again from Xcode, tell a
+  project and read what it wrote, above all numbers, units and names. The real microphone has not been tried by anybody. Also: a call coming in while you speak, a headset, flight mode.
 - Estimates to consumers (2026-12-30): MARIE warns when nothing on the paper says "unverbindlich" (§ 5 Abs 2 KSchG). Have a lawyer read the
   warning and give you a sentence for your **Schlusstext**; MARIE offers none.
 - Units (2026-12-30): in an estimate choose m² for one line and **Eigene** with a name for another, and look at the PDF.

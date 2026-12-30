@@ -25,6 +25,8 @@
   <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
   <key>NSCameraUsageDescription</key>
   <string>MARIE scannt Ihre Belege mit der Kamera.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>MARIE hört zu, wenn Sie ein Projekt ansagen. Aus Ihrer Sprache wird auf dem Gerät Text; eine Aufnahme wird nicht gespeichert.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>MARIE verbindet sich mit Ihrem MARIE-Server.</string>
   <key>ITSAppUsesNonExemptEncryption</key><false/>

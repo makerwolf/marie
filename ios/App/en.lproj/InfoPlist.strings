@@ -1,2 +1,3 @@
 "NSCameraUsageDescription" = "MARIE scans your receipts with the camera.";
 "NSLocalNetworkUsageDescription" = "MARIE connects to your MARIE server.";
+"NSMicrophoneUsageDescription" = "MARIE listens while you tell a project. Your speech becomes text on the device; no recording is stored.";
