@@ -58,7 +58,7 @@ bleibt beim Wechsel des Reiters und beim Filtern und Suchen erhalten.
    Umsatzsteuer)** eingeben, und fügen Positionen mit **Position hinzufügen** hinzu. Die Positionen arbeiten
    wie bei der Rechnung: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Rabatt, Steuer, Erlöskategorie. Einzelheiten
    stehen in [Rechnungen](rechnungen.md).
-5. Unten stehen **Schlusstext** und **Zahlungsbedingungen** und, wenn Sie eigene Layouts haben, die Wahl **Layout**
+5. Unten stehen **Schlusstext** (gedruckt unter den Summen) und **Zahlungsbedingungen** und, wenn Sie eigene Layouts haben, die Wahl **Layout**
    (**Standard (Name)**, **MARIE Standard** oder eines Ihrer Layouts; siehe [Layouts](layouts.md)). Alles wird automatisch gespeichert; die Leiste
    unten zeigt den Speicherstand („Gespeichert“, „Speichert …“). Mit **Vorschau einblenden** sehen Sie das PDF
    als Entwurf, mit **Entwurf verwerfen** löschen Sie den Entwurf (er hat keine Nummer, es entsteht keine
@@ -113,6 +113,8 @@ erklärt ist (§ 5 Abs 2 KSchG); dann können Sie auch für unvorhergesehene Arb
 
 - MARIE sucht in Titel, **Einleitungstext**, **Schlusstext**, **Zahlungsbedingungen** und in den Texten Ihrer Firmendaten und des Layouts nach
   Worten wie „unverbindlich“, „nicht verbindlich“ oder „ohne Gewähr“, auch auf Englisch.
+- Bis zum 30. Dezember 2026 hat MARIE den **Schlusstext** nicht gedruckt. Ein früher fertiggestelltes Angebot, das den Satz nur dort hat, zeigt ihn
+  Ihrem Kunden nicht; sehen Sie im PDF nach und stellen Sie es bei Bedarf neu aus (**Duplizieren**).
 - Die Warnung hält nichts auf: Ein fester Preis kann gewollt sein. Sie bestätigen sie beim Fertigstellen.
 - MARIE schreibt keinen Text für Sie. Der passende Wortlaut braucht eine juristische Beratung, ebenso die Frage, wann ein Angebot ein
   Kostenvoranschlag in diesem Sinn ist.
@@ -146,7 +148,8 @@ wenn der Titel davon abweicht. **In Rechnung umwandeln** und **Duplizieren** neh
 ### In Rechnung umwandeln
 
 **In Rechnung umwandeln** erzeugt einen Rechnungsentwurf mit demselben Kunden, derselben Sprache und Preisart,
-denselben Texten und Positionen (gleiche Erlöskategorien und Steuern; die Beträge werden für das Rechnungsdatum
+denselben Texten (auch dem **Schlusstext**: ein Satz wie „Dieses Angebot ist unverbindlich“ passt nicht auf die
+Rechnung, ändern Sie ihn im Entwurf) und Positionen (gleiche Erlöskategorien und Steuern; die Beträge werden für das Rechnungsdatum
 neu berechnet). Ein offenes Angebot wird dabei **Angenommen**. Auf der Angebotsseite erscheint unter
 **Rechnungen zu diesem Angebot** der Entwurf, später die Rechnungsnummer; die Rechnung trägt den Vermerk
 „Aus Angebot <Nummer>“. Sie können dasselbe Angebot mehrmals umwandeln, etwa für Teilrechnungen. Wird der

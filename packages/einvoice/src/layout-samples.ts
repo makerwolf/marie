@@ -176,6 +176,7 @@ export function layoutSampleInvoice(input: LayoutSampleInput): PrintableInvoice 
     ...(discounted && { documentDiscount: { linesNet: totals.linesNet, discountNet, percentBp: 1_000 } }),
     ...(advanceFinal !== undefined && { advanceFinal }),
     notes: [],
+    ...(sample === 'short' || estimate ? { closingText: en ? 'We look forward to working with you.' : 'Wir freuen uns auf die Zusammenarbeit.' } : {}),
     ...(!estimate && { paymentTerms: en ? 'Payable within 14 days without deduction.' : 'Zahlbar innerhalb von 14 Tagen ohne Abzug.' }),
     ...(input.footerText !== undefined && { footerText: input.footerText }),
     ...(sample === 'payment_code' && { scanToPay: true }),

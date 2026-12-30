@@ -386,6 +386,8 @@ export interface RenderingSummary {
   readonly layout?: import('./layouts.js').FrozenLayout | undefined;
   /** The title printed on the page at this issue (ADR-0068). Absent: none was printed. */
   readonly title?: string | undefined;
+  /** The page carries the closing text of the document. Absent: it has none, or it was issued when MARIE did not print it yet (until 2026-12-30, ADR-0050). */
+  readonly closingText?: boolean | undefined;
   /** Advance and final invoices: what the page was fed beyond an ordinary invoice, as frozen at the issue (ADR-0023). Absent on every other document. */
   readonly advanceFinal?: import('@marie/einvoice').PrintableAdvanceFinal | undefined;
 }
