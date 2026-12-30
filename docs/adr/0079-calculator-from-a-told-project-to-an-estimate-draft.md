@@ -1,6 +1,6 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slice 0 (units) is built, the calculator is not; no model was asked.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slice 0 (units) is built, and the part of slice 1 that needs no model; the calculator is not. No model was asked.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
   below is a proposal, except the points under "Decided by the owner" (2026-12-30).
@@ -66,7 +66,7 @@ The person chooses the form at that step:
 - **Where each factor comes from:** *told*, with the words of the text it stands in, or *assumed*, with a reason. The code
   looks for these words in the text and for the number in them, as digits or as a word ("sechs"). What it does not find
   becomes *assumed*, whatever the model said. The page marks every assumed number.
-- **Price:** from the item, else typed by the person, else **missing**. A missing price is an empty field and no draft can be made
+- **Price:** typed by the person or said in the text, else from the item, else **missing** (changed 2026-12-30, decision 5). A missing price is an empty field and no draft can be made
   while there is one. MARIE offers to keep the line as a new item, so the next project finds its price.
 - **Material that is bought:** the person may type the purchase price; the code adds the surcharge of section 4. Purchase price
   and surcharge stay in the calculation and never reach the estimate.
@@ -213,18 +213,20 @@ Below the bar locally, the page says that the model is not recommended for this.
    rewritten for it; before, it fixed the list for everybody. The table, the starting values and that contacts have no checkbox are a proposal.
 3. **The reserve is part of the hours** and is not named to the customer.
 4. **A fixed price lists the services without prices.**
+5. **A price said in the text counts as entered by the person** ("dafür verrechne ich 95 Euro"), if the code finds the number there; it is marked as told. Asked together with it and taken as agreed:
+   a total that is said ("Fixpreis 5.800") is shown beside the sum and changes no line.
 
 Not asked, because MARIE is built for all self-employed people: that both forms of an estimate exist, that surcharge and reserve are there and optional, and
 that the units of slice 0 are complete and not only those the owner needs.
 
-## Proposed while planning the benchmark (2026-12-30)
+## Changed while planning the benchmark (2026-12-30)
 
-Writing down the right answers for twelve projects showed that section 3 is too narrow. Reasons and examples: [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 1.
+Writing down the right answers for twelve projects showed that section 3 is too narrow. The points below are built so in the check of an answer. Reasons and examples: [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 1.
 
 - A quantity is a sum of parts with factors that multiply or divide, not one product. The code converts units and percentages.
 - A number can come from a *rule* of the business, beside *told* and *assumed*.
 - A quantity may stay open like a price, with a question; no draft while one is open.
-- **Needs the owner's yes:** a price said in the text counts as entered by the person, if the code finds the number there. A told total is shown beside the sum and changes no line.
+- A price said in the text counts as entered by the person: decided since, see decision 5.
 
 ## As built (2026-12-30, slice 0: units)
 
@@ -244,3 +246,8 @@ and by the database.
 
 Limits: a long name of an own unit is not seen whole in the narrow table (the preview shows it); in the PDF it wraps below the quantity and the row grows; its name is printed as typed in every language; own units
 have no list of their own, an item keeps one; the import was tested with invented data only.
+
+## As built (2026-12-30, slice 1: the part without a model)
+
+The schema of the answer, the check of words and numbers, the arithmetic, twelve test projects and the comparison. What it holds, its limits and a first finding (without the items the code finds
+at most 73 % of them) are in the [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 7. Open in slice 1: the prompt, the command that asks a model, and the figures.
