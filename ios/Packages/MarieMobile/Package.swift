@@ -6,13 +6,14 @@ import PackageDescription
 let package = Package(
     name: "MarieMobile",
     platforms: [.iOS(.v18)],
-    products: [.library(name: "MarieMobile", targets: ["MobileCore", "ScanFeature", "WebFeature"])],
+    products: [.library(name: "MarieMobile", targets: ["MobileCore", "ScanFeature", "CalculatorFeature", "WebFeature"])],
     dependencies: [.package(path: "../../../apple/MarieKit")],
     targets: [
         .target(name: "MobileCore", dependencies: ["MarieKit"]),
         .target(name: "ScanFeature", dependencies: ["MobileCore"]),
+        .target(name: "CalculatorFeature", dependencies: ["MobileCore"]),
         .target(name: "WebFeature", dependencies: ["MobileCore"]),
-        .testTarget(name: "MarieMobileTests", dependencies: ["MobileCore", "ScanFeature", "WebFeature"]),
+        .testTarget(name: "MarieMobileTests", dependencies: ["MobileCore", "ScanFeature", "CalculatorFeature", "WebFeature"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -1,6 +1,6 @@
 # MARIE for iPhone and iPad
 
-Scans receipts and shows the rest of MARIE as the web app. Why it is built this way, what comes next and what is
+Scans receipts, turns a told project into a calculation, and shows the rest of MARIE as the web app. Why it is built this way, what comes next and what is
 missing: [ADR-0078](../docs/adr/0078-app-for-ios-scans-receipts-first.md). For people who use it: [the
 handbook](../docs/handbuch/app-fuer-iphone.md) (German).
 
@@ -11,6 +11,7 @@ handbook](../docs/handbuch/app-fuer-iphone.md) (German).
 | `App/` | The app: first screen, connecting to a server, `Area` (the one list of areas), icon, permission texts |
 | `Packages/MarieMobile/Sources/MobileCore` | Server, session, colours, texts |
 | `Packages/MarieMobile/Sources/ScanFeature` | Scanner, pages, PDF, the receipts on their way |
+| `Packages/MarieMobile/Sources/CalculatorFeature` | "Projekt ansagen": speech to text on the device, the text, sending it ([ADR-0079](../docs/adr/0079-calculator-from-a-told-project-to-an-estimate-draft.md), slice 4) |
 | `Packages/MarieMobile/Sources/WebFeature` | The web app in a web view: dialogs, downloads, new tabs |
 | `../apple/MarieKit` | Rules shared with [the app for the Mac](../macos/README.md): addresses, outbox, upload |
 
@@ -30,6 +31,18 @@ ios/test.sh
 
 runs the tests and builds the app in a simulator (`MARIE_IOS_SIMULATOR=<id>` chooses one, otherwise the first iPhone found).
 `ios/test.sh --device` builds for devices without signing. The shared rules have their own tests: `swift test` in `apple/MarieKit`.
+
+The simulator takes no sound for the speech recognition. The way from sound to text runs on a Mac that has the German language model, with a sound file in
+place of the microphone:
+
+```bash
+say -v Anna -o /tmp/projekt.aiff "Sechs Türen abschleifen und lackieren. Den Lack kaufe ich um hundert Euro."
+```
+
+```bash
+cd ios/Packages/MarieMobile && TEST_RUNNER_MARIE_SPOKEN_FILE=/tmp/projekt.aiff xcodebuild -scheme MarieMobile \
+  -destination 'platform=macOS,variant=Mac Catalyst' -only-testing:MarieMobileTests/Telling CODE_SIGN_IDENTITY=- test
+```
 
 ## On an iPhone
 
