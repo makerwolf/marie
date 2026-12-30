@@ -160,6 +160,8 @@ item list, the lines that must appear, the numbers that were told and what has t
 | Answer fits the schema | 98 %, with one retry |
 | Time | half a minute external, two minutes local |
 
+The projects, four more measures and how an answer is compared are worked out in the [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md) (2026-12-30).
+
 Below the bar locally, the page says that the model is not recommended for this. Below the bar everywhere, the calculator is not built.
 
 ## Law
@@ -214,6 +216,15 @@ Below the bar locally, the page says that the model is not recommended for this.
 
 Not asked, because MARIE is built for all self-employed people: that both forms of an estimate exist, that surcharge and reserve are there and optional, and
 that the units of slice 0 are complete and not only those the owner needs.
+
+## Proposed while planning the benchmark (2026-12-30)
+
+Writing down the right answers for twelve projects showed that section 3 is too narrow. Reasons and examples: [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 1.
+
+- A quantity is a sum of parts with factors that multiply or divide, not one product. The code converts units and percentages.
+- A number can come from a *rule* of the business, beside *told* and *assumed*.
+- A quantity may stay open like a price, with a question; no draft while one is open.
+- **Needs the owner's yes:** a price said in the text counts as entered by the person, if the code finds the number there. A told total is shown beside the sum and changes no line.
 
 ## As built (2026-12-30, slice 0: units)
 
