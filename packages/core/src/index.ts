@@ -12,6 +12,7 @@ export * from './apportion.js';
 export * from './inquiries.js';
 export * from './members.js';
 export * from './handover.js';
+export * from './booking-file.js';
 export * from './list-sort.js';
 export * from './agent-uploads.js';
 export * from './record-note.js';

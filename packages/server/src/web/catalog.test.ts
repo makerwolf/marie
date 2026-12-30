@@ -21,12 +21,12 @@ describe('roles to scopes', () => {
     const readOnly = scopes.get('advisor_reads') as Set<string>;
     expect(readOnly.size).toBeGreaterThan(0);
     for (const command of registry.list()) {
-      if (readOnly.has(command.scope) && command.scope !== 'agents:write' && command.scope !== 'inquiries:write' && command.scope !== 'handover:export') expect(command.risk, command.name).toBe('read');
+      if (readOnly.has(command.scope) && command.scope !== 'agents:write' && command.scope !== 'inquiries:write' && command.scope !== 'booking_file:write' && command.scope !== 'handover:export') expect(command.risk, command.name).toBe('read');
     }
     // and the commands that change anything are all out of reach
-    // (the exceptions: disconnecting one's own agents, taking part in inquiries and the handover package are allowed to everybody; none changes the books, the last one only writes the audit event of a download)
-    for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write' && c.scope !== 'inquiries:write' && c.scope !== 'handover:export')) expect(readOnly.has(command.scope), command.name).toBe(false);
-    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'handover:export', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
+    // (the exceptions: disconnecting one's own agents, taking part in inquiries, the chart of the office for the booking file and the handover package are allowed to everybody; none changes the books, the last one only writes the audit event of a download)
+    for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write' && c.scope !== 'inquiries:write' && c.scope !== 'booking_file:write' && c.scope !== 'handover:export')) expect(readOnly.has(command.scope), command.name).toBe(false);
+    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'booking_file:write', 'contacts:read', 'estimates:read', 'files:read', 'handover:export', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
     expect((scopes.get('member') as Set<string>).has('inquiries:write')).toBe(true);
     expect((scopes.get('owner') as Set<string>).has('inquiries:read')).toBe(true);
   });
@@ -39,9 +39,11 @@ describe('roles to scopes', () => {
     // the audit event of a download is written by the route; no command lets a caller write it
     expect(registry.get('handover.record_export')).toBeUndefined();
     expect(HUMAN_ONLY_SCOPES.has('handover:export')).toBe(true);
-    expect(buildCatalog(registry, new Set(['handover:export'])).commands.map((command) => command.name)).toEqual(['handover.preview']);
+    expect(buildCatalog(registry, new Set(['handover:export'])).commands.map((command) => command.name)).toEqual(['booking_file.get', 'booking_file.preview', 'booking_file.read_chart', 'handover.preview']);
     // an agent's list of tools never shows them
-    expect(registry.listFor(new Set(['handover:export']), { actorType: 'agent' })).toEqual([]);
+    expect(registry.listFor(new Set(['handover:export', 'booking_file:write']), { actorType: 'agent' })).toEqual([]);
+    expect(HUMAN_ONLY_SCOPES.has('booking_file:write')).toBe(true);
+    expect(registry.get('booking_file.record_export')).toBeUndefined();
   });
 
   it('gives the advisor who books exactly the reading scopes plus the fixed bookkeeping list', () => {
@@ -129,9 +131,11 @@ describe('command catalog', () => {
     const owner = buildCatalog(registry, roles.get('owner') as Set<string>);
     const accountant = buildCatalog(registry, roles.get('advisor_reads') as Set<string>);
     expect(accountant.commands.length).toBeLessThan(owner.commands.length);
-    // besides disconnecting one's own agents, only what takes part in inquiries (the daily mail is for the system and not in the catalog)
+    // besides disconnecting one's own agents, only what takes part in inquiries and the chart of the office for the booking file (the daily mail is for the system and not in the catalog)
     expect(accountant.commands.filter((command) => command.risk !== 'read').map((command) => command.name)).toEqual([
       'agent.revoke_grant',
+      'booking_file.assign',
+      'booking_file.set_chart',
       'inquiry.ask',
       'inquiry.discard_draft',
       'inquiry.mark_read',

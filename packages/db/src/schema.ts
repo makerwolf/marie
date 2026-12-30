@@ -520,6 +520,44 @@ export interface VatCarryOverTable {
   created_by_actor_id: Generated<string>;
 }
 
+export interface AdvisorChartTable {
+  organization_id: string;
+  program: string;
+  file_name: string | null;
+  uploaded_at: Created;
+  uploaded_by_actor_type: Generated<string>;
+  uploaded_by_actor_id: Generated<string>;
+}
+
+export interface AdvisorChartAccountTable {
+  organization_id: string;
+  number: number;
+  name: string;
+}
+
+export interface AdvisorAccountAssignmentTable {
+  id: Generated<string>;
+  organization_id: string;
+  account_id: string;
+  tax_code: string | null;
+  number: number;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
+export interface BookingFileRunTable {
+  id: Generated<string>;
+  organization_id: string;
+  period_from: string;
+  period_to: string;
+  with_assets: boolean;
+  last_entry_number: number;
+  created_at: Created;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
 export interface VehicleTable {
   id: Generated<string>;
   organization_id: string;
@@ -1531,6 +1569,10 @@ export interface Database {
   fx_rate: FxRateTable;
   vat_carry_over: VatCarryOverTable;
   vehicle: VehicleTable;
+  advisor_chart: AdvisorChartTable;
+  advisor_chart_account: AdvisorChartAccountTable;
+  advisor_account_assignment: AdvisorAccountAssignmentTable;
+  booking_file_run: BookingFileRunTable;
   fiscal_period: FiscalPeriodTable;
   journal_head: JournalHeadTable;
   journal_entry: JournalEntryTable;

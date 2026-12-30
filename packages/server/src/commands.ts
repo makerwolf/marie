@@ -11,6 +11,7 @@ import { registerImportDraftCommands, type CompanyFetchOptions } from './import-
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
+import { registerBookingFileCommands } from './booking-file/commands.js';
 import { registerHandoverCommands } from './handover/commands.js';
 import { registerJournalDocumentsCommands } from './journal-documents.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
@@ -120,6 +121,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerAgentUploadCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }) });
   registerInquiryCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerHandoverCommands(registry, countries, { version: process.env['MARIE_VERSION'] });
+  registerBookingFileCommands(registry, countries);
   registerMemberCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }), ...(options.mail !== undefined && { mail: options.mail }) });
   const problems = registry.problems();
   if (problems.length > 0) throw new Error(`The command registry is inconsistent:\n${problems.join('\n')}`);

@@ -43,6 +43,9 @@ export interface HandoverEntryLine {
   readonly currency: string;
   readonly taxCode: string | null;
   readonly taxAmount: number | null;
+  /** The tax base, signed as on the document; null without a tax code. */
+  readonly taxBase: number | null;
+  readonly taxPointDate: string | null;
   readonly originalAmount: number | null;
   readonly originalCurrency: string | null;
   readonly receiptId: string | null;
@@ -102,6 +105,8 @@ export interface HandoverInvoice {
   readonly status: string;
   readonly issueDate: string;
   readonly contactName: string | null;
+  /** The VAT ID the contact has now. */
+  readonly contactVatId: string | null;
   readonly currency: string;
   readonly net: number;
   readonly tax: number;

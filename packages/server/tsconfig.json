@@ -12,6 +12,9 @@
       "path": "../core"
     },
     {
+      "path": "../country-api"
+    },
+    {
       "path": "../ledger"
     },
     {

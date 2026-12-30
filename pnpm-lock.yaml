@@ -606,6 +606,9 @@ importers:
       '@marie/core':
         specifier: workspace:*
         version: link:../core
+      '@marie/country-api':
+        specifier: workspace:*
+        version: link:../country-api
       '@marie/country-at':
         specifier: workspace:*
         version: link:../country-at
@@ -645,6 +648,9 @@ importers:
       '@marie/storage-disk':
         specifier: workspace:*
         version: link:../storage-disk
+      fast-xml-parser:
+        specifier: ^5.12.1
+        version: 5.12.1
       fflate:
         specifier: 0.8.3
         version: 0.8.3
@@ -911,10 +917,6 @@ packages:
 
   '@babel/helper-validator-identifier@7.29.20':
     resolution: {integrity: sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-validator-identifier@7.29.7':
-    resolution: {integrity: sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==}
     engines: {node: '>=6.9.0'}
 
   '@babel/parser@7.29.20':
@@ -3500,15 +3502,13 @@ snapshots:
 
   '@babel/code-frame@7.29.7':
     dependencies:
-      '@babel/helper-validator-identifier': 7.29.7
+      '@babel/helper-validator-identifier': 7.29.20
       js-tokens: 4.0.0
       picocolors: 1.1.1
 
   '@babel/helper-string-parser@7.29.20': {}
 
   '@babel/helper-validator-identifier@7.29.20': {}
-
-  '@babel/helper-validator-identifier@7.29.7': {}
 
   '@babel/parser@7.29.20':
     dependencies:
