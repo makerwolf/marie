@@ -830,7 +830,7 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
       name: 'receipt_series.get_file',
       description:
         'The document of a receipt series as base64 with its type and SHA-256: of the template version `versionId` when given (the contract or prescription of that version), else the document of the series itself ' +
-        '(an imported contract), else the one of its newest version that has one. Needs the scope files:read: whoever receives the document (an agent, ' +
+        '(an imported contract), else the one of its newest version that has one. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document (an agent, ' +
         'and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log (under the series).',
       input: z.object({ seriesId: id, versionId: id.optional() }),
       output: z.object({ fileId: id, name: z.string(), mimeType: z.string(), sha256: z.string(), size: z.int(), contentBase64: z.string() }),

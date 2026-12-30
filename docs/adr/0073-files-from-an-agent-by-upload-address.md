@@ -1,6 +1,6 @@
 # ADR-0073: An agent uploads files to a short-lived address, not through the model
 
-- Status: accepted (the owner, 2026-12-25), slice 1 built the same day; slice 3 (downloads of receipt files) built 2026-12-30
+- Status: accepted (the owner, 2026-12-25), slice 1 built the same day; slice 3 (downloads of receipts, invoices, the archive and series) built 2026-12-30
 - Decided by: the owner, who took the proposed answers of "For the owner"
 - Builds on: [ADR-0011](0011-one-command-layer-for-ui-and-mcp.md) (one
   command layer), [ADR-0012](0012-mcp-server-transport-and-auth.md) (MCP
@@ -200,12 +200,19 @@ The owner asked for it on 2026-12-30: practice shows that an agent needs the
 original files of receipts too. `receipt.get_file` answers Base64 through the
 model, which no real document survives. The mirror of slice 1:
 
-- `receipt.request_download` (scope `files:read`, risk `read`, channel `mcp`
-  and agents only) takes receipts, each with or without a `fileId`. Without
-  one it means every file of the receipt, so that no page is overlooked. At
-  most 50 files.
-- It answers a key, its end, and per file the address, type, size, SHA-256,
-  role and the pages that belong to the receipt, and one example:
+- `file.request_download` (scope `files:read`, risk `read`, channel `mcp` and
+  agents only) takes a list, at most 50 files, one kind per entry:
+
+  | Entry | File | Read by |
+  |---|---|---|
+  | `{receiptId, fileId?}` | Of a receipt; without `fileId` every one, so that no page is overlooked | `receipt.get_file` |
+  | `{documentId, revision?}` | The issued PDF of an invoice, a cancellation or an estimate | `invoice.get_file` |
+  | `{archivedInvoiceId}` | The PDF of an invoice of the archive | `archived_invoice.get_file` |
+  | `{receiptSeriesId, versionId?}` | The document of a receipt series | `receipt_series.get_file` |
+
+- It answers a key, its end, and per file the address, type, size and SHA-256
+  (for a receipt also the role and the pages that belong to it), and one
+  example:
 
   ```bash
   curl -sS -f -o '/path/to/file' \
@@ -216,12 +223,23 @@ model, which no real document survives. The mirror of slice 1:
   With `-f` a refusal ends with an error and leaves no file that looks like
   the document.
 - `GET /api/agent-downloads/<number>` checks the grant, the membership and the
-  scope as every MCP call does and runs `receipt.get_file` as the agent. So
-  the check of the hash and the entry in the file access log are those of the
-  command. Fetching is in the access log; asking for an address is in no log.
-- Risk `read`, like `receipt.get_file`: with `draft` the scope would mix reads
-  and writes, and an advisor who only reads would lose `files:read`.
-- `receipt.cancel_download` ends a key early.
+  scope as every MCP call does and runs the command of the table as the agent.
+  So the check of the hash and the entry in the file access log are those of
+  the command. Fetching is in the access log; asking for an address is in no
+  log.
+- A revision or a version that was not named is fixed when the address is
+  given: an invoice issued again meanwhile does not change what the address
+  hands out.
+- A fetched invoice has left MARIE, as with `invoice.get_file` (ADR-0019): under
+  `until_released` it can then not be reopened. Asking for the address does
+  not count.
+- Risk `read`, like the `get_file` commands: with `draft` the scope would mix
+  reads and writes, and an advisor who only reads would lose `files:read`.
+- `file.cancel_download` ends a key early.
+- One pair of commands and not one per area: the scope, the key and the limits
+  are the same, and each tool costs an agent room in its context. The first
+  version of the same day was called `receipt.request_download` and took
+  receipts only; it was never released.
 
 Where it differs from the upload, because a leaked key gives a document away:
 
@@ -243,10 +261,10 @@ Migration 0132 (`agent_download`, `agent_download_file`), the commands in
 
 Limits:
 
-- Receipts only. `receipt_series.get_file`, `invoice.get_file`,
-  `archived_invoice.get_file` and the exports still answer Base64.
-- An agent without a shell (the chat of the desktop app) still has
-  `receipt.get_file` only.
+- The exports, the drafts' previews and the files of bank statements are not
+  covered; the exports and previews still answer Base64.
+- An agent without a shell (the chat of the desktop app) still has the
+  `get_file` commands only.
 - Never tried with a real agent, nor through Caddy or Tailscale. The example
   was run through a real shell with the real `curl`.
 - A file that is missing or damaged in the store uses its number up too.

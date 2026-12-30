@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "02a9156ef3d474ea";
+export const GENERATED_COMMANDS_VERSION = "b58457f949e655a6";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -364,7 +364,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The original PDF of an archived invoice, base64. The read is written to the file access log. The web app downloads it from GET /api/files/<fileId>. */
+  /** The original PDF of an archived invoice, base64. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. The read is written to the file access log. The web app downloads it from GET /api/files/<fileId>. */
   "archived_invoice.get_file": {
     input: {
       id: string;
@@ -10924,7 +10924,7 @@ export interface CommandTypes {
       } | null;
     };
   };
-  /** The issued PDF of a document as base64 with its SHA-256. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. The web app downloads the same file from GET /api/files/<pdfFileId>. */
+  /** The issued PDF of a document as base64 with its SHA-256. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document sees everything on it. Every call is written to the file access log. The web app downloads the same file from GET /api/files/<pdfFileId>. */
   "invoice.get_file": {
     input: {
       id: string;
@@ -17511,7 +17511,7 @@ export interface CommandTypes {
       noteVersion: number;
     };
   };
-  /** The original document as base64 with its type and SHA-256. A model with a shell should use receipt.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log. */
+  /** The original document as base64 with its type and SHA-256. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log. */
   "receipt.get_file": {
     input: {
       receiptId: string;
@@ -19648,7 +19648,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The document of a receipt series as base64 with its type and SHA-256: of the template version `versionId` when given (the contract or prescription of that version), else the document of the series itself (an imported contract), else the one of its newest version that has one. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log (under the series). */
+  /** The document of a receipt series as base64 with its type and SHA-256: of the template version `versionId` when given (the contract or prescription of that version), else the document of the series itself (an imported contract), else the one of its newest version that has one. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log (under the series). */
   "receipt_series.get_file": {
     input: {
       seriesId: string;

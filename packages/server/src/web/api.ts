@@ -769,7 +769,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       Number(info.segments[3]),
     );
   });
-  // The other way (slice 3): the key of receipt.request_download hands out each of its files once.
+  // The other way (slice 3): the key of file.request_download hands out each of its files once.
   route('GET', '/api/agent-downloads/([1-9][0-9]?)', async (req, res, info) => {
     await handleAgentDownload({ db: options.db, executor, agentGrants: options.agentGrants, now: () => auth.now() }, req, res, Number(info.segments[3]));
   });

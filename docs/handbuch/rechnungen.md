@@ -399,7 +399,7 @@ Rechte: `invoices:read`, `invoices:write`, `invoices:issue`, `ledger:write` (Zah
 - `invoice.issue`: ausstellen (Risiko `irreversible`; nötig: Freigabe einer Person, Hinweise mit ihrer Kennung in
   `acknowledgedWarnings`).
 - `invoice.get`, `invoice.list`, `invoice.history`, `invoice.find_by_number`, `invoice.find_cancellation_by_number`:
-  lesen und suchen (`invoice.list` auch nach Zeitraum `from`/`to` mit `dateField`, nach Betrag `amountFrom`/`amountTo`; die Suche liest ein Wort wie „49,90“ auch als Betrag). `invoice.get_file` liefert das PDF; jeder Abruf steht im Zugriffsprotokoll.
+  lesen und suchen (`invoice.list` auch nach Zeitraum `from`/`to` mit `dateField`, nach Betrag `amountFrom`/`amountTo`; die Suche liest ein Wort wie „49,90“ auch als Betrag). `file.request_download` gibt einem Agenten eine Adresse, von der er das PDF holt ([agenten.md](agenten.md#originaldateien-abrufen-lassen)), `invoice.get_file` liefert es als Base64; jeder Abruf steht im Zugriffsprotokoll.
 - `invoice.record_payment`, `invoice.record_refund`: Zahlung und Rückzahlung als Buchungsentwurf; gebucht wird im
   Journal.
 - `invoice.set_note`, `archived_invoice.set_note`: die Notiz schreiben, ändern oder entfernen, in jedem Stand; für einen Agenten ist eine
@@ -411,7 +411,7 @@ Rechte: `invoices:read`, `invoices:write`, `invoices:issue`, `ledger:write` (Zah
 - `invoice.advance_candidates`: Anzahlungsrechnungen für eine Schlussrechnung oder für eine gewöhnliche Rechnung, die davon abzieht.
 - `invoice.import_issued`, `invoice.import_cancellation`: Übernahme aus dem alten System.
 - `archived_invoice.list`, `archived_invoice.get`, `archived_invoice.get_file`: das Archiv der abgeschlossenen Jahre
-  lesen ([befehle/archived_invoice.md](befehle/archived_invoice.md)).
+  lesen ([befehle/archived_invoice.md](befehle/archived_invoice.md)); das PDF holt ein Agent besser mit `file.request_download`.
 
 ## Grenzen
 

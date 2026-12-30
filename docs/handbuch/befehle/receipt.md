@@ -2255,7 +2255,7 @@ Eingabe:
 
 ## receipt.get_file
 
-The original document as base64 with its type and SHA-256. A model with a shell should use receipt.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log.
+The original document as base64 with its type and SHA-256. A model with a shell should use file.request_download and fetch the file from the address it answers with instead. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
