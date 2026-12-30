@@ -1,9 +1,9 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29). Nothing is built, no model was asked.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Nothing is built, no model was asked.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
-  below is a proposal; the points under "Open for the owner" are his.
+  below is a proposal, except the points under "Decided by the owner" (2026-12-30).
 - Builds on: [ADR-0011](0011-one-command-layer-for-ui-and-mcp.md) (commands), [ADR-0036](0036-items-catalogue.md) (items),
   [ADR-0056](0056-extraction-set-up-in-the-web-app.md) and [ADR-0063](0063-a-second-provider-for-reading-receipts.md) (which model,
   where), [ADR-0078](0078-app-for-ios-scans-receipts-first.md) section 6 (the app)
@@ -30,12 +30,15 @@ What the code says today (read 2026-12-29):
 
 ## Decision proposed
 
+**Everything runs on the server of MARIE**: the model call, the prices, the arithmetic, the storage. A phone or a browser sends text and shows the result.
+Only turning speech into text happens on the device (section 10). The model itself runs where the setting points: a machine in the own network or a host such as Hetzner.
+
 ### 1. The model understands, MARIE calculates
 
 | Who | Does |
 |---|---|
-| Model | Splits the project into lines, picks an item for each, says how a quantity comes about, what it assumed and what it has to ask |
-| MARIE's code | Checks every one of these, takes prices from the items, multiplies, applies surcharges, adds up, finds the tax code |
+| Model (called by the server) | Splits the project into lines, picks an item for each, says how a quantity comes about, what it assumed and what it has to ask |
+| MARIE's code, on the server | Checks every one of these, takes prices from the items, multiplies, applies surcharges, adds up, finds the tax code |
 | Person | Corrects, answers, enters missing prices, makes the draft, issues it |
 
 A wrong price or sum in an estimate costs money, and a model is bad at both. So none of the two ever comes from it.
@@ -47,6 +50,13 @@ It is stored before there is an estimate: the text as told, the lines, assumptio
 calculated again and deleted, and it needs no contact. "Angebotsentwurf anlegen" makes an ordinary draft from it with
 `estimate.draft.create`; from there on everything is as today. The calculation keeps a link to its draft; it does not
 follow later changes of it, nor the draft those of the calculation.
+
+The person chooses the form at that step:
+
+- **Lines:** every line of the calculation becomes a line of the estimate.
+- **Fixed price (Pauschale):** one line with the unit "flat" and the sum; its description lists the services without prices and without hours, so that
+  it is clear what is included. Lines with different tax codes or income accounts cannot share one line: there is then one flat line for each such group,
+  and the page says why.
 
 ### 3. What a line holds
 
@@ -64,8 +74,10 @@ follow later changes of it, nor the draft those of the calculation.
 ### 4. What a business sets once
 
 "Kalkulationsgrundlagen", all optional and empty at first: a surcharge on bought material in percent; a reserve on working time in
-percent; own rules in words ("Anfahrt ab 20 km verrechnen", "Kleinmengen mindestens 2 Stunden"). The two percentages are applied by code and
-shown as lines of the calculation, never hidden in a number. The rules go to the model with every project. Hourly rates are
+percent; own rules in words ("Anfahrt ab 20 km verrechnen", "Kleinmengen mindestens 2 Stunden"). The two percentages are applied by code.
+In the calculation both are shown apart. In the estimate the reserve is **part of the hours** (10 hours with 10 % become 11) and the surcharge part of the
+price of the material; neither is named. The reserve applies to lines counted in time only, and the quantity is rounded before it is multiplied, so that the
+printed line adds up. The rules go to the model with every project where section 6 allows it. Hourly rates are
 items with the unit hour: no second place for prices.
 
 ### 5. Questions instead of guesses
@@ -74,17 +86,28 @@ When something is missing, the model asks at most five questions, each with the 
 some, all or none and calculates again; or goes on, and the assumptions stand visibly. A line the person has changed
 stays as it is in the next round. There is no chat: the text, the answers and the lines are the whole state.
 
-### 6. What goes to the model, and what does not
+### 6. What goes to the model: a checkbox for each kind of data
 
-| Goes | Does not go |
+The person decides, not MARIE: whoever has a model whose data protection is in order may let it see more. The setting has one checkbox per kind of data:
+
+| Kind of data | Without the tick |
 |---|---|
-| the text of the project and the answers | the contact, chosen in a field of its own |
-| name, short description and unit of the active items | **prices**, purchase prices, surcharges |
-| the own rules in words | earlier estimates and invoices, receipts, the bank, the books |
+| the text of the project and the answers | always goes, shown without a checkbox: without it there is no calculator |
+| names and units of the items | the model leaves the item open; the code proposes one by the words, the person picks |
+| descriptions of the items | the model chooses by the name alone |
+| selling prices of the items | the usual case; nothing is lost for the sums |
+| the own rules in words | the rules are not applied |
+| surcharge and reserve | the usual case; the code applies them anyway |
 
-The model needs no price to choose an item, so none leaves. The text itself can name a person or an address; the page says so
-before sending to a public host. Up to 150 items go along; with more, the code picks those that share words with the text, and the
-page says that a selection was made.
+- A tick for prices lets the model tell similar items apart by their order of size. It changes nothing in section 1: the price of a line still comes from the item or the person.
+- **Starting values:** with a model on this machine or in the own network all are ticked. For a public host **none** is, and the page says next to each what is lost
+  without it (in the spirit of [ADR-0007](0007-ai-provider-no-default.md): no choice is made for the person).
+- The ticks belong to the host. Another host starts from the beginning. Only the owner, a person, can add one for a public host; an agent cannot. Removing one holds from the next call on, also for
+  calculations that wait.
+- Each calculation stores which kinds went to which host.
+- Contacts, receipts, the bank and the books have no checkbox because the calculator does not use them. If a later slice needs another kind (earlier estimates as examples, say), it gets a checkbox of its own, not ticked.
+- The text itself can name a person or an address; the page says so before sending to a public host.
+- Up to 150 items go along; with more, the code picks those that share words with the text, and the page says that a selection was made.
 
 ### 7. Which model, and the consent
 
@@ -92,7 +115,8 @@ page says that a selection was made.
   same token). The model is chosen separately, because reading needs eyes and this needs understanding: Hetzner's GLM 5.3, for
   example, reads no images and is a candidate here. Without a provider the calculator does not appear, except for the owner, who gets the
   way to the setting.
-- For a public host a **second consent** is needed, with its own sentence ("die Texte meiner Projekte und die Namen meiner Artikel"). The
+- For a public host a **second consent** is needed, with its own sentence, which names exactly the kinds ticked in section 6; a further tick
+  renews it. The
   one for receipts does not count for it, and withdrawing one leaves the other. Owner only, people only, as in ADR-0063.
 - Nothing changes from local to external by itself, not even when the local model fails.
 - The page shows the tokens of the month apart from those of the reading. As an order of size: 4 000 tokens in and 2 000 out with GLM 5.3
@@ -155,7 +179,7 @@ Below the bar locally, the page says that the model is not recommended for this.
 
 | | Content | Ends with |
 |---|---|---|
-| 0 | More units: metre, square metre, cubic metre, kilogram, litre and the like, in items, documents, e-invoice and import. Useful without the calculator | documents that validate with the new units |
+| 0 | More units: metre, running metre, square metre, cubic metre, gram, kilogram, tonne, litre, minute, week and year, and a unit named by the person ("Nacht", "Person", "Palette"), in items, documents, e-invoice and import. The codes of the e-invoice are to be read at the source then, also which one a unit of one's own gets. Useful without the calculator | documents that validate with the new units |
 | 1 | The benchmark with a local model and Hetzner's | figures; the owner decides whether it goes on |
 | 2 | Tables, commands, job, setting and consent | a calculation through the commands |
 | 3 | The page in the web app, handbook; before it the warning for consumers | the owner calculates real projects, on the iPhone through the web view |
@@ -176,16 +200,17 @@ Below the bar locally, the page says that the model is not recommended for this.
   has no place for questions or purchase prices.
 - **A chat:** open to everything, hard to check and to test; the result would still have to become lines.
 - **Earlier estimates as examples for the model:** would help it with style and quantities, but sends customers' documents.
-  Perhaps later, with a local model only.
+  Perhaps later, behind a checkbox of its own (section 6).
 - **Only through a connected agent:** works today without code and stays possible. It needs a subscription and sends more than section 6 does.
 - **Calculating on the phone:** see ADR-0078.
 
-## Open for the owner
+## Decided by the owner (2026-12-30)
 
-1. **No price from the model.** Proposed: an unknown price stays empty and you enter it. The other way: the model may suggest one, marked, for you to
-   accept. That is faster, but the number has no basis.
-2. **What may go to Hetzner.** Proposed: project text, item names and own rules; no prices, no contacts.
-3. **Fixed price or lines.** Proposed: the estimate shows every line. Do you also need "eine Pauschale", where the lines stay in the calculation and
-   the customer sees one sum?
-4. **Surcharge and reserve.** Do you calculate with both, and should the reserve be visible to the customer as hours? Proposed: it is added to the hours, not named.
-5. **Units.** Which do you need beyond those of slice 0?
+1. **No price from the model.** An unknown price stays an empty field and the person enters it.
+2. **What goes to a model is the person's own decision**, with a checkbox for each kind of data ("Unsere Nutzer sind eigenverantwortlich"). Section 6 was
+   rewritten for it; before, it fixed the list for everybody. The table, the starting values and that contacts have no checkbox are a proposal.
+3. **The reserve is part of the hours** and is not named to the customer.
+4. **A fixed price lists the services without prices.**
+
+Not asked, because MARIE is built for all self-employed people: that both forms of an estimate exist, that surcharge and reserve are there and optional, and
+that the units of slice 0 are complete and not only those the owner needs.
