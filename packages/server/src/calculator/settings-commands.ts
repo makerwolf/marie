@@ -145,7 +145,7 @@ export function registerCalculationSettingsCommands(registry: CommandRegistry, j
       name: 'calculation_settings.check',
       description:
         'List the models the calculator could ask (owner only): those of the provider the organization has set up for reading receipts, or, while reading is off, of the one the calculator uses. A model for this needs no eyes, so the list is longer than that of extraction_settings.check; models Ollama would run in its cloud are left out. ' +
-        'Sends no text, only the stored token to its own provider. Answers ok with models (name, measured: passed, not_passed or not_measured in the benchmark when it sees the names of the items) or failed with a reason: address_not_allowed, unreachable, timeout, provider_error, provider_auth or busy. Refused: calculator_no_provider.',
+        'Sends no text, only the stored token to its own provider. Answers ok with models (name, measured: passed, not_passed or not_measured in the benchmark when it sees the names of the items and the rules, and neither prices nor percentages) or failed with a reason: address_not_allowed, unreachable, timeout, provider_error, provider_auth or busy. Refused: calculator_no_provider.',
       input: z.object({}),
       output: z.discriminatedUnion('status', [
         z.object({ status: z.literal('ok'), provider: z.enum(['ollama', 'openai_compatible']), host: z.string(), models: z.array(z.object({ name: z.string(), measured: z.enum(['passed', 'not_passed', 'not_measured']) })) }),

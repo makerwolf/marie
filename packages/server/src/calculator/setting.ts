@@ -70,8 +70,14 @@ export async function placeOf(context: HandlerContext, setting: CalculationSetti
 /** The ticks a host starts with: all in the own network, none for a public one (ADR-0007: no choice is made for the person). */
 export const startingKinds = (address: ProviderAddress): readonly CalculationKind[] => (address.network === 'public' ? [] : CALCULATION_KINDS);
 
-/** Models the benchmark measured with the prompt in use (docs/spikes/0048-calculator-benchmark-results). Without the names of the items none passed. */
+/**
+ * What the benchmark says of a model with these ticks, for the prompt in use (docs/spikes/0048-calculator-benchmark-results): the local Qwen4 35B passed with the names of the
+ * items, with and without rules. It did not without the names, nor with prices and percentages on top. Any other combination was not measured, and none is called passed for that.
+ */
 export function measuredResult(provider: ProviderAddress['provider'], model: string, send: readonly CalculationKind[]): 'passed' | 'not_passed' | 'not_measured' {
   if (provider !== 'ollama' || !/qwen4-35b-a3b/iu.test(model)) return 'not_measured';
-  return send.includes('item_names') ? 'passed' : 'not_passed';
+  if (!send.includes('item_names')) return 'not_passed';
+  const further = send.filter((kind) => kind !== 'item_names' && kind !== 'rules');
+  if (further.length === 0) return 'passed';
+  return further.length === 2 && further.includes('item_prices') && further.includes('percentages') ? 'not_passed' : 'not_measured';
 }

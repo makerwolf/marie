@@ -290,7 +290,10 @@ What the sections above left open was decided so:
 - **`shareOfSum`** says how much of the sum a line is, because of the sum that was 3.7 times too high (second round of the benchmark): the page has to make a line stand out that is most of the sum.
 - **The estimate** is made by the ordinary commands in the same transaction. A fixed price is first made with all its lines, so that accounts and tax codes are found as always, and then joined per account and tax code.
 - **The audit log holds no text,** name, price, rule or answer, only ids, counts and which fields changed. A deleted calculation is gone; that a model was asked stays (host, kinds, tokens).
-- `measured` in the setting says `passed` only for the model that did, and only when it sees the names of the items.
+- `measured` in the setting says `passed` only for the model and the ticks that did: the names of the items, with or without the rules.
+
+**Measured with prices and percentages too** (same model, same 36 texts): it does not pass, narrowly, and one sum was a quarter of the right one without a sign of it
+([results](../spikes/0048-calculator-benchmark-results/README.md)). One run, so no proof that they do harm; but no gain. Section 6 ticks both at the start in the own network. That is built as written; whether it should stay so is for the owner to decide.
 
 Limits:
 
