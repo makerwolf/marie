@@ -585,9 +585,12 @@ Monat von Lieferung und Rechnung, auch wenn Sie noch nicht bezahlt haben. Die Se
 
 Danach steht am Beleg **Die Steuer ist schon gebucht**, mit dem Link zur Buchung. Angaben, Zeilen und Dateien
 sind fest. Die Zahlung buchen Sie wie gewohnt, über **Buchen** oder auf der Bankseite; bewegt wird nur der
-Nettobetrag. Ergäbe die Zahlung einen anderen Steuerzeitpunkt, weist MARIE darauf hin. Zum Ändern stornieren Sie
+Nettobetrag. Dürfen Sie die Steuer nicht abziehen (Kleinunternehmer, Pkw), wartet sie auf dem Konto
+**Geschuldete Umsatzsteuer unbezahlter Einkäufe** und wird mit der Buchung der Zahlung zur Ausgabe, also im Jahr
+der Zahlung. Ergäbe die Zahlung einen anderen Steuerzeitpunkt, weist MARIE darauf hin. Zum Ändern stornieren Sie
 die Buchung der Steuer im [Journal](journal.md). Ist die Zahlung schon gebucht, stornieren Sie zuerst diese. Ein
-Storno der Zahlung lässt die Steuer stehen.
+Storno der Zahlung lässt die Steuer stehen. Steuer, die vor dem 30.12.2026 so gebucht wurde, bleibt Ausgabe des
+Steuerzeitpunkts.
 
 ## Die Bank hat einen anderen Betrag abgebucht
 

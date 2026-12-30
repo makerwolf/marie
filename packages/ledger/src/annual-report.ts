@@ -241,7 +241,7 @@ async function linesOf(
   const wantedVatParts = new Set(pieces.filter((piece) => !categoryParts.has(piece.part) && piece.part !== 'vat_paid_non_deductible').map((piece) => piece.part));
   // The tax of expense lines that moved to the line of VAT paid: those lines are listed again under that part, with the tax as amount.
   const movedAccounts = new Set(pieces.filter((piece) => piece.part === 'vat_paid_non_deductible').map((piece) => piece.accountId));
-  const movedByLine = new Map(model.nonDeductibleLines.map((line) => [`${line.entryId}|${line.position}`, line.nonDeductibleTax]));
+  const movedByLine = new Map([...model.nonDeductibleLines, ...model.owedLines].map((line) => [`${line.entryId}|${line.position}`, line.nonDeductibleTax]));
   const after = afterOf(input.cursor);
   const range = { from: `${input.year}-01-01`, to: `${input.year}-12-31` };
 
@@ -268,7 +268,7 @@ async function linesOf(
     const parts = accountParts.get(line.accountId) ?? new Set<ReportPart>(['category']);
     // An account that has both a line and a correction share shows its lines once, as `category` unless only the share is asked for.
     const partOf: ReportPart = parts.has('category') ? 'category' : 'non_deductible_share';
-    // A line whose input tax moved shows its net under `category`; asked for the share only, the whole line (the share is taken from it).
+    // A line whose input tax moved, or that holds owed tax, shows the rest under `category`; asked for the share only, the whole line (the share is taken from it).
     const moved = partOf === 'category' ? (movedByLine.get(`${line.entryId}|${line.position}`) ?? 0) : 0;
     items.push({ position: line, line: toOutput(line, partOf, sign * (line.amount - moved)) });
   }

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "9c94d5c826a75698";
+export const GENERATED_COMMANDS_VERSION = "c9e847680acff93c";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -16359,7 +16359,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Book and post the tax of a ready expense receipt that is not paid yet and whose tax the recipient owes (reverse charge, intra-community acquisition): the tax owed, the input tax where it may be deducted (else the tax goes to the category), dated at the tax point. No expense of the net and no payment: receipt.book books those once the receipt is paid, without the tax. The receipt is frozen while this entry stands; journal.reverse of the entry releases it (refused with owed_tax_in_use while the receipt has a booking of its payment). Refused: already_booked, wrong_status, not_ready, owed_tax_nothing_to_book (no line owes a tax), owed_tax_on_asset_without_deduction, period_filed (the period of the tax point is submitted: correct it first). Warnings: tax_point_assumed. A receipt in a foreign currency uses the rate of the day of the supply (or vatRate). */
+  /** Book and post the tax of a ready expense receipt that is not paid yet and whose tax the recipient owes (reverse charge, intra-community acquisition): the tax owed, the input tax where it may be deducted (else the tax waits on the system account owed_tax), dated at the tax point. No expense and no payment: receipt.book books those once the receipt is paid, with the tax that waits as part of the expense. The receipt is frozen while this entry stands; journal.reverse of the entry releases it (refused with owed_tax_in_use while the receipt has a booking of its payment). Refused: already_booked, wrong_status, not_ready, owed_tax_nothing_to_book (no line owes a tax), owed_tax_on_asset_without_deduction, period_filed (the period of the tax point is submitted: correct it first). Warnings: tax_point_assumed. A receipt in a foreign currency uses the rate of the day of the supply (or vatRate). */
   "receipt.book_owed_tax": {
     input: {
       id: string;

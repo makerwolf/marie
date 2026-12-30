@@ -281,21 +281,29 @@ export interface AccountLine {
 }
 
 /**
- * A line on the system account `vat_payable` or `vat_input` of a posted entry. The VAT lines carry no tax fields themselves (the category lines
+ * A line on the system account `vat_payable`, `vat_input` or `owed_tax` of a posted entry. The VAT lines carry no tax fields themselves (the category lines
  * of the entry do, `posting.ts`): `entryHasTax` tells whether any line of the entry has them, that is whether the entry is a sale or a purchase
  * (true) rather than a payment to or a credit from the tax office (false).
  */
 export interface VatLine extends AccountLine {
   readonly entryHasTax: boolean;
+  readonly role: 'vat_payable' | 'vat_input' | 'owed_tax';
 }
 
 /**
- * A line on an expense account of a posted entry that holds input tax that was not deducted: the line is net plus tax (`posting.ts`,
- * "D category net + tax") and its tax fields say so, so `nonDeductibleTax` is `tax.amount` of a line whose amount equals the base plus the tax
- * of its snapshot (signed as the line: a reversal or a credit note is negative). A deductible line has its net only and is not listed.
+ * A line on an expense account of a posted entry that may hold tax which was not deducted. What it is, the annual report decides, which knows
+ * the tax codes. `source` says how the store found it (amounts are signed as the line: a reversal or a credit note is negative):
+ *  - `gross`: the amount equals the base plus the tax of its tax fields (`posting.ts`, "D category net + tax"); `nonDeductibleTax` is that tax;
+ *  - `foreign`: a document in a foreign currency whose amount is the money that moved and does not tell; `entryHasInputVat` says whether the
+ *    entry deducted any input tax;
+ *  - `waited`: tax owed as the recipient that waited on the system account `owed_tax` for the payment: the line has no tax fields and the next
+ *    line of the entry takes the same amount off that account; `nonDeductibleTax` is the whole line.
  */
 export interface NonDeductibleTaxLine extends AccountLine {
   readonly nonDeductibleTax: number;
+  readonly source: 'gross' | 'foreign' | 'waited';
+  readonly taxCode: string | null;
+  readonly entryHasInputVat: boolean;
 }
 
 /** The position after which a page of lines continues: the order is entry date, sequence number, position. */
@@ -358,6 +366,7 @@ export type LedgerErrorCode =
   | 'opening_date_conflict'
   | 'opening_changed'
   | 'opening_account_missing'
+  | 'owed_tax_account_missing'
   | 'carry_over_date_missing'
   | 'period_not_before_carry_over'
   | 'vat_carry_over_overlap'
@@ -481,12 +490,12 @@ export interface LedgerRepository {
   vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]>;
   /**
    * The lines on accounts of the kind expense of posted entries (without the source type `opening`) whose entry date lies in `[from, to]` and
-   * whose amount is base plus tax of their tax snapshot with a tax other than 0: the input tax inside the cost that was not deducted. By entry
-   * date, sequence number and position. The annual report moves it to the line of VAT paid under the gross treatment (ADR-0051).
+   * that may hold tax which was not deducted (see `NonDeductibleTaxLine`). By entry date, sequence number and position. The annual report
+   * takes it out of the category under the gross treatment (ADR-0051, ADR-0070).
    */
   nonDeductibleTaxLines(range: { readonly from: string; readonly to: string }): Promise<readonly NonDeductibleTaxLine[]>;
   /**
-   * Like `accountMovements`, but only for the system accounts `vat_payable` and `vat_input`, and without the entries of source
+   * Like `accountMovements`, but only for the system accounts `vat_payable`, `vat_input` and `owed_tax`, and without the entries of source
    * type `opening` (the VAT carried over from the old system). Used by the profit calculation under the gross treatment.
    */
   vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;

@@ -986,7 +986,8 @@ project is written down".
 - Tax owed by the recipient (ADR-0070, built 2026-12-23, migration 0113, limits in its "As built"): entries booked
   before are not changed and nothing searches for wrong ones (paid in a later period than the invoice, a car, a reduced
   rate). Left from the audit of that day, not ordered: a cent between 065 and the tax of the form (sum of rounded
-  lines); a missing delivery date is replaced by the issue date. No line on the overview; the sentences were not read by
+  lines); a missing delivery date is replaced by the issue date. Since 2026-12-30 the tax without deduction waits on
+  `AT:sys.owed_tax` until the purchase is paid ("As built (2026-12-30)", limits there); older entries stay. No line on the overview; the sentences were not read by
   the owner or a tax advisor (Q-09).
 
 - Charges the bank names in its text, and what a booking does with the account (built 2026-12-23, no migration, ADR-0020

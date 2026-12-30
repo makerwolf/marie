@@ -567,6 +567,7 @@ export const de = {
   'error.domain.opening_date_invalid': 'Ein Eröffnungssaldo gehört auf einen 1. Jänner.',
   'error.domain.opening_changed': 'Dieser Wert wurde inzwischen von jemand anderem geändert. Die Ansicht wurde neu geladen; bitte prüfen Sie den aktuellen Wert und speichern Sie erneut.',
   'error.domain.opening_date_conflict': 'Das Übernahmedatum ergibt sich aus dem Import. Die Kassa beginnt an diesem Tag.',
+  'error.domain.owed_tax_account_missing': 'Im Kontenplan des Landes gibt es kein Konto für geschuldete Umsatzsteuer. Installieren Sie zuerst den Kontenplan.',
   'error.domain.opening_account_missing': 'Das Konto „Eröffnungssalden“ oder die Kassa fehlt im Kontenplan. Installieren Sie zuerst den Kontenplan.',
   'error.domain.carry_over_date_missing': 'Es gibt kein Übernahmedatum: Es ergibt sich aus einem abgeschlossenen Import. Ohne Import gibt es nichts zu übertragen.',
   'error.domain.period_not_before_carry_over': 'Nur ein Zeitraum, der vor dem Übernahmedatum endet, kann übertragen werden.',

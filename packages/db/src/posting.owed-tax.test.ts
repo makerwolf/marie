@@ -3,7 +3,7 @@
  * No database.
  */
 import { austria } from '@marie/country-at';
-import { PostingError, postCashBasis, postOwedTax, type Account, type BookingEvent, type BookingLine, type OwedTaxEvent, type PostingContext, type PostingErrorCode } from '@marie/ledger';
+import { PostingError, owedTaxWaiting, postCashBasis, postOwedTax, type Account, type BookingEvent, type BookingLine, type OwedTaxEvent, type PostingContext, type PostingErrorCode } from '@marie/ledger';
 import { describe, expect, it } from 'vitest';
 
 const STANDARD = 'AT:standard';
@@ -12,6 +12,7 @@ const TELECOM = 'AT:ea.telecom';
 const BANK = 'AT:sys.bank';
 const VAT_INPUT = 'AT:sys.vat_input';
 const VAT_PAYABLE = 'AT:sys.vat_payable';
+const OWED = 'AT:sys.owed_tax';
 const RC = 'AT:vat.reverse_charge.foreign_service';
 const STD = 'AT:vat.standard';
 
@@ -69,15 +70,39 @@ describe('the tax of an unpaid purchase', () => {
   it.each([
     ['a small business', SMALL, undefined],
     ['a code without deduction', STANDARD, withoutDeduction],
-  ] as const)('%s: the tax goes to the category', (_name, scheme, codes) => {
+  ] as const)('%s: the tax waits for the payment and is no expense yet', (_name, scheme, codes) => {
     const result = postOwedTax(event([line(100_00)]), context(scheme, codes));
-    expect(shape(result)).toEqual([[VAT_PAYABLE, -20_00], [TELECOM, 20_00]]);
+    expect(shape(result)).toEqual([[VAT_PAYABLE, -20_00], [OWED, 20_00]]);
   });
 
   it('a credit note turns the signs', () => {
     const result = postOwedTax(event([line(-100_00)]), context(STANDARD));
     expect(shape(result)).toEqual([[VAT_PAYABLE, 20_00], [VAT_INPUT, -20_00]]);
     expect(result.lines[0]?.tax).toMatchObject({ baseAmount: -100_00, amount: -20_00 });
+  });
+
+  it('lines with opposite signs keep a line on the input tax each, also when they add up to 0', () => {
+    const result = postOwedTax(event([line(100_00), line(-100_00)]), context(STANDARD));
+    expect(shape(result)).toEqual([[VAT_PAYABLE, -20_00], [VAT_INPUT, 20_00], [VAT_PAYABLE, 20_00], [VAT_INPUT, -20_00]]);
+  });
+
+  it('what waits is found per line: a rounded tax has none, a deductible line has none, an entry of before has none', () => {
+    const codes = [...austria.tax.codes('2026-03-15')];
+    const ND = 'AT:vat.reverse_charge.foreign_service_non_deductible';
+    const lines = [line(2, { taxCodeKey: ND }), line(100_00, { taxCodeKey: ND }), line(50_00, { taxCodeKey: STD, tax: 10_00 }), line(30_00), line(-40_00, { taxCodeKey: ND })];
+    const entry = postOwedTax(event(lines), context(STANDARD, codes)).lines;
+    expect(owedTaxWaiting(entry, OWED, lines)).toEqual([0, 20_00, 0, 0, -8_00]);
+    const before = [entry[0]!, { accountId: TELECOM, amount: 20_00, currency: 'EUR' }];
+    expect(owedTaxWaiting(before, OWED, [line(100_00, { taxCodeKey: ND })])).toEqual([0]);
+    const usd = postOwedTax(event([line(110_00, { taxCodeKey: ND })], { currency: 'USD', vatRate: '1.10000000' }), context(STANDARD, codes)).lines;
+    expect(owedTaxWaiting(usd, OWED, [line(110_00, { taxCodeKey: ND })])).toEqual([20_00]);
+  });
+
+  it('the payment makes the waiting tax an expense, on lines of its own', () => {
+    const result = postCashBasis(payment([line(100_00, { owedTaxBooked: true, owedTaxWaiting: 20_00 })]), context(SMALL));
+    expect(shape(result)).toEqual([[TELECOM, 100_00], [TELECOM, 20_00], [OWED, -20_00], [BANK, -100_00]]);
+    expect(result.lines.every((l) => l.tax === undefined)).toBe(true);
+    expect(errorOf(() => postCashBasis(payment([line(100_00, { owedTaxWaiting: 20_00 })]), context(SMALL)))).toBe('invalid_amount');
   });
 
   it('converts a foreign currency and books only the lines that owe a tax', () => {
@@ -92,7 +117,7 @@ describe('the tax of an unpaid purchase', () => {
     expect(errorOf(() => postOwedTax(event([line(100_00, { capitalise: true })]), context(SMALL)))).toBe('owed_tax_on_asset_without_deduction');
   });
 
-  it('the payment afterwards carries the net only, without tax fields', () => {
+  it('the payment afterwards carries the net only, without tax fields, when nothing waits', () => {
     const result = postCashBasis(payment([line(100_00, { owedTaxBooked: true })]), context(SMALL));
     expect(shape(result)).toEqual([[TELECOM, 100_00], [BANK, -100_00]]);
     expect(result.lines.every((l) => l.tax === undefined)).toBe(true);

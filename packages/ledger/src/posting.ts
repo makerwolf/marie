@@ -58,10 +58,13 @@
  * | Case                      | Lines                                                  |
  * |---------------------------|--------------------------------------------------------|
  * | owed tax, deductible      | C vat_payable tax (tax fields), D vat_input tax        |
- * | owed tax, not deductible  | C vat_payable tax (tax fields), D category tax         |
+ * | owed tax, not deductible  | C vat_payable tax (tax fields), D owed_tax tax         |
  *
- * The payment booking of such a line (`BookingLine.owedTaxBooked`) then carries the net on the category and the payment only,
- * without tax fields: the figures of the return come from the first entry alone.
+ * The two lines of a document line stand next to each other. The payment booking of such a line (`BookingLine.owedTaxBooked`) then
+ * carries the net on the category and the payment, without tax fields: the figures of the return come from the first entry alone.
+ * Tax that could not be deducted waited on the system account `owed_tax` until now and becomes an expense with the payment
+ * (`BookingLine.owedTaxWaiting`): D category tax, C owed_tax tax, again next to each other, by which the annual report knows the
+ * part of a category that is such tax. Cash-basis profit counts nothing before it is paid (in Austria § 19 Abs 2 EStG).
  *
  * Deductible means: the scheme may deduct input VAT and the tax code is
  * input-deductible. The deductibility cap of an account (`deductibleBp`, for
@@ -97,6 +100,8 @@ export interface BookingLine {
    * VAT lines. Only for a code under which the recipient owes the tax.
    */
   readonly owedTaxBooked?: boolean | undefined;
+  /** With `owedTaxBooked`: what waits on the account `owed_tax` for this line (`owedTaxWaiting`), signed as the tax; default 0. */
+  readonly owedTaxWaiting?: number | undefined;
 }
 
 export interface BookingEvent {
@@ -300,9 +305,7 @@ export function postOwedTax(event: OwedTaxEvent, context: PostingContext): OwedT
     return account;
   };
   const lines: JournalLine[] = [];
-  const expenseLines: JournalLine[] = [];
   const warnings: PostingWarning[] = [];
-  let inputVat = 0;
   let entryDate: string | undefined;
   event.lines.forEach((line, index) => {
     const at = `Line ${index + 1}`;
@@ -329,20 +332,31 @@ export function postOwedTax(event: OwedTaxEvent, context: PostingContext): OwedT
       tax: { code: code.key, rateBp: code.rate, baseAmount: figures.base, amount: figures.tax, pointDate: figures.point.date },
       ...(foreign && { original: { amount: line.net, currency: event.currency } }),
     });
-    if (deductible) {
-      inputVat += figures.tax;
-    } else {
-      const account = context.accounts.find((candidate) => candidate.id === line.accountId);
-      if (account === undefined) throw new PostingError('unknown_account', `${at}: no account ${line.accountId}.`);
-      if (account.kind !== 'expense') throw new PostingError('wrong_category_kind', `${at}: account ${account.key} is ${account.kind}, expected expense.`);
-      expenseLines.push({ accountId: account.id, amount: figures.tax, currency: base });
-    }
+    // One line per line of the document, never a sum: lines with opposite signs could add up to 0, and the return reads from the line on
+    // `vat_input` that the tax was deducted.
+    lines.push({ accountId: role(deductible ? 'vat_input' : 'owed_tax').id, amount: figures.tax, currency: base });
   });
   if (entryDate === undefined) throw new PostingError('owed_tax_nothing_to_book', 'No line of this document owes a tax that could be booked.');
-  if (inputVat !== 0) lines.push({ accountId: role('vat_input').id, amount: inputVat, currency: base });
-  lines.push(...expenseLines);
   if (!balancedPerCurrency(lines)) throw new Error('Posting policy produced an unbalanced entry; this is a bug.');
   return { entryDate, description: event.description, lines, warnings };
+}
+
+/**
+ * What the entry of the tax (`postOwedTax`) left waiting on the account `owed_tax`, per line of the document. An entry made before that
+ * account existed has the tax on the category already: 0. `lines` are the lines the entry was made from (the receipt is frozen since).
+ */
+export function owedTaxWaiting(entry: readonly JournalLine[], accountId: string | undefined, lines: readonly Pick<BookingLine, 'taxCodeKey' | 'net'>[]): readonly number[] {
+  let at = 0;
+  return lines.map((line) => {
+    // The lines come in the order of the document; one whose tax rounded to 0 has none.
+    const owed = entry[at];
+    if (owed?.tax === undefined || owed.tax.code !== line.taxCodeKey || (owed.original?.amount ?? owed.tax.baseAmount) !== line.net) return 0;
+    const other = entry[at + 1];
+    at += 1;
+    if (other === undefined || other.tax !== undefined) return 0;
+    at += 1;
+    return other.accountId === accountId ? other.amount : 0;
+  });
 }
 
 export function postCashBasis(event: BookingEvent, context: PostingContext): PostingResult {
@@ -413,6 +427,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
   const warnings: PostingWarning[] = [];
   const categoryLines: JournalLine[] = [];
   const privateLines: JournalLine[] = [];
+  const waitingLines: JournalLine[] = [];
   const categories: Array<{ rateBp: number; taxPointDate: string; inputTaxDeductible: boolean; cost: number; categoryIndex: number | undefined; privateIndex: number | undefined }> = [];
   let inputVat = 0;
   let owedVat = 0;
@@ -451,6 +466,8 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     const reverse = isReverse(code);
     const booked = line.owedTaxBooked === true;
     if (booked && !reverse) throw new PostingError('owed_tax_not_owed_code', `${at}: the tax of this line was booked before, but tax code ${code.key} is not one under which the recipient owes it.`);
+    const waiting = line.owedTaxWaiting ?? 0;
+    if (!Number.isSafeInteger(waiting) || (waiting !== 0 && !booked)) throw new PostingError('invalid_amount', `${at}: tax that waits on the account of owed tax needs the entry that booked it.`);
     if (share > 0 && reverse) {
       throw new PostingError(
         'private_share_not_supported_for_tax_code',
@@ -516,7 +533,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     const privateAmount = money + tax - (moneyB + taxB);
     let categoryIndex: number | undefined;
     let privateIndex: number | undefined;
-    // Booked before: the tax (and where it is not deductible, its expense) is in the entry of the tax; here only what was paid.
+    // Booked before: the tax is in the entry of the tax; here what was paid and, on lines of its own below, the tax that waited for it.
     const categoryAmount = sign * (expense && !deductible && !booked ? moneyB + taxB : moneyB);
     if (categoryAmount === 0 && taxB !== 0) {
       throw new PostingError('invalid_amount', `${at}: the business part of the line is too small to split (its tax would have no amount to hang on).`);
@@ -533,6 +550,9 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
         ...(!booked && { tax: { code: code.key, rateBp: code.rate, baseAmount: part(vatBase), amount: taxB, pointDate: point.date } }),
         ...(foreign && { original: { amount: part(line.net), currency: event.currency } }),
       });
+    }
+    if (waiting !== 0) {
+      waitingLines.push({ accountId: (account as Account).id, amount: waiting, currency: base }, { accountId: role('owed_tax').id, amount: -waiting, currency: base });
     }
     if (privateAmount !== 0) {
       privateIndex = privateLines.length;
@@ -555,6 +575,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
   };
   if (inputVat !== 0) push(role('vat_input').id, inputVat);
   if (owedVat !== 0) push(role('vat_payable').id, -owedVat);
+  lines.push(...waitingLines);
   const privateStart = lines.length;
   lines.push(...privateLines);
   push(paymentAccount(event).id, expense ? -paid : paid);

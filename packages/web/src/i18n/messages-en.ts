@@ -566,6 +566,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.opening_date_invalid': 'An opening balance belongs on a 1 January.',
   'error.domain.opening_changed': 'This value was changed by someone else in the meantime. The view has been reloaded; check the current value and save again.',
   'error.domain.opening_date_conflict': 'The carry-over date comes from the import. The cash box starts on that day.',
+  'error.domain.owed_tax_account_missing': 'The chart of accounts of the country has no account for tax owed as the recipient. Install the chart of accounts first.',
   'error.domain.opening_account_missing': 'The "Opening balances" account or the cash box is missing from the chart of accounts. Install the chart of accounts first.',
   'error.domain.carry_over_date_missing': 'There is no carry-over date: it comes from a completed import. Without an import there is nothing to carry over.',
   'error.domain.period_not_before_carry_over': 'Only a period that ends before the carry-over date can be carried over.',

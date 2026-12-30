@@ -419,8 +419,9 @@ Limits:
 
 - The planned depreciation is a notice with a link, not a line of its own.
 - Tax owed as the recipient without a deduction (a small business buying
-  a service abroad) shows as VAT received, so that the result stays the
-  profit `[uncertain]` (Q-78 c).
+  a service abroad) counts with its payment to the tax office (9230) only,
+  since 2026-12-30 (ADR-0070 "As built (2026-12-30)"); before it stood in
+  9093 and in the expense `[uncertain]` (Q-78 c).
 - A previous year without a form has no previous amounts per line; its
   accounts stand in the block without a line.
 - An account with a deductible share whose line has no correction line
@@ -699,9 +700,9 @@ abzugsfähige) USt in Kennzahl 9233". Not reviewed by a tax advisor.
   `non_deductible_input_tax_in_vat_paid`.
 - Limits: a line of a foreign-currency receipt whose amount is not base plus
   tax stays in its line; a line that an import stored with another relation
-  of amount and snapshot is not recognised; tax owed as the recipient
-  without deduction moves like any other, the `vat_payable` side is shown as
-  before (Q-78 c is open).
+  of amount and snapshot is not recognised. Tax owed as the recipient
+  without deduction is in neither line since 2026-12-30 (ADR-0070, Q-78 c is
+  open).
 
 ## As built (2026-12-22): splitting a private part off a receipt line
 
