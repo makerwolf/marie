@@ -62,12 +62,12 @@ describe('the clear proposals booked by themselves (in memory, Austrian module)'
     const uploaded = await run(env, 'bank_statement.upload', { fileName: 'statement.xml', contentBase64: encodeBase64(new TextEncoder().encode(camt(rows))), bankAccountId: main.id });
     return run(env, 'bank_statement.import', { id: uploaded['statement'].id }, actor);
   };
-  async function seed(rows: Array<Partial<NewBankTransaction> & { amount: number; bookingDate: string }>) {
+  async function seed(rows: Array<Partial<NewBankTransaction> & { amount: number; bookingDate: string }>, bank: BankAccount = main) {
     const file = await env.statements.insertFile({ sha256: crypto.randomUUID(), size: 1, mimeType: 'text/csv', originalName: 'statement.csv', storageKey: crypto.randomUUID(), source: 'upload', retainUntil: '2036-12-31' });
-    const statement = await env.statements.insertStatement({ bankAccountId: main.id, fileId: file.id, format: 'csv', periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null });
+    const statement = await env.statements.insertStatement({ bankAccountId: bank.id, fileId: file.id, format: 'csv', periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null });
     await env.statements.markImported(statement.id, { periodFrom: null, periodTo: null, openingBalance: null, closingBalance: null, entryCount: rows.length, addedCount: rows.length, duplicateCount: 0, skippedPending: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, warnings: [] });
     return env.statements.insertTransactions(
-      rows.map((row) => ({ bankAccountId: main.id, statementId: statement.id, dedupeKey: crypto.randomUUID(), valueDate: null, currency: 'EUR', counterpartyName: null, counterpartyIban: null, remittance: null, endToEndId: null, bankReference: null, details: [], ...row })),
+      rows.map((row) => ({ bankAccountId: bank.id, statementId: statement.id, dedupeKey: crypto.randomUUID(), valueDate: null, currency: 'EUR', counterpartyName: null, counterpartyIban: null, remittance: null, endToEndId: null, bankReference: null, details: [], ...row })),
     );
   }
   const transactions = async (extra: Record<string, unknown> = {}) => (await run(env, 'bank_transaction.list', { limit: 200, order: 'oldest', ...extra }))['transactions'] as Row[];
@@ -180,6 +180,43 @@ describe('the clear proposals booked by themselves (in memory, Austrian module)'
     const clear = await readyReceipt();
     const out = await upload([['R2', -120_00, '2026-05-05', 'Zahlung ER-2026-77']]);
     expect(out).toMatchObject({ autoBooked: 1, autoBookings: [{ documentId: clear }] });
+  });
+
+  it('does not book a document that a movement on another account pays as well', async () => {
+    await switchOn();
+    const second = (await run(env, 'bank_account.create', { name: 'Zweitkonto', startDate: '2026-01-01' }))['bankAccount'] as BankAccount;
+    await seed([{ amount: -120_00, bookingDate: '2026-05-04', counterpartyName: 'Papier Müller GmbH' }], second);
+    await readyReceipt();
+    expect(await upload([['R1', -120_00, '2026-05-13', 'Zahlung ER-2026-77']])).toMatchObject({ autoBooked: 0 });
+    expect((await run(env, 'bank_transaction.strong_proposals', { bankAccountId: main.id }))['proposals']).toEqual([]);
+    expect((await run(env, 'bank_transaction.strong_proposals', { limit: 1 }))['proposals']).toEqual([]);
+  });
+
+  it('does not book a payment that is booked by hand already', async () => {
+    await switchOn();
+    const draft = await run(env, 'journal.draft.create', {
+      entryDate: '2026-05-13',
+      description: 'Papier Müller GmbH',
+      lines: [
+        { accountId: (accounts['AT:ea.bank_fees'] as Account).id, amount: 120_00, currency: 'EUR' },
+        { accountId: main.ledgerAccountId, amount: -120_00, currency: 'EUR' },
+      ],
+    });
+    await run(env, 'journal.post', { id: draft['id'] ?? draft['entry'].id });
+    await readyReceipt();
+    expect(await upload([['R1', -120_00, '2026-05-13', 'Zahlung ER-2026-77']])).toMatchObject({ autoBooked: 0 });
+    expect(await run(env, 'bank_transaction.strong_proposals', {})).toMatchObject({ proposals: [{ kind: 'document', clear: false }] });
+  });
+
+  it('counts a receipt the actor may not book as a rival', async () => {
+    await switchOn();
+    const contactId = (await run(env, 'contact.create', { name: 'Papier Müller GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
+    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 100_00 }] });
+    const invoice = await run(env, 'invoice.issue', { id: draft['id'] });
+    await readyReceipt({ kind: 'credit_note' });
+    await seed([{ amount: 120_00, bookingDate: '2026-05-13', remittance: `Rechnung ${invoice['number']}`, counterpartyName: 'Papier Müller GmbH' }]);
+    const noReceipts: Actor = { type: 'user', id: 'u3', scopes: new Set([...SCOPES].filter((scope) => !scope.startsWith('receipts:'))) };
+    expect(await run(env, 'bank_transaction.book_clear_proposals', {}, noReceipts)).toEqual({ booked: [], refused: [] });
   });
 
   it('does not take a movement that was linked before, also when the booking was reversed', async () => {

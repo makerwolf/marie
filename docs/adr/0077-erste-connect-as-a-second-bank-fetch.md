@@ -143,6 +143,11 @@ Migration 0125. Adapter and probe `packages/bank-erste`, commands
 `bank_connection.list`, `personReturns` on a step of connecting, the section
 "Erste Connect" on the page "Bankabruf". One error code per reason why
 credentials are refused, so that the page says it in the person's language.
+Since 2026-12-30 the check of the credentials makes one call that carries the
+API key (`GET /v1/identities`), because the wallet and the token are asked for
+without it. Only a refusal (`KEY_*`, or a 401 or 403 without a code) counts;
+any other answer lets the credentials pass, since the documentation does not
+say how a wallet without a bank answers. Not tried against the sandbox.
 
 Tested against a pretend bank that answers as the documentation says
 (`packages/server/src/erste-connect-flow.db.test.ts`: credentials, two

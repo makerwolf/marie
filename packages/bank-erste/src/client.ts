@@ -58,7 +58,10 @@ function reasonOf(status: number, code: string | null): BankConnectionFailure {
   if (code !== null) {
     if (code.startsWith('CONSENT_') || code.startsWith('RESOURCE_') || code === 'PSU_CREDENTIALS_INVALID' || code === 'SERVICE_BLOCKED') return 'needs_person';
     if (code === 'PERIOD_INVALID') return 'period_out_of_bounds';
-    if (code.startsWith('CERTIFICATE_') || code.startsWith('TOKEN_')) return 'credentials_refused';
+    if (code.startsWith('CERTIFICATE_') || code.startsWith('TOKEN_') || code.startsWith('KEY_')) return 'credentials_refused';
+  } else if (status === 401 || status === 403) {
+    // The gateway before the bank refuses without a code of the bank.
+    return 'credentials_refused';
   }
   return 'provider_error';
 }
@@ -82,6 +85,12 @@ export interface ErsteClient {
   call(input: Call): Promise<unknown>;
   /** Asks for a token (or uses the cached one). */
   authorize(): Promise<void>;
+}
+
+/** An id of the bank as one step of an address: `.` and `..` would name another address, and `encodeURIComponent` leaves them as they are. */
+export function idInPath(id: string): string {
+  if (/^\.{1,2}$/.test(id)) throw new ErsteFailure('provider_error');
+  return encodeURIComponent(id);
 }
 
 /** Only an IPv4 address is told to the bank. */
@@ -132,7 +141,7 @@ export function createClient(input: {
 
   async function requestToken(): Promise<string> {
     const asked = now();
-    const url = `${IDP[credentials.environment]}/${encodeURIComponent(credentials.walletId)}/tokens`;
+    const url = `${IDP[credentials.environment]}/${idInPath(credentials.walletId)}/tokens`;
     // No signal of a caller: the request is shared by everyone who waits for it (the transport has its own deadline).
     const answer = await post(transport, url, { clientId: credentials.clientId, clientSecret: credentials.clientSecret, walletSecret: credentials.walletSecret }, undefined);
     const token = text(answer['accessToken']);

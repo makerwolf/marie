@@ -469,7 +469,9 @@ Wenn der Schalter an ist, prüft MARIE nach jedem eingelesenen Kontoauszug und n
 die offenen Bewegungen. Eine Bewegung wird nur dann selbst gebucht, wenn **alles** zutrifft:
 
 - Die Nummer eines Belegs oder einer Rechnung steht im Text der Bewegung, und der Betrag ist genau der offene Betrag.
-- Es kommt **kein anderer** Beleg in Frage, auch kein weniger passender.
+- Es kommt **kein anderer** Beleg in Frage, auch kein weniger passender, und keine andere offene Bewegung passt zum
+  selben Beleg, auch nicht auf einem anderen Bankkonto.
+- In den Büchern steht noch **keine Buchung**, die sehr wahrscheinlich schon diese Zahlung ist.
 - Bewegung und Beleg sind in Ihrer Währung (Euro).
 - Die Bewegung war noch nie zugeordnet. Was Sie storniert haben, bucht MARIE nicht noch einmal von allein.
 - Es sind nur Belege, die Sie schon als **bereit** markiert haben, und ausgestellte Rechnungen: Sie haben sie also schon
@@ -519,7 +521,7 @@ und wird nur einzeln gebucht. Was beim Buchen geschieht, hängt davon ab, was sc
 Buchungen und Gegenbewegungen zählen, wenn sie höchstens 7 Tage vom Buchungsdatum entfernt sind. Nennt die Bank bei
 einer Bewegung keine IBAN, gibt es nur den ersten Fall. Anders als beim Zuordnen eines Belegs wird sofort gebucht,
 nicht als Entwurf. Lehnt MARIE ab (zum Beispiel wegen eines eingereichten Zeitraums oder eines abgeschlossenen
-Jahres), bleibt die Bewegung offen, und die Seite nennt den Grund.
+Jahres, auch wenn nur die Gegenbewegung darin liegt), bleibt die Bewegung offen, und die Seite nennt den Grund.
 
 ### Automatisch buchen
 

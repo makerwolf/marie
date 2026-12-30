@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import type { BalanceOutcome, BankConnection, BankConnectionFailure, BankListing, ConnectStep, FetchOutcome, FetchedEntry, StoredErsteConnect } from '@marie/bank';
 import { isSafeRedirectUrl } from '@marie/bank';
-import { apiBase, createClient, ErsteFailure, ipv4, isObject, text, type ErsteClient } from './client.js';
+import { apiBase, createClient, ErsteFailure, idInPath, ipv4, isObject, text, type ErsteClient } from './client.js';
 import {
   accountsAtBank,
   accountsOf,
@@ -226,7 +226,8 @@ export function createErsteConnection(options: ErsteConnectionOptions): BankConn
         if (known === undefined) return await toBank('/v1/banks', { idpCode: bankId }, flow);
         if (known.valid && known.authorized !== null && now() - Date.parse(known.authorized) < FRESH_MS) {
           const own = accountsOf(known, before, accounts);
-          if (own.length > 0) return connected(known, own, wanted);
+          // An account that is not among them needs the person at the bank, however fresh the consent is.
+          if (own.length > 0 && (wanted === undefined || own.some((account) => isAccount(account, wanted)))) return connected(known, own, wanted);
         }
         return await toBank('/v1/reconnect', { userIdentity: { identityProviderCode: known.idp, userIdentification: known.user } }, { ...flow, renewed: identityKey(known) });
       } catch (error) {
@@ -263,7 +264,7 @@ export function createErsteConnection(options: ErsteConnectionOptions): BankConn
       try {
         const found = await findAccount(connection, account, address, signal);
         if (found === undefined) return { ...failure('needs_person'), connectionData };
-        const accountUrl = `${aisp}/v1/accounts/${encodeURIComponent(found.resourceId)}`;
+        const accountUrl = `${aisp}/v1/accounts/${idInPath(found.resourceId)}`;
         const accountPath = new URL(accountUrl).pathname;
         const ownIban = normaliseIban(found.iban) ?? '';
         const query = new URLSearchParams({ bookingStatus: 'both', dateFrom: from, dateTo: to ?? bankDay(now()) });
@@ -295,7 +296,7 @@ export function createErsteConnection(options: ErsteConnectionOptions): BankConn
       try {
         const found = await findAccount(connection, account, address, signal);
         if (found === undefined) return { ...failure('needs_person'), connectionData };
-        const payload = await read(`/v1/accounts/${encodeURIComponent(found.resourceId)}/balances`, address, signal);
+        const payload = await read(`/v1/accounts/${idInPath(found.resourceId)}/balances`, address, signal);
         return { kind: 'balance', ...bookedBalanceOf(payload, account.currency.toUpperCase()), connectionData };
       } catch (error) {
         return { ...failureOf(error), connectionData };

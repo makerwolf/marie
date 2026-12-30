@@ -99,8 +99,22 @@ describe.skipIf(!openssl)('the HTTPS transport and the checker', () => {
     const answer = bank();
     const check = createErsteChecker({ transport: async (request) => (headers.push(request.headers), answer(request)) });
     expect(await check(credentials(), undefined)).toMatchObject({ kind: 'ok' });
-    expect(headers).toHaveLength(2);
-    expect(headers.every((sent) => sent['web-api-key'] === undefined)).toBe(true);
+    // the third call is the one that checks the key
+    expect(headers.map((sent) => sent['web-api-key'])).toEqual([undefined, undefined, 'k']);
+  });
+
+  it('checks the API key with one call that carries it, and takes only a refusal of the credentials as one', async () => {
+    const answering = (status: number, body: unknown) => {
+      const others = bank();
+      return createErsteChecker({ transport: async (request) => (request.url.endsWith('/aisp/v1/identities') ? { status, text: JSON.stringify(body) } : others(request)) })(credentials(), undefined);
+    };
+    const coded = (code: string) => ({ tppMessages: [{ category: 'ERROR', code, text: 'x' }] });
+    expect(await answering(403, coded('KEY_UNAUTHORIZED'))).toEqual({ kind: 'refused', reason: 'refused' });
+    expect(await answering(401, {})).toEqual({ kind: 'refused', reason: 'refused' });
+    expect(await answering(403, 'Forbidden')).toEqual({ kind: 'refused', reason: 'refused' });
+    // a new wallet without a bank may answer with an error of its own
+    expect(await answering(403, coded('CONSENT_UNKNOWN'))).toMatchObject({ kind: 'ok' });
+    expect(await answering(500, {})).toMatchObject({ kind: 'ok' });
   });
 
   it('checks the credentials', async () => {

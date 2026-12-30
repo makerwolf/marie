@@ -98,6 +98,15 @@ describe('the clear proposals booked when a document becomes available (in memor
     expect(await transactions()).toMatchObject([{ state: 'open' }]);
   });
 
+  it('does nothing when a second movement could be the payment, also one without the number', async () => {
+    await switchOn();
+    await paid('ER-2026-77');
+    await seed([{ amount: -120_00, bookingDate: '2026-05-04', counterpartyName: 'Papier Müller GmbH' }]);
+    const out = await markReady(await receipt('ER-2026-77'));
+    expect(out['autoBooked']).toBeUndefined();
+    expect((await transactions()).map((t) => t['state'])).toEqual(['open', 'open']);
+  });
+
   it('does not book another clear movement for another document', async () => {
     // the setting is off while the other receipt is made ready, so its clear movement stays open; then it is switched on
     const other = await receipt('ER-2026-90', { netTotal: 50_00, taxTotal: 10_00, grossTotal: 60_00, lines: [{ description: 'Papier', accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 50_00, tax: 10_00 }] });

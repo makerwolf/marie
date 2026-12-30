@@ -68,7 +68,8 @@ export async function runAutoBook(context: HandlerContext, countries: CountryReg
   const scopes = actor.scopes;
   if (!scopes.has('bank:write') || !scopes.has('ledger:post') || !scopes.has('ledger:write')) return result;
   const receipts = scopes.has('receipts:write');
-  const { proposals } = await computeStrongProposals(context, countries, { bankAccountId: options.bankAccountId, limit: options.only === undefined ? MAX_PER_RUN : MAX_FOR_ONE, invoices: true, receipts, ledger: true, only: options.only });
+  // Everything is looked at, whatever the scopes: a rival the actor may not book still keeps a proposal from being clear.
+  const { proposals } = await computeStrongProposals(context, countries, { bankAccountId: options.bankAccountId, limit: options.only === undefined ? MAX_PER_RUN : MAX_FOR_ONE, invoices: true, receipts: true, ledger: true, only: options.only });
   const savepoints = context.tx.tryGet?.(SAVEPOINTS);
   for (const proposal of proposals) {
     if (proposal.kind !== 'document' || !proposal.clear) continue;
@@ -141,7 +142,7 @@ export function registerBankAutoBookCommands(registry: CommandRegistry, countrie
       description:
         'Book the clear proposals now (ADR-0020, amendment of 2026-12-20), the very run that follows an import or a fetch when the organization switched on bank_settings autoBookClear. ' +
         'Refused with auto_booking_off while it is off. A proposal is clear when the number of a ready receipt or an issued invoice stands in the text of the movement, the amount equals what is open, ' +
-        'no other candidate was found at all, movement and document are in the currency of the books and the movement was never linked (bank_transaction.strong_proposals shows `clear`). ' +
+        'no other candidate was found at all and no entry that is very likely this payment, movement and document are in the currency of the books and the movement was never linked (bank_transaction.strong_proposals shows `clear`). ' +
         'For each, matches it as bank_transaction.match {invoiceId | receiptId} does and POSTS the entry, both or nothing: a refused posting (a filed VAT period, a closed year) undoes the match, leaves the movement open and is reported in `refused`. ' +
         'The links are marked `automatic`. Needs ledger:write and ledger:post beside bank:write (receipts:write for receipts, which are skipped without it). For an agent it waits for a person to confirm. Optionally of one bank account.',
       input: z.object({ bankAccountId: id.optional() }),

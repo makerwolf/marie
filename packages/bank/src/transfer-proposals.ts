@@ -119,6 +119,15 @@ const mayName = (record: BankTransactionRecord, account: BankAccount): boolean =
   return iban === null || iban === normalised(account.iban);
 };
 
+/** Whether the entry is a transfer of `amount` between the two accounts and nothing else, with the side of `mine` linked in full already. */
+async function isOtherTransfer(context: HandlerContext, entryId: string, mine: BankAccount, other: BankAccount, amount: number): Promise<boolean> {
+  const lines: JournalEntry['lines'] = (await context.tx.get(LEDGER_STORE).getEntry(entryId))?.lines ?? [];
+  const sumOf = (account: BankAccount): number => lines.filter((line) => line.accountId === account.ledgerAccountId).reduce((sum, line) => sum + line.amount, 0);
+  if (sumOf(mine) !== amount || sumOf(other) !== -amount) return false;
+  if (!lines.every((line) => line.accountId === mine.ledgerAccountId || line.accountId === other.ledgerAccountId)) return false;
+  return (await repo(context).linkedAmountOfEntry(entryId, mine.id)) === amount;
+}
+
 /**
  * The proposal of a transfer for one transaction, or null: it was linked before, is ignored, or nothing speaks for a transfer. A movement whose
  * counterparty IBAN is no own account's costs no query beyond the basis.
@@ -183,10 +192,9 @@ export async function transferProposalOf(context: HandlerContext, transaction: B
     // a movement before the start date of either account is in an opening balance: the transfer would count twice there
     if (movement.state === 'ignored' || movement.state === 'open' || movement.state === 'before_start') booked = true;
     else {
-      for (const entryId of movement.entryIds) {
-        const entry = await context.tx.get(LEDGER_STORE).getEntry(entryId);
-        if (entry !== undefined && !entry.lines.some((line) => line.accountId === mine.ledgerAccountId)) booked = true;
-      }
+      // Linked already: that may be this very transfer (with the bank's charges in the entry, for example), unless its entry moves nothing but the two
+      // accounts and is linked in full to another movement here.
+      for (const entryId of movement.entryIds) if (!(await isOtherTransfer(context, entryId, mine, other, amount))) booked = true;
     }
   }
   return { ...found, kind: 'account', otherTransactionId: null, clear: !booked && (await baseCurrency()) };

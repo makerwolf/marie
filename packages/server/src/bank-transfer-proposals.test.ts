@@ -192,6 +192,37 @@ describe('transfers between own bank accounts (in memory, Austrian module)', () 
     expect(await proposalOf(other)).toMatchObject({ kind: 'account', clear: false });
   });
 
+  it('account is not clear when the other side is booked with charges that touch this account, or by an entry far away', async () => {
+    const debit = await out('2026-05-05', 1_000_00, SAVINGS_IBAN);
+    const theirs = await back('2026-05-05', -1_000_00, GIRO_IBAN);
+    // 2 of charges: the savings account gave 1000, 998 arrived here
+    const fees = (await env.ledger.listAccounts({ activeOnly: false })).find((candidate) => candidate.templateKey === 'AT:ea.bank_fees')?.id;
+    const draft = await run(env, 'journal.draft.create', {
+      entryDate: '2026-05-05',
+      description: 'Umbuchung mit Spesen',
+      lines: [
+        { accountId: giro.ledgerAccountId, amount: 998_00, currency: 'EUR' },
+        { accountId: fees, amount: 2_00, currency: 'EUR' },
+        { accountId: savings.ledgerAccountId, amount: -1_000_00, currency: 'EUR' },
+      ],
+    });
+    await run(env, 'bank_transaction.match', { id: theirs, target: { entryId: draft['id'] ?? draft['entry'].id } });
+    expect(await proposalOf(debit)).toMatchObject({ kind: 'account', clear: false });
+
+    // an entry between the two accounts, too far away to be found, linked over there and not here
+    const other = await out('2026-08-01', -70_00);
+    const entryId = await entryByHand('2026-06-15', -70_00);
+    await run(env, 'bank_transaction.match', { id: await back('2026-08-02', 70_00), target: { entryId } });
+    expect(await proposalOf(other)).toMatchObject({ kind: 'account', clear: false });
+  });
+
+  it('account stays clear beside an earlier transfer of the same amount that is linked on both sides', async () => {
+    const first = await out('2026-05-05');
+    await back('2026-05-05');
+    expect((await book([first])).booked).toHaveLength(1);
+    expect(await proposalOf(await out('2026-05-25'))).toMatchObject({ kind: 'account', clear: true });
+  });
+
   it('is not clear across the start date of one of the accounts: an opening balance may hold one side', async () => {
     const late = await account('Neues Konto', { iban: DOLLAR_IBAN, startDate: '2026-06-01' });
     // the late account paid before its start, the giro account received after it
@@ -244,6 +275,21 @@ describe('transfers between own bank accounts (in memory, Austrian module)', () 
     expect(done.refused).toMatchObject([{ transactionId: debit }, { transactionId: stranger, code: 'transaction_not_transfer' }]);
     expect(await transaction(debit)).toMatchObject({ state: 'open', links: [] });
     expect(await transaction(credit)).toMatchObject({ state: 'open', links: [] });
+    expect(await entries()).toEqual([]);
+  });
+
+  it('refuses a pair whose other movement lies in a filed period or a closed year', async () => {
+    const debit = await out('2026-07-01');
+    await back('2026-06-30');
+    const form = austria.forms.versions('2026-06-10').find((version) => version.purpose === 'periodic_vat_return') as { formKey: string; version: string };
+    const filing = await env.filings.create({ formKey: form.formKey, formVersion: form.version, periodKind: 'month', periodStart: '2026-06-01', periodEnd: '2026-06-30', lines: [], summary: [], diagnostics: { problems: [] } as never, correctsFilingId: null, actor: { type: 'user', id: 'u1' } });
+    await env.filings.markSubmitted(filing.id, { submittedOn: '2026-07-10', actor: { type: 'user', id: 'u1' } });
+    expect(await book([debit])).toMatchObject({ booked: [], refused: [{ transactionId: debit, code: 'period_filed' }] });
+
+    const january = await out('2027-01-02', -80_00);
+    await back('2026-12-31', 80_00);
+    await env.ledger.closeFiscalYear(2026, { imported: true });
+    expect(await book([january])).toMatchObject({ booked: [], refused: [{ transactionId: january, code: 'period_closed' }] });
     expect(await entries()).toEqual([]);
   });
 
