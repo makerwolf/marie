@@ -289,6 +289,9 @@ const MemberActivityPage = lazyRouteComponent(() => import('../features/members/
 const HandoverPage = lazyRouteComponent(() => import('../features/handover/HandoverPage'), 'HandoverPage');
 const BookingFilePage = lazyRouteComponent(() => import('../features/bookingFile/BookingFilePage'), 'BookingFilePage');
 const ExtractionPage = lazyRouteComponent(() => import('../features/extraction/ExtractionPage'), 'ExtractionPage');
+const CalculatorPage = lazyRouteComponent(() => import('../features/calculator/CalculatorPage'), 'CalculatorPage');
+const CalculationPage = lazyRouteComponent(() => import('../features/calculator/CalculationPage'), 'CalculationPage');
+const CalculatorSettingsPage = lazyRouteComponent(() => import('../features/calculator/CalculatorSettingsPage'), 'CalculatorSettingsPage');
 const BackupPage = lazyRouteComponent(() => import('../features/settings/BackupPage'), 'BackupPage');
 const UpdatePage = lazyRouteComponent(() => import('../features/settings/UpdatePage'), 'UpdatePage');
 const InvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'InvoicePage');
@@ -383,6 +386,16 @@ const estimateRoute = createRoute({
     return <EstimatePage estimateId={estimateId} />;
   },
 });
+const calculatorRoute = createRoute({ getParentRoute: () => appRoute, path: 'calculator', component: CalculatorPage });
+const calculationRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'calculator/$calculationId',
+  component: function CalculationRoute() {
+    const { calculationId } = calculationRoute.useParams();
+    return <CalculationPage key={calculationId} calculationId={calculationId} />;
+  },
+});
+const calculatorSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/calculator', component: CalculatorSettingsPage });
 const bankRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'bank',
@@ -725,7 +738,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   invitationRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, archivedInvoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, categoriesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, yearEndCloseRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, zmRoute, zmPeriodRoute, settingsRoute, accountRoute, appearanceRoute, securityRoute, sessionsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, bookingFileRoute, extractionRoute, backupRoute, updateRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, archivedInvoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, calculatorRoute, calculationRoute, calculatorSettingsRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, categoriesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, yearEndCloseRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, zmRoute, zmPeriodRoute, settingsRoute, accountRoute, appearanceRoute, securityRoute, sessionsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, bookingFileRoute, extractionRoute, backupRoute, updateRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

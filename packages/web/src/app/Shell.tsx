@@ -11,6 +11,7 @@ import { Mark } from '../ui/Mark';
 import { Popover } from '../ui/Popover';
 import { SetupNotice } from '../features/start/SetupNotice';
 import { CommandPalette } from './CommandPalette';
+import { useCalculatorOffered } from '../features/calculator/model';
 import { navItemsFor, type NavItem } from './nav';
 import { PaletteProvider, usePalette, usePaletteItems, type PaletteItem } from './palette';
 import styles from './Shell.module.css';
@@ -185,7 +186,8 @@ function ShellFrame() {
   const palette = usePalette();
   useThemeSync();
   const [helpOpen, setHelpOpen] = useState(false);
-  const items = useMemo(() => navItemsFor(session.organization.role, session.scopes), [session.organization.role, session.scopes]);
+  const calculatorOffered = useCalculatorOffered();
+  const items = useMemo(() => navItemsFor(session.organization.role, session.scopes).filter((item) => item.id !== 'calculator' || calculatorOffered), [session.organization.role, session.scopes, calculatorOffered]);
 
   const go = useCallback((item: NavItem) => void navigate({ to: item.to }), [navigate]);
   const openPalette = useCallback(() => palette.setOpen(true), [palette]);
@@ -198,6 +200,7 @@ function ShellFrame() {
     () => [
       ...items.map((item): PaletteItem => ({ id: `nav:${item.id}`, group: 'navigate', label: t(item.label), hint: `g ${item.chord.toUpperCase()}`, keywords: `${item.id} ${item.to.slice(1)}`, run: () => go(item) })),
       ...(session.scopes.includes('estimates:write') ? [{ id: 'action:new-estimate', group: 'action' as const, label: t('palette.action.newEstimate'), keywords: 'estimate quote offer angebot neu new', run: () => void navigate({ to: '/estimates/new' }) }] : []),
+      ...(calculatorOffered && session.scopes.includes('estimates:write') ? [{ id: 'action:new-calculation', group: 'action' as const, label: t('palette.action.newCalculation'), keywords: 'kalkulator kalkulation calculator projekt project ansagen tell angebot estimate', run: () => void navigate({ to: '/calculator' }) }] : []),
       ...(session.scopes.includes('bank:read')
         ? [
             { id: 'action:bank-open', group: 'action' as const, label: t('palette.action.bankOpen'), keywords: 'bank konto bewegungen offen transactions open kontoauszug', run: () => void navigate({ to: '/bank' }) },
@@ -218,7 +221,7 @@ function ShellFrame() {
       { id: 'action:shortcuts', group: 'action', label: t('shortcuts.title'), keywords: 'keyboard help tastatur hilfe', hint: '?', run: openHelp },
     ],
     // `t` changes with the locale; `choice` with the theme.
-    [items, t, go, setChoice, choice, i18n, openHelp, session.scopes, navigate],
+    [items, t, go, setChoice, choice, i18n, openHelp, session.scopes, navigate, calculatorOffered],
   );
   usePaletteItems('shell', paletteItems);
 

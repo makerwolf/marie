@@ -1873,7 +1873,7 @@ Eingabe:
 
 ## estimate.issue
 
-Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), a text that does not fit a free frame of the layout needs layout_content_overflows@layout acknowledged too, take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file.
+Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date; an estimate to a consumer that nowhere says it is non-binding gets a warning, because a cost estimate then counts as guaranteed: do not acknowledge it for the person, ask them), a text that does not fit a free frame of the layout needs layout_content_overflows@layout acknowledged too, take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
