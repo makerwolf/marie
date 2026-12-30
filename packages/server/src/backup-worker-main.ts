@@ -3,7 +3,7 @@
  * here and in `reseal`, never in the web server. Needs MARIE_DATABASE_OWNER_URL, MARIE_DATABASE_ADMIN_URL, MARIE_SECRET_KEY, MARIE_BACKUP_DIR and MARIE_FILE_DIR (and, optionally, MARIE_IMPORT_DIR).
  */
 import { spawn } from 'node:child_process';
-import { createPool } from '@marie/db';
+import { backupSettingKeepDays, createDatabase, createPool } from '@marie/db';
 import { openRestoreKeys } from './backup-restore-keys.js';
 import { openStagingDatabase, shippedMigrationNames } from './backup-restore-staging.js';
 import { BackupWorker, type ToolProcess, type ToolRunner } from './backup-worker.js';
@@ -62,6 +62,7 @@ const worker = new BackupWorker({
     decrypt: (input, output) => decryptWithStoredKeys(pool, box, input, output),
   },
   record: (run) => recordFinishedBackup(pool, { archiveName: run.archiveName, encrypted: true, keyFingerprint: run.fingerprint }),
+  keepDays: () => backupSettingKeepDays(createDatabase(pool)),
   restore: {
     shippedMigrations: shippedMigrationNames,
     openStaging: (database, oldSecretKey) => openStagingDatabase(ownerUrl, database, box, oldSecretKey),

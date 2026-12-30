@@ -186,6 +186,34 @@ nightly_with="$("$here/proxmox/nightly-backup.sh" 2>/dev/null)" || fail "nightly
 case "$(archive_members "$nightly_with")" in *import.tar*) ;; *) fail "the nightly backup holds no import.tar although the setting is on" ;; esac
 sql "SELECT backup_setting_set(owner_user_id, false, now()) FROM installation" >/dev/null || fail "switching off the setting of the nightly backup"
 
+step "old backups are removed after the days of the setting"
+host_report() { compose exec -T backup cat /data/backups/host.json; }
+host_report | grep -q '"keepDays":30' || fail "the host did not report its backup folder with the default of 30 days"
+aged="$tmp/backups/marie-backup-20200101T000000Z-1.tar.enc"
+other="$tmp/backups/keep-me.tar.enc"
+age_file() { echo old > "$1"; touch -t 202001010000 "$1"; }
+age_file "$aged"; age_file "$other"
+sql "SELECT backup_keep_days_set(owner_user_id, 0, now()) FROM installation" >/dev/null || fail "setting the days"
+"$here/marie" backup-cleanup >/dev/null 2>&1 || fail "backup-cleanup with 0 days"
+[ -f "$aged" ] || fail "0 days (never) removed an archive"
+sql "SELECT backup_keep_days_set(owner_user_id, 7, now()) FROM installation" >/dev/null || fail "setting the days"
+aged_ui=marie-backup-20200101T000000Z-00000000.tar.enc
+compose exec -T backup sh -c "echo old > /data/backups/archives/$aged_ui && touch -d 2020-01-01 /data/backups/archives/$aged_ui"
+"$here/marie" backup-cleanup >/dev/null 2>&1 || fail "backup-cleanup with 7 days"
+[ ! -e "$aged" ] || fail "an archive older than the setting is still there"
+[ -f "$other" ] && [ -f "$nightly" ] && [ -f "$archive" ] || fail "backup-cleanup removed something it must keep"
+host_report | grep -q '"keepDays":7' || fail "the host did not report the days of the setting"
+# The backup service looks at its start (and every ten minutes).
+compose restart backup >/dev/null 2>&1
+gone=
+for _ in $(seq 1 30); do
+  if compose exec -T backup test ! -e "/data/backups/archives/$aged_ui" 2>/dev/null; then gone=1; break; fi
+  sleep 1
+done
+[ -n "$gone" ] || fail "the backup service did not remove an old archive"
+compose exec -T backup test -f "/data/backups/archives/$ui_archive" || fail "the backup service removed a new archive"
+rm -f "$other"
+
 step "damage, then restore"
 sql "UPDATE smoke_marker SET value = 'after'"
 in_app 'rm -f /data/files/smoke/marker && echo stray > /data/files/smoke/stray'

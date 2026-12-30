@@ -23,7 +23,7 @@ const SHEET_TWO = {
   ],
 };
 
-const routes = (status: Record<string, unknown>, extra: Record<string, Handler> = {}) => signedInRoutes({ 'GET /api/installation/backup': () => ok(status), ...extra });
+const routes = (status: Record<string, unknown>, extra: Record<string, Handler> = {}) => signedInRoutes({ 'GET /api/installation/backup': () => ok(status), 'GET /api/installation/storage': () => fail(404, 'not_found', 'no'), ...extra });
 
 async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.type(await screen.findByLabelText('Aktuelles Passwort'), 'ein-sehr-langes-passwort-2026');

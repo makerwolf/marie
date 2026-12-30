@@ -24,7 +24,7 @@ export interface Harness {
   stop(): Promise<void>;
 }
 
-export async function startHarness(options: { mailCaptureDirectory?: string; importDirectory?: string; importFetchTesting?: WebServerOptions['importFetchTesting']; bankFetch?: WebServerOptions['bankFetch']; startAt?: string } = {}): Promise<Harness> {
+export async function startHarness(options: { mailCaptureDirectory?: string; importDirectory?: string; backupDirectory?: string; storageDirectories?: WebServerOptions['storageDirectories']; importFetchTesting?: WebServerOptions['importFetchTesting']; bankFetch?: WebServerOptions['bankFetch']; startAt?: string } = {}): Promise<Harness> {
   const database: TestDatabase = await createTestDatabase();
   // `startAt`: the server's clock starts at this instant and runs on from there (a test that needs a day of the year, such as December).
   let offsetMs = options.startAt === undefined ? 0 : Date.parse(options.startAt) - Date.now();
@@ -41,6 +41,8 @@ export async function startHarness(options: { mailCaptureDirectory?: string; imp
       maxFileBytes: 1024 * 1024,
       ...(options.mailCaptureDirectory !== undefined && { mailCaptureDirectory: options.mailCaptureDirectory }),
       ...(options.importDirectory !== undefined && { importDirectory: options.importDirectory }),
+      ...(options.backupDirectory !== undefined && { backupDirectory: options.backupDirectory }),
+      ...(options.storageDirectories !== undefined && { storageDirectories: options.storageDirectories }),
       ...(options.importFetchTesting !== undefined && { importFetchTesting: options.importFetchTesting }),
       ...(options.bankFetch !== undefined && { bankFetch: options.bankFetch }),
       clock,

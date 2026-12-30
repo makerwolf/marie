@@ -46,7 +46,7 @@ export const settingsHubEn: Record<keyof typeof settingsHubDe, string> = {
   'hub.keywords.opening': 'eröffnung eroeffnung saldo kassa kontostand startsaldo balance cash',
   'hub.keywords.bookingFile': 'steuerberatung rzl kontenplan buchungsdatei export import zuordnen tax advisor chart of accounts',
   'hub.keywords.handover': 'steuerberatung export dateien csv paket übergabe tax advisor files',
-  'hub.keywords.backup': 'sicherung wiederherstellen schlüssel restore key archive',
+  'hub.keywords.backup': 'sicherung wiederherstellen schlüssel restore key archive storage disk space retention clean up delete days',
   'hub.keywords.accessLog': 'protokoll log zugriff datei audit',
   'hub.keywords.setup': 'einrichtung liste übersicht ausgeblendet set-up list overview dismissed',
   'hub.keywords.account': 'konto name email e-mail rolle organisation account profile role',

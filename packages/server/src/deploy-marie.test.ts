@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -281,8 +281,60 @@ ${checkSnippet}
     chmodSync(join(dir, 'marie'), 0o755);
     const script = join(dir, 'proxmox', 'nightly-backup.sh');
     writeFileSync(script, readFileSync(join(REPO_ROOT, 'deploy/proxmox/nightly-backup.sh'), 'utf8'), 'utf8');
-    execFileSync('bash', [script], { env: { ...process.env, MARIE_ENV_FILE: envFile }, encoding: 'utf8', stdio: 'pipe' });
-    expect(readFileSync(calls, 'utf8').trim()).toBe('backup --scheduled');
+    const out = execFileSync('bash', [script], { env: { ...process.env, MARIE_ENV_FILE: envFile }, encoding: 'utf8', stdio: 'pipe' });
+    // then the clean-up; stdout holds the path of the archive and nothing else
+    expect(readFileSync(calls, 'utf8').trim().split('\n')).toEqual(['backup --scheduled', 'backup-cleanup']);
+    expect(out.trim()).toBe(`${dir}/marie-backup-x.tar.enc`);
+  });
+
+  it('marie backup-cleanup removes what is older than the days, keeps the newest archive and reports the folder; without an answer it removes nothing', () => {
+    const functions = /\n(# The folder the archives go to[\s\S]*?\n)backup\(\) \{/.exec(readFileSync(MARIE_SCRIPT, 'utf8'));
+    expect(functions).not.toBeNull();
+    const day = 86_400;
+    const run = (answer: string, ages: Record<string, number>): { left: string[]; report: string; err: string } => {
+      const dir = mkdtempSync(join(tmpdir(), 'marie cleanup-')); // a space in the path
+      tempDirs.push(dir);
+      const now = Math.floor(Date.now() / 1000);
+      for (const [name, days] of Object.entries(ages)) {
+        writeFileSync(join(dir, name), '12345', 'utf8');
+        utimesSync(join(dir, name), now - days * day, now - days * day);
+      }
+      const reportFile = `${dir}-report`;
+      tempDirs.push(reportFile);
+      const result = spawnSync(
+        'bash',
+        [
+          '-c',
+          `set -euo pipefail
+here=/nowhere project=p reportFile="$2" folderPath="$1"
+die() { echo "$*" >&2; exit 1; }
+setting() { [ "$1" != MARIE_BACKUP_DIR ] || echo "$folderPath"; }
+start_postgres() { :; }
+docker() { return 1; }
+admin() { if [ "$1" = backup-keep-days ]; then ${answer}; else echo "$*" > "$reportFile"; fi; }
+${functions![1]}
+backup_cleanup`,
+          '_',
+          dir,
+          reportFile,
+        ],
+        { encoding: 'utf8' },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      return { left: readdirSync(dir).sort(), report: readFileSync(reportFile, 'utf8').trim(), err: result.stderr };
+    };
+    const ages = { 'marie-backup-new.tar.enc': 0, 'marie-backup-six.tar': 6, 'marie-backup-eight.tar.enc': 8, 'marie-backup-old.tar': 400, 'something-else.tar.enc': 400 };
+    const seven = run('echo 7', ages);
+    expect(seven.left).toEqual(['marie-backup-new.tar.enc', 'marie-backup-six.tar', 'something-else.tar.enc']);
+    // archives, bytes, newest, oldest, disk, free, same disk, what applies without a setting
+    expect(seven.report).toMatch(/^backup-folder-report 2 10 \d{10} \d{10} [1-9]\d* \d+ unknown 30$/u);
+    expect(run('echo 0', ages).left).toHaveLength(5);
+    // the newest stays, however old it is
+    expect(run('echo 7', { 'marie-backup-a.tar.enc': 50, 'marie-backup-b.tar.enc': 40 }).left).toEqual(['marie-backup-b.tar.enc']);
+    expect(run('echo 7', {}).report).toMatch(/^backup-folder-report 0 0 0 0 /u);
+    const unknown = run('return 1', ages);
+    expect(unknown.left).toHaveLength(5);
+    expect(unknown.err).toContain('nothing was removed');
   });
 
   it('marie backup --scheduled takes the exports along only when the setting says so, and an explicit --no-import wins', () => {

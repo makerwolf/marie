@@ -6,6 +6,16 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- "Einstellungen, Backup" shows how the storage is used: what is free on the
+  disk, what all backups take (the nightly ones too, once the first one was
+  made with this version) and what the receipts, the database and the rest
+  take.
+- Old backups can be deleted automatically after a number of days, set on the
+  same page. The setting covers the backups of the page and the nightly ones;
+  the newest always stays. Until it is saved nothing changes: backups of the
+  page stay, nightly ones go after `MARIE_BACKUP_KEEP_DAYS` days (default 30).
+  New command: `deploy/marie backup-cleanup`. `MARIE_BACKUP_KEEP_DAYS=0` now
+  means "never delete"; before, it deleted what was older than a day.
 - Connected agents carry the name of their program ("Claude Code",
   "OpenCode") instead of "Local agent", from their next request on.
 - "Agenten" shows one line per connected agent; its permissions, activity and

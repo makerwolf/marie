@@ -4,7 +4,7 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PgBackupKeyStore, NotInstallationOwnerError, backupSettingNightlyIncludeImport, listBackupKeysSealed, recordBackupRun, resealBackupKey } from './backup-key-store.js';
+import { PgBackupKeyStore, NotInstallationOwnerError, backupSettingKeepDays, backupSettingNightlyIncludeImport, databaseBytes, listBackupKeysSealed, recordBackupRun, resealBackupKey } from './backup-key-store.js';
 import { PgUpdateSettingStore } from './update-setting-store.js';
 import { createOrganization } from './bootstrap.js';
 import { createDatabase } from './connection.js';
@@ -12,7 +12,7 @@ import { SetupClosedError, runSetup } from './setup.js';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from './testing.js';
 
 const TABLES = ['installation', 'backup_key', 'backup_run', 'backup_setting', 'update_setting'];
-const APP_FUNCTIONS = ['installation_owner_set_initial', 'installation_owner', 'backup_status', 'backup_key_add', 'backup_key_list_for_owner', 'backup_setting_get', 'backup_setting_set', 'update_setting_get', 'update_setting_set'];
+const APP_FUNCTIONS = ['installation_owner_set_initial', 'installation_owner', 'backup_status', 'backup_key_add', 'backup_key_list_for_owner', 'backup_setting_get', 'backup_setting_set', 'backup_keep_days_get', 'backup_keep_days_set', 'update_setting_get', 'update_setting_set'];
 const OWNER_FUNCTIONS = ['backup_key_sealed_list', 'backup_key_reseal', 'backup_run_record'];
 const T0 = new Date('2026-12-05T10:00:00Z');
 
@@ -102,6 +102,23 @@ describe.skipIf(!databaseTestsEnabled)('the backup key of the installation on Po
       expect(await store.owner()).toBe(alice.ownerUserId);
       await expect(t.admin.query(`UPDATE installation SET owner_user_id = $1`, [bob.ownerUserId])).rejects.toThrow(/installation_owner_kept/);
       await expect(t.admin.query(`DELETE FROM installation`)).rejects.toThrow(/installation_owner_kept/);
+    });
+
+    it('keeps the days after which old backups go beside the other setting; only the owner sets them', async () => {
+      expect(await store.keepDays()).toBeNull();
+      await expect(store.setKeepDays(bob.ownerUserId, 7, T0)).rejects.toBeInstanceOf(NotInstallationOwnerError);
+      await store.setKeepDays(alice.ownerUserId, 7, T0);
+      expect([await store.keepDays(), await backupSettingKeepDays(ownerDb), await store.nightlyIncludeImport()]).toEqual([7, 7, false]);
+      await store.setNightlyIncludeImport(alice.ownerUserId, true, T0);
+      expect([await store.keepDays(), await store.nightlyIncludeImport()]).toEqual([7, true]);
+      await store.setKeepDays(alice.ownerUserId, 0, T0);
+      expect([await store.keepDays(), await store.nightlyIncludeImport()]).toEqual([0, true]);
+      for (const bad of [-1, 3651]) await expect(store.setKeepDays(alice.ownerUserId, bad, T0), String(bad)).rejects.toThrow(/keep_days/);
+      await store.setNightlyIncludeImport(alice.ownerUserId, false, T0);
+    });
+
+    it('says how large the database is, to the application role too', async () => {
+      expect(await databaseBytes(t.db)).toBeGreaterThan(1_000_000);
     });
 
     it('refuses to add or read keys for anybody but the owner', async () => {

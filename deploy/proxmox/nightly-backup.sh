@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One backup, then removal of archives older than MARIE_BACKUP_KEEP_DAYS (default 30). Removal happens only
-# after a successful backup, so the newest archive always stays.
+# One backup, then removal of old archives (`deploy/marie backup-cleanup`): after the days set in the web app (page "Sicherung"), or after
+# MARIE_BACKUP_KEEP_DAYS (default 30) while nobody chose there. Removal happens only after a successful backup.
 set -euo pipefail
 deploy="$(cd "$(dirname "$0")/.." && pwd)"
 env_file="${MARIE_ENV_FILE:-$deploy/.env}"
@@ -11,6 +11,6 @@ archive="$("$deploy/marie" backup --scheduled)" || {
   echo "Nightly backup failed. If MARIE has no backup key yet, create it in the web app (settings, page \"Sicherung\"); the recovery sheet it shows is what you must keep." >&2
   exit 1
 }
-keep="$(sed -n 's/^MARIE_BACKUP_KEEP_DAYS=//p' "$env_file" | tail -n 1)"
-find "$(dirname "$archive")" -maxdepth 1 -type f \( -name 'marie-backup-*.tar' -o -name 'marie-backup-*.tar.enc' \) -mtime "+${keep:-30}" -delete
+# stdout is the archive's path only.
+"$deploy/marie" backup-cleanup >&2 || echo "The backup was made, but old archives could not be removed." >&2
 echo "$archive"

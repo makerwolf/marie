@@ -64,6 +64,7 @@ export const dirs = (root: string) => ({
   state: join(root, 'state'),
   quiet: join(root, 'quiet'),
   heartbeat: join(root, 'heartbeat'),
+  host: join(root, 'host.json'),
 });
 
 export async function ensureDirs(root: string): Promise<void> {
@@ -168,4 +169,68 @@ export async function readActiveRestore(root: string): Promise<JobState | undefi
     if (state?.kind === 'restore' && state.status === 'running' && (state.step === 'waiting_for_server' || state.step === 'swap')) return state;
   }
   return undefined;
+}
+
+/**
+ * What the host says about the folder its script writes archives to (`deploy/marie backup`, the nightly job): the containers cannot see that folder, so
+ * the script reports it into the volume (`admin-main.js backup-folder-report`). `sameDisk`: whether it lies on the disk of the volumes; null = not known.
+ */
+export interface HostFolder {
+  readonly measuredAt: string;
+  readonly archives: number;
+  readonly bytes: number;
+  readonly newestAt: string | null;
+  readonly oldestAt: string | null;
+  readonly disk: { readonly totalBytes: number; readonly freeBytes: number } | null;
+  readonly sameDisk: boolean | null;
+  /** The days in force when it was reported; 0 = never removed. */
+  readonly keepDays: number;
+}
+
+const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const time = (value: unknown): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value));
+
+export async function readHostFolder(root: string): Promise<HostFolder | undefined> {
+  const value = await readJsonFile(dirs(root).host);
+  if (typeof value !== 'object' || value === null) return undefined;
+  const v = value as Record<string, unknown>;
+  if (!time(v['measuredAt']) || !count(v['archives']) || !count(v['bytes']) || !count(v['keepDays'])) return undefined;
+  const disk = v['disk'] as Record<string, unknown> | null | undefined;
+  return {
+    measuredAt: v['measuredAt'],
+    archives: v['archives'],
+    bytes: v['bytes'],
+    newestAt: time(v['newestAt']) ? v['newestAt'] : null,
+    oldestAt: time(v['oldestAt']) ? v['oldestAt'] : null,
+    disk: typeof disk === 'object' && disk !== null && count(disk['totalBytes']) && count(disk['freeBytes']) ? { totalBytes: disk['totalBytes'], freeBytes: disk['freeBytes'] } : null,
+    sameDisk: typeof v['sameDisk'] === 'boolean' ? v['sameDisk'] : null,
+    keepDays: v['keepDays'],
+  };
+}
+
+/**
+ * The report of the script, from its arguments: archives, bytes, newest and oldest (seconds since 1970, 0 = none), size and free space of the disk
+ * (KB, 0 = not known), `yes`/`no`/`unknown` (the same disk as the volumes). Undefined if they are not that.
+ */
+export function hostFolderFromArguments(args: readonly string[], keepDays: number, now: Date): HostFolder | undefined {
+  const numbers = args.slice(0, 6).map((value) => (/^\d{1,15}$/u.test(value) ? Number(value) : Number.NaN));
+  const [archives, bytes, newest, oldest, totalKb, freeKb] = numbers as [number, number, number, number, number, number];
+  const same = args[6];
+  if (args.length !== 7 || numbers.some(Number.isNaN) || (same !== 'yes' && same !== 'no' && same !== 'unknown')) return undefined;
+  const at = (seconds: number): string | null => (seconds === 0 ? null : new Date(seconds * 1000).toISOString());
+  return {
+    measuredAt: now.toISOString(),
+    archives,
+    bytes,
+    newestAt: at(newest),
+    oldestAt: at(oldest),
+    disk: totalKb === 0 ? null : { totalBytes: totalKb * 1024, freeBytes: freeKb * 1024 },
+    sameDisk: same === 'unknown' ? null : same === 'yes',
+    keepDays,
+  };
+}
+
+export async function writeHostFolder(root: string, folder: HostFolder): Promise<void> {
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  await writeJsonAtomic(dirs(root).host, folder);
 }

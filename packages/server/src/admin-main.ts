@@ -18,6 +18,9 @@
  * and take none as an argument:
  *   backup-key-exists                                        exit 0 if a backup key is stored, 3 if none (prints nothing)
  *   backup-nightly-includes-import                           exit 0 if the nightly backup takes the exports of the old system along (the setting of the web app), 3 if not (prints nothing)
+ *   backup-keep-days <fallback>                              prints after how many days old archives go (0: never): the setting of the web app, else the fallback
+ *   backup-folder-report <archives> <bytes> <newest> <oldest> <disk KB> <free KB> <yes|no|unknown> <fallback>
+ *                                                            leaves for the web app what the host knows of its backup folder (MARIE_BACKUP_DIR/host.json)
  *   backup-encrypt                                           stdin to stdout, with the current key; prints `key <fingerprint>` to stderr; 3 if no key
  *   backup-decrypt                                           stdin to stdout, tries every stored key; 3 if no key is stored, 4 if none opens the archive
  *   backup-recorded <archive-file-name> <encrypted|unencrypted> [fingerprint]
@@ -26,11 +29,12 @@
 import { createPool } from '@marie/db';
 import { BackupCryptoError } from './backup-crypto.js';
 import { UnknownUserError, resealSecrets, resetCredentials } from './web/admin.js';
-import { backupKeyExists, decryptWithStoredKeys, nightlyBackupIncludesImport, encryptWithStoredKey, recordFinishedBackup } from './web/backup-admin.js';
+import { hostFolderFromArguments, writeHostFolder } from './backup-files.js';
+import { backupKeepDays, backupKeyExists, decryptWithStoredKeys, nightlyBackupIncludesImport, encryptWithStoredKey, recordFinishedBackup } from './web/backup-admin.js';
 import { SecretBox } from './web/secret-box.js';
 
 const USAGE =
-  'Usage: pnpm auth:reset <e-mail>  |  pnpm secrets:reseal  |  backup-key-exists  |  backup-nightly-includes-import  |  backup-encrypt  |  backup-decrypt  |  ' +
+  'Usage: pnpm auth:reset <e-mail>  |  pnpm secrets:reseal  |  backup-key-exists  |  backup-nightly-includes-import  |  backup-keep-days <fallback>  |  backup-folder-report …  |  backup-encrypt  |  backup-decrypt  |  ' +
   'backup-recorded <archive-file-name> <encrypted|unencrypted> [fingerprint]   (needs MARIE_DATABASE_OWNER_URL, the database owner role, and MARIE_SECRET_KEY)';
 /** Exit codes of the backup commands that the script on the host tells apart. */
 const EXIT_NO_KEY = 3;
@@ -39,6 +43,8 @@ const EXIT_WRONG_KEY = 4;
 const [command, ...rest] = process.argv.slice(2);
 const valid =
   (command === 'reset' && rest.length === 1) ||
+  (command === 'backup-keep-days' && rest.length === 1) ||
+  (command === 'backup-folder-report' && rest.length === 8) ||
   ((command === 'reseal' || command === 'backup-key-exists' || command === 'backup-nightly-includes-import' || command === 'backup-encrypt' || command === 'backup-decrypt') && rest.length === 0) ||
   (command === 'backup-recorded' && (rest.length === 2 || rest.length === 3) && (rest[1] === 'encrypted' || rest[1] === 'unencrypted'));
 if (!valid) {
@@ -58,6 +64,14 @@ try {
     process.exitCode = (await backupKeyExists(pool)) ? 0 : EXIT_NO_KEY;
   } else if (command === 'backup-nightly-includes-import') {
     process.exitCode = (await nightlyBackupIncludesImport(pool)) ? 0 : EXIT_NO_KEY;
+  } else if (command === 'backup-keep-days') {
+    console.log(String(await backupKeepDays(pool, rest[0] ?? '')));
+  } else if (command === 'backup-folder-report') {
+    const directory = process.env['MARIE_BACKUP_DIR'];
+    if (directory === undefined || directory === '') throw new Error('MARIE_BACKUP_DIR is not set.');
+    const folder = hostFolderFromArguments(rest.slice(0, 7), await backupKeepDays(pool, rest[7] ?? ''), new Date());
+    if (folder === undefined) throw new Error('The report of the backup folder cannot be read.');
+    await writeHostFolder(directory, folder);
   } else if (command === 'backup-recorded') {
     await recordFinishedBackup(pool, { archiveName: rest[0] ?? '', encrypted: rest[1] === 'encrypted', keyFingerprint: rest[2] });
   } else if (command === 'backup-encrypt') {

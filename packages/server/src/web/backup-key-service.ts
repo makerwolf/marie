@@ -29,6 +29,8 @@ export interface BackupStatusView {
   readonly sheetOutdated: boolean;
   /** For the installation owner only (false for everybody else): the nightly backup of a server set up with the Proxmox files takes the exports of the old system along (default false). */
   readonly nightlyIncludeImport: boolean;
+  /** For the installation owner only (null for everybody else): after how many days old backups are removed; null while nobody chose, 0 = never. */
+  readonly keepDays: number | null;
 }
 
 /** What the recovery sheet shows. Returned once, when the key is created. */
@@ -74,9 +76,11 @@ export class BackupKeyService {
     const isInstallationOwner = owner !== undefined && owner === context.userId;
     const restore = isInstallationOwner ? await this.#store.lastRestore() : null;
     const nightlyIncludeImport = isInstallationOwner ? await this.#store.nightlyIncludeImport() : false;
+    const keepDays = isInstallationOwner ? await this.#store.keepDays() : null;
     return {
       isInstallationOwner,
       nightlyIncludeImport,
+      keepDays,
       sheetOutdated: restore !== null && restore.secretKeyChangedAt !== null && status.keySetAt !== null && status.keySetAt.getTime() < restore.secretKeyChangedAt.getTime(),
       keySet: status.keyCount > 0,
       keySetAt: status.keySetAt?.toISOString() ?? null,
@@ -91,12 +95,24 @@ export class BackupKeyService {
    * 403 `not_installation_owner` for anybody but the installation owner. The audit log keeps the new value.
    */
   async setNightlyIncludeImport(context: SignedInContext, value: boolean): Promise<void> {
+    await this.#set(context, { nightlyIncludeImport: value }, (now) => this.#store.setNightlyIncludeImport(context.userId, value, now));
+  }
+
+  /**
+   * Sets after how many days old backups are removed (1 to 3650; 0 = never). No fresh confirmation: the same person deletes archives on the page without one.
+   * The server removes nothing itself: the backup worker and the script of the host read the setting.
+   */
+  async setKeepDays(context: SignedInContext, value: number): Promise<void> {
+    await this.#set(context, { keepDays: value }, (now) => this.#store.setKeepDays(context.userId, value, now));
+  }
+
+  async #set(context: SignedInContext, input: Record<string, unknown>, write: (now: Date) => Promise<void>): Promise<void> {
     if ((await this.#store.owner()) !== context.userId) throw notOwner('change the backup settings');
     const organization = context.organization?.role === 'owner' ? context.organization : context.memberships.find((m) => m.role === 'owner');
     if (organization === undefined) throw new HttpError(403, 'no_organization', 'This account belongs to no organization.');
     const now = this.#auth.now();
     try {
-      await this.#store.setNightlyIncludeImport(context.userId, value, now);
+      await write(now);
     } catch (error) {
       if (error instanceof NotInstallationOwnerError) throw notOwner('change the backup settings');
       throw error;
@@ -111,7 +127,7 @@ export class BackupKeyService {
           actorId: context.userId,
           channel: 'ui',
           command: 'installation.backup_settings_set',
-          input: { nightlyIncludeImport: value },
+          input,
           output: { recorded: true },
         });
       },

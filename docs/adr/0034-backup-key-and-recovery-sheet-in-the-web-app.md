@@ -1,6 +1,6 @@
 # ADR-0034: The backup key and a recovery sheet in the web app
 
-- Status: Accepted (built 2026-12-05; amended 2026-12-19 and 2026-12-20; the restore during the setup used on a real installation on 2026-12-20)
+- Status: Accepted (built 2026-12-05; amended 2026-12-19, 2026-12-20 and 2026-12-30; the restore during the setup used on a real installation on 2026-12-20)
 - Date: 2026-12-05
 - Decided by: project owner (2026-12-05)
 
@@ -214,7 +214,8 @@ and does what it did.
 Known limits:
 
 - The archives lie on the machine of the installation, on a volume of
-  their own; nothing copies them elsewhere and nothing removes old ones.
+  their own; nothing copies them elsewhere. (Old ones are removed since the
+  amendment of 2026-12-30, if the owner sets a number of days.)
   The nightly script of the VM writes to its own folder, which the page
   does not show.
 - The worker is a long-lived container with the admin role of the
@@ -429,6 +430,72 @@ Known limits:
   the database).
 - Not seen in a browser, on a phone or in English; the sentences were not read
   by the owner.
+
+## Amendment (2026-12-30, storage and the removal of old backups)
+
+Asked for by the project owner on 2026-12-30: the page shows how much space the
+backups take and how the storage of the system is used, and has a setting for
+the days after which backups are cleaned up. The points below are the
+session's choices.
+
+1. **One number of days for every backup of the machine**, `keep_days` in
+   `backup_setting` (migration 0131): for the archives of the page (made here,
+   made before a restore, uploaded) and for those of the script. 0 means
+   never. While nobody has chosen, nothing changes: the archives of the page
+   stay, those of the script go after `MARIE_BACKUP_KEEP_DAYS` (default 30).
+   An update never starts to delete by itself.
+2. **The newest stays.** Of the page's archives the newest one made on this
+   installation is kept whatever its age (an upload does not count as that one:
+   no stored key need open it), of the script's folder the newest archive.
+   When backups stop being made, the last one is not removed as well.
+3. **Who removes.** The backup worker for the volume: at its start, after every
+   job and every ten minutes, never while a request waits (it may be a restore
+   of an old archive). `deploy/marie backup-cleanup` for the folder on the
+   host; `nightly-backup.sh` calls it after a successful backup. If it cannot
+   learn the days it removes nothing and says so. The server removes nothing.
+4. **The page asks first** when the days it is about to save would delete
+   archives, with their number and size. No password or code: the same person
+   deletes archives on the page without one.
+5. **The storage view** measures on request, for the installation owner:
+   `statfs` of the file folder (in Docker the disk of the volumes), the sizes of
+   the folders the server mounts, and `pg_database_size`. The rest of what is
+   used is "other".
+6. **The host reports its backup folder** into the volume `backups`
+   (`host.json`: number, bytes, newest, oldest, size and free space of its
+   disk, whether that is the disk of the volumes), because no container sees
+   it. A file, not a table: it describes the machine, and a restore must not
+   bring the numbers of another one.
+
+### As built (2026-12-30)
+
+- Routes: `GET /api/installation/storage` (403 for anybody but the installation
+  owner) and `keepDays` (0 to 3650) in `PUT /api/installation/backup-settings`
+  and `GET /api/installation/backup` (null for everybody else). Audit entry
+  `installation.backup_settings_set` with the new value.
+- Functions `backup_keep_days_get` and `backup_keep_days_set`; operator commands
+  `backup-keep-days <fallback>` and `backup-folder-report …` of `admin-main.js`.
+- `backup-retention.ts` (which archives go), `BackupWorker.cleanUp`,
+  `web/storage-service.ts`, `StorageCard.tsx`.
+- An archive goes when it is older than the days, counted in seconds; the
+  script removed only after one day more before (`find -mtime`).
+
+Known limits:
+
+- The nightly archives are counted, not listed: the page cannot download or
+  delete them.
+- What was removed stands in the log of the worker and of the systemd unit, not
+  in the audit log.
+- A restore brings the setting of the restored archive along; a shorter time
+  there applies within ten minutes.
+- The age is the time of the file, so an archive copied into a folder without
+  its time counts as new.
+- The database is measured without its write-ahead log, which falls under
+  "other", as do the images of Docker. On macOS the disk is that of Docker's
+  virtual machine, and whether the backup folder lies on it is not known.
+- A backup still does not check the free space before it starts.
+- The report after `deploy/marie backup` is made only for the configured folder;
+  the backup before an update reports nothing when the image is older.
+- The sentences were not read by the owner; not used on a real installation.
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, type Readable, type Writable } from 'node:stream';
@@ -68,7 +68,7 @@ describe('BackupWorker', () => {
   afterEach(async () => rm(root, { recursive: true, force: true }));
 
   const importDir = (): string => join(root, 'imp');
-  const make = (runner: FakeRunner, keys: WorkerKeys, recorded: Array<{ archiveName: string; fingerprint: string }> = [], withImportFolder = true) =>
+  const make = (runner: FakeRunner, keys: WorkerKeys, recorded: Array<{ archiveName: string; fingerprint: string }> = [], withImportFolder = true, keepDays?: number | null) =>
     new BackupWorker({
       directory: join(root, 'vol'),
       filesDirectory: filesDir,
@@ -77,6 +77,7 @@ describe('BackupWorker', () => {
       runner,
       keys,
       record: async (run) => void recorded.push(run),
+      ...(keepDays !== undefined && { keepDays: async () => keepDays }),
       clock: () => new Date('2026-12-19T10:00:05.000Z'),
       log: () => undefined,
     });
@@ -100,6 +101,40 @@ describe('BackupWorker', () => {
     expect(await readdir(dirs(volume).jobs)).toEqual([]);
     expect((await readdir(volume)).filter((n) => n.startsWith('.work-'))).toEqual([]);
     expect(await worker.tick()).toBe(false);
+  });
+
+  it('removes archives older than the setting, but not the newest made here, a file of another name, or anything while a request waits', async () => {
+    const archives = dirs(join(root, 'vol')).archives;
+    const put = async (name: string, day: string): Promise<string> => {
+      await writeFile(join(archives, name), 'x');
+      await utimes(join(archives, name), new Date(day), new Date(day));
+      return name;
+    };
+    const newest = await put('marie-backup-20261001T000000Z-00000001.tar.enc', '2026-10-01T00:00:00Z');
+    const safety = await put('marie-before-restore-20260901T000000Z-00000002.tar.enc', '2026-09-01T00:00:00Z');
+    const upload = await put('marie-upload-20261110T000000Z-00000003.tar.enc', '2026-11-10T00:00:00Z');
+    const recent = await put('marie-upload-20261215T000000Z-00000004.tar.enc', '2026-12-15T00:00:00Z');
+    const foreign = await put('notes.txt', '2020-01-01T00:00:00Z');
+    const worker = (keepDays?: number | null): BackupWorker => make(new FakeRunner(), fakeKeys(true), [], true, keepDays);
+    for (const none of [undefined, null, 0]) expect(await worker(none).cleanUp()).toEqual([]);
+    await enqueue();
+    expect(await worker(30).cleanUp()).toEqual([]);
+    await rm(join(dirs(join(root, 'vol')).jobs, `${ID}.json`));
+    expect((await worker(30).cleanUp()).sort()).toEqual([safety, upload].sort());
+    expect((await readdir(archives)).sort()).toEqual([newest, recent, foreign].sort());
+  });
+
+  it('looks for old archives by itself once it runs', async () => {
+    const archives = dirs(join(root, 'vol')).archives;
+    for (const n of [1, 2]) {
+      const name = `marie-backup-2026010${n}T000000Z-0000000${n}.tar.enc`;
+      await writeFile(join(archives, name), 'x');
+      await utimes(join(archives, name), new Date(`2026-01-0${n}T00:00:00Z`), new Date(`2026-01-0${n}T00:00:00Z`));
+    }
+    const worker = make(new FakeRunner(), fakeKeys(true), [], true, 30);
+    worker.start();
+    await expect.poll(() => readdir(archives)).toEqual(['marie-backup-20260102T000000Z-00000002.tar.enc']);
+    await worker.stop();
   });
 
   it('passes the password through the environment, never an argument', async () => {

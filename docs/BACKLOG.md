@@ -758,7 +758,7 @@ project is written down".
   dark, in one browser.
 
 - Backups and restores from the web app (ADR-0034 "Amendment (2026-12-19)", built 2026-12-19, migration 0102, limits in
-  its "As built"): the page does not show the nightly archives; the development server has no worker, so the new parts
+  its "As built"): the page counts the nightly archives but does not list them; the development server has no worker, so the new parts
   of the page were seen in component tests and through `deploy/smoke-test.sh` (API) only, never in a browser, on a
   phone, in dark mode or in English. In this worktree `vitest run src/features/settings/backup` matched nothing (the
   path held the word): name the files.
