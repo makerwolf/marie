@@ -1,2 +1,3 @@
 "NSCameraUsageDescription" = "MARIE scannt Ihre Belege mit der Kamera.";
 "NSLocalNetworkUsageDescription" = "MARIE verbindet sich mit Ihrem MARIE-Server.";
+"NSMicrophoneUsageDescription" = "MARIE hört zu, wenn Sie ein Projekt ansagen. Aus Ihrer Sprache wird auf dem Gerät Text; eine Aufnahme wird nicht gespeichert.";

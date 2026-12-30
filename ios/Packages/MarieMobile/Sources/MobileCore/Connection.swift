@@ -9,7 +9,12 @@ import WebKit
 public final class Connection: NSObject, WKHTTPCookieStoreObserver {
     public enum Account: Equatable, Sendable {
         case unknown, signedOut, unreachable
-        case signedIn(organization: String)
+        case signedIn(organization: String, scopes: Set<String>)
+
+        /// Whether this account may do it, as far as is known: the server decides in the end.
+        public func may(_ scope: String) -> Bool {
+            if case .signedIn(_, let scopes) = self { scopes.contains(scope) } else { true }
+        }
     }
 
     public enum Problem: Error, Equatable {
@@ -117,11 +122,12 @@ public final class Connection: NSObject, WKHTTPCookieStoreObserver {
     static func account(status: Int, body: Data) -> Account {
         if status == 401 { return .signedOut }
         guard status == 200, let view = try? JSONDecoder().decode(SessionView.self, from: body) else { return .unreachable }
-        return .signedIn(organization: view.organization.name)
+        return .signedIn(organization: view.organization.name, scopes: Set(view.scopes))
     }
 
     private struct SessionView: Decodable {
         struct Organization: Decodable { let name: String }
         let organization: Organization
+        let scopes: [String]
     }
 }

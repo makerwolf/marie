@@ -56,7 +56,20 @@ public struct Texts: Sendable {
         case .unknown: host
         case .signedOut: t("Nicht angemeldet · \(host)", "Not signed in · \(host)")
         case .unreachable: t("Nicht erreichbar · \(host)", "Not reachable · \(host)")
-        case .signedIn(let organization): organization
+        case .signedIn(let organization, _): organization
+        }
+    }
+
+    public func text(_ problem: CommandProblem, host: String) -> String {
+        switch problem {
+        case .signedOut: t("Sie sind nicht angemeldet.", "You are not signed in.")
+        case .unreachable: t("\(host) antwortet nicht.", "\(host) does not answer.")
+        case .certificate: t("Das iPhone vertraut dem Zertifikat von \(host) nicht.", "The iPhone does not trust the certificate of \(host).")
+        case .serverProblem: t("\(host) hat ein Problem gemeldet.", "\(host) reported a problem.")
+        case .notAllowed: t("Ihr Konto darf das nicht.", "Your account may not do this.")
+        case .unknownCommand:
+            t("Ihr MARIE-Server kann das noch nicht. Er braucht eine neuere Version.", "Your MARIE server cannot do this yet. It needs a newer version.")
+        case .refused(let message): t("Nicht angenommen: \(message)", "Not taken: \(message)")
         }
     }
 

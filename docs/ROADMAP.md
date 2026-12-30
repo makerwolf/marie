@@ -609,8 +609,8 @@ None is met yet.
   2026-12-30 when it sees the items, none does without them
   ([results](spikes/0048-calculator-benchmark-results/README.md)). Tables,
   commands, job, setting and consent, the page in the web app and the warning
-  for estimates to consumers are built (2026-12-30); open: telling a project
-  in the app
+  for estimates to consumers and telling a project in the app for iPhone are
+  built (2026-12-30); open: a try with a real microphone and a real model
 - A native app for Android (scan with edge detection, offline queue)
 - Private bookings broken down by purpose (living, insurance, tax
   payments, savings, ...), so the owner sees where private withdrawals go.

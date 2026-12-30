@@ -22,8 +22,8 @@ mit dem Weg zur Einstellung.
 
 ## Ein Projekt ansagen
 
-1. Schreiben oder diktieren Sie unter **Projekt ansagen**, was zu tun ist: Mengen, Stunden und Preise so, wie Sie sie sagen würden. Auf dem
-   iPhone und am Mac hilft die Mikrofontaste der Tastatur. Höchstens 8 000 Zeichen.
+1. Schreiben oder diktieren Sie unter **Projekt ansagen**, was zu tun ist: Mengen, Stunden und Preise so, wie Sie sie sagen würden. Am Mac
+   hilft die Mikrofontaste der Tastatur, auf dem iPhone die App mit [Projekt ansagen](app-fuer-iphone.md#ein-projekt-ansagen). Höchstens 8 000 Zeichen.
 2. Der **Titel** ist freiwillig. Er wird später der Titel des Angebots.
 3. Unter den Feldern steht, wohin der Text geht und was das Modell dazu sieht. Bei einem Anbieter im Internet steht dort auch, dass genannte
    Personen und Adressen mitgehen.
@@ -151,7 +151,6 @@ Rechte: `estimates:read` und `estimates:write`, für die Einstellung `calculatio
 - Ob zwei Zeilen dasselbe sagen, erkennt MARIE an den Worten. Heißt eine Leistung in der neuen Antwort ganz anders, steht sie doppelt da.
 - Höchstens 100 Zeilen je Kalkulation.
 - MARIE kennt Ihre Kosten nicht und sagt nicht, ob sich ein Preis lohnt.
-- Eine Fläche „Projekt ansagen“ in der App für das iPhone gibt es noch nicht; dort benutzen Sie diese Seite.
 
 ## Siehe auch
 

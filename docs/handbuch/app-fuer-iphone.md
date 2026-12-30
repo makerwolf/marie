@@ -1,15 +1,13 @@
 # Die App für das iPhone
 
 Mit der App "MARIE" scannen Sie Papierbelege dort, wo Sie sie bekommen, und schicken sie in den **Eingang** Ihres MARIE.
-Alles andere, von der Rechnung bis zur Bank, zeigt die App so wie der Browser. **MARIE selbst läuft weiter auf Ihrem
+Außerdem sagen Sie ihr ein Projekt an, aus dem MARIE eine [Kalkulation](kalkulator.md) macht. Alles andere, von der Rechnung bis zur Bank, zeigt die App so wie der Browser. **MARIE selbst läuft weiter auf Ihrem
 Server**; die App führt keine Bücher. Sie läuft auch auf dem iPad.
 
 > Die App ist neu und erst wenig erprobt. Heben Sie das Papier auf, bis Sie
 > den Beleg in MARIE gesehen haben.
 
-Geplant sind eigene Seiten für Angebote und Rechnungen und für das Ansagen eines Projekts; den [Kalkulator](kalkulator.md) gibt es
-schon als Seite der Web-Anwendung. Heute gibt es
-beides noch nicht.
+Eigene Seiten für Angebote und Rechnungen sind geplant; bis dahin zeigt die App dafür die Web-Anwendung.
 
 ## Wo Sie es finden
 
@@ -72,9 +70,27 @@ Unter **Belege an MARIE** steht, wo Ihre Belege sind:
 
 Öffnen Sie die App noch einmal, wenn ein Beleg gewartet hat: Im Hintergrund lässt das iPhone sie nur kurz weiterarbeiten.
 
+## Ein Projekt ansagen
+
+1. Tippen Sie auf der ersten Seite auf **Projekt ansagen** und dann auf **Ansagen**. Beim ersten Mal fragt das iPhone nach dem Mikrofon.
+2. Beschreiben Sie das Projekt: Mengen, Stunden und Preise so, wie Sie sie einem Kollegen sagen würden. Die Worte erscheinen beim Sprechen;
+   blasse können sich noch ändern. Mit **Fertig** hören Sie auf, mit **Weiter ansagen** sprechen Sie weiter.
+3. **Lesen Sie den Text nach, vor allem die Zahlen**, und bessern Sie ihn aus. Haben Sie sich beim Ansagen verbessert, streichen Sie die falsche Stelle.
+4. Unter dem Text steht, wohin er geht und was das Modell dazu sieht. **Kalkulieren** schickt ihn an Ihr MARIE, und die App öffnet die
+   [Kalkulation](kalkulator.md#die-kalkulation). Ist dort kein Modell eingeschaltet, heißt die Schaltfläche **Ohne Modell anlegen**.
+
+**Ihre Sprache wird auf dem iPhone zu Text.** Nach Angabe von Apple geht dabei kein Ton an Apple, und MARIE speichert keine Aufnahme. Fehlt dem iPhone
+die Sprache noch, fragt die App, ob sie sie einmal von Apple laden darf.
+
+Das geht ab iOS 26 und nicht auf jedem Gerät. Sonst sagt es die App; tippen Sie dann in das Feld und diktieren Sie mit der Mikrofontaste der
+Tastatur. Ob Apple dieses Diktat auf dem Gerät verarbeitet, hängt von den Einstellungen des iPhones ab.
+
+Der Text bleibt auf dem iPhone, bis MARIE ihn hat, auch ohne Netz und nach einem Neustart der App. Der Papierkorb oben rechts löscht ihn.
+Wer keine Angebote schreiben darf, sieht den Eintrag nicht.
+
 ## Der Rest von MARIE
 
-**Buchhaltung** öffnet MARIE wie im Browser. Oben links kommen Sie zurück zum Scannen, oben rechts stehen **Zurück** und
+**Buchhaltung** öffnet MARIE wie im Browser. Oben links kommen Sie mit **Start** zurück zur ersten Seite, oben rechts stehen **Zurück** und
 **Neu laden**.
 
 ## Den Server wechseln
@@ -87,4 +103,7 @@ hinschicken oder verwerfen.
 
 - Jeder Scan kommt als **Ausgabe** an. Für eine Einnahme wählen Sie auf der Seite des Belegs **Als Einnahme behandeln**.
 - Die App kennt einen Server auf einmal.
+- Das Ansagen ist mit dem Mikrofon eines echten iPhones noch nicht erprobt. Es versteht Deutsch und Englisch, je nachdem, welche der beiden Sprachen
+  auf dem iPhone zuerst eingestellt ist, und endet, wenn Sie die App verlassen oder ein Anruf kommt. Was bis dahin verstanden wurde, bleibt.
+- Bricht die Verbindung genau beim Abschicken ab, kann eine Kalkulation doppelt entstehen. Löschen Sie die überzählige.
 - Mitteilungen und das Teilen aus anderen Apps gibt es noch nicht. Am Mac geht das [Teilen](app-fuer-mac.md#belege-teilen).
