@@ -13,3 +13,4 @@ export { createOpenAiVision, OPENAI_DEFAULTS, OpenAiChatError, OpenAiClient, isP
 export { createTextRules, detectDocuments, hasUsableText, readByRules, TEXT_RULES_VERSION, vatIdsInText, type TextRulesConfig, type TextRulesOptions, type TextSource, type OwnIdentity, type DocumentRange } from './text-rules/index.js';
 export { inProcessOcr, loadNetworks, OCR_VERSION, ocrModelsPresent, recogniseDocument, type OcrDocument, type OcrPort } from './ocr/index.js';
 export { JOINT_REASONS, JOINT_VERSION, mergeReadings, rulesUseful } from './joint/merge.js';
+export * from './calculation/index.js';

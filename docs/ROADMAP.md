@@ -600,7 +600,8 @@ None is met yet.
   the server, for the app, the web app and agents. Proposed in
   [ADR-0079](adr/0079-calculator-from-a-told-project-to-an-estimate-draft.md);
   the units it needs (m², m, kg, own names, …) are built (2026-12-30), next is
-  the benchmark ([plan](spikes/0048-calculator-benchmark-plan.md))
+  the benchmark ([plan](spikes/0048-calculator-benchmark-plan.md)): its projects and
+  the comparison are built, no model was asked yet
 - A native app for Android (scan with edge detection, offline queue)
 - Private bookings broken down by purpose (living, insurance, tax
   payments, savings, ...), so the owner sees where private withdrawals go.
