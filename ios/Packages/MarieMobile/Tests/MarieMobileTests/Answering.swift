@@ -49,6 +49,8 @@ func session() -> [HTTPCookie] {
 }
 
 @MainActor func until(_ condition: () -> Bool, at place: SourceLocation = #_sourceLocation) async throws {
-    for _ in 0..<1500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    // A minute: the CI's simulator needed more than 15 seconds for a download (2026-12-31).
+    let end = ContinuousClock.now + .seconds(60)
+    while !condition(), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
     try #require(condition(), sourceLocation: place)
 }
