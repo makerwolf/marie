@@ -31,6 +31,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 | [Kontakte](kontakte.md) | Kunden und Lieferanten, Ansprechpersonen, Adresse für E-Rechnungen, UID-Prüfung, Archivieren |
 | [Artikel](artikel.md) | Der Katalog der Leistungen und Waren für Angebote und Rechnungen |
 | [Angebote](angebote.md) | Entwurf, Ausstellen, Zustände, Umwandeln in eine Rechnung |
+| [Kalkulator](kalkulator.md) | Ein Projekt ansagen, Zeilen prüfen, daraus einen Angebotsentwurf machen |
 | [Rechnungen](rechnungen.md) | Entwurf, Prüfung, Ausstellen, PDF mit E-Rechnung, Zahlung, Storno, Wiederöffnen |
 | [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md) | Anzahlungen verrechnen und in der Schlussrechnung abziehen |
 | [Versand per E-Mail](versand-per-e-mail.md) | Postausgang einrichten, Dokumente senden |

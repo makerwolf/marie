@@ -8,6 +8,7 @@ import type {
   IdentifierCheck,
   IdentifierKind,
   AdvanceFinalSupport,
+  EstimateFacts,
   InvoiceContext,
   InvoiceFacts,
   InvoiceIssue,
@@ -27,7 +28,7 @@ import type {
 } from '@marie/country-api';
 import { OutsideKnowledgeError } from '@marie/country-api';
 import { KNOWLEDGE_UNTIL } from './knowledge.js';
-import { BMR_URL, USTG_URL, source } from './sources.js';
+import { BMR_URL, KSCHG_URL, USTG_URL, source } from './sources.js';
 
 // The rules for issuing invoices start in 2026 (MARIE issues no invoice dated 2025, and § 11 Abs 12 UStG had a different scope before
 // 2025-12-24); they end with the shared end of the module's knowledge, which also covers 2027 (§ 11 UStG, Fassung 2027-01-01, read at RIS on 2026-12-05: unchanged).
@@ -100,6 +101,13 @@ const SRC = {
   intraCommunityInvoice: bmr('Art. 11 Abs 1 Z 1 und Abs 2 BMR (Rechnung "unter Hinweis auf die Steuerfreiheit", "die Umsatzsteuer-Identifikationsnummer des Unternehmers und die des Leistungsempfängers"; Frist: 15. des Folgemonats); Art. 11 Abs 5 BMR (keine vereinfachte Rechnung)'),
   advanceInvoice: ustg('§ 11 Abs 1 Z 4 UStG; UStR 2000 Rz 1523, 1524, 1526 (secondary page, not read at the source: ADR-0023 section "What the sources say"); nothing reviewed by a tax advisor'),
   electronic: ustg('§ 11 Abs 2 UStG ("Als Rechnung gilt auch eine elektronische Rechnung, sofern der Empfänger dieser Art der Rechnungsausstellung zustimmt.")'),
+  /** Read at RIS on 2026-12-30, with § 1170a ABGB (Gesetzesnummer 10001622); not reviewed by a lawyer. */
+  estimateGuaranteed: {
+    citation: '§ 5 Abs 2 KSchG ("gilt dessen Richtigkeit als gewährleistet, wenn nicht das Gegenteil ausdrücklich erklärt ist"); Folge: § 1170a Abs 1 ABGB (kein höheres Entgelt, auch bei unvorhergesehenen Arbeiten)',
+    url: KSCHG_URL('5'),
+    checkedOn: '2026-12-30',
+    reviewedByTaxAdvisor: false,
+  },
 } as const;
 
 const NOT_VERIFIED: SourceRef = source(
@@ -684,11 +692,35 @@ function requiredSellerStatements(seller: SellerStatementFacts): readonly Requir
   return ['name', 'address', ...(present(seller.vatId) ? (['vatId'] as const) : []), ...(present(seller.companyRegisterNumber) ? (['companyRegister'] as const) : [])];
 }
 
+/** Words that say the price of an estimate is not guaranteed. "Ohne Gewährleistung" is about defects, and "freibleibend" about the offer, so neither counts. */
+const NON_BINDING = /(?<!\bnicht )unverbindlich|\bnicht verbindlich|\bohne gewähr(?!leistung)|\bnon-?\s?binding|\bnot binding|\bwithout guarantee/iu;
+
+/**
+ * Towards a consumer a cost estimate counts as guaranteed unless the opposite is expressly declared. MARIE only looks for the words; whether a sentence is enough, and
+ * whether an "Angebot" is a "Kostenvoranschlag" at all, it cannot tell. So this is a warning: who wants to guarantee the price acknowledges it.
+ */
+export function validateEstimate(estimate: EstimateFacts): readonly InvoiceIssue[] {
+  if (estimate.buyerIsBusiness || estimate.texts.some((printed) => NON_BINDING.test(printed.normalize('NFC')))) return [];
+  return [
+    {
+      severity: 'warning',
+      path: 'footerText',
+      messageKey: 'AT:estimate.consumer_without_non_binding',
+      message: text(
+        'Dieses Angebot geht an eine Privatperson und nennt sich nirgends „unverbindlich“. Ein Kostenvoranschlag gilt dann als garantiert: Wird die Arbeit teurer, können Sie nicht mehr verlangen. Soll der Preis nicht garantiert sein, schreiben Sie das ausdrücklich dazu, etwa in den Schlusstext. Wollen Sie ihn garantieren, bestätigen Sie den Hinweis.',
+        'This estimate goes to a private person and nowhere says that it is non-binding. A cost estimate then counts as guaranteed: if the work costs more, you cannot charge more. If the price is not meant to be guaranteed, say so expressly, for example in the closing text. If you want to guarantee it, acknowledge this warning.',
+      ),
+      source: SRC.estimateGuaranteed,
+    },
+  ];
+}
+
 export const invoiceRules = {
   advanceFinalSupport,
   requiredSellerStatements,
   defaultIncomeAccount: (_schemeKey: string, kind: SupplyKind): string | undefined => (kind === 'service' ? 'AT:ea.revenue_services' : undefined),
   validate: validateInvoice,
+  validateEstimate,
   requiredNotes: notesFor,
   simplified,
   numbering,

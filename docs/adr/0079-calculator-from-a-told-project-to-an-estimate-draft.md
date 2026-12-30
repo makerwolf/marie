@@ -1,6 +1,6 @@
 # ADR-0079: A calculator: a project told in words becomes a calculation, and the calculation an estimate draft
 
-- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units), 1 (benchmark) and 2 (the calculator on the server, through commands) are built; there is no page for it yet (slice 3). A local model passes when it sees the items (second round), none does without them.
+- Status: Proposed (2026-12-29), the open points decided by the owner on 2026-12-30. Slices 0 (units), 1 (benchmark), 2 (the calculator on the server, through commands) and 3 (the page in the web app, the warning for consumers) are built; open is slice 4 (telling a project in the app). A local model passes when it sees the items (second round), none does without them.
 - Decided by: the owner wants it (2026-12-29: "einen KI-gestützten Kalkulator, dem ich ein Projekt ansagen kann, und er mit einem
   konfigurierten lokalen Modell oder einem Hetzner-Server dann automatisch ein Angebot kalkuliert und erstellt"). Everything
   below is a proposal, except the points under "Decided by the owner" (2026-12-30).
@@ -172,8 +172,8 @@ Below the bar locally, the page says that the model is not recommended for this.
   claim for the extra work is lost (Abs 2).
 - An offer cannot be withdrawn before its period ends (§ 862 ABGB).
 - So a calculator that is quick and wrong can bind a person to a loss. That is why it never issues, why no price may be missing and why assumptions
-  are visible. It also makes the gap named in [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md) 9.1 more pressing: **MARIE still does not warn
-  when an estimate to a consumer has no "unverbindlich" clause.** That warning belongs before slice 3; its wording needs a lawyer.
+  are visible. It also made the gap named in [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md) 9.1 more pressing: MARIE did not warn
+  when an estimate to a consumer has no "unverbindlich" clause. It does since slice 3 (below); its wording needs a lawyer.
 - Not examined: when an "Angebot" is a "Kostenvoranschlag" in this sense, what holds between businesses if nothing is said, whether a calculation must be kept
   (§ 132 BAO), and the EU rules on AI systems. Nobody with legal training has read this.
 
@@ -210,7 +210,8 @@ Below the bar locally, the page says that the model is not recommended for this.
 
 1. **No price from the model.** An unknown price stays an empty field and the person enters it.
 2. **What goes to a model is the person's own decision**, with a checkbox for each kind of data ("Unsere Nutzer sind eigenverantwortlich"). Section 6 was
-   rewritten for it; before, it fixed the list for everybody. The table, the starting values and that contacts have no checkbox are a proposal.
+   rewritten for it; before, it fixed the list for everybody. **The starting values stay as they are** (decided later the same day, knowing that the local model narrowly
+   failed with prices and percentages: everything ticked in the own network, nothing for a public host). The table and that contacts have no checkbox are a proposal.
 3. **The reserve is part of the hours** and is not named to the customer.
 4. **A fixed price lists the services without prices.**
 5. **A price said in the text counts as entered by the person** ("dafür verrechne ich 95 Euro"), if the code finds the number there; it is marked as told. Asked together with it and taken as agreed:
@@ -273,7 +274,7 @@ could have become a draft, since a line stayed open in each; with the old contra
 
 ## As built (2026-12-30, slice 2: the calculator on the server)
 
-Migration 0130 (`calculation_setting`, `calculation`, `calculation_run`), the commands of section 9, the job, setting and consent. **No page yet**; a person reaches it through a connected agent only. The code is in `packages/server/src/calculator`.
+Migration 0130 (`calculation_setting`, `calculation`, `calculation_run`), the commands of section 9, the job, setting and consent. The code is in `packages/server/src/calculator`.
 What the sections above left open was decided so:
 
 - **The address is a copy.** The calculator takes provider and address from the reading when it is turned on and keeps them. Reading turned off (its consent withdrawn, say) leaves the calculator as it is;
@@ -293,7 +294,7 @@ What the sections above left open was decided so:
 - `measured` in the setting says `passed` only for the model and the ticks that did: the names of the items, with or without the rules.
 
 **Measured with prices and percentages too** (same model, same 36 texts): it does not pass, narrowly, and one sum was a quarter of the right one without a sign of it
-([results](../spikes/0048-calculator-benchmark-results/README.md)). One run, so no proof that they do harm; but no gain. Section 6 ticks both at the start in the own network. That is built as written; whether it should stay so is for the owner to decide.
+([results](../spikes/0048-calculator-benchmark-results/README.md)). One run, so no proof that they do harm; but no gain. Section 6 ticks both at the start in the own network. That is built as written, and the owner decided to leave it so (2026-12-30).
 
 Limits:
 
@@ -301,4 +302,28 @@ Limits:
 - A calculation has at most 100 lines. What an answer has beyond that is not taken over and named in `leftOut`, so it is not in the sum.
 - The flat line is called "Pauschale" when neither a name nor a title is given, also in an English estimate.
 - The kinds a benchmark run did not cover (descriptions of the items, the answers of a second round) are not measured.
-- The warning for estimates to consumers without "unverbindlich" is still missing and belongs before slice 3.
+
+## As built (2026-12-30, slice 3: the warning and the page)
+
+**The warning.** `invoiceRules.validateEstimate` of the country module gets whether the buyer is a business and every text that is printed (title, header, footer, payment terms, the footer of
+the company, the texts of the layout). Austria answers with the warning `AT:estimate.consumer_without_non_binding` when the buyer is a consumer and no text says "unverbindlich", "nicht verbindlich",
+"ohne Gewähr" or the like in German or English. It has to be acknowledged before `estimate.issue`, as the other warnings; it stops nothing, because a fixed price can be meant. MARIE offers no wording.
+
+**The page** (`packages/web/src/features/calculator`): the told text stands beside the lines, with the words marked that quantities came from. This is the only help against the error the benchmark could
+not catch: a number that was corrected while telling, or left out. What was open was decided so:
+
+- **Offered** in the navigation when a provider for reading is set up or the calculator is on; to the owner always.
+- **A field saves when it is left.** Changes are sent one after the other, each made from the calculation as it is then. If an answer of the model came in between, the change is made again from the new
+  state, and refused with a word when its line is gone. What cannot be read or saved stays in the field, and the draft waits for it.
+- **Every number shows how it came about**, all the time and not behind a disclosure: what was assumed, doubted or not counted has a mark.
+- **A line stands out** from 60 % of the sum, among three lines or more. The bound is a guess.
+- **A line taken out can be brought back** until the next one goes, as a new line: its quantity is there, the way it came about is not.
+- **The consent** is given in the same step as saving, names the ticks, and has to be confirmed again after any change of them.
+- **Without a model** everything but the question works.
+
+Limits:
+
+- Tested with a mock model in a browser; no real model has been asked through the page yet.
+- Marked are words that stand in the text letter by letter, for quantities only: not for prices, and not in the answers.
+- Days count as working time (slice 2), so a ladder rented by the day gets the reserve too. The line shows it and a tick takes it off.
+- The warning looks for words and does not understand them. It follows Austrian law, also for a consumer abroad. Nobody with legal training has read it.

@@ -112,6 +112,29 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       expect(noIdentifier['issues'].map((issue: any) => issue.messageKey)).not.toContain('einvoice_seller_identifier_missing');
     });
 
+    it('warns before an estimate to a consumer that nowhere says it is non-binding, wherever the sentence would be printed', async () => {
+      const consumer = await newContact({ kind: 'person', name: 'Erika Muster', vatId: null });
+      const warning = 'AT:estimate.consumer_without_non_binding@footerText';
+      const issuesOf = async (id: string) => ((await run(env, 'estimate.get', { id }))['issues'] as Array<Record<string, any>>).map((issue) => issue['id']);
+      const draft = await estimate(consumer['id']);
+      expect(await issuesOf(draft['id'])).toEqual([warning]);
+      expect(await refused(env, 'estimate.issue', { id: draft['id'] })).toMatchObject({ code: 'warnings_not_acknowledged' });
+
+      // Said in a text of the estimate, in the footer of the business: no warning.
+      await run(env, 'estimate.draft.update', { id: draft['id'], footerText: 'Dieser Kostenvoranschlag ist unverbindlich.' });
+      expect(await issuesOf(draft['id'])).toEqual([]);
+      expect((await run(env, 'estimate.issue', { id: draft['id'] }))['status']).toBe('issued');
+      const plain = await estimate(consumer['id']);
+      await run(env, 'organization_profile.set', { ...PROFILE, invoiceFooterText: 'Alle Kostenvoranschläge sind unverbindlich.' });
+      expect(await issuesOf(plain['id'])).toEqual([]);
+      await run(env, 'organization_profile.set', PROFILE);
+
+      // Who wants to guarantee the price says so and issues it.
+      expect((await run(env, 'estimate.issue', { id: plain['id'], acknowledgedWarnings: [warning] }))['acknowledgedWarnings']).toEqual([warning]);
+      // A business customer: nothing to warn about.
+      expect(await issuesOf((await estimate((await newContact())['id']))['id'])).toEqual([]);
+    });
+
     it('prints the small-business note as an invoice does', async () => {
       env = setup();
       await install('AT:small_business');

@@ -99,7 +99,7 @@ const toy: CountryModule = {
   },
   thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: {
-    validate: () => [],
+    validate: () => [], validateEstimate: () => [],
     requiredNotes: () => [],
     simplified: () => false,
     advanceFinalSupport: () => ({ supported: false as const, reason: { en: 'not supported' } }),

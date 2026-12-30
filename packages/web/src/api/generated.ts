@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "1f87cdd790c7e1a7";
+export const GENERATED_COMMANDS_VERSION = "71d8de0420c92917";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -6807,7 +6807,7 @@ export interface CommandTypes {
       created: boolean;
     };
   };
-  /** Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), a text that does not fit a free frame of the layout needs layout_content_overflows@layout acknowledged too, take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file. */
+  /** Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date; an estimate to a consumer that nowhere says it is non-binding gets a warning, because a cost estimate then counts as guaranteed: do not acknowledge it for the person, ask them), a text that does not fit a free frame of the layout needs layout_content_overflows@layout acknowledged too, take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file. */
   "estimate.issue": {
     input: {
       id: string;

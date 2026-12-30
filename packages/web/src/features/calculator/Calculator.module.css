@@ -1,0 +1,263 @@
+/* The calculator (ADR-0079): the told text stays beside the lines, so that a number can be compared with what was said. */
+.told {
+  min-height: 8rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.project {
+  min-width: 16rem;
+}
+
+.excerpt {
+  display: block;
+  max-width: 48ch;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.main {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.text {
+  min-width: 0;
+}
+
+.words {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.words mark {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-bottom: 2px solid var(--accent);
+}
+
+@media (min-width: 75rem) {
+  .page {
+    grid-template-columns: minmax(18rem, 2fr) minmax(0, 5fr);
+  }
+
+  .text {
+    position: sticky;
+    top: 5rem;
+  }
+
+  .words {
+    max-height: calc(100vh - 22rem);
+    min-height: 6rem;
+    overflow-y: auto;
+  }
+}
+
+.lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.line[data-open='true'] {
+  border-left: 4px solid var(--warn);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.name {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+@container (min-width: 32rem) {
+  .fields {
+    grid-template-columns: minmax(5.5rem, 1fr) minmax(8rem, 1.4fr) minmax(6.5rem, 1.1fr) minmax(7rem, 1.2fr);
+  }
+}
+
+@container (min-width: 50rem) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr) 6.5rem 9rem 7.5rem 8.5rem;
+  }
+
+  .name {
+    grid-column: auto;
+  }
+}
+
+.fixed {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+}
+
+.amount .fixed {
+  justify-content: flex-end;
+  font-weight: 650;
+}
+
+.amount {
+  text-align: right;
+}
+
+.how {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.how strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.note {
+  display: block;
+}
+
+.notCounted strong {
+  text-decoration: line-through;
+}
+
+.assumed,
+.rule {
+  margin-left: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  font-weight: 500;
+}
+
+.assumed {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.rule {
+  color: var(--text);
+  background: var(--surface-sunken);
+}
+
+.doubt {
+  color: var(--warn);
+}
+
+.look {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6);
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.proposal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border-radius: var(--radius);
+}
+
+.more summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  /* A target of at least 24 pixels. */
+  padding: var(--space-1) 0;
+}
+
+.moreBody {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  padding-top: var(--space-2);
+}
+
+.add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.add > :first-child {
+  width: min(30rem, 100%);
+}
+
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.rates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-4);
+}
+
+.ticks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.setup {
+  max-width: 48rem;
+}
+
+.tick :global(.hint) {
+  margin: var(--space-1) 0 0 2rem;
+}

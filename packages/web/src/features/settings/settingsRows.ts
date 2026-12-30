@@ -25,6 +25,7 @@ export interface SettingsRow {
 export const SETTINGS_ROWS: readonly SettingsRow[] = [
   { id: 'company', group: 'company', kind: 'link', title: 'company.title', description: 'hub.row.company', keywords: 'hub.keywords.company', icon: 'building', to: '/settings/company', testId: 'company-link' },
   { id: 'layouts', group: 'company', kind: 'link', title: 'layouts.title', description: 'hub.row.layouts', keywords: 'hub.keywords.layouts', icon: 'layout', to: '/settings/layouts', testId: 'layouts-link' },
+  { id: 'calculator', group: 'company', kind: 'link', title: 'calcSetup.title', description: 'hub.row.calculator', keywords: 'hub.keywords.calculator', icon: 'calculator', to: '/settings/calculator', testId: 'calculator-link', scope: 'estimates:read' },
   { id: 'categories', group: 'company', kind: 'link', title: 'categories.title', description: 'hub.row.categories', keywords: 'hub.keywords.categories', icon: 'tag', to: '/settings/categories', testId: 'categories-link', scope: 'ledger:read' },
   { id: 'vehicles', group: 'company', kind: 'link', title: 'vehicles.title', description: 'hub.row.vehicles', keywords: 'hub.keywords.vehicles', icon: 'car', to: '/settings/vehicles', testId: 'vehicles-link', scope: 'ledger:read' },
   { id: 'members', group: 'company', kind: 'link', title: 'members.title', description: 'hub.row.members', keywords: 'hub.keywords.members', icon: 'contacts', to: '/settings/members', testId: 'members-link', scope: 'members:read' },

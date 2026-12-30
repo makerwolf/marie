@@ -112,10 +112,12 @@ only what it needs beyond it:
   over that window it went to the standard installation, as it must). Say
   whether the notice after a scan should offer "Ablehnen".
 
-- Calculator (ADR-0079): the questions are answered (2026-12-30), slice 0 (units) is built, and the
-  contract between model and code was changed. With it a local model passes the benchmark when it sees the items ([results](spikes/0048-calculator-benchmark-results/README.md)).
-  Decide whether prices and percentages stay ticked at the start for a local model: with them it did not pass (one run). Slice 2 is built too (commands, job, setting, consent; no page). Run `pnpm db:migrate`, `pnpm web:build` and restart the server. Decide whether the page is built next, with the warning
-  for estimates to consumers before it, whose wording needs a lawyer; and whether you dictate a few projects of your own, which stay on your machine.
+- Calculator (ADR-0079): the page is built ([handbook](handbuch/kalkulator.md)). Run `pnpm db:migrate`, `pnpm web:build` and restart the
+  server, choose the model under **Einstellungen, Kalkulator**, and calculate a few real projects, on the iPhone too (`/calculator`): compare
+  each quantity with what you said, above all where you corrected yourself. No real model has been asked through the page yet. After that decide on
+  slice 4, "Projekt ansagen" as an area of the app.
+- Estimates to consumers (2026-12-30): MARIE warns when nothing on the paper says "unverbindlich" (§ 5 Abs 2 KSchG). Have a lawyer read the
+  warning and give you a sentence for your **Schlusstext**; MARIE offers none.
 - Units (2026-12-30): in an estimate choose m² for one line and **Eigene** with a name for another, and look at the PDF.
 
 - App for iOS (ADR-0078, 2026-12-29): scanning on the iPhone worked on the same day. If not done yet: a receipt with

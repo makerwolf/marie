@@ -23,14 +23,17 @@ export function useUnitText(): (of: { readonly unit: Unit; readonly unitName?: s
 export function UnitField({
   unit,
   unitName,
+  unset,
   invalid,
   disabled = false,
   id,
   onChange,
   ...aria
 }: {
-  unit: Unit;
+  /** Null while none is chosen, where that can be (then `unset` says so). */
+  unit: Unit | null;
   unitName: string;
+  unset?: string;
   /** The own unit has no name yet and the person was told so. */
   invalid: boolean;
   disabled?: boolean;
@@ -44,7 +47,12 @@ export function UnitField({
   const errorId = `${id}-name-error`;
   return (
     <>
-      <select id={id} className="select" {...aria} value={unit} disabled={disabled} onChange={(event) => onChange({ unit: event.target.value as Unit })}>
+      <select id={id} className="select" {...aria} value={unit ?? ''} disabled={disabled} onChange={(event) => onChange({ unit: event.target.value as Unit })}>
+        {unit === null && (
+          <option value="" disabled>
+            {unset}
+          </option>
+        )}
         {GROUPS.map((group) => (
           <optgroup key={group.label} label={t(group.label)}>
             {group.units.map((key) => (

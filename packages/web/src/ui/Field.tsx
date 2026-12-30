@@ -4,6 +4,8 @@ import { FieldHead, isShown } from './FieldHead';
 import { Icon } from './Icon';
 
 interface FieldFrameProps {
+  /** Only where something else has to find the control (the way from a warning to its field). */
+  readonly id?: string;
   readonly label: ReactNode;
   readonly hint?: ReactNode;
   readonly error?: string | undefined;
@@ -15,8 +17,9 @@ interface FieldFrameProps {
 }
 
 /** Label, hint and error of one control, wired together: the label is a real `label`, hint and error are in `aria-describedby`. */
-export function Field({ label, hint, error, mark, info, children }: FieldFrameProps) {
-  const id = useId();
+export function Field({ id: givenId, label, hint, error, mark, info, children }: FieldFrameProps) {
+  const ownId = useId();
+  const id = givenId ?? ownId;
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const markId = `${id}-mark`;
