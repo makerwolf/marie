@@ -52,9 +52,10 @@ export interface AgentUploadCommandOptions {
   readonly baseUrl?: () => string;
 }
 
-const grantOf = (context: HandlerContext): string => {
+/** The grant of the calling agent; the keys of uploads and downloads belong to it. */
+export const grantOf = (context: HandlerContext): string => {
   const grantId = context.actor.grantId;
-  if (grantId === undefined) throw new DomainError('not_an_agent', 'Only a connected agent can ask for an upload address.');
+  if (grantId === undefined) throw new DomainError('not_an_agent', 'Only a connected agent can ask for such an address.');
   return grantId;
 };
 

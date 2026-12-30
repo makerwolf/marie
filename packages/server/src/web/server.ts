@@ -12,7 +12,7 @@ import { CommandExecutor, DOCUMENT_AVAILABLE_HOOK, HUMAN_ONLY_SCOPES } from '@ma
 import { documentAvailableHook } from '@marie/bank';
 import { OWED_TAX_PORT } from '@marie/ledger';
 import { owedTaxPort } from '@marie/receipts';
-import { GRANT_PROGRAMS_MAX, PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, databaseBytes, describeSchemaCheck, listOpenCalculationRuns, listReceiptSeriesSchedule, recordAgentProgram, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
+import { GRANT_PROGRAMS_MAX, PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, databaseBytes, describeSchemaCheck, listOpenCalculationRuns, listReceiptSeriesSchedule, recordAgentProgram, sweepAgentDownloads, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpAuthInfo, type McpHttpEndpoint } from '@marie/mcp-server';
@@ -386,6 +386,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   // Housekeeping: expired authorization records, and the signing key schedule (a new key signs after the next start).
   const timers = [
     setInterval(() => void sweepOAuthRecords(options.db, clock()).catch((error: unknown) => log(`[oauth] sweep failed: ${String(error)}`)), 3_600_000),
+    setInterval(() => void sweepAgentDownloads(options.db, clock()).catch((error: unknown) => log(`[agent-downloads] sweep failed: ${String(error)}`)), 3_600_000),
     setInterval(() => void sweepAgentUploads(options.db, clock()).catch((error: unknown) => log(`[agent-uploads] sweep failed: ${String(error)}`)), 3_600_000),
     setInterval(
       () =>

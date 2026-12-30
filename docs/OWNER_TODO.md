@@ -66,6 +66,11 @@ only what it needs beyond it:
   MARIE hoch", then a folder with several files. Say whether the agent took the upload address by itself or tried
   `receipt.capture`, and read "Belege hochladen lassen" in the handbook.
 
+- Original files for an agent (ADR-0073 slice 3, 2026-12-30): Connect the agent again if its access lacks "Belegdateien
+  lesen" or does not know `receipt.request_download`, then say "Hol mir das Original des Belegs von <Lieferant>". Say
+  whether it took the address by itself or tried `receipt.get_file`, and read "Originaldateien abrufen lassen" in the
+  handbook.
+
 - "Gutschrift" as income (2026-12-24): Open an income receipt that is a credit note of the customer and use "Noch einmal lesen lassen": "Art des Belegs"
   should be "Gutschrift statt Rechnung".
 

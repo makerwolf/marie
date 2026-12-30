@@ -1,6 +1,6 @@
 # ADR-0073: An agent uploads files to a short-lived address, not through the model
 
-- Status: accepted (the owner, 2026-12-25), slice 1 built the same day
+- Status: accepted (the owner, 2026-12-25), slice 1 built the same day; slice 3 (downloads of receipt files) built 2026-12-30
 - Decided by: the owner, who took the proposed answers of "For the owner"
 - Builds on: [ADR-0011](0011-one-command-layer-for-ui-and-mcp.md) (one
   command layer), [ADR-0012](0012-mcp-server-transport-and-auth.md) (MCP
@@ -193,3 +193,62 @@ Limits:
 - The names and the hints of the files lie in the table until a day after the
   key ended.
 - The activity list of members shows the two commands by their technical name.
+
+## Slice 3: downloads (2026-12-30)
+
+The owner asked for it on 2026-12-30: practice shows that an agent needs the
+original files of receipts too. `receipt.get_file` answers Base64 through the
+model, which no real document survives. The mirror of slice 1:
+
+- `receipt.request_download` (scope `files:read`, risk `read`, channel `mcp`
+  and agents only) takes receipts, each with or without a `fileId`. Without
+  one it means every file of the receipt, so that no page is overlooked. At
+  most 50 files.
+- It answers a key, its end, and per file the address, type, size, SHA-256,
+  role and the pages that belong to the receipt, and one example:
+
+  ```bash
+  curl -sS -f -o '/path/to/file' \
+    -H 'Authorization: Bearer <key>' \
+    'https://marie.example/api/agent-downloads/1'
+  ```
+
+  With `-f` a refusal ends with an error and leaves no file that looks like
+  the document.
+- `GET /api/agent-downloads/<number>` checks the grant, the membership and the
+  scope as every MCP call does and runs `receipt.get_file` as the agent. So
+  the check of the hash and the entry in the file access log are those of the
+  command. Fetching is in the access log; asking for an address is in no log.
+- Risk `read`, like `receipt.get_file`: with `draft` the scope would mix reads
+  and writes, and an advisor who only reads would lose `files:read`.
+- `receipt.cancel_download` ends a key early.
+
+Where it differs from the upload, because a leaked key gives a document away:
+
+- **Each number works once.** It is used up when the transfer starts, not when
+  it ends. After a broken transfer the agent asks for a new address. A key
+  read later in the conversation or in a process list opens nothing that was
+  fetched.
+- **Own tables and own keys.** A key for uploads never reads, a key for
+  downloads never stores.
+
+The key is valid for 15 minutes, at most 10 are open per grant, only the
+SHA-256 is stored, and revoking the grant ends it at once, all as in slice 1.
+
+### As built (2026-12-30, slice 3)
+
+Migration 0132 (`agent_download`, `agent_download_file`), the commands in
+`packages/server/src/agent-downloads.ts`, the route in
+`packages/server/src/web/agent-downloads.ts`.
+
+Limits:
+
+- Receipts only. `receipt_series.get_file`, `invoice.get_file`,
+  `archived_invoice.get_file` and the exports still answer Base64.
+- An agent without a shell (the chat of the desktop app) still has
+  `receipt.get_file` only.
+- Never tried with a real agent, nor through Caddy or Tailscale. The example
+  was run through a real shell with the real `curl`.
+- A file that is missing or damaged in the store uses its number up too.
+- The local copy is outside MARIE: the description asks the agent to delete it,
+  nothing makes it do so.

@@ -520,7 +520,7 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   E-Rechnung weg.
 - `receipt.get` zeigt eine Zusammenfassung des Laufs (Methode, Format, Probleme, je Feld Name, Stufe und Gründe),
   nicht den gelesenen Inhalt. Die Zahl je Feld ist ein Regelwert, keine Wahrscheinlichkeit.
-- `receipt.get_file` liefert die Originaldatei (Bereich `files:read`).
+- `receipt.request_download` gibt einem Agenten eine Adresse für die Originaldateien ([agenten.md](agenten.md#originaldateien-abrufen-lassen)), `receipt.get_file` liefert eine Datei als Base64 (beide Bereich `files:read`).
 
 ## Grenzen
 

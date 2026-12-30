@@ -180,6 +180,24 @@ export interface AgentUploadFileTable {
   receipt_id: string | null;
 }
 
+export interface AgentDownloadTable {
+  id: Generated<string>;
+  organization_id: string;
+  grant_id: string;
+  key_hash: Buffer;
+  created_at: Date;
+  expires_at: Date;
+  cancelled_at: Date | null;
+}
+
+export interface AgentDownloadFileTable {
+  download_id: string;
+  number: number;
+  organization_id: string;
+  spec: ColumnType<unknown, string, never>;
+  used_at: Date | null;
+}
+
 export interface AuditHeadTable {
   organization_id: string;
   last_seq: number;
@@ -1600,6 +1618,8 @@ export interface Database {
   agent_grant: AgentGrantTable;
   agent_upload: AgentUploadTable;
   agent_upload_file: AgentUploadFileTable;
+  agent_download: AgentDownloadTable;
+  agent_download_file: AgentDownloadFileTable;
   audit_head: AuditHeadTable;
   audit_event: AuditEventTable;
   account: AccountTable;
