@@ -144,6 +144,8 @@ async function owedTaxPointWarning(context: HandlerContext, receipt: ReceiptDeta
  * Commands that book a receipt for a reason of their own (a bank transaction) look at the plan before they store it.
  */
 export async function planReceiptBooking(context: HandlerContext, countries: CountryRegistry, input: BookReceiptInput): Promise<ReceiptBookingPlan> {
+  // Before it is read: a booking of its tax (receipt.book_owed_tax) that runs at the same time must be seen here, or the tax is booked twice.
+  await repository(context).lockForUpdate(input.id);
   const receipt = await requireReceipt(context, input.id);
   if (receipt.status === 'booked') throw new ReceiptError('already_booked', 'The receipt is booked already; reverse its entry to book it again.');
   if (receipt.journalEntryId !== null) {

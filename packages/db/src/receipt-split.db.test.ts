@@ -133,6 +133,22 @@ describe.skipIf(!databaseTestsEnabled)('one file with several documents on Postg
     expect((await ranges(fileId)).map((row) => [row.page_from, row.page_to])).toEqual([[1, 3], [4, 5], [6, 6]]);
   });
 
+  it('never deletes the last link of a file, also not after it was given a page range', async () => {
+    const whole = await capture();
+    expect(await sqlRefused(`DELETE FROM receipt_file WHERE receipt_id = $1`, [whole['id']])).toMatch(/receipt_kept/);
+    await t.admin.query(`UPDATE receipt_file SET page_from = 1, page_to = 1 WHERE receipt_id = $1`, [whole['id']]);
+    expect(await sqlRefused(`DELETE FROM receipt_file WHERE receipt_id = $1`, [whole['id']])).toMatch(/last link/);
+
+    const parts = await capture();
+    const fileId = parts['files'][0].id as string;
+    await split(parts, [{ pageFrom: 1, pageTo: 3 }, { pageFrom: 4, pageTo: 6 }]);
+    // both at once, and one after the other
+    expect(await sqlRefused(`DELETE FROM receipt_file WHERE file_id = $1`, [fileId])).toMatch(/last link/);
+    expect(await ranges(fileId)).toHaveLength(2);
+    await t.admin.query(`DELETE FROM receipt_file WHERE file_id = $1 AND page_from = 4`, [fileId]);
+    expect(await sqlRefused(`DELETE FROM receipt_file WHERE file_id = $1`, [fileId])).toMatch(/last link/);
+  });
+
   it('stores the proposal of a first reading and gives it back on receipt.get', async () => {
     const a = await capture();
     await run('receipt.store_extraction', { receiptId: a['id'], fileId: a['files'][0].id, method: 'rules', pipelineVersion: 'text-rules-9', durationMs: 5, result: { status: 'read', prediction: { fields: {} } }, documentRanges: [{ pageFrom: 1, pageTo: 4 }, { pageFrom: 5, pageTo: 6 }] }, 'job');

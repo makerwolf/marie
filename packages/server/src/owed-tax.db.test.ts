@@ -169,6 +169,49 @@ describe.skipIf(!databaseTestsEnabled)('tax owed by the recipient, booked before
     await standard.run('receipt.update', { id, supplierName: 'Software Ltd' });
   });
 
+  it('the payment and the tax booked at the same moment do not book the tax twice', async () => {
+    const id = await purchase(standard, 'IC-RACE', IC, 898, '2026-11-12');
+    const waiting = async (count: number): Promise<void> => {
+      for (let tries = 0; tries < 200; tries += 1) {
+        const rows = (await t.admin.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows;
+        if (rows[0]?.n === count) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error(`${count} commands never waited for the receipt`);
+    };
+    // Somebody else holds the receipt, so that both commands stand in line: the tax first, the payment behind it.
+    const holder = await t.admin.connect();
+    let booked: Out[];
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT id FROM receipt WHERE id = $1 FOR UPDATE', [id]);
+      const tax = standard.run('receipt.book_owed_tax', { id });
+      await waiting(1);
+      const payment = standard.run('receipt.book', { id, paymentDate: '2026-12-02', paymentAccount: 'bank' });
+      await waiting(2);
+      await holder.query('COMMIT');
+      booked = await Promise.all([tax, payment]);
+    } finally {
+      await holder.query('ROLLBACK');
+      holder.release();
+    }
+    expect(shape(booked[1]?.['entry'])).toEqual([[standard.accounts[CATEGORY], 898, null], [standard.accounts['AT:sys.bank'], -898, null]]);
+    await standard.run('journal.post', { id: booked[1]?.['entry'].id });
+    expect((await figures(standard, 11)).lines).toMatchObject({ '070': 898, '072': 898, '065': 180 });
+  });
+
+  it('the entry of the tax is released only without a payment, and a reversed one is not taken again', async () => {
+    const id = await purchase(standard, 'IC-GUARD', RC, 500, '2026-12-01');
+    const tax = (await standard.run('receipt.book_owed_tax', { id }))['entry'].id as string;
+    const payment = await standard.run('receipt.book', { id, paymentDate: '2026-12-05', paymentAccount: 'bank' });
+    const attach = (entryId: string | null) => t.admin.query('UPDATE receipt SET owed_tax_entry_id = $2 WHERE id = $1', [id, entryId]);
+    await expect(attach(null)).rejects.toThrow(/owed_tax_in_use/);
+    await standard.run('journal.draft.discard', { id: payment['entry'].id });
+    await standard.run('journal.reverse', { id: tax });
+    expect((await receiptOf(standard, id))['owedTaxEntryId']).toBeNull();
+    await expect(attach(tax)).rejects.toThrow(/reversed already/);
+  });
+
   it('small business: no input tax, the tax is in the cost once', async () => {
     const before = await expense(small);
     const id = await purchase(small, 'IC-S', IC, 898, '2026-10-10');

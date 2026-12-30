@@ -294,6 +294,15 @@ describe.skipIf(!databaseTestsEnabled)('several files of a receipt on PostgreSQL
       expect(await filesOf(theirs)).toHaveLength(1);
     });
 
+    it('merges only into a receipt that is neither merged nor rejected itself', async () => {
+      const [a, b, c] = [await capture(orgs.main), await capture(orgs.main), await capture(orgs.main)];
+      await run(orgs.main, 'receipt.merge', { receiptId: a, fromReceiptId: b });
+      const point = (from: string, to: string) => t.admin.query(`UPDATE receipt SET status = 'rejected', rejected_reason = 'x', merged_into_id = $2 WHERE id = $1`, [from, to]);
+      await expect(point(a, b)).rejects.toThrow(/receipt_merged/);
+      await run(orgs.main, 'receipt.reject', { id: c, reason: 'x' });
+      await expect(point(a, c)).rejects.toThrow(/receipt_merged/);
+    });
+
     it('lets one of two concurrent merges of the same source win, and does not deadlock on opposite merges', async () => {
       const source = await capture(orgs.main);
       const first = await capture(orgs.main);
