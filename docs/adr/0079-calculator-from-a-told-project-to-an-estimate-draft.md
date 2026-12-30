@@ -251,4 +251,5 @@ have no list of their own, an item keeps one; the import was tested with invente
 
 The schema of the answer, the check of words and numbers, the arithmetic, twelve test projects and the comparison. What it holds, its limits and a first finding (without the items the code finds
 at most 73 % of them) are in the [plan of the benchmark](../spikes/0048-calculator-benchmark-plan.md), section 7. The prompt, the command and the first figures followed on the same day: **no local model passes**; the best gets 23 of 36
-estimates right to the cent ([results](../spikes/0048-calculator-benchmark-results/README.md)). Not measured: a model at a public host.
+estimates right to the cent ([results](../spikes/0048-calculator-benchmark-results/README.md)). GLM 5.3 at the Hetzner Inference API, about twenty times larger, was measured after it and does not pass either: 24 of 36, with mistakes in the same projects. What has to change first is the contract
+between model and code (waste, the way back, conversions), not the size of the model.

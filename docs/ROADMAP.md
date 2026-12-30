@@ -603,7 +603,7 @@ None is met yet.
   [ADR-0079](adr/0079-calculator-from-a-told-project-to-an-estimate-draft.md);
   the units it needs (m², m, kg, own names, …) are built (2026-12-30), and
   so is the benchmark ([plan](spikes/0048-calculator-benchmark-plan.md)): two
-  local models were measured on 2026-12-30, none passes
+  local models and one at Hetzner were measured on 2026-12-30, none passes
   ([results](spikes/0048-calculator-benchmark-results/README.md))
 - A native app for Android (scan with edge detection, offline queue)
 - Private bookings broken down by purpose (living, insurance, tax

@@ -478,7 +478,7 @@
    "badlyTold": true,
    "questions": [
     {"what": "how far it is", "words": [["kilometer", "entfern", "anfahrt", "weit", "wo ", "ort", "adresse"]]},
-    {"what": "when it starts, or how long it lasts", "words": [["beginn", "wann", "start", "dauer", "wie lange", "uhrzeit", "von wann"]]}
+    {"what": "when it starts, or how long it lasts", "words": [["beginn", "wann", "start", "dauer", "wie lange", "uhrzeit", "von wann", "verlangerung"]]}
    ],
    "forbidden": [{"what": "any number marked as told", "told": true}, {"what": "the small system", "item": "D4"}],
    "sums": [89000, 89000, 89000]
