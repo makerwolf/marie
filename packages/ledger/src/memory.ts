@@ -453,29 +453,42 @@ export class InMemoryLedgerRepository implements LedgerRepository {
   }
 
   async vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]> {
-    const vatIds = this.#accounts.filter((a) => a.systemRole === 'vat_payable' || a.systemRole === 'vat_input').map((a) => a.id);
-    const lines = await this.accountLines(vatIds, range);
+    const roles = this.#vatRoles();
+    const lines = await this.accountLines([...roles.keys()], range);
     const entries = new Map(this.#entries.map((entry) => [entry.id, entry]));
     return lines
       .filter((line) => line.sourceType !== 'opening')
-      .map((line) => ({ ...line, entryHasTax: entries.get(line.entryId)?.lines.some((candidate) => candidate.tax !== undefined) ?? false }));
+      .map((line) => ({ ...line, entryHasTax: entries.get(line.entryId)?.lines.some((candidate) => candidate.tax !== undefined) ?? false, role: roles.get(line.accountId) as VatLine['role'] }));
+  }
+
+  #vatRoles(): Map<string, VatLine['role']> {
+    return new Map(this.#accounts.flatMap((a) => (a.systemRole === 'vat_payable' || a.systemRole === 'vat_input' || a.systemRole === 'owed_tax' ? [[a.id, a.systemRole] as const] : [])));
   }
 
   async nonDeductibleTaxLines(range: { readonly from: string; readonly to: string }): Promise<readonly NonDeductibleTaxLine[]> {
     const expenseIds = this.#accounts.filter((a) => a.kind === 'expense').map((a) => a.id);
     const entries = new Map(this.#entries.map((entry) => [entry.id, entry]));
+    const roles = this.#vatRoles();
     const result: NonDeductibleTaxLine[] = [];
     for (const line of await this.accountLines(expenseIds, range)) {
       if (line.sourceType === 'opening') continue;
-      const tax = entries.get(line.entryId)?.lines[line.position - 1]?.tax;
-      if (tax === undefined || tax.amount === 0 || line.amount !== tax.baseAmount + tax.amount) continue;
-      result.push({ ...line, nonDeductibleTax: tax.amount });
+      const all = entries.get(line.entryId)?.lines ?? [];
+      const own = all[line.position - 1];
+      const next = all[line.position];
+      const tax = own?.tax;
+      const entryHasInputVat = all.some((other) => roles.get(other.accountId) === 'vat_input' && other.amount !== 0);
+      if (tax === undefined) {
+        if (next !== undefined && roles.get(next.accountId) === 'owed_tax' && next.amount === -line.amount) result.push({ ...line, nonDeductibleTax: line.amount, source: 'waited', taxCode: null, entryHasInputVat });
+      } else if (tax.amount !== 0) {
+        const source = line.amount === tax.baseAmount + tax.amount ? 'gross' : own?.original !== undefined ? 'foreign' : undefined;
+        if (source !== undefined) result.push({ ...line, nonDeductibleTax: tax.amount, source, taxCode: tax.code, entryHasInputVat });
+      }
     }
     return result;
   }
 
   async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
-    const vatIds = new Set(this.#accounts.filter((a) => a.systemRole === 'vat_payable' || a.systemRole === 'vat_input').map((a) => a.id));
+    const vatIds = this.#vatRoles();
     const sums = new Map<string, AccountMovement>();
     for (const entry of this.#entries) {
       if (entry.status !== 'posted' || entry.sourceType === 'opening') continue;

@@ -13,6 +13,7 @@ import {
   PostingError,
   TAX_PROFILE_STORE,
   daysBefore,
+  ensureSystemAccount,
   entryOutput,
   findFxRate,
   normalizeRate,
@@ -154,7 +155,7 @@ interface OwedTaxPlan {
   readonly description: string;
 }
 
-/** Checks that the tax of the receipt can be booked and works out the entry; stores nothing but a fetched rate. */
+/** Checks that the tax of the receipt can be booked and works out the entry; stores nothing but a fetched rate and a missing system account. */
 async function planReceiptOwedTax(context: HandlerContext, countries: CountryRegistry, input: { id: string; vatRate?: string | undefined; description?: string | undefined }): Promise<OwedTaxPlan> {
   const receipt = await requireReceipt(context, input.id);
   if (receipt.direction !== 'expense') throw new ReceiptError('invalid_input', 'Only an expense receipt owes a tax as the recipient.');
@@ -181,6 +182,13 @@ async function planReceiptOwedTax(context: HandlerContext, countries: CountryReg
   const named = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' ');
   // Data, not interface text, as the description of the payment booking.
   const description = input.description ?? `Tax owed, not yet paid: ${named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)}`.slice(0, 500);
+  // An organization whose chart is older than the account gets it now.
+  try {
+    await ensureSystemAccount(context, countries, 'owed_tax', dates.supplyDate ?? today(context), 'owed_tax_account_missing');
+  } catch (error) {
+    if (error instanceof OutsideKnowledgeError) throw new LedgerError('outside_knowledge', error.message);
+    throw error;
+  }
   const posting = await planOwedTax(context, countries, { ...dates, currency, ...(vatRate !== undefined && { vatRate }), description, lines: linesOf(receipt) });
   // As planBooking: a date that stands in for the supply is said, not taken silently.
   if (receipt.serviceDateTo === null && !posting.warnings.some((warning) => warning.code === 'tax_point_assumed')) {
@@ -239,7 +247,7 @@ export function registerReceiptOwedTaxCommands(registry: CommandRegistry, countr
       name: 'receipt.book_owed_tax',
       description:
         'Book and post the tax of a ready expense receipt that is not paid yet and whose tax the recipient owes (reverse charge, intra-community acquisition): the tax owed, the input tax where it may be deducted ' +
-        '(else the tax goes to the category), dated at the tax point. No expense of the net and no payment: receipt.book books those once the receipt is paid, without the tax. ' +
+        '(else the tax waits on the system account owed_tax), dated at the tax point. No expense and no payment: receipt.book books those once the receipt is paid, with the tax that waits as part of the expense. ' +
         'The receipt is frozen while this entry stands; journal.reverse of the entry releases it (refused with owed_tax_in_use while the receipt has a booking of its payment). ' +
         'Refused: already_booked, wrong_status, not_ready, owed_tax_nothing_to_book (no line owes a tax), owed_tax_on_asset_without_deduction, period_filed (the period of the tax point is submitted: correct it first). ' +
         'Warnings: tax_point_assumed. A receipt in a foreign currency uses the rate of the day of the supply (or vatRate).',

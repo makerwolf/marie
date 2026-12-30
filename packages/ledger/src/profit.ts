@@ -22,9 +22,10 @@ export interface Profit {
  * period; nothing is stored on the categories:
  *
  * - `gross` (brutto): VAT received is income and VAT or input tax paid is an expense, a VAT credit from the tax office is
- *   income (EStR 2000 Rz 745). The signed sum (debit positive) of all posted lines on the system accounts `vat_payable` and
- *   `vat_input` is subtracted from `income - expenses`. A paid invoice therefore counts gross; a payment to the tax office
- *   lowers the profit, a credit raises it. A reverse-charge entry carries both lines in one entry and nets to zero.
+ *   income (EStR 2000 Rz 745). The signed sum (debit positive) of all posted lines on the system accounts `vat_payable`,
+ *   `vat_input` and `owed_tax` is subtracted from `income - expenses`. A paid invoice therefore counts gross; a payment to the tax office
+ *   lowers the profit, a credit raises it. A reverse-charge entry carries both lines in one entry and nets to zero;
+ *   owed tax without deduction counts when it is paid to the tax office (ADR-0070).
  * - `net` (netto): VAT payments and credits are neither income nor expense (Rz 753, 759); the VAT lines are not touched.
  *   Surcharges for late payment on VAT (Saeumniszuschlaege) stay expenses (Rz 755): they are posted on an expense account.
  *

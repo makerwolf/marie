@@ -139,6 +139,8 @@ const systemAccountSpecs: readonly SystemSpec[] = [
   { role: 'opening_balance', kind: 'equity', de: 'Eröffnungssalden' },
   // Cost of capitalised purchases (ADR-0028): asset kind, no E 1a line, no tax code, hidden. Depreciation moves it to `depreciation`.
   { role: 'fixed_assets', kind: 'asset', de: 'Anlagevermögen' },
+  // Tax owed as the recipient that cannot be deducted, from its tax point until the purchase is paid (ADR-0070): no expense yet, hidden.
+  { role: 'owed_tax', kind: 'asset', de: 'Geschuldete Umsatzsteuer unbezahlter Einkäufe' },
 ];
 
 const systemKey = (role: SystemRole): string => `AT:sys.${role}`;

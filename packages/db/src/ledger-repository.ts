@@ -607,33 +607,47 @@ export class PgLedgerRepository implements LedgerRepository {
     const rows = await this.#lineSelect()
       .innerJoin('account as a', 'a.id', 'l.account_id')
       .select(sql<boolean>`exists (select 1 from journal_line t where t.entry_id = e.id and t.tax_code is not null)`.as('entry_has_tax'))
+      .select('a.system_role')
       .where('e.source_type', '<>', 'opening')
-      .where('a.system_role', 'in', ['vat_payable', 'vat_input'])
+      .where('a.system_role', 'in', ['vat_payable', 'vat_input', 'owed_tax'])
       .where('e.entry_date', '>=', range.from)
       .where('e.entry_date', '<=', range.to)
       .orderBy('e.entry_date')
       .orderBy('e.sequence_no')
       .orderBy('l.position')
       .execute();
-    return rows.map((row) => ({ ...toAccountLine(row), entryHasTax: row.entry_has_tax }));
+    return rows.map((row) => ({ ...toAccountLine(row), entryHasTax: row.entry_has_tax, role: row.system_role as VatLine['role'] }));
   }
 
   async nonDeductibleTaxLines(range: { readonly from: string; readonly to: string }): Promise<readonly NonDeductibleTaxLine[]> {
     const rows = await this.#lineSelect()
       .innerJoin('account as a', 'a.id', 'l.account_id')
-      .select('l.tax_amount')
+      .select([
+        'l.tax_amount',
+        'l.tax_code',
+        sql<boolean>`coalesce(l.amount = l.tax_base_amount + l.tax_amount, false)`.as('is_gross'),
+        sql<boolean>`exists (select 1 from journal_line v join account va on va.id = v.account_id where v.entry_id = e.id and va.system_role = 'vat_input' and v.amount <> 0)`.as('has_input_vat'),
+      ])
       .where('e.source_type', '<>', 'opening')
       .where('a.kind', '=', 'expense')
-      .where('l.tax_amount', 'is not', null)
-      .where('l.tax_amount', '<>', 0)
-      .where(sql<boolean>`l.amount = l.tax_base_amount + l.tax_amount`)
+      .where(
+        sql<boolean>`((l.tax_amount <> 0 and (l.amount = l.tax_base_amount + l.tax_amount or l.original_amount is not null))
+          or (l.tax_code is null and exists (select 1 from journal_line n join account na on na.id = n.account_id
+                where n.entry_id = e.id and n.position = l.position + 1 and n.amount = -l.amount and na.system_role = 'owed_tax')))`,
+      )
       .where('e.entry_date', '>=', range.from)
       .where('e.entry_date', '<=', range.to)
       .orderBy('e.entry_date')
       .orderBy('e.sequence_no')
       .orderBy('l.position')
       .execute();
-    return rows.map((row) => ({ ...toAccountLine(row), nonDeductibleTax: Number(row.tax_amount) }));
+    return rows.map((row) => ({
+      ...toAccountLine(row),
+      nonDeductibleTax: row.tax_code === null ? Number(row.amount) : Number(row.tax_amount),
+      source: row.tax_code === null ? ('waited' as const) : row.is_gross ? ('gross' as const) : ('foreign' as const),
+      taxCode: row.tax_code,
+      entryHasInputVat: row.has_input_vat,
+    }));
   }
 
   #lineSelect() {
@@ -667,7 +681,7 @@ export class PgLedgerRepository implements LedgerRepository {
       .select(sql<string | null>`sum(l.amount)`.as('balance'))
       .where('e.status', '=', 'posted')
       .where('e.source_type', '<>', 'opening')
-      .where('a.system_role', 'in', ['vat_payable', 'vat_input'])
+      .where('a.system_role', 'in', ['vat_payable', 'vat_input', 'owed_tax'])
       .groupBy(['l.account_id', 'l.currency'])
       .orderBy('l.account_id')
       .orderBy('l.currency');

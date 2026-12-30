@@ -332,7 +332,8 @@ The first user is the project owner, a sole proprietor in Austria:
   depends on it; the first user uses the net method.
 - **MARIE assumes.** VAT is always posted on VAT accounts; the net view
   uses the net amount of the category line; the gross view uses net plus
-  tax of the category line's tax snapshot.
+  tax of the category line's tax snapshot. Tax owed as the recipient is in
+  neither figure (gross: only its payment to the tax office is).
 - **Relies on.** E 2 2025 note 18.3, 18.4 [L]; BMF form aid E 1a-K-EN 2025,
   footnote 2 [L]; § 4 Abs 3 EStG [L].
 - **Where from.** `docs/spikes/0011-at-chart-tax-codes-notes.md` U5;
@@ -350,7 +351,11 @@ The first user is the project owner, a sole proprietor in Austria:
   Kleinunternehmer profile; the first user is not one, but MARIE supports the
   profile and tests it with constructed data.
 - **MARIE assumes.** The tax is owed and not deducted; the small-business
-  chart keeps a VAT liability account and has no input-tax account.
+  chart keeps a VAT liability account and has no input-tax account. When it
+  becomes an expense (the owner, 2026-12-30, ADR-0070): net method, with the
+  payment of the purchase, in place of the payment to the tax office; gross
+  method, with the payment to the tax office (9230). Is the first acceptable
+  when the two fall into different years?
 - **Relies on.** UStR 2000 section 6.1.27 (before 6.1.27.2.2) [G]; taken from
   the main session, not re-read by the research agent.
 - **Where from.** `docs/spikes/0012-cash-basis-posting-notes.md` section 6
@@ -2090,7 +2095,9 @@ Sources and quotes: [spike notes 0043](spikes/0043-year-end-notes.md).
   deductible (a car, for example) is booked as part of the cost and so
   stands in the line of the cost, not in 9233: is that acceptable? (c)
   Tax owed as the recipient (reverse charge, acquisitions) is left out of
-  9093 and 9233 where it is deducted in the same return: right? (d)
+  9093 and 9233 where it is deducted in the same return, and since
+  2026-12-30 also where it is not (it counts in 9230 when it is paid):
+  right? (d)
   Late-payment surcharges on VAT are in 9230: right?
 - **Why it matters.** The E 1a report (ADR-0051 section 1) is built that
   way; the sum is the same either way, the lines differ.

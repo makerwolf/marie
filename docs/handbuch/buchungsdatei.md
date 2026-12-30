@@ -86,7 +86,9 @@ Diese Buchungen stehen in der Vorschau und in `pruefen.csv` und müssen von Hand
 
 - Eröffnungsbuchungen, weil die Kanzlei eigene Eröffnungssalden hat.
 - Geschuldete Umsatzsteuer (Reverse Charge, innergemeinschaftlicher Erwerb), wenn sie vor der Zahlung gebucht
-  wurde oder kein Vorsteuerabzug zusteht. Die Beschreibung von RZL zeigt dafür kein Beispiel.
+  wurde oder kein Vorsteuerabzug zusteht. Die Beschreibung von RZL zeigt dafür kein Beispiel. Wurde nicht abziehbare
+  Steuer vor der Zahlung gebucht, bewegt die Zahlung auch das Konto **Geschuldete Umsatzsteuer unbezahlter Einkäufe**;
+  es braucht dafür eine Nummer der Kanzlei.
 - Leistungen und Lieferungen an Unternehmen in der EU, wenn beim Kontakt die UID-Nummer fehlt. Tragen Sie sie
   nach und laden Sie neu.
 - Buchungen, bei denen beide Seiten derselben Nummer zugeordnet sind.

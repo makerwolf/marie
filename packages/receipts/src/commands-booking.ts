@@ -10,6 +10,7 @@ import {
   ensureSystemAccount,
   entryOutput,
   findFxRate,
+  owedTaxWaiting,
   normalizeRate,
   organizationOf,
   planBooking,
@@ -139,6 +140,14 @@ async function owedTaxPointWarning(context: HandlerContext, receipt: ReceiptDeta
   };
 }
 
+/** What the entry of the tax left waiting for this payment, per line of the receipt (ADR-0070, 2026-12-30). */
+async function waitingTax(context: HandlerContext, receipt: ReceiptDetail, entryId: string, sign: number): Promise<readonly number[]> {
+  const ledger = context.tx.get(LEDGER_STORE);
+  const entry = await ledger.getEntry(entryId);
+  const account = (await ledger.listAccounts({ activeOnly: false })).find((candidate) => candidate.systemRole === 'owed_tax');
+  return owedTaxWaiting(entry?.lines ?? [], account?.id, receipt.lines.map((line) => ({ taxCodeKey: line.taxCodeKey as string, net: sign * line.net })));
+}
+
 /**
  * The first half of `receipt.book`: checks that the receipt can be booked and works out the entry (posting policy, nothing stored).
  * Commands that book a receipt for a reason of their own (a bank transaction) look at the plan before they store it.
@@ -188,14 +197,15 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   const description = input.description ?? (named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)).slice(0, 500);
   // The tax of these lines is in the ledger already (ADR-0070): the payment books what was paid, without it.
   const owedBooked = receipt.owedTaxEntryId === null ? undefined : await codesOwedByRecipient(context, countries, supplyDate ?? input.paymentDate);
-  const lines: BookingLine[] = receipt.lines.map((line) => ({
+  const waiting = receipt.owedTaxEntryId === null ? [] : await waitingTax(context, receipt, receipt.owedTaxEntryId, sign);
+  const lines: BookingLine[] = receipt.lines.map((line, index) => ({
     accountId: line.accountId ?? undefined,
     taxCodeKey: line.taxCodeKey as string,
     net: sign * line.net,
     tax: sign * line.tax,
     ...(line.asset !== null && { capitalise: true }),
     ...(line.privateShareBp > 0 && { privateShareBp: line.privateShareBp }),
-    ...(owedBooked?.has(line.taxCodeKey as string) === true && { owedTaxBooked: true }),
+    ...(owedBooked?.has(line.taxCodeKey as string) === true && { owedTaxBooked: true, owedTaxWaiting: waiting[index] ?? 0 }),
   }));
   const capitalised = receipt.lines.some((line) => line.asset !== null);
   if (capitalised) {
