@@ -51,7 +51,9 @@ plist_head='<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">'
 
-# NSAllowsArbitraryLoads: the health check may go to a plain http address in the own network.
+# Plain http, as far as `Host.isPrivate` (apple/MarieKit) accepts it. NSAllowsLocalNetworking covers names without a dot, .local
+# and the addresses of private networks, but neither 100.64.0.0/10 (Tailscale) nor names below localhost (tried on macOS 27.3).
+# The same in ios/App/Info.plist.
 cat > "$app/Contents/Info.plist" <<PLIST
 $plist_head
 <dict>
@@ -80,7 +82,18 @@ $plist_head
   <key>MarieGroup</key><string>$group</string>
   $updates
   <key>NSAppTransportSecurity</key>
-  <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+  <dict>
+    <key>NSAllowsLocalNetworking</key><true/>
+    <key>NSExceptionDomains</key>
+    <dict>
+      <key>ts.net</key>
+      <dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+      <key>localhost</key>
+      <dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+      <key>100.64.0.0/10</key>
+      <dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+    </dict>
+  </dict>
   <key>NSLocalNetworkUsageDescription</key>
   <string>MARIE verbindet sich mit Ihrem MARIE-Server.</string>
   <key>NSDownloadsFolderUsageDescription</key>

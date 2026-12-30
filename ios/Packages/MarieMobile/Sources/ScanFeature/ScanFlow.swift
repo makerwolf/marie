@@ -25,6 +25,13 @@ public final class ScanFlow {
         if !draft.pages.isEmpty { step = .review }
     }
 
+    /// The device is unlocked now, so a receipt it kept back can be read.
+    public func becameActive() {
+        guard draft.pages.isEmpty else { return }
+        draft.readAgain()
+        if step == nil, !draft.pages.isEmpty { step = .review }
+    }
+
     /// The first page or a further one.
     public func scan() {
         guard DocumentScanner.isAvailable else { return choosesPhotos = true }

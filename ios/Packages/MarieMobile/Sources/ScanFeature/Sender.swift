@@ -41,6 +41,8 @@ public final class Sender {
         self.server = server
         self.cookies = cookies
         self.retry = retry
+        // Also what an older version of the app left there stays out of the backup.
+        try? outbox.prepare()
     }
 
     public func add(_ document: Data, name: String) throws {

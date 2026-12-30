@@ -1,4 +1,5 @@
 import Foundation
+import MobileCore
 import Observation
 import UIKit
 
@@ -24,24 +25,38 @@ public final class ScanDraft {
 
     public init(folder: URL = .applicationSupportDirectory.appending(path: "Scan", directoryHint: .isDirectory)) {
         self.folder = folder
-        let ids = (try? Data(contentsOf: list)).flatMap { try? JSONDecoder().decode([UUID].self, from: $0) } ?? []
+        PrivateFolder.protect(folder)
+        read()
+    }
+
+    /// The pages lie there, but the iPhone was locked when the app started. Nothing is written over them.
+    @ObservationIgnored private var isUnread = false
+
+    private func read() {
+        let data = try? Data(contentsOf: list)
+        isUnread = data == nil && FileManager.default.fileExists(atPath: list.path)
+        let ids = data.flatMap { try? JSONDecoder().decode([UUID].self, from: $0) } ?? []
         pages = ids.map(page).filter { FileManager.default.fileExists(atPath: $0.file.path) }
     }
+
+    func readAgain() { if isUnread { read() } }
 
     private func page(_ id: UUID) -> Page { Page(id: id, file: folder.appending(path: "\(id.uuidString).jpg")) }
 
     /// All or nothing: a receipt must not lack a page in silence.
     public func add(_ images: [UIImage]) async throws {
         guard !images.isEmpty else { return }
+        readAgain()
+        guard !isUnread else { throw Failure() }
         let new = images.map { _ in page(UUID()) }
         let folder = folder
         let stored = await Task.detached(priority: .userInitiated) {
             do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try PrivateFolder.prepare(folder)
                 for (image, page) in zip(images, new) {
                     try autoreleasepool {
                         guard let data = PageImage.jpeg(image, .normal) else { throw Failure() }
-                        try data.write(to: page.file, options: .atomic)
+                        try data.write(to: page.file, options: PrivateFolder.writing)
                     }
                 }
                 return true
@@ -76,7 +91,7 @@ public final class ScanDraft {
     /// The list is written before the pages change, so what is shown is what is kept.
     @discardableResult
     private func write(_ new: [Page]) -> Bool {
-        guard let data = try? JSONEncoder().encode(new.map(\.id)), (try? data.write(to: list, options: .atomic)) != nil else { return false }
+        guard let data = try? JSONEncoder().encode(new.map(\.id)), (try? data.write(to: list, options: PrivateFolder.writing)) != nil else { return false }
         pages = new
         return true
     }

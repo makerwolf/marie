@@ -74,6 +74,22 @@ private func pages(_ pdf: Data) throws -> [CGRect] {
         #expect(try pages(small).map { Int($0.width.rounded()) } == [595, 594])
     }
 
+    /// As when the app starts while the iPhone is locked: its files are there and cannot be read.
+    @Test func pagesThatCannotBeReadYetAreNotWrittenOver() async throws {
+        let folder = scratch(), list = folder.appending(path: "pages.json").path
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await ScanDraft(folder: folder).add([picture(20, 20)])
+        #expect(try URL(filePath: folder.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: list)
+        let flow = ScanFlow(draft: ScanDraft(folder: folder), sender: Sender(outbox: Outbox(folder: scratch()), server: { nil }, cookies: { [] }))
+        #expect(flow.step == nil)
+        await flow.take([picture(20, 20)])
+        #expect(flow.alert == .notStored && flow.draft.pages.isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: list)
+        flow.becameActive()
+        #expect(flow.draft.pages.count == 1 && flow.step == .review)
+    }
+
     @Test func aPageThatCannotBeStoredAddsNone() async throws {
         let folder = scratch()
         // A file where the folder should be.

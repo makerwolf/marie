@@ -38,6 +38,8 @@ final class AppModel {
     }
 
     func becameActive() {
+        scan.becameActive()
+        tell.draft.readAgain()
         sender.send()
         Task { await connection.refresh() }
     }
@@ -47,6 +49,7 @@ final class AppModel {
         guard connection.server != pageServer else { return }
         pageServer = connection.server
         page = nil
+        WebPage.removeDownloads()
         if let home = connection.server?.home, let store = connection.dataStore { page = WebPage(home: home, store: store) }
         sender.send()
     }
