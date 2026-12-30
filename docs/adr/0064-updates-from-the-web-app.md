@@ -141,9 +141,11 @@ without a tool; that must stay so.
   way back is the backup made before the update, restored with the older
   release on the host.
 - A failed backup or build leaves `current` on the old release, and the
-  same release can be asked for again. Only a failed start switches
-  `current` (the database may be migrated); the page then names the command
-  that finishes the update (2026-12-30; before, `update.sh` switched first).
+  same release can be asked for again. `current` is switched between the
+  build and the start, because the migrations of the new image read files
+  mounted through it. So after a failed start the new release is current
+  (the database may be migrated); the page then names the command that
+  finishes the update (2026-12-30; before, `update.sh` switched first).
 - The first installation of the host service needs one run on the host
   (an update or `ship.sh` from a source that has it).
 

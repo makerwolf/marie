@@ -213,10 +213,10 @@ Update inside the VM, as root:
 ```
 
 It downloads the release over HTTPS, unpacks it next to the others, runs
-`deploy/marie update` of the new directory (which makes a backup first) and then
-switches `current`. A failed download, unpacking, backup or build leaves the old
+`deploy/marie update` of the new directory: a backup, the build, then `current`
+is switched and the containers start. A failed download, unpacking, backup or build leaves the old
 release active: fix the cause and update again. If the start fails, `current` is
-switched all the same (the database may be migrated already), and the script
+switched already (the database may be migrated already), and the script
 names the command that finishes the update. An older release than the installed one
 is refused unless you add `--force`: a newer version may have changed the
 database schema, and older code may not work with it. The same holds once for

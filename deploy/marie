@@ -574,6 +574,12 @@ case "$command" in
     if docker volume inspect "${project}_db" >/dev/null 2>&1; then saved="$(backup --plain-if-no-key --no-import)"; echo "Backup before the update: $saved"; fi
     update_step building
     build
+    # From here on the containers of the new image are made, and what they mount (roles.sql for the migrations, the Caddyfile) is named through
+    # `current`: with MARIE_UPDATE_SWITCH=1 (deploy/proxmox/update.sh) the link goes to this release now, not before and not later.
+    if [ "${MARIE_UPDATE_SWITCH:-}" = 1 ] && [ "$mounts" != "$here" ]; then
+      release="$(basename "${here%/deploy}")"
+      ln -sfn "releases/$release" "${here%/releases/*/deploy}/current"
+    fi
     update_step starting
     up
     echo "MARIE: $(setting MARIE_PUBLIC_ORIGIN)" ;;

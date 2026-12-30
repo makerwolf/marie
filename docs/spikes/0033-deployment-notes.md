@@ -147,8 +147,8 @@ Not tested, assumed:
   steps are those that worked by hand on 2026-12-20), `--access public`.
 - `update.sh` against GitHub (API list of releases, tarball path
   `archive/refs/tags/<tag>.tar.gz`); no checksum of the tarball exists beyond
-  HTTPS. `deploy/marie update` of the new release runs before `current` is
-  switched (since 2026-12-30): if the backup or the build fails, the old release
+  HTTPS. `deploy/marie update` of the new release switches `current` between the
+  build and the start (since 2026-12-30): if the backup or the build fails, the old release
   stays; if the start fails, `current` is switched and the script names the
   command that finishes it. The `update.sh` that runs is the installed one, so
   this holds from the update after the one that brings it. A version from `ship.sh` or `--source-archive` cannot be

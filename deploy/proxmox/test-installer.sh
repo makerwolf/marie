@@ -774,6 +774,22 @@ dm backup-cleanup
 assert_has "and the report counts what is in it" 'backup-folder-report 1 4 ' "$STUB_LOG"
 assert_has "mounted files are named through current" "project-directory $DM/current/deploy " "$STUB_LOG"
 
+# The migrations of the new image read files that are mounted through `current` (roles.sql), so the link has to be there before the start.
+mkdir -p "$DM/releases/r2/deploy"; cp "$here/../marie" "$DM/releases/r2/deploy/marie"; : > "$DM/releases/r2/deploy/compose.yaml"; echo '{}' > "$DM/releases/r2/package.json"
+sed '1a\
+case " $* " in *" build "*|*" up "*) echo "$(basename "$(readlink "$DM_CURRENT")") $*" >> "$STUB_LOG.link" ;; esac\
+case " $* " in *" $STUB_FAIL "*) exit 1 ;; esac
+' "$DBIN/docker" > "$DBIN/docker.new" && mv "$DBIN/docker.new" "$DBIN/docker" && chmod +x "$DBIN/docker"
+export DM_CURRENT="$DM/current" STUB_FAIL=none
+new_case
+PATH="$DBIN:$PATH" MARIE_UPDATE_SWITCH=1 MARIE_ENV_FILE="$DM/env" "$DM/releases/r2/deploy/marie" update >"$OUT" 2>&1 </dev/null; RC=$?
+[ "$RC" = 0 ] && grep -q '^r1 .* build ' "$STUB_LOG.link" && grep -q '^r2 .* up ' "$STUB_LOG.link" && ! grep -q '^r1 .* up ' "$STUB_LOG.link" \
+  && ok "update switches current after the build and before the start" || bad "current between build and start ($RC)" "$(cat "$OUT" "$STUB_LOG.link")"
+ln -sfn releases/r1 "$DM/current"
+STUB_FAIL=build PATH="$DBIN:$PATH" MARIE_UPDATE_SWITCH=1 MARIE_ENV_FILE="$DM/env" "$DM/releases/r2/deploy/marie" update >"$OUT" 2>&1 </dev/null; RC=$?
+[ "$RC" != 0 ] && [ "$(readlink "$DM/current")" = releases/r1 ] && ok "a failed build leaves current alone" || bad "failed build ($RC)" "$(cat "$OUT")"
+unset STUB_FAIL
+
 yaxi() { rm -rf "$DM/out"; dm yaxi-archives "$DM/out"; }
 new_case; export STUB_DIAG="$DM/diag$case_no"; mkdir -p "$STUB_DIAG"
 echo sealed > "$STUB_DIAG/yaxi-1.txt"; ln -s "$DM/env" "$STUB_DIAG/yaxi-2.txt"
