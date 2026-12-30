@@ -11,7 +11,7 @@ import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { SettingsBreadcrumb } from '../../ui/SettingsBreadcrumb';
 import { useReauthFields } from './reauth';
-import { HOST_COMMAND, POLL_UPDATE_MS, commandAfterFailure, stateFinal, stepStates, updateRunning } from './updateModel';
+import { HOST_COMMAND, POLL_UPDATE_MS, commandAfterFailure, needsFinish, stateFinal, stepStates, updateRunning } from './updateModel';
 import styles from './Update.module.css';
 
 /** The sentence of a refusal: the page's own text for a known code, else the generic notice. */
@@ -234,7 +234,7 @@ function RunningCard({ view, away }: { view: UpdateOwnerView; away: boolean }) {
   );
 }
 
-function ResultCard({ state, sawRunning }: { state: UpdateState; sawRunning: boolean }) {
+function ResultCard({ state, sawRunning, installed }: { state: UpdateState; sawRunning: boolean; installed: string | null }) {
   const { t, dateTime, has } = useI18n();
   const when = dateTime(state.endedAt ?? state.startedAt);
   if (state.step === 'done') {
@@ -253,14 +253,14 @@ function ResultCard({ state, sawRunning }: { state: UpdateState; sawRunning: boo
   }
   const code = state.error ?? 'update_failed';
   const key = `update.result.error.${code}`;
-  const command = commandAfterFailure(state.error);
+  const command = commandAfterFailure(state.error, state.tag, installed);
   return (
     <section className="card stack" data-testid="update-failed">
       <Alert kind="error">
         <span>{t('update.result.failed', { tag: state.tag, when })}</span>
         <span data-testid="update-failed-reason">{has(key) ? t(key as MessageKey) : t('update.result.error.update_failed')}</span>
       </Alert>
-      <p>{t(state.error === 'update_failed' ? 'update.result.command.finish' : 'update.result.command.again')}</p>
+      <p>{t(needsFinish(state.error, state.tag, installed) ? 'update.result.command.finish' : 'update.result.command.again')}</p>
       <Command text={command} testId="update-failed-command" />
       <p className="muted">{t('update.result.log')}</p>
     </section>
@@ -372,7 +372,7 @@ export function UpdatePage() {
       {owner !== undefined && (
         <div className="stack-lg">
           {(running || submitted) && <RunningCard view={owner} away={away} />}
-          {!running && !submitted && owner.state !== null && stateFinal(owner.state) && (sawRunning.current || owner.state.step === 'failed') && <ResultCard state={owner.state} sawRunning={sawRunning.current} />}
+          {!running && !submitted && owner.state !== null && stateFinal(owner.state) && (sawRunning.current || owner.state.step === 'failed') && <ResultCard state={owner.state} sawRunning={sawRunning.current} installed={owner.installedVersion} />}
           <StatusCard view={owner} />
           {!running && !submitted && (
             <>

@@ -212,9 +212,12 @@ Update inside the VM, as root:
 /opt/marie/current/deploy/proxmox/update.sh v2026.12.0-alpha.5
 ```
 
-It downloads the release over HTTPS, unpacks it next to the others, switches
-`current` and runs `deploy/marie update` (which makes a backup first). A failed
-download leaves everything as it was. An older release than the installed one
+It downloads the release over HTTPS, unpacks it next to the others, runs
+`deploy/marie update` of the new directory (which makes a backup first) and then
+switches `current`. A failed download, unpacking, backup or build leaves the old
+release active: fix the cause and update again. If the start fails, `current` is
+switched all the same (the database may be migrated already), and the script
+names the command that finishes the update. An older release than the installed one
 is refused unless you add `--force`: a newer version may have changed the
 database schema, and older code may not work with it. The same holds once for
 an installation that came from `ship.sh` or `--source-archive`, because its

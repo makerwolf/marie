@@ -152,7 +152,8 @@ eingerichtet hat, ob es eine neuere Version von MARIE gibt, was in ihr neu ist, 
 - **Während es läuft** zeigt die Seite die Schritte (Herunterladen, Backup, Bauen, Neustart). MARIE ist
   einige Minuten nicht erreichbar; die Seite sagt „MARIE startet neu …“ und fragt weiter. Am Ende steht die
   neue Version und ein Knopf zum Neuladen, oder der Schritt, der gescheitert ist, mit dem Befehl, den Sie auf
-  dem Rechner ausführen.
+  dem Rechner ausführen. Scheitert das Backup oder das Bauen, bleibt die bisherige Version eingerichtet, und
+  Sie können die Aktualisierung noch einmal starten.
 - **Ohne Dienst auf dem Rechner** (Entwicklung, einfache Docker-Installation, eine VM, die den Dienst noch
   nicht hat) zeigt die Seite statt des Knopfes den Befehl `sudo /opt/marie/current/deploy/proxmox/update.sh`.
 - **„MARIE darf in seinem Ordner nicht schreiben“:** Der Dienst läuft, aber der gemeinsame Ordner gehört

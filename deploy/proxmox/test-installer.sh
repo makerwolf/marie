@@ -142,8 +142,8 @@ case "$1" in
   update)
     # What the real one does for the update service: names its parts in the step file; the state file is copied while a part runs.
     if [ -n "${MARIE_UPDATE_STEP_FILE:-}" ]; then
-      printf 'building\n' > "$MARIE_UPDATE_STEP_FILE"; sleep 1
-      [ -z "${STUB_UPDATE_DIR:-}" ] || cp "$STUB_UPDATE_DIR/state.json" "$STUB_STATE/seen-building.json"
+      printf '%s\n' "${STUB_FAIL_STEP:-building}" > "$MARIE_UPDATE_STEP_FILE"
+      if [ -n "${STUB_UPDATE_DIR:-}" ]; then sleep 1; cp "$STUB_UPDATE_DIR/state.json" "$STUB_STATE/seen-building.json"; fi
     fi
     [ -z "${STUB_FAIL_UPDATE:-}" ] || exit 1 ;;
   up) echo "MARIE: https://x"; echo "First setup: open https://x/setup#token=SECRETTOKEN123" ;;
@@ -165,7 +165,7 @@ new_case() {
   export STUB_STATE="$T/state$case_no" STUB_LOG="$T/state$case_no/log"
   mkdir -p "$STUB_STATE"; : > "$STUB_LOG"
   unset STUB_BAD_IMAGE STUB_NO_TARBALL STUB_OLD_TARBALL STUB_GARBAGE_TARBALL STUB_FAIL_CREATE STUB_FAIL_RESIZE \
-    STUB_FAIL_UNLINK STUB_NO_AGENT STUB_VMSTATUS STUB_STORAGES STUB_NEXTID STUB_FAIL_INSTALL STUB_FAIL_UPDATE STUB_UPDATE_DIR
+    STUB_FAIL_UNLINK STUB_NO_AGENT STUB_VMSTATUS STUB_STORAGES STUB_NEXTID STUB_FAIL_INSTALL STUB_FAIL_UPDATE STUB_FAIL_STEP STUB_UPDATE_DIR
   printf 'state=running\nstep=unpack\nmessage=Unpacking\n' > "$STUB_STATE/status.1"
   printf 'state=running\nstep=tailscale-login\nmessage=Waiting for you to sign in\ntailscale_login=https://login.example/a/xyz\n' > "$STUB_STATE/status.2"
   printf 'state=running\nstep=tailscale-https\nmessage=Waiting for certificates\nhttps_hint=Switch on HTTPS Certificates in the console\n' > "$STUB_STATE/status.3"
@@ -455,8 +455,22 @@ upd --force v2026.12.0-alpha.9
 [ "$RC" = 0 ] && [ "$(cur)" = v2026.12.0-alpha.9 ] && ok "--force moves from a ship.sh version to a release" || bad "--force moves from a ship.sh version to a release" "$(cat "$OUT")"
 new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
 upd v2026.12.0-alpha.9
-assert_has "the units are installed again from the new source, before the update" 'install-units\.sh \(v2026\.12\.0-alpha\.9\)' "$STUB_LOG"
-awk '/^install-units\.sh/{u=NR} /^marie update/{m=NR} END{exit !(u && m && u < m)}' "$STUB_LOG" && ok "units come before deploy/marie update" || bad "units come before deploy/marie update"
+assert_has "the units are installed again from the new source" 'install-units\.sh \(v2026\.12\.0-alpha\.9\)' "$STUB_LOG"
+awk '/^install-units\.sh/{u=NR} /^marie update/{m=NR} END{exit !(u && m && m < u)}' "$STUB_LOG" && ok "units come after deploy/marie update" || bad "units come after deploy/marie update"
+for reached in backup building; do
+  new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
+  export STUB_FAIL_UPDATE=1 STUB_FAIL_STEP=$reached; upd v2026.12.0-alpha.9
+  [ "$RC" = 1 ] && [ "$(cur)" = v2026.12.0-alpha.4 ] && has 'try again: .*/update\.sh v2026\.12\.0-alpha\.9' "$OUT" && ok "failed in $reached: current stays, the message says to try again" || bad "failed in $reached ($RC $(cur))" "$(cat "$OUT")"
+  assert_not "failed in $reached: no units of the new source" '^install-units\.sh' "$STUB_LOG"
+  unset STUB_FAIL_UPDATE STUB_FAIL_STEP
+  upd v2026.12.0-alpha.9
+  [ "$RC" = 0 ] && [ "$(cur)" = v2026.12.0-alpha.9 ] && ok "failed in $reached: the same release can be tried again" || bad "retry after $reached ($RC)" "$(cat "$OUT")"
+done
+new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
+export STUB_FAIL_UPDATE=1 STUB_FAIL_STEP=starting; upd v2026.12.0-alpha.9
+[ "$RC" = 1 ] && [ "$(cur)" = v2026.12.0-alpha.9 ] && has 'run: .*/current/deploy/marie update' "$OUT" && ok "failed in starting: current is switched and the finish command named" || bad "failed in starting ($RC $(cur))" "$(cat "$OUT")"
+assert_has "failed in starting: the units are installed" '^install-units\.sh \(v2026\.12\.0-alpha\.9\)' "$STUB_LOG"
+unset STUB_FAIL_UPDATE STUB_FAIL_STEP
 sf="$T/step$case_no"
 new_case; TG="$T/t$case_no"; install_fake "$TG" v2026.12.0-alpha.4
 upds() { PATH="$BIN:$PATH" MARIE_TARGET_DIR="$TG" MARIE_UPDATE_STEP_FILE="$sf" "$here/update.sh" "$@" >"$OUT" 2>&1 </dev/null; RC=$?; }
@@ -693,7 +707,18 @@ agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false; export STUB_NO
 [ "$(cur)" = v2026.12.0-alpha.4 ] && ok "the failed download left current alone" || bad "the failed download left current alone"
 agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false; export STUB_GARBAGE_TARBALL=1; failing "a broken archive: unpack_failed" unpack_failed; unset STUB_GARBAGE_TARBALL
 agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false; export STUB_FAIL_UPDATE=1; failing "a failing deploy/marie update: update_failed" update_failed; unset STUB_FAIL_UPDATE
-[ "$(jget "$UD/host.json" installed)" = v2026.12.0-alpha.9 ] && ok "after a failed update the heartbeat names the active source" || bad "heartbeat after a failed update"
+[ "$(jget "$UD/host.json" installed)" = v2026.12.0-alpha.4 ] && [ "$(cur)" = v2026.12.0-alpha.4 ] && ok "after a failed build the heartbeat still names the old release" || bad "heartbeat after a failed build"
+mkreq v2026.12.0-alpha.9 60 false; agent
+[ "$(state step)" = done ] && [ "$(cur)" = v2026.12.0-alpha.9 ] && ok "the web app can ask for the same tag again after a failed build" || bad "retry from the web" "$(cat "$UD/state.json") $(cat "$LOGF")"
+agent_case v2026.12.0-alpha.4; mkreq v2026.12.0-alpha.9 60 false; export STUB_FAIL_UPDATE=1 STUB_FAIL_STEP=starting; failing "a failed start: update_failed" update_failed; unset STUB_FAIL_UPDATE STUB_FAIL_STEP
+[ "$(jget "$UD/host.json" installed)" = v2026.12.0-alpha.9 ] && ok "after a failed start the heartbeat names the new release" || bad "heartbeat after a failed start"
+
+# A directory in the place of a file the service writes
+agent_case v2026.12.0-alpha.4; mkdir -p "$UD/state.json/sub" "$UD/host.json" "$T/keep$case_no"; : > "$T/keep$case_no/file"; ln -s "$T/keep$case_no" "$UD/state.json/link"
+mkreq v2026.12.0-alpha.9 60 false
+agent
+[ "$RC" = 0 ] && [ "$(state step)" = done ] && [ "$(jget "$UD/host.json" agent)" = 1 ] && ok "a directory as host.json or state.json is replaced" || bad "a directory as state.json (rc $RC)" "$(cat "$OUT")"
+[ -f "$T/keep$case_no/file" ] && ok "a link inside that directory was not followed" || bad "a link inside that directory was followed"
 assert_not "no output of a tool in the state of a failure" 'docker|Downloading|/opt' "$UD/state.json"
 
 # An update that was cut off (a reboot): the state that still says "building" ends as failed
@@ -721,6 +746,52 @@ else
   printf '  skip flock is not installed here (macOS); the lock was not tested\n'
 fi
 unset STUB_UPDATE_DIR
+
+# ------------------------------------------------------------------ deploy/marie (backup folder, yaxi-archives)
+group "deploy/marie: a linked backup folder, the diagnostic archives"
+DM="$T/dm"; DBIN="$T/dbin"; mkdir -p "$DM/releases/r1/deploy" "$DBIN" "$DM/real"
+cp "$here/../marie" "$DM/releases/r1/deploy/marie"; : > "$DM/releases/r1/deploy/compose.yaml"; ln -s releases/r1 "$DM/current"
+ln -s "$DM/real" "$DM/linked"
+printf 'MARIE_BACKUP_DIR=%s\n' "$DM/linked" > "$DM/env"
+cat >"$DBIN/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >> "$STUB_LOG"
+case "$*" in
+  *backup-keep-days*) echo 7 ;;
+  *"--entrypoint sh"*)
+    # STUB_TAR: what a taken-over container sends; else its script runs here, on STUB_DIAG.
+    if [ -n "${STUB_TAR:-}" ]; then cat "$STUB_TAR"; else for a in "$@"; do script="$a"; done; sh -c "${script//\/data\/diagnostics/$STUB_DIAG}"; fi ;;
+  "volume inspect"*) exit 1 ;;
+esac
+EOF
+chmod +x "$DBIN/docker"
+dm() { PATH="$DBIN:$PATH" MARIE_ENV_FILE="$DM/env" "$DM/releases/r1/deploy/marie" "$@" >"$OUT" 2>&1 </dev/null; RC=$?; }
+
+new_case
+for n in 1 2 3; do echo old > "$DM/real/marie-backup-2020010${n}T000000Z-1.tar"; touch -t "2020010${n}0000" "$DM/real/marie-backup-2020010${n}T000000Z-1.tar"; done
+dm backup-cleanup
+[ "$RC" = 0 ] && [ "$(ls "$DM/real" | tr '\n' ' ')" = 'marie-backup-20200103T000000Z-1.tar ' ] && ok "a linked backup folder: old archives are removed, the newest stays" || bad "linked backup folder" "$(cat "$OUT") $(ls "$DM/real")"
+assert_has "and the report counts what is in it" 'backup-folder-report 1 4 ' "$STUB_LOG"
+assert_has "mounted files are named through current" "project-directory $DM/current/deploy " "$STUB_LOG"
+
+yaxi() { rm -rf "$DM/out"; dm yaxi-archives "$DM/out"; }
+new_case; export STUB_DIAG="$DM/diag$case_no"; mkdir -p "$STUB_DIAG"
+echo sealed > "$STUB_DIAG/yaxi-1.txt"; ln -s "$DM/env" "$STUB_DIAG/yaxi-2.txt"
+yaxi
+[ "$RC" = 0 ] && [ "$(ls -A "$DM/out")" = yaxi-1.txt ] && ok "the container packs regular files only" || bad "regular files only" "$(cat "$OUT") $(ls -lA "$DM/out")"
+rm -rf "$DM/out"; mkdir -p "$DM/out"; echo keep > "$DM/target"; ln -s "$DM/target" "$DM/out/yaxi-1.txt"
+dm yaxi-archives "$DM/out"
+[ "$RC" = 0 ] && [ "$(cat "$DM/target")" = keep ] && [ ! -L "$DM/out/yaxi-1.txt" ] && ok "a link in the target folder is replaced, not followed" || bad "link in the target folder" "$(cat "$OUT")"
+bad_tar() { # DESCRIPTION: what the folder $S holds is refused, nothing is copied
+  ( cd "$S" && tar -cf "$S.tar" -- * )
+  export STUB_TAR="$S.tar"; yaxi; unset STUB_TAR
+  [ "$RC" != 0 ] && [ -z "$(ls -A "$DM/out")" ] && ok "refused, nothing copied: $1" || bad "refused: $1 (rc $RC)" "$(cat "$OUT") $(ls -lA "$DM/out")"
+}
+new_case; S="$DM/s$case_no"; mkdir "$S"; echo x > "$S/yaxi-0.txt"; ln -s "$DM/env" "$S/yaxi-1.txt"; bad_tar "a symbolic link"
+new_case; S="$DM/s$case_no"; mkdir "$S"; echo x > "$S/yaxi-0.txt"; ln "$S/yaxi-0.txt" "$S/yaxi-1.txt"; bad_tar "a hard link"
+new_case; S="$DM/s$case_no"; mkdir "$S"; echo x > "$S/yaxi-0.txt"; echo x > "$S/authorized_keys"; bad_tar "another name"
+new_case; S="$DM/s$case_no"; mkdir -p "$S/yaxi-d.txt"; bad_tar "a directory"
+new_case; S="$DM/s$case_no"; mkdir -p "$S/yaxi-d"; echo x > "$S/yaxi-d/yaxi-1.txt"; bad_tar "a path with a slash"
 
 # ------------------------------------------------------------------ data-folders (compose.yaml)
 # The script of the service, taken out of the Compose file, with stand-ins for stat, chmod and chown (a test has no root). What Docker does with the

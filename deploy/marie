@@ -39,7 +39,11 @@ case "$env_file" in /*) ;; *) env_file="$PWD/$env_file" ;; esac
 
 # A value from the env file, without executing the file.
 setting() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
-compose() { docker compose --project-name "$project" --env-file "$env_file" -f "$here/compose.yaml" "$@"; }
+# Run from a release under /opt/marie (update.sh does, before it switches `current`), the files the containers mount are named
+# through `current` all the same, so that a later command finds the same containers and recreates none. The build takes its own source.
+mounts="$here"
+case "$here" in */releases/*/deploy) [ ! -L "${here%/releases/*/deploy}/current" ] || mounts="${here%/releases/*/deploy}/current/deploy" ;; esac
+compose() { docker compose --project-name "$project" --project-directory "$mounts" --env-file "$env_file" -f "$here/compose.yaml" "$@"; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 as_admin() { compose exec -T postgres "$@"; }
 
@@ -61,7 +65,7 @@ start_postgres() { compose up -d --wait postgres >&2; }
 has_image() { docker image inspect "$(setting MARIE_IMAGE | grep . || echo marie:local)" >/dev/null 2>&1; }
 # The version comes from the root package.json of the source tree (no Node needed on the host).
 source_version() { sed -n 's/^  "version": "\(.*\)",$/\1/p' "$here/../package.json" | head -n 1; }
-build() { MARIE_VERSION="$(source_version)" compose build migrate; }
+build() { mounts="$here" MARIE_VERSION="$(source_version)" compose build migrate; }
 up() {
   has_image || build
   compose up -d --wait --remove-orphans marie
@@ -113,9 +117,10 @@ keep_fallback() { days="$(setting MARIE_BACKUP_KEEP_DAYS)"; echo "${days:-30}"; 
 # "<changed, seconds since 1970> <bytes> <path>" of every finished archive in a folder (GNU and BSD stat).
 list_archives() {
   if stat -c %s "$1" >/dev/null 2>&1; then set -- "$1" -c '%Y %s %n'; else set -- "$1" -f '%m %z %N'; fi
-  find "$1" -maxdepth 1 -type f \( -name 'marie-backup-*.tar' -o -name 'marie-backup-*.tar.enc' \) -exec stat "$2" "$3" {} +
+  # -H: the folder itself may be a link (releases/<name>/backups is one).
+  find -H "$1" -maxdepth 1 -type f \( -name 'marie-backup-*.tar' -o -name 'marie-backup-*.tar.enc' \) -exec stat "$2" "$3" {} +
 }
-device_of() { stat -c %d "$1" 2>/dev/null || stat -f %d "$1"; }
+device_of() { stat -L -c %d "$1" 2>/dev/null || stat -L -f %d "$1"; }
 # Tells the web app what the backup folder holds: its containers cannot see it. A failure (an older image, for example) changes nothing else.
 report_folder() {
   numbers="$(list_archives "$1" | awk '{ n++; s += $2; if (n == 1 || $1 > max) max = $1; if (n == 1 || $1 < min) min = $1 } END { printf "%.0f %.0f %.0f %.0f", n, s, max, min }')"
@@ -132,7 +137,7 @@ report_folder() {
 backup_cleanup() {
   target="$(backup_folder)"
   [ -d "$target" ] || die "The backup folder $target does not exist."
-  target="$(cd "$target" && pwd)"
+  target="$(cd "$target" && pwd -P)"
   start_postgres
   keep="$(admin backup-keep-days "$(keep_fallback)" 2>/dev/null)" || keep=
   case "$keep" in
@@ -200,7 +205,7 @@ backup() {
   fi
   umask 077
   mkdir -p "$target"
-  target="$(cd "$target" && pwd)"
+  target="$(cd "$target" && pwd -P)"
   work="$(mktemp -d "$target/.work-XXXXXX")"
   # The order matters: stored files are written before their database record and never changed or deleted,
   # so files copied after the dump contain everything the dump refers to. MARIE may keep running.
@@ -545,9 +550,17 @@ case "$command" in
     work="$(mktemp -d "${TMPDIR:-/tmp}/marie-yaxi-XXXXXX")"
     found=0
     compose run --rm --no-deps -T --entrypoint sh marie -c \
-      'cd /data/diagnostics && set -- yaxi-*.txt && { [ -e "$1" ] || exit 3; } && tar -cf - "$@"' > "$work/archives.tar" || found=$?
+      'cd /data/diagnostics || exit 1; set --; for f in yaxi-*.txt; do if [ -f "$f" ] && [ ! -L "$f" ]; then set -- "$@" "$f"; fi; done; [ $# -gt 0 ] || exit 3; tar -cf - "$@"' > "$work/archives.tar" || found=$?
     case "$found" in
-      0) tar -C "$1" -xvf "$work/archives.tar" ;;
+      0)
+        # The container can write the folder and could send any archive: only flat regular files with these names are unpacked here.
+        # (GNU tar marks a hard link with `h`, BSD tar with `-` and "link to".)
+        { tar -tf "$work/archives.tar" > "$work/names" && tar -tvf "$work/archives.tar" > "$work/entries"; } || die "The diagnostic archives cannot be read."
+        { awk '!/^yaxi-[^\/]*\.txt$/ { bad=1 } END { exit bad }' "$work/names" && awk '!/^-/ || / link to / { bad=1 } END { exit bad }' "$work/entries"; } \
+          || die "The diagnostic archives hold an entry that is no file named yaxi-*.txt. Nothing was copied."
+        # A link that already stands where a file goes is removed, never written through.
+        while IFS= read -r name; do [ ! -L "$1/$name" ] || rm -f -- "$1/$name"; done < "$work/names"
+        tar -C "$1" --no-same-owner --no-same-permissions -xvf "$work/archives.tar" ;;
       3) echo "No diagnostic archives are kept." >&2 ;;
       *) die "The diagnostic archives could not be read (status $found)." ;;
     esac ;;
