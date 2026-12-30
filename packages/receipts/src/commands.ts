@@ -775,6 +775,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       inverse: 'receipt.update',
       handler: async (input, context) => {
         const repo = repository(context);
+        await repo.lockForUpdate(input.id);
         const receipt = await requireReceipt(context, input.id);
         assertEditable(receipt);
         const { id: receiptId, lines: givenLines, ...given } = input;
@@ -897,6 +898,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       risk: 'draft',
       inverse: 'receipt.update',
       handler: async ({ id: receiptId }, context) => {
+        await repository(context).lockForUpdate(receiptId);
         const wasReady = (await requireReceipt(context, receiptId)).status === 'ready';
         await markReceiptReady(context, receiptId, countries);
         // a receipt that was ready already is no new document: nothing follows
@@ -917,6 +919,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       risk: 'draft',
       inverse: 'receipt.reopen',
       handler: async ({ id: receiptId, reason }, context) => {
+        await repository(context).lockForUpdate(receiptId);
         assertEditable(await requireReceipt(context, receiptId));
         await repository(context).setStatus(receiptId, { status: 'rejected', reviewedBy: null, rejectedReason: reason });
         return withState(context, await requireReceipt(context, receiptId));
@@ -935,6 +938,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       risk: 'draft',
       inverse: 'receipt.reject',
       handler: async ({ id: receiptId }, context) => {
+        await repository(context).lockForUpdate(receiptId);
         const receipt = await requireReceipt(context, receiptId);
         if (receipt.status !== 'rejected') throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}, not rejected.`);
         if (receipt.mergedIntoId !== null) throw new ReceiptError('merged_receipt', 'This receipt was merged into another; its files are there. Split a file off that receipt (receipt.detach_file) to get a receipt of its own.');

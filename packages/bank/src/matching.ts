@@ -866,6 +866,9 @@ async function planSettlement(
     seen.add(key);
   }
 
+  // Planning locks each receipt; two settlements that share receipts take them in the same order.
+  for (const receiptId of parts.flatMap((part) => ('receiptId' in part ? [part.receiptId] : [])).sort()) await context.tx.get(RECEIPT_STORE).lockForUpdate(receiptId);
+
   let entryDate: string | undefined;
   let datesDiffer = false;
   const noteDate = (date: string): void => {
