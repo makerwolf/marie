@@ -30,14 +30,17 @@ const invalidKey = (): HttpError => new HttpError(401, 'invalid_download_key', '
 export async function handleAgentDownload(options: AgentDownloadRouteOptions, req: IncomingMessage, res: ServerResponse, number: number): Promise<void> {
   const key = BEARER.exec(req.headers.authorization ?? '')?.[1];
   if (key === undefined) throw invalidKey();
-  const now = options.now();
-  const found = await findAgentDownload(options.db, agentUploadKeyHash(key), number, now);
+  const hash = agentUploadKeyHash(key);
+  const found = await findAgentDownload(options.db, hash, number, options.now());
   const resolve = options.agentGrants?.();
   if (found === undefined || resolve === undefined) throw invalidKey();
   const grant = await resolve(found.oidcGrantId, found.userId);
   if (grant === undefined || grant.grantId !== found.grantId || grant.organizationId !== found.organizationId || grant.allowedScopes?.has(SCOPE) !== true) throw invalidKey();
 
-  if (!(await takeAgentDownload(options.db, found.downloadId, number, now))) {
+  const now = options.now();
+  if (!(await takeAgentDownload(options.db, hash, number, now))) {
+    // Cancelled or ended since it was found, or used up.
+    if ((await findAgentDownload(options.db, hash, number, now)) === undefined) throw invalidKey();
     throw new HttpError(409, 'download_already_used', 'The file of this number was handed out already. Ask for a new address with file.request_download.');
   }
 

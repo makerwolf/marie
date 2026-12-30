@@ -12,6 +12,8 @@ import { RECEIPT_STORE } from '@marie/receipts';
 import { z } from 'zod';
 
 const isoDate = z.iso.date();
+/** The days a caller can ask for: the calendar arithmetic below needs a year before and a day after, and a column per year. */
+const askedDate = isoDate.refine((day) => day >= '1900-01-01' && day <= '2100-12-31', { message: 'The date must lie between 1900-01-01 and 2100-12-31.' });
 const minor = z.int();
 
 export const FLOW_INTERVALS = ['day', 'week', 'month', 'year'] as const;
@@ -60,6 +62,8 @@ export function bucketsOf(days: readonly MoneyFlowDay[], from: string, to: strin
       bucket.moneyOut += day.moneyOut;
     }
     buckets.push(bucket);
+    // The day after the last one may not exist (9999-12-31).
+    if (bucket.to >= to) break;
     start = addDays(bucket.to, 1);
   }
   return buckets;
@@ -114,8 +118,8 @@ export function registerMoneyFlowCommand(registry: CommandRegistry): void {
         'Amounts are minor units of the currency of the organization; movements in another currency are left out. Read-only.',
       input: z
         .object({
-          from: isoDate.optional(),
-          to: isoDate.optional(),
+          from: askedDate.optional(),
+          to: askedDate.optional(),
           accountId: z.uuid().optional().describe('The ledger account of one bank account or the cash box, from accounts of the answer.'),
           withoutPrivate: z.boolean().default(false).describe('Leaves out what went to or came from the owner (the private account and the accounts below it).'),
         })

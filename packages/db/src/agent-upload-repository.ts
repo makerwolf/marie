@@ -68,17 +68,23 @@ export async function findAgentUpload(db: Kysely<Database>, keyHash: Buffer, num
     : { uploadId: row.upload_id, organizationId: row.organization_id, grantId: row.grant_id, oidcGrantId: row.oidc_grant_id, clientId: row.client_id, userId: row.user_id, spec: row.spec, usedAt: row.used_at, receiptId: row.receipt_id };
 }
 
-/** True for exactly one of several callers; a claim ends by itself after five minutes. */
-export async function claimAgentUpload(db: Kysely<Database>, uploadId: string, number: number, now: Date): Promise<boolean> {
-  return (await sql<{ ok: boolean }>`SELECT agent_upload_claim(${uploadId}, ${number}, ${now}) AS ok`.execute(db)).rows[0]?.ok ?? false;
+/** True for exactly one of several callers, and only while the upload is open; a claim ends by itself after five minutes. */
+export async function claimAgentUpload(db: Kysely<Database>, keyHash: Buffer, number: number, now: Date): Promise<boolean> {
+  return (await sql<{ ok: boolean }>`SELECT agent_upload_claim(${keyHash}, ${number}, ${now}) AS ok`.execute(db)).rows[0]?.ok ?? false;
 }
 
-export async function finishAgentUpload(db: Kysely<Database>, uploadId: string, number: number, now: Date, receiptId: string): Promise<void> {
-  await sql`SELECT agent_upload_finish(${uploadId}, ${number}, ${now}, ${receiptId})`.execute(db);
+/** The claim made at `claimedAt` gets five new minutes, from `now` on. False when another upload took it over, or the upload was cancelled or ended. */
+export async function holdAgentUpload(db: Kysely<Database>, keyHash: Buffer, number: number, claimedAt: Date, now: Date): Promise<boolean> {
+  return (await sql<{ ok: boolean }>`SELECT agent_upload_hold(${keyHash}, ${number}, ${claimedAt}, ${now}) AS ok`.execute(db)).rows[0]?.ok ?? false;
 }
 
-export async function releaseAgentUpload(db: Kysely<Database>, uploadId: string, number: number, claimedAt: Date): Promise<void> {
-  await sql`SELECT agent_upload_release(${uploadId}, ${number}, ${claimedAt})`.execute(db);
+/** Uses the number up. False when the claim made at `claimedAt` is not the current one any more. */
+export async function finishAgentUpload(db: Kysely<Database>, keyHash: Buffer, number: number, claimedAt: Date, now: Date, receiptId: string): Promise<boolean> {
+  return (await sql<{ ok: boolean }>`SELECT agent_upload_finish(${keyHash}, ${number}, ${claimedAt}, ${now}, ${receiptId}) AS ok`.execute(db)).rows[0]?.ok ?? false;
+}
+
+export async function releaseAgentUpload(db: Kysely<Database>, keyHash: Buffer, number: number, claimedAt: Date): Promise<void> {
+  await sql`SELECT agent_upload_release(${keyHash}, ${number}, ${claimedAt})`.execute(db);
 }
 
 /** Deletes uploads that ended more than a day ago. Returns how many. */

@@ -9,12 +9,13 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { createOrganization, sweepAgentUploads } from '@marie/db';
+import { claimAgentUpload, createOrganization, finishAgentUpload, holdAgentUpload, releaseAgentUpload, sweepAgentUploads } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { agentUploadKeyHash } from '../agent-uploads.js';
 import { hashPassword } from './password.js';
 import { SecretBox } from './secret-box.js';
 import { startWebServer, type WebServer, type WebServerOptions } from './server.js';
@@ -53,6 +54,7 @@ describe.skipIf(!databaseTestsEnabled)('upload addresses for agents', () => {
   let t: TestDatabase;
   let app: WebServer;
   let small: WebServer;
+  let hasty: WebServer;
   let files: InMemoryFileStore;
   let owner: Account;
   let directory: string;
@@ -142,12 +144,14 @@ describe.skipIf(!databaseTestsEnabled)('upload addresses for agents', () => {
     directory = await mkdtemp(join(tmpdir(), 'marie-upload-'));
     app = await start();
     small = await start({ maxFileBytes: 4096 });
+    hasty = await start({ agentUploadTimeoutMs: 100 });
     owner = await addAccount('owner@example.test');
     agent = await connectAgent(owner);
   });
   afterAll(async () => {
     for (const client of clients) await client.close();
     await small?.stop();
+    await hasty?.stop();
     await app?.stop();
     await t?.drop();
     if (directory !== undefined) await rm(directory, { recursive: true, force: true });
@@ -274,6 +278,83 @@ describe.skipIf(!databaseTestsEnabled)('upload addresses for agents', () => {
     const both = await Promise.all([1, 2].map(() => curl(raced.files[0]?.url as string, raced.key, racedPath)));
     expect(both.map((answer) => answer.status).sort()).toEqual([201, 409]);
     expect(await receiptCount()).toBe(before + 3);
+  });
+
+  it('stores nothing for an upload whose claim ended and was taken over', async () => {
+    const upload = await requestUpload(agent, [{ fileName: NAME, direction: 'expense' }]);
+    const url = upload.files[0]?.url as string;
+    const before = await receiptCount();
+    const slow = await halfSent(url, upload.key, samplePdf('slow-first'));
+    advance(5 * 60 + 1);
+    const taken = await curl(url, upload.key, await pdf('slow-second'));
+    expect(taken.status).toBe(201);
+    expect(await slow.finish()).toBe(409);
+    expect(await receiptCount()).toBe(before + 1);
+
+    // taken over, but not stored yet: the claim is the other's
+    const again = await oneUpload();
+    const hash = agentUploadKeyHash(again.key);
+    const first = await halfSent(again.files[0]?.url as string, again.key, samplePdf('slow-third'));
+    advance(5 * 60 + 1);
+    const other = now;
+    expect(await claimAgentUpload(t.db, hash, 1, other)).toBe(true);
+    expect(await first.finish()).toBe(409);
+    expect(await receiptCount()).toBe(before + 1);
+    expect(await holdAgentUpload(t.db, hash, 1, other, now)).toBe(true);
+    await releaseAgentUpload(t.db, hash, 1, now);
+  });
+
+  it('stores nothing when the key ended or was cancelled while the file was arriving', async () => {
+    const before = await receiptCount();
+    const late = await oneUpload();
+    advance(14 * 60);
+    const half = await halfSent(late.files[0]?.url as string, late.key, samplePdf('late'));
+    advance(2 * 60);
+    expect(await half.finish()).toBe(401);
+    await waitForClaim(false);
+
+    const cancelled = await oneUpload();
+    const other = await halfSent(cancelled.files[0]?.url as string, cancelled.key, samplePdf('cancelled'));
+    await call(agent, 'receipt.cancel_upload', { uploadId: cancelled.uploadId });
+    expect(await other.finish()).toBe(401);
+    await waitForClaim(false);
+    expect(await receiptCount()).toBe(before);
+  });
+
+  it('ends an upload that does not arrive in time and gives the number back', async () => {
+    const upload = await oneUpload();
+    const url = upload.files[0]?.url as string;
+    const request = httpRequest(url.replace(app.origin, hasty.origin), { method: 'PUT', headers: { authorization: `Bearer ${upload.key}`, 'x-marie-request': '1', 'content-length': 1000 } });
+    const status = await new Promise<number>((resolve, reject) => {
+      request.on('response', (response) => resolve(response.resume().statusCode ?? 0));
+      request.on('error', reject);
+      request.write('%PDF-1.7');
+    });
+    request.destroy();
+    expect(status).toBe(408);
+    await waitForClaim(false);
+    expect((await curl(url, upload.key, await pdf('in-time'))).status).toBe(201);
+  });
+
+  it('claims, holds and finishes only with the key, only while it is open, and only the own claim', async () => {
+    const upload = await oneUpload();
+    const hash = agentUploadKeyHash(upload.key);
+    const receiptId = (await t.admin.query<{ id: string }>('SELECT id FROM receipt WHERE organization_id = $1 LIMIT 1', [owner.organizationId])).rows[0]?.id as string;
+    const later = (minutes: number): Date => new Date(now.getTime() + minutes * 60_000);
+    expect(await claimAgentUpload(t.db, agentUploadKeyHash('x'.repeat(43)), 1, now)).toBe(false);
+    expect(await claimAgentUpload(t.db, hash, 1, later(16))).toBe(false);
+    expect(await claimAgentUpload(t.db, hash, 1, now)).toBe(true);
+    expect(await holdAgentUpload(t.db, hash, 1, now, later(16))).toBe(false);
+    expect(await finishAgentUpload(t.db, hash, 1, later(1), now, receiptId)).toBe(false);
+    await call(agent, 'receipt.cancel_upload', { uploadId: upload.uploadId });
+    expect(await holdAgentUpload(t.db, hash, 1, now, later(1))).toBe(false);
+    // the file was stored before the cancellation: the number is used up all the same, once
+    expect(await finishAgentUpload(t.db, hash, 1, now, later(1), receiptId)).toBe(true);
+    expect(await finishAgentUpload(t.db, hash, 1, now, later(1), receiptId)).toBe(false);
+    const open = await oneUpload();
+    await claimAgentUpload(t.db, agentUploadKeyHash(open.key), 1, now);
+    await expect(finishAgentUpload(t.db, agentUploadKeyHash(open.key), 1, now, now, crypto.randomUUID())).rejects.toThrow(/foreign key/);
+    await releaseAgentUpload(t.db, agentUploadKeyHash(open.key), 1, now);
   });
 
   it('adds a further file to a receipt', async () => {

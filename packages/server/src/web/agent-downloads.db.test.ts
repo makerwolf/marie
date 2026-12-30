@@ -9,12 +9,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { austria } from '@marie/country-at';
-import { createOrganization, sweepAgentDownloads } from '@marie/db';
+import { createOrganization, sweepAgentDownloads, takeAgentDownload } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
 import { InMemoryFileStore, encodeBase64, sha256Hex } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { agentUploadKeyHash } from '../agent-uploads.js';
 import { PROFILE } from '../invoicing-setup.js';
 import { hashPassword } from './password.js';
 import { SecretBox } from './secret-box.js';
@@ -247,6 +248,19 @@ describe.skipIf(!databaseTestsEnabled)('download addresses for agents', () => {
     await call(agent, 'file.cancel_download', { downloadId: cancelled.downloadId });
     expect(await get(urlOf(cancelled), cancelled.key)).toMatchObject(refused);
     expect(await readsOf(receiptId)).toEqual([]);
+  });
+
+  it('takes a number only with the key and only while the address is open', async () => {
+    const receiptId = await receiptWith('take');
+    const download = await requestDownload(receiptId);
+    const hash = agentUploadKeyHash(download.key);
+    expect(await takeAgentDownload(t.db, agentUploadKeyHash('x'.repeat(43)), 1, now)).toBe(false);
+    expect(await takeAgentDownload(t.db, hash, 1, new Date(now.getTime() + 16 * 60_000))).toBe(false);
+    await call(agent, 'file.cancel_download', { downloadId: download.downloadId });
+    expect(await takeAgentDownload(t.db, hash, 1, now)).toBe(false);
+    const open = await requestDownload(receiptId);
+    expect(await takeAgentDownload(t.db, agentUploadKeyHash(open.key), 1, now)).toBe(true);
+    expect(await takeAgentDownload(t.db, agentUploadKeyHash(open.key), 1, now)).toBe(false);
   });
 
   it('is not offered to an agent without files:read', async () => {

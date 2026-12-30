@@ -77,6 +77,8 @@ export interface WebServerOptions {
   readonly webDirectory?: string;
   /** Largest receipt file in bytes. Default 20 MB. */
   readonly maxFileBytes?: number;
+  /** How long the file of an agent may take to arrive (ADR-0073); default four minutes. */
+  readonly agentUploadTimeoutMs?: number;
   /** Where mails are written as `.eml` files instead of being sent (tests, e2e; MARIE_MAIL_CAPTURE_DIR). */
   readonly mailCaptureDirectory?: string;
   /** Whether SMTP may connect to loopback/private/CGNAT addresses (MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1). Off by default. */
@@ -249,6 +251,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     publicOrigin: options.publicOrigin,
     trustedProxies: transport.trustedProxies,
     maxFileBytes,
+    agentUploadTimeoutMs: options.agentUploadTimeoutMs,
     importDrafts,
     yaxiArchives: options.bankFetch?.yaxiArchives,
     agentConnection: () => connection,

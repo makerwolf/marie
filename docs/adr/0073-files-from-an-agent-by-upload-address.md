@@ -101,9 +101,13 @@ and the sentence of the command. The agent reads the rest with `receipt.get`.
 - It belongs to the grant of the agent. Every upload checks the grant, the
   membership of the person and the scope again, as every MCP call does.
   Revoking the grant ends the key at once. The check is made before the body is
-  read and again after it.
+  read and again after it, as of that moment: a key that ended or was cancelled
+  meanwhile stores nothing.
 - Two uploads of one number at the same time: the second is refused. The claim
   of the first ends with its answer, or after five minutes if the server stopped.
+  An upload whose claim was taken over stores nothing (2026-12-30).
+- A file has four minutes to arrive; after that the answer is 408 and the number
+  is free again (2026-12-30).
 - It travels in the `Authorization` header, never in the address.
 - `auditOutput` keeps it out of the audit log; the log holds the names, the
   count and the end time.
@@ -188,8 +192,11 @@ Limits:
   Tailscale.
 - `curl` as in the example is for macOS, Linux and Git Bash; PowerShell quotes
   differently and was not tried.
-- An upload that takes longer than five minutes can be sent a second time
-  beside the first. The same bytes give no second receipt.
+- A file that takes longer than four minutes to arrive cannot be sent this way
+  (20 MB need about 0.7 Mbit/s).
+- Should the server need more than five minutes to store a file that has
+  arrived, the number can be claimed a second time; the log says so. The same
+  bytes give no second receipt.
 - The names and the hints of the files lie in the table until a day after the
   key ended.
 - The activity list of members shows the two commands by their technical name.
@@ -255,7 +262,9 @@ SHA-256 is stored, and revoking the grant ends it at once, all as in slice 1.
 
 ### As built (2026-12-30, slice 3)
 
-Migration 0132 (`agent_download`, `agent_download_file`), the commands in
+Migration 0132 (`agent_download`, `agent_download_file`), closed further by 0134
+for both directions (the functions that change a number take the hash of the key
+and check that it is open), the commands in
 `packages/server/src/agent-downloads.ts`, the route in
 `packages/server/src/web/agent-downloads.ts`.
 
