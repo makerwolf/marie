@@ -1,9 +1,10 @@
 /**
- * Asking a model to take a told project apart (ADR-0079): the prompt, the schema that constrains the answer, and the call to an Ollama of one's own. The
- * answer is a claim; `checkAnswer` decides what of it holds.
+ * Asking a model to take a told project apart (ADR-0079): the prompt, the schema that constrains the answer, and the call to an Ollama of one's own or to an
+ * OpenAI-compatible API (ADR-0063). Both are asked the same. The answer is a claim; `checkAnswer` decides what of it holds.
  */
 import { z } from 'zod';
 import { OllamaError, type OllamaClient, type VerifiedModel } from '../ollama-vision/client.js';
+import { OpenAiChatError, type OpenAiClient } from '../openai-chat/client.js';
 import { AnswerSchema, type Answer } from './answer.js';
 import type { CatalogueItem } from './items.js';
 
@@ -109,35 +110,82 @@ export interface AskResult {
   readonly failure: string | null;
 }
 
+interface Turn {
+  readonly messages: readonly { readonly role: 'system' | 'user'; readonly content: string }[];
+  readonly schema: JsonSchema;
+  readonly seed: number;
+}
+interface Reply {
+  readonly content: string;
+  readonly cut: boolean;
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+}
+
 /** One project, one call; a second one with another seed when the answer cannot be used. Failures of the connection are thrown, those of the answer are reported. */
-export async function askCalculation(client: OllamaClient, model: VerifiedModel, input: CalculateInput, options: { readonly timeoutMs?: number; readonly seed?: number; readonly think?: boolean } = {}): Promise<AskResult> {
+async function askTwice(input: CalculateInput, seed: number, send: (turn: Turn) => Promise<Reply>): Promise<AskResult> {
   const started = performance.now();
   let tokensIn = 0;
   let tokensOut = 0;
   let failure: string | null = null;
   for (const attempt of [1, 2]) {
-    const reply = await client.chat(
-      {
-        model: model.tag,
-        messages: [
-          { role: 'system', content: CALCULATE_SYSTEM_PROMPT },
-          { role: 'user', content: calculateUserPrompt(input) },
-        ],
-        format: calculateSchema(input.items),
-        ...(options.think === true ? { think: true } : model.sendThinkFalse ? { think: false } : {}),
-        options: { temperature: 0, seed: (options.seed ?? 42) + attempt - 1, num_ctx: 16_384, num_predict: options.think === true ? 10_000 : 5000 },
-        keep_alive: '10m',
-      },
-      options.timeoutMs ?? CALCULATE_TIMEOUT_MS,
-    );
-    tokensIn += reply.promptEvalCount ?? 0;
-    tokensOut += reply.evalCount ?? 0;
+    const reply = await send({
+      messages: [
+        { role: 'system', content: CALCULATE_SYSTEM_PROMPT },
+        { role: 'user', content: calculateUserPrompt(input) },
+      ],
+      schema: calculateSchema(input.items),
+      seed: seed + attempt - 1,
+    });
+    tokensIn += reply.tokensIn;
+    tokensOut += reply.tokensOut;
     try {
-      if (reply.doneReason === 'length') throw new OllamaError('model output was cut off (token limit)');
+      if (reply.cut) throw new OllamaError('model output was cut off (token limit)');
       return { answer: readAnswer(reply.content), attempts: attempt, ms: performance.now() - started, tokensIn, tokensOut, failure };
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
     }
   }
   return { answer: null, attempts: 2, ms: performance.now() - started, tokensIn, tokensOut, failure };
+}
+
+export async function askCalculation(client: OllamaClient, model: VerifiedModel, input: CalculateInput, options: { readonly timeoutMs?: number; readonly seed?: number; readonly think?: boolean } = {}): Promise<AskResult> {
+  return askTwice(input, options.seed ?? 42, async ({ messages, schema, seed }) => {
+    const reply = await client.chat(
+      {
+        model: model.tag,
+        messages: [...messages],
+        format: schema,
+        ...(options.think === true ? { think: true } : model.sendThinkFalse ? { think: false } : {}),
+        options: { temperature: 0, seed, num_ctx: 16_384, num_predict: options.think === true ? 10_000 : 5000 },
+        keep_alive: '10m',
+      },
+      options.timeoutMs ?? CALCULATE_TIMEOUT_MS,
+    );
+    return { content: reply.content, cut: reply.doneReason === 'length', tokensIn: reply.promptEvalCount ?? 0, tokensOut: reply.evalCount ?? 0 };
+  });
+}
+
+/** The same question to an OpenAI-compatible API. `effort` is sent as `reasoning_effort` only when set; the levels differ per model (ADR-0063 section 2). */
+export async function askCalculationOpenAi(client: OpenAiClient, model: string, input: CalculateInput, options: { readonly timeoutMs?: number; readonly seed?: number; readonly effort?: string } = {}): Promise<AskResult> {
+  return askTwice(input, options.seed ?? 42, async ({ messages, schema, seed }) => {
+    const body = {
+      model,
+      messages,
+      response_format: { type: 'json_schema', json_schema: { name: 'project', schema, strict: true } },
+      temperature: 0,
+      seed,
+      // Reasoning tokens count against it.
+      max_tokens: 10_000,
+      ...(options.effort === undefined ? {} : { reasoning_effort: options.effort }),
+    };
+    try {
+      const reply = await client.chat(body, options.timeoutMs ?? CALCULATE_TIMEOUT_MS);
+      return { content: reply.content, cut: false, tokensIn: reply.usage.promptTokens ?? 0, tokensOut: reply.usage.completionTokens ?? 0 };
+    } catch (error) {
+      // An answer that came, was billed and is no use: cut off, or empty.
+      if (!(error instanceof OpenAiChatError) || error.usage === undefined) throw error;
+      return { content: '', cut: error.code === 'answer_cut', tokensIn: error.usage.promptTokens ?? 0, tokensOut: error.usage.completionTokens ?? 0 };
+    }
+  });
 }
