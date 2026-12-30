@@ -147,11 +147,11 @@ export function registerAssetCommands(registry: CommandRegistry, countries: Coun
         'in-service date count), otherwise half, capped at what is left [uncertain, open question Q-62 a: the law names the half-year rule for putting into service only]; none for a returned asset; ' +
         '(2) the book value that is left, debit on the expense category of the country module for disposed assets, credit `fixed_assets` (no entry when nothing is left). ' +
         '`proceeds` (sold: the price; returned: the net amount paid back) is recorded for the register and posts nothing. The refund of a returned asset is booked as a NEGATIVE expense on that same category for disposed assets ' +
-        '(AT:ea.asset_book_value_disposed in Austria) with the tax code of the purchase, so that the input tax goes back too: a credit note of the supplier with that category (receipt.update, bank_transaction.match), or bank_transaction.book with negative lines where there is none. ' +
+        'with the tax code of the purchase, so that the input tax goes back too: a credit note of the supplier with that category (receipt.update, bank_transaction.match), or bank_transaction.book with negative lines where there is none. ' +
         'Book value and refund then cancel out; what was depreciated in earlier years becomes profit in the year of the return [uncertain, open question Q-85]. The income of a sale of the sale is booked by an issued invoice or a bank movement on the sale proceeds category of the country module, ' +
         'which is created for an organization whose chart does not have it yet, as is the category of the book value. ' +
         'Refused: asset_not_found, asset_not_active, asset_already_disposed, disposal_before_in_service (date before the in-service date), disposal_before_acquisition (a return before the date of acquisition), period_closed (the year of the date is closed), ' +
-        'depreciation_after_disposal (a depreciation entry of the asset dated after the disposal date stands: reverse it first), depreciation_missing (an earlier open year is not depreciated yet), ' +
+        'depreciation_after_disposal (a depreciation entry of the asset dated after the disposal date stands, or for a return any of that year: reverse it first), depreciation_missing (an earlier open year is not depreciated yet), ' +
         'disposal_proceeds_invalid (proceeds on a scrapping). A disposed asset has no plan after the disposal year and is not depreciated by asset.post_depreciation from the disposal year on. ' +
         'Take it back with asset.undo_disposal. The preview shows the entries a disposal would post.',
       input: z.object({ id, date: isoDate, kind: z.enum(DISPOSAL_KINDS), proceeds: z.int().min(0).optional() }),

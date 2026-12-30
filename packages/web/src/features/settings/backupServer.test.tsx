@@ -274,6 +274,28 @@ describe('restore from a backup', () => {
     expect(api.callsTo('GET /api/installation/restore/job-r').length).toBe(4);
   });
 
+  it('a restore found on the server is followed without a break, and the page itself asks no more meanwhile', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const running = job({ id: 'job-r', kind: 'restore', step: 'database' });
+    let answered = 0;
+    const api = mockApi(
+      routes(withServer({ job: running }), {
+        // slower than the page would ask for its own state: a break in the polling would show as a request that never counts
+        'GET /api/installation/restore/job-r': async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          answered += 1;
+          return { body: { job: running } };
+        },
+      }),
+    );
+    renderApp('/settings/backup');
+    expect(await screen.findByTestId('backup-restore-progress')).toBeInTheDocument();
+    const asked = api.callsTo('GET /api/installation/backup').length;
+    for (let round = 0; round < 8; round += 1) await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(answered).toBeGreaterThanOrEqual(2);
+    expect(api.callsTo('GET /api/installation/backup').length).toBe(asked);
+  });
+
   it('says that nothing was changed when a restore fails before it touched anything', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     window.sessionStorage.setItem('marie.restoreJob', 'job-r');

@@ -28,8 +28,14 @@ export class PgBookingFileRepository implements BookingFileStore {
     return this.#db.selectFrom('advisor_chart_account').select(['number', 'name']).where('organization_id', '=', this.#org).orderBy('number').execute();
   }
 
+  /** Both writers delete and insert: two of them at once would each insert what the other has not committed yet. */
+  async #oneAtATime(): Promise<void> {
+    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`booking-file:${this.#org}`}, 0))`.execute(this.#db);
+  }
+
   async replaceChart(chart: { readonly program: string; readonly fileName: string | null; readonly accounts: readonly AdvisorChartAccount[] }): Promise<void> {
     try {
+      await this.#oneAtATime();
       // The accounts of the old chart go with it (ON DELETE CASCADE).
       await this.#db.deleteFrom('advisor_chart').where('organization_id', '=', this.#org).execute();
       await this.#db.insertInto('advisor_chart').values({ organization_id: this.#org, program: chart.program, file_name: chart.fileName }).execute();
@@ -51,6 +57,7 @@ export class PgBookingFileRepository implements BookingFileStore {
 
   async assign(accountId: string, taxCode: string | null, number: number | null): Promise<void> {
     try {
+      await this.#oneAtATime();
       await this.#db
         .deleteFrom('advisor_account_assignment')
         .where('organization_id', '=', this.#org)

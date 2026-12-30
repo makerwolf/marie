@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, ok, signedInRoutes } from '../../test/mockApi';
@@ -77,6 +77,36 @@ describe('the default layout of a contact', () => {
     expect(screen.getByText(/Das gewählte Layout wurde gelöscht/u)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(saved.at(-1)).toMatchObject({ defaultLayoutRef: null }));
+  });
+});
+
+describe('going from one contact to another', () => {
+  it('shows and saves the fields of the contact on the page, not those of the one before', async () => {
+    const contact = (id: string, name: string) => ({ id, kind: 'company', isBusiness: true, name, addressLine1: null, addressLine2: null, postalCode: null, city: null, country: 'AT', email: null, phone: null, vatId: null, isCustomer: true, isSupplier: false, defaultPaymentDays: null, notes: null, customerNumber: null, defaultLayoutRef: null, archivedAt: null, eInvoiceAddress: null, eInvoiceAddressScheme: null, buyerReference: null });
+    const contacts: Record<string, unknown> = { 'c-1': contact('c-1', 'Anfang GmbH'), 'c-2': contact('c-2', 'Berger KG') };
+    const saved: any[] = [];
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/layout.list': () => ok({ layouts: [] }),
+        'POST /api/commands/contact.get': (call) => ok({ contact: contacts[call.body.id], inUse: false, persons: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/contact_person.list': () => ok({ persons: [] }),
+        'POST /api/commands/contact.update': (call) => {
+          saved.push(call.body);
+          return ok({ contact: contacts[call.body.id], hints: [] });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    const { history } = renderApp('/contacts/c-2');
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Berger KG'));
+    // both are in the cache now, so nothing is loaded in between that would build the form anew
+    act(() => history.push('/contacts/c-1'));
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Anfang GmbH'));
+    act(() => history.push('/contacts/c-2'));
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Berger KG'));
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(saved.at(-1)).toMatchObject({ id: 'c-2', name: 'Berger KG' }));
   });
 });
 

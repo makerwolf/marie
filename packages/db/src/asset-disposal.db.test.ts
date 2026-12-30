@@ -359,6 +359,19 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
       expect(install['created']).toEqual([]);
       expect((await names()).length).toBe(2);
     });
+
+    it('a return on 31 December after the depreciation of the year is refused until that is reversed (M-14)', async () => {
+      const org = orgs.old;
+      const tripod = await activeAsset(org, { designation: 'Stativ R', net: 1_200_00, inServiceDate: '2026-03-01', life: 4 });
+      const posted = await run(org, 'asset.post_depreciation', { year: 2026 });
+      const entryId = (posted['entries'] as Array<Record<string, any>>).find((entry) => entry['assetId'] === tripod.assetId)?.['entryId'] as string;
+      for (const command of ['asset.dispose', 'asset.dispose_preview']) {
+        expect(await refused(org, command, { id: tripod.assetId, date: '2026-12-31', kind: 'returned' })).toMatchObject({ code: 'depreciation_after_disposal' });
+      }
+      await run(org, 'journal.reverse', { id: entryId, entryDate: '2026-12-31' });
+      expect(await run(org, 'asset.dispose', { id: tripod.assetId, date: '2026-12-31', kind: 'returned' })).toMatchObject({ depreciation: 0, bookValue: 1_200_00 });
+      expect((await run(org, 'asset.get', { id: tripod.assetId }))['plan']).toEqual([expect.objectContaining({ year: 2026, amount: 0, remainingValue: 0 })]);
+    });
   });
 
   describe('taken-over assets', () => {

@@ -595,7 +595,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.disposal_before_in_service': 'The disposal cannot be dated before the asset was put into service.',
   'error.domain.disposal_before_acquisition': 'The return cannot be dated before the asset was acquired.',
   'error.domain.disposal_proceeds_invalid': 'A scrapped asset has no proceeds. Record a sale.',
-  'error.domain.depreciation_after_disposal': 'Depreciation of this asset is posted after the disposal date. Reverse it first.',
+  'error.domain.depreciation_after_disposal': 'Depreciation of this asset is posted that cannot stand with this disposal: after its date, or for a return in the same year. Reverse it first.',
   'error.domain.disposal_account_missing': 'The category for the disposal of an asset is missing from the chart of accounts and could not be created. Install the chart of accounts again.',
   'error.domain.take_over_date_invalid': 'Acquisition and putting into service must be before the carry-over date. A later purchase is an ordinary receipt.',
   'error.domain.remaining_value_invalid': 'The remaining value must be between 0 and the cost.',

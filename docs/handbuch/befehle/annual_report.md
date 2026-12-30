@@ -44,7 +44,7 @@ Eingabe:
 
 ## annual_report.get
 
-The annual profit report of a calendar year for typing into the tax authority's online form; nothing is transmitted (ADR-0051). Base currency, posted entries by entry date (under cash-basis accounting the payment date). Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment, and vat_paid_non_deductible: under the gross treatment the input tax that was not deducted and sits in an expense line is counted in the line of VAT paid, not in the line of the expense (E 2 note 24); its account is the expense account), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. A line with `kept` false is not filled from the books.
+The annual profit report of a calendar year for typing into the tax authority's online form; nothing is transmitted (ADR-0051). Base currency, posted entries by entry date (under cash-basis accounting the payment date). Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment, and vat_paid_non_deductible: under the gross treatment the input tax that was not deducted and sits in an expense line is counted in the line of VAT paid, not in the line of the expense; its account is the expense account), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. A line with `kept` false is not filled from the books.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -70,6 +70,11 @@ Eingabe:
     status: "published" | "assumed";
     assumedFrom: string | null;
     filingPortal: string | null;
+    /** The line of the form for VAT paid under the gross method, and where the form says so; null: the form has none. */
+    vatPaid: {
+      lineKey: string;
+      citation: string;
+    } | null;
     /** Template keys of the categories that feed the residual lines: the usual choice for an account without a line. */
     usualCategories: {
       income: string;
