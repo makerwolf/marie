@@ -284,7 +284,7 @@ export function inputOfLine(line: DocumentLineRecord): LineInputData {
 
 const issueId = (messageKey: string, path: string): string => `${messageKey}@${path}`;
 
-function fromCountry(issue: InvoiceIssue): IssueOutput {
+export function fromCountry(issue: InvoiceIssue): IssueOutput {
   return { id: issueId(issue.messageKey, issue.path), severity: issue.severity, path: issue.path, messageKey: issue.messageKey, message: { ...issue.message }, source: { ...issue.source } };
 }
 

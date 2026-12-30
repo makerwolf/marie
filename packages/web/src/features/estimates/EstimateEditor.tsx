@@ -576,7 +576,7 @@ export function EstimateEditor({ doc: initial }: { doc: NotedDoc }) {
         </div>
       </section>
 
-      <Field label={t('invoice.footerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.footerText} disabled={!canWrite} onChange={(event) => setH({ footerText: event.target.value })} maxLength={2000} />}</Field>
+      <Field id="estimate-footerText" label={t('invoice.footerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.footerText} disabled={!canWrite} onChange={(event) => setH({ footerText: event.target.value })} maxLength={2000} />}</Field>
       <Field label={t('invoice.paymentTerms')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.paymentTerms} disabled={!canWrite} onChange={(event) => setH({ paymentTerms: event.target.value })} maxLength={500} />}</Field>
       <LayoutChoice value={header.layoutRef} effectiveName={doc.effectiveLayout?.name ?? ''} source={doc.effectiveLayout?.source} reopened={false} disabled={!canWrite} onChange={(layoutRef) => setH({ layoutRef })} />
 

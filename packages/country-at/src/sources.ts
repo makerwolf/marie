@@ -22,6 +22,8 @@ export const BAO_URL = (paragraph: string) => risUrl(10003940, paragraph);
 /** Arbeitsruhegesetz, whose § 7 Abs 2 lists the public holidays. */
 export const ARG_URL = (paragraph: string) => risUrl(10008541, paragraph);
 export const ESTG_URL = (paragraph: string) => risUrl(10004570, paragraph);
+/** Konsumentenschutzgesetz (consumer protection act). */
+export const KSCHG_URL = (paragraph: string) => risUrl(10002462, paragraph);
 /** The Binnenmarktregelung (Art. 1 to 29), documented by RIS as a law of its own. */
 export const BMR_URL = 'https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004929';
 

@@ -663,6 +663,14 @@ export interface InvoiceFacts {
   readonly replaces?: { readonly issueDate: IsoDate } | undefined;
 }
 
+/** An estimate as the country rules see it. */
+export interface EstimateFacts {
+  /** The customer is a business (or legal person); false: a consumer. */
+  readonly buyerIsBusiness: boolean;
+  /** Every text of its own that is printed around the lines: title, texts above and below, payment terms, footer of the business, texts of the layout. */
+  readonly texts: readonly string[];
+}
+
 export interface InvoiceContext {
   /** VAT scheme of the seller on the date of supply. */
   readonly sellerScheme: string;
@@ -909,6 +917,8 @@ export interface CountryModule {
   readonly invoiceRules: {
     /** What is missing or doubtful on an invoice. An `error` blocks issuing; a `warning` needs an acknowledgement. */
     validate(document: InvoiceFacts, context: InvoiceContext): readonly InvoiceIssue[];
+    /** What is doubtful on an estimate before it is issued. An estimate is no invoice: `validate` is not asked about it. */
+    validateEstimate(estimate: EstimateFacts): readonly InvoiceIssue[];
     /** The notes the invoice must print. */
     requiredNotes(document: InvoiceFacts, context: InvoiceContext): readonly InvoiceNote[];
     /** Whether reduced contents suffice (a small-amount invoice, a small business). */

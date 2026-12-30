@@ -188,6 +188,7 @@ export function issueTarget(path: string): IssueTarget {
   if (path === 'service' || path.startsWith('service.')) return { kind: 'field', id: 'invoice-serviceFrom' };
   if (path === 'expectedSupply') return { kind: 'field', id: 'invoice-serviceFrom' };
   if (path.startsWith('advance:') || path === 'advanceInvoiceIds') return { kind: 'field', id: 'invoice-advance' };
+  if (path === 'footerText') return { kind: 'field', id: 'invoice-footerText' };
   if (path === 'dueDate') return { kind: 'field', id: 'invoice-dueDate' };
   if (path === 'contactId') return { kind: 'field', id: 'invoice-contact' };
   if (path === 'buyerReference') return { kind: 'field', id: 'invoice-buyerReference' };

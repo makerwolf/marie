@@ -30,6 +30,7 @@ import {
   checkDocument,
   contactIdOf,
   describeIssues,
+  fromCountry,
   hasErrors,
   inputOfLine,
   materializeLines,
@@ -48,7 +49,7 @@ import { layoutRefFromSnapshot, layoutRenderInput, requireLayoutRef, requireOver
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import { discountOf } from './totals.js';
 import {
-  CONTACT_STORE, DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
+  CONTACT_STORE, DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot, type OrganizationProfileFields } from './repository.js';
 import { deliveriesOf } from './commands-mail.js';
 import { deliveryOutput, documentDiscountInput, documentLayoutRefInput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, titleInput, titleValue, totalsOutput } from './schemas.js';
 import { printableOf, viewOf } from './snapshot.js';
@@ -128,17 +129,32 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
     return peeked?.number ?? formatNumber(DEFAULT_SEQUENCES.estimate.pattern, 1, yearOf(document.issueDate));
   }
 
+  /** What is printed around the lines, also by the business and its layout: a sentence that every estimate carries in its footer counts as said. */
+  async function printedTexts(context: HandlerContext, document: DocumentDetail, profile: OrganizationProfileFields | undefined): Promise<string[]> {
+    const layout = (await resolveDocumentLayout(context, document, profile?.logoFileId ?? null)).frozen?.data;
+    return [
+      document.title,
+      document.headerText,
+      document.footerText,
+      document.paymentTerms,
+      profile?.invoiceFooterText,
+      ...(layout?.extras ?? []).map((extra) => (extra.kind === 'text' ? extra.text : null)),
+      ...(layout?.footer.columns ?? []).flat().map((item) => ('text' in item ? item.text : null)),
+    ].filter((printed): printed is string => printed != null && printed.trim() !== '');
+  }
+
   /** The issue-time check of an estimate draft, with the notes and the number to be. */
   async function evaluate(context: HandlerContext, document: DocumentDetail) {
     const contact = await requireContact(context, contactIdOf(document), { allowArchived: true });
     const profile = await profileOf(context);
     const checked = await checkDocument(context, countries, viewOf(document, null), contact, profile);
     const rulesContext = { sellerScheme: checked.environment.scheme.key, on: document.issueDate };
+    const issues = [...checked.issues, ...checked.environment.module.invoiceRules.validateEstimate({ buyerIsBusiness: contact.isBusiness, texts: await printedTexts(context, document, profile) }).map(fromCountry)];
     const notes: LegalNoteSnapshot[] =
       profile === undefined ? [] : checked.environment.module.invoiceRules.requiredNotes(checked.facts, rulesContext).map((note) => ({ key: note.key, texts: { ...note.texts }, wordingNeedsReview: note.wordingNeedsReview }));
     return {
-      issues: [...checked.issues],
-      canIssue: !hasErrors(checked.issues),
+      issues,
+      canIssue: !hasErrors(issues),
       requiredNotes: notes,
       numberToBe: await numberToBeOf(context, document),
       recipient: recipientOf(contact),
@@ -426,7 +442,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'estimate.issue',
       description:
-        'Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), ' +
+        'Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date; an estimate to a consumer that nowhere says it is non-binding gets a warning, because a cost estimate then counts as guaranteed: do not acknowledge it for the person, ask them), ' +
         'a text that does not fit a free frame of the layout needs layout_content_overflows@layout acknowledged too, ' +
         'take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF ' +
         '(no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). ' +
