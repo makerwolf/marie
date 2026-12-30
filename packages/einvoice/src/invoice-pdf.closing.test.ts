@@ -72,11 +72,15 @@ describe('the closing text', () => {
     }
   });
 
-  it('draws two thousand line breaks and a word longer than a page, and ends', async () => {
+  it('draws two thousand line breaks', async () => {
     expect((await draw({ ...invoice, closingText: `Wort1${'\n'.repeat(1990)}Wort2` })).pages.join(' ')).toMatch(/Wort1.*Wort2/u);
-    const { pages } = await draw({ ...invoice, closingText: 'Q'.repeat(8000) });
-    expect(pages.length).toBeGreaterThanOrEqual(3);
-    expect(pages.join('').match(/Q/gu)).toHaveLength(8000);
+  });
+
+  // 2000 characters is the most the commands take; pdfkit is slow with a word that has no place to break (about 2 s here), so the test has a limit of its own.
+  it('cuts one word that is longer than the rest of the page, and loses nothing', { timeout: 20_000 }, async () => {
+    const { pages } = await draw({ ...invoice, closingText: 'Q'.repeat(2000) });
+    expect(pages).toHaveLength(2);
+    expect(pages.join('').match(/Q/gu)).toHaveLength(2000);
   });
 
   it('changes nothing when it is empty', async () => {
