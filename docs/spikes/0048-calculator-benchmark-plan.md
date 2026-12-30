@@ -420,14 +420,18 @@ What came out of it:
 
 ## 8. The first models (2026-12-30)
 
-The prompt, the call and its schema are in `packages/extraction/src/calculation/ask.ts`, the command is `calculate` of `@marie/bench`. It asks an Ollama on the same machine only (loopback).
+The prompt, the call and its schema are in `packages/extraction/src/calculation/ask.ts`, the command is `calculate` of `@marie/bench`. It asked an Ollama on the same machine only (loopback) in the runs of this section.
 In the answer the words now stand before the number, so that a model quotes before it says a value; and "60 Prozent" answered as 0.6 is read as the 60 percent it is.
 
 **No model passed.** The best, a Qwen4 of 35 billion parameters with thinking, got 23 of 36 estimates right to the cent when it saw the items; the model that reads the receipts got 3.
 Figures, errors and what was corrected in the comparison: [results](0048-calculator-benchmark-results/README.md).
 
+**A larger model at a public host was measured the same day** (the owner allowed the invented projects to go to Hetzner): GLM 5.3 with 753 billion parameters does not pass either, with 24 of 36
+right to the cent. It is faster and better in form, and fails in the same three projects as the local one. So size does not solve the errors of understanding, and point 2 below comes first.
+The command sends the projects of the repository only, and to no public host but `inference.hetzner.com` (`packages/bench/src/calculate/remote.ts`).
+
 What could come next, none of it begun:
 
-1. **A larger model at a public host** (Hetzner) on the same projects. It shows whether size solves the errors of understanding. Sends the invented projects out, so the owner is asked first.
-2. **A better prompt or contract** for the errors found: waste as a field of its own instead of a factor, a price for a whole line without a quantity. Needs new projects to measure it.
+1. (Done: a larger model at a public host.)
+2. **A better prompt or contract** for the errors found: waste as a field of its own instead of a factor, the way back, conversions by the code alone, a price for a whole line without a quantity. Needs new projects to measure it.
 3. **Slice 2 with this model as it is:** a proposal the person checks line by line, every number with its words beside it. The server then needs a machine that runs the 37 GB model.

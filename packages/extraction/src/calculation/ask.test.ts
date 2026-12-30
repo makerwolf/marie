@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { OllamaClient, verifyLocalModel } from '../ollama-vision/client.js';
 import { startMockOllama, VISION_MODEL, type MockOllama, type MockOptions } from '../ollama-vision/mock-ollama.js';
-import { askCalculation, CALCULATE_SYSTEM_PROMPT, calculateSchema, calculateUserPrompt, readAnswer } from './ask.js';
+import { OpenAiClient } from '../openai-chat/client.js';
+import { startMockOpenAi } from '../openai-chat/mock-openai.js';
+import { askCalculation, askCalculationOpenAi, CALCULATE_SYSTEM_PROMPT, calculateSchema, calculateUserPrompt, readAnswer } from './ask.js';
 import type { CatalogueItem } from './items.js';
 
 let mock: MockOllama | undefined;
@@ -54,6 +56,25 @@ describe('asking a model', () => {
     const bad = await ask('{"lines":');
     expect(bad.result).toMatchObject({ answer: null, attempts: 2, failure: 'model output is not valid JSON', tokensOut: 40 });
     expect(bad.bodies.map((body) => body.options.seed)).toEqual([42, 43]);
+  });
+
+  it('asks an OpenAI-compatible host the same, and counts an answer that was cut off', async () => {
+    const host = await startMockOpenAi({ chat: [{ content: '{"lines":', finishReason: 'length' }, { content: EMPTY }] });
+    try {
+      const client = new OpenAiClient({ baseUrl: host.url, network: 'loopback', token: 'not-a-token' });
+      const input = { text: 'Drei Türen', items: ITEMS, rules: [] };
+      const result = await askCalculationOpenAi(client, 'vision-test', input, { effort: 'low' });
+      expect(result).toMatchObject({ answer: { lines: [] }, attempts: 2, failure: 'model output was cut off (token limit)', tokensIn: 20, tokensOut: 40 });
+      expect(host.requests.map((request) => request.body?.['seed'])).toEqual([42, 43]);
+      expect(host.requests[0]?.body).toMatchObject({
+        reasoning_effort: 'low',
+        messages: [{ role: 'system', content: CALCULATE_SYSTEM_PROMPT }, { role: 'user', content: calculateUserPrompt(input) }],
+        response_format: { json_schema: { schema: calculateSchema(ITEMS), strict: true } },
+      });
+      expect(JSON.stringify(host.requests.map((request) => request.body))).not.toContain('not-a-token');
+    } finally {
+      await host.close();
+    }
   });
 
   it('names what does not fit the schema', () => {
