@@ -31,6 +31,7 @@
     "export:marie": "node dist/src/marie/export-cli.js",
     "import:sevdesk": "node dist/src/sevdesk/import-cli.js",
     "review": "node dist/src/review/cli.js",
-    "assign": "node dist/src/assign/cli.js"
+    "assign": "node dist/src/assign/cli.js",
+    "calculate": "node dist/src/calculate/cli.js"
   }
 }

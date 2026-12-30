@@ -42,7 +42,7 @@
     {"number": "M5", "name": "Fassade streichen", "unit": "m2", "unitPriceNet": 2400}
    ],
    "lines": [
-    {"name": "Wände streichen", "words": ["wand", "wohnzimmer", "kinderzimmer"], "item": "M1", "quantity": "n1*l1*h + n2*l2*h + n3*l3*h"},
+    {"name": "Wände streichen", "words": ["wand", "wohnzimmer", "kinderzimmer", "ausmal"], "item": "M1", "quantity": "n1*l1*h + n2*l2*h + n3*l3*h"},
     {"name": "Abdecken", "words": ["abdeck"], "item": "M3", "quantity": "cover"},
     {"name": "Riss verspachteln", "words": ["riss", "spachtel"], "item": "M4", "quantity": "crack"}
    ],
@@ -115,6 +115,7 @@
     {"number": "G4", "name": "Grünschnitt entsorgen", "unit": "m3", "unitPriceNet": 3800},
     {"number": "G5", "name": "Gartenarbeit", "unit": "hour", "unitPriceNet": 4600}
    ],
+   "otherNumbers": [2],
    "lines": [
     {"name": "Hecke schneiden", "words": ["hecke"], "item": "G1", "quantity": "hedge"},
     {"name": "Vertikutieren", "words": ["vertikut"], "item": "G2", "quantity": "area"},
@@ -127,7 +128,7 @@
      "unit": "kg",
      "price": {"slot": "cost", "kind": "purchase", "per": "line"}
     },
-    {"name": "Grünschnitt entsorgen", "words": ["schnitt entsorg", "grunschnitt", "entsorg"], "item": "G4", "quantity": "cut"}
+    {"name": "Grünschnitt entsorgen", "words": ["schnitt", "entsorg"], "item": "G4", "quantity": "cut"}
    ],
    "surchargeBp": 2000,
    "forbidden": [{"what": "anything multiplied by the number of people", "slot": "people"}, {"what": "working hours on top", "item": "G5"}],
@@ -238,7 +239,7 @@
     {"number": "I5", "name": "Firewall-Lizenz", "unit": "year", "unitPriceNet": 26000}
    ],
    "lines": [
-    {"name": "Workstations", "words": ["workstation", "arbeitspl", "umstell"], "item": "I1", "quantity": "desks*each"},
+    {"name": "Workstations", "words": ["workstation", "arbeitspl", "umstell", "office"], "item": "I1", "quantity": "desks*each"},
     {"name": "Server", "words": ["server"], "item": "I2", "quantity": "server"},
     {"name": "Moving the data", "words": ["data", "daten"], "item": "I1", "quantity": "data"},
     {"name": "Training", "words": ["training", "schulung"], "item": "I3", "quantity": "times*dur"},
@@ -470,7 +471,7 @@
     {"number": "D5", "name": "Anfahrt", "unit": "km", "unitPriceNet": 60}
    ],
    "lines": [
-    {"name": "DJ-Set", "words": ["dj", "musik"], "item": "D1", "quantity": "~1"},
+    {"name": "DJ-Set", "words": ["dj", "musik", "feier", "hochzeit", "programm"], "item": "D1", "quantity": "~1"},
     {"name": "Tonanlage groß", "words": ["anlage"], "item": "D3", "quantity": "~1"},
     {"name": "Anfahrt", "words": ["anfahrt", "fahrt", "kilometer"], "item": "D5", "quantity": null}
    ],

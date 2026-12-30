@@ -20,26 +20,26 @@ const amount = z.number().positive().max(10_000_000);
 const words = z.string().max(120);
 
 export const FactorSchema = z.strictObject({
+  /** The words of the text (told) or of the rule (rule) the number stands in; the reason where it is assumed. First, so that a model quotes before it says a number. */
+  words,
+  origin: z.enum(['told', 'assumed', 'rule']),
   op: z.enum(['times', 'divide']),
   /** As it was told: "ein halbes Jahr" is 0.5 with the unit `year`, not 6. */
   value: amount,
   unit: z.enum(TOLD_UNITS),
   /** The unit to convert to where it is not the unit of the line ("ein halbes Jahr" as months); null otherwise. */
   convertTo: z.enum(TOLD_UNITS).nullable(),
-  origin: z.enum(['told', 'assumed', 'rule']),
-  /** The words of the text (told) or of the rule (rule) the number stands in; the reason where it is assumed. */
-  words,
 });
 export type Factor = z.infer<typeof FactorSchema>;
 
 export const PartSchema = z.strictObject({ sign: z.enum(['plus', 'minus']), factors: z.array(FactorSchema).min(1).max(8) });
 
 export const ToldPriceSchema = z.strictObject({
+  words,
   /** What the customer pays, or what the person pays for it (the surcharge is applied by code). */
   kind: z.enum(['selling', 'purchase']),
   per: z.enum(['unit', 'line']),
   amount,
-  words,
 });
 
 export const AnswerLineSchema = z.strictObject({
@@ -60,6 +60,6 @@ export const AnswerSchema = z.strictObject({
   lines: z.array(AnswerLineSchema).max(60),
   questions: z.array(z.strictObject({ question: z.string().min(1).max(300), assumed: z.string().max(300).nullable() })).max(MAX_QUESTIONS),
   /** A price for the whole project that stands in the text. It changes no line. */
-  total: z.strictObject({ amount, words }).nullable(),
+  total: z.strictObject({ words, amount }).nullable(),
 });
 export type Answer = z.infer<typeof AnswerSchema>;

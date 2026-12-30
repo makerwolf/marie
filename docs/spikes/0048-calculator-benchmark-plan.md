@@ -1,7 +1,7 @@
 # Benchmark of the calculator: test projects and measures (plan)
 
 - Status: plan of 2026-12-30 for slice 1 of [ADR-0079](../adr/0079-calculator-from-a-told-project-to-an-estimate-draft.md).
-  The projects, the check of an answer and the comparison are built (2026-12-30, section 7). **No model was asked**; no result is anticipated here.
+  The projects, the check of an answer and the comparison are built (2026-12-30, section 7). The first local models were asked on the same day (section 8).
 - Question it has to answer: can a model that a self-employed person can run or rent turn a told project into the right lines, so
   that slice 2 is worth building?
 - All projects, items and prices are invented. The prices are no market prices. No text comes from a real estimate, so
@@ -398,12 +398,12 @@ Items: V1 Möbelpacker (Stunde, 42.00); V2 Lkw mit Ladebordwand (Tag, 190.00); V
 
 ## 7. As built (2026-12-30): everything that needs no model
 
-Points 1 to 3 of section 5, without the prompt, which is written with the practice projects when a model is asked.
+Points 1 to 3 of section 5. The prompt and the command came after (section 8).
 
 - `packages/extraction/src/calculation/`: the schema of the answer (`answer.ts`), the reader of numbers in German and English words (`numbers.ts`), the conversions and exact arithmetic
   (`quantity.ts`), the check (`check.ts`) and the proposal of an item by the words (`items.ts`). Slice 2 uses this code. The server does not call it yet.
 - `packages/bench/fixtures/calculate/`: the projects with three sets of numbers, and 150 invented items for setting C.
-- `packages/bench/src/calculate/`: the reader of the projects and the comparison with its report. There is no command yet: it comes with the connection to a model.
+- `packages/bench/src/calculate/`: the reader of the projects and the comparison with its report.
 - The sums of all 45 texts (15 projects, three sets) were worked out by a second program as well, written apart in Python; both agree to the cent.
 
 What came out of it:
@@ -417,3 +417,17 @@ What came out of it:
 - **What the check does not see:** a number that stands in the text but means something else, and "ein" or "a", which are a one in every text.
 - Numbers it does not read are shown as assumed, never as told: ordinals ("dritter Stock", on purpose), "Viertel nach acht", "ein paar".
 - A day is not converted to hours, nor a month to weeks: how long a day is, only the person knows. The model has to add such a number as assumed.
+
+## 8. The first models (2026-12-30)
+
+The prompt, the call and its schema are in `packages/extraction/src/calculation/ask.ts`, the command is `calculate` of `@marie/bench`. It asks an Ollama on the same machine only (loopback).
+In the answer the words now stand before the number, so that a model quotes before it says a value; and "60 Prozent" answered as 0.6 is read as the 60 percent it is.
+
+**No model passed.** The best, a Qwen4 of 35 billion parameters with thinking, got 23 of 36 estimates right to the cent when it saw the items; the model that reads the receipts got 3.
+Figures, errors and what was corrected in the comparison: [results](0048-calculator-benchmark-results/README.md).
+
+What could come next, none of it begun:
+
+1. **A larger model at a public host** (Hetzner) on the same projects. It shows whether size solves the errors of understanding. Sends the invented projects out, so the owner is asked first.
+2. **A better prompt or contract** for the errors found: waste as a field of its own instead of a factor, a price for a whole line without a quantity. Needs new projects to measure it.
+3. **Slice 2 with this model as it is:** a proposal the person checks line by line, every number with its words beside it. The server then needs a machine that runs the 37 GB model.

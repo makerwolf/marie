@@ -55,6 +55,13 @@ describe('the check of an answer', () => {
     expect(one({ item: '1', quantity: product(told(5, 'fünf'), told(2, 'Zwei', { op: 'divide' })) }).quantityMilli).toBe(2500);
   });
 
+  it('takes a percentage said as a share between 0 and 1 for what it is', () => {
+    const share = one({ item: '1', quantity: product(told(5, 'fünf Metern'), told(0.08, '8 Prozent')) });
+    expect(share).toMatchObject({ quantityMilli: 400 });
+    expect(share.parts![0]!.factors[1]).toMatchObject({ value: 8, unit: 'percent', origin: 'told', doubt: null });
+    expect(one({ item: '1', quantity: product(told(0.5, '8 Prozent')) }).parts![0]!.factors[0]).toMatchObject({ value: 0.5, origin: 'assumed' });
+  });
+
   it('shows a number as assumed when the text does not say it, whatever the model claims', () => {
     const [factors] = [one({ item: '2', quantity: product(told(7, 'sieben Fenster'), told(3, 'vier Stockwerke'), told(4, 'vier Stockwerke'), told(3, 'Mindestens 3 Stunden', { origin: 'rule' }), told(1, 'den Zuschlag verrechnen', { origin: 'rule' }), told(1, 'Zuschlag für Hunde', { origin: 'rule' })) }).parts![0]!.factors];
     expect(factors.map((factor) => [factor.origin, factor.doubt])).toEqual([['assumed', 'words_not_found'], ['assumed', 'number_not_in_words'], ['told', null], ['rule', null], ['rule', null], ['assumed', 'words_not_found']]);

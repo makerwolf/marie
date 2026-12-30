@@ -1,0 +1,9424 @@
+{
+ "header": "gemma4:12b (c7597fc90b86), Ollama 0.40.25, prompt 4, thinking off, 2026-12-30",
+ "runs": [
+  {
+   "project": "P01",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Wände Wohnzimmer",
+      "item": "M1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Wände mit fünf Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "2,60",
+          "origin": "told",
+          "op": "times",
+          "value": 2.6,
+          "unit": "m",
+          "convertTo": "m2"
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei mit vier Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "2,60",
+          "origin": "told",
+          "op": "times",
+          "value": 2.6,
+          "unit": "m",
+          "convertTo": "m2"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Wände Kinderzimmer",
+      "item": "M1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Wände mit je dreieinhalb Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "dreieinhalb Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 3.5,
+          "unit": "m",
+          "convertTo": "m2"
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "gleiche Höhe",
+          "origin": "told",
+          "op": "times",
+          "value": 2.6,
+          "unit": "m",
+          "convertTo": "m2"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abdeckarbeiten",
+      "item": "M3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Spachtelarbeiten",
+      "item": "M4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine Stunde",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9025,
+   "tokensIn": 1696,
+   "tokensOut": 439,
+   "failure": null
+  },
+  {
+   "project": "P01",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Wände Wohnzimmer",
+      "item": "M1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Wände mit sechs Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "und zwei mit viereinhalb Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Raumhöhe 2,75",
+          "origin": "told",
+          "op": "times",
+          "value": 2.75,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Wände mit je drei Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "gleiche Höhe",
+          "origin": "told",
+          "op": "times",
+          "value": 2.75,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abdeckarbeiten",
+      "item": "M3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Spachtelarbeiten",
+      "item": "M4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eineinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 7937,
+   "tokensIn": 1698,
+   "tokensOut": 342,
+   "failure": null
+  },
+  {
+   "project": "P01",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Wände Wohnzimmer",
+      "item": "M1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "3 Wände",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "5,20 Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 5.2,
+          "unit": "m",
+          "convertTo": "m2"
+         },
+         {
+          "words": "2 Meter 50",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "m",
+          "convertTo": "m2"
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "1 mit 4,10 Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "4,10 Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 4.1,
+          "unit": "m",
+          "convertTo": "m2"
+         },
+         {
+          "words": "2 Meter 50",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "m",
+          "convertTo": "m2"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Wände Kinderzimmer",
+      "item": "M1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "4 Wände",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "3,80 Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 3.8,
+          "unit": "m",
+          "convertTo": "m2"
+         },
+         {
+          "words": "gleiche Höhe",
+          "origin": "assumed",
+          "op": "times",
+          "value": 2.5,
+          "unit": "m",
+          "convertTo": "m2"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abdeckarbeiten",
+      "item": "M3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zweieinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Spachtelarbeiten",
+      "item": "M4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine halbe Stunde",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 13895,
+   "tokensIn": 1714,
+   "tokensOut": 1009,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen",
+      "item": "E1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünf",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lichtauslässe",
+      "item": "E2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung verlegen",
+      "item": "E3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "35",
+          "origin": "told",
+          "op": "times",
+          "value": 35,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "FI-Schutzschalter tauschen",
+      "item": "E4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Prüfung mit Protokoll",
+      "item": "E5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "die Prüfung",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "E7",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "28",
+          "origin": "told",
+          "op": "times",
+          "value": 28,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 12680,
+   "tokensIn": 1700,
+   "tokensOut": 906,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen",
+      "item": "E1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sieben Steckdosen",
+          "origin": "told",
+          "op": "times",
+          "value": 7,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lichtauslässe",
+      "item": "E2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Lichtauslässe",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung verlegen",
+      "item": "E3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "48 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 48,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "FI-Schutzschalter tauschen",
+      "item": "E4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei neue FI",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Prüfung mit Protokoll",
+      "item": "E5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "die Prüfung",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "E7",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "17 Kilometer",
+          "origin": "told",
+          "op": "times",
+          "value": 17,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9452,
+   "tokensIn": 1700,
+   "tokensOut": 919,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen",
+      "item": "E1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "12 Steckdosen",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lichtauslässe",
+      "item": "E2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Lichtauslässe",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung verlegen",
+      "item": "E3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zweiundsechzig Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 62,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "FI-Schutzschalter tauschen",
+      "item": "E4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein neuer FI",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Prüfung mit Protokoll",
+      "item": "E5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "die Prüfung",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "E7",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "dreiunddreißig Kilometer",
+          "origin": "told",
+          "op": "times",
+          "value": 33,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9466,
+   "tokensIn": 1706,
+   "tokensOut": 925,
+   "failure": null
+  },
+  {
+   "project": "P03",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hecke schneiden",
+      "item": "G1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "40 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 40,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "beide Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "oben",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Rasen vertikutieren",
+      "item": "G2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "300 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 300,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Nachsaat",
+      "item": "G3",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Rasensamen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "54 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 54
+      }
+     },
+     {
+      "name": "Grünschnitt entsorgen",
+      "item": "G4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "anderthalb Kubikmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "m3",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Gartenarbeit",
+      "item": "G5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zu zweit",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie groß ist die Fläche für die Nachsaat?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 6158,
+   "tokensIn": 1681,
+   "tokensOut": 475,
+   "failure": null
+  },
+  {
+   "project": "P03",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hecke schneiden",
+      "item": "G1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "25 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 25,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "beide Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "oben",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Rasen vertikutieren",
+      "item": "G2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "180 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 180,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Nachsaat",
+      "item": "G3",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Rasensamen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "39 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 39
+      }
+     },
+     {
+      "name": "Grünschnitt entsorgen",
+      "item": "G4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Kubikmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "m3",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Gartenarbeit",
+      "item": "G5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zu dritt",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie groß ist die Fläche für die Nachsaat?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 7675,
+   "tokensIn": 1679,
+   "tokensOut": 472,
+   "failure": null
+  },
+  {
+   "project": "P03",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hecke schneiden",
+      "item": "G1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünfundfünfzig Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 55,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "beide Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "oben",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Rasen vertikutieren",
+      "item": "G2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "450 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 450,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Nachsaat",
+      "item": "G3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "450 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 450,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Rasensamen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "91 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 91
+      }
+     },
+     {
+      "name": "Grünschnitt entsorgen",
+      "item": "G4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zweieinhalb Kubikmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "m3",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Gartenarbeit",
+      "item": "G5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zu viert",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 6791,
+   "tokensIn": 1687,
+   "tokensOut": 499,
+   "failure": null
+  },
+  {
+   "project": "P04",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Reportage",
+      "item": "F1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "achtzehn Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "clock",
+          "convertTo": null
+         },
+         {
+          "words": "zehn",
+          "origin": "told",
+          "op": "times",
+          "value": 10,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Bildbearbeitung",
+      "item": "F2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "250 Fotos",
+          "origin": "told",
+          "op": "times",
+          "value": 250,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "25 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 25,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fotobuch",
+      "item": "F3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein Fotobuch",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abzug",
+      "item": "F4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "30 Abzüge",
+          "origin": "told",
+          "op": "times",
+          "value": 30,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Übernachten",
+      "item": null,
+      "unit": "own",
+      "unitName": "Nacht",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine Nacht",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "95 Euro",
+       "kind": "selling",
+       "per": "line",
+       "amount": 95
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 8911,
+   "tokensIn": 1688,
+   "tokensOut": 838,
+   "failure": null
+  },
+  {
+   "project": "P04",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Reportage",
+      "item": "F1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "siebzehn Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 17,
+          "unit": "clock",
+          "convertTo": null
+         },
+         {
+          "words": "von neun",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Bildbearbeitung",
+      "item": "F2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "320 Fotos",
+          "origin": "told",
+          "op": "times",
+          "value": 320,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "20 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 20,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fotobücher",
+      "item": "F3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Fotobücher",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abzüge",
+      "item": "F4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "45 Abzüge",
+          "origin": "told",
+          "op": "times",
+          "value": 45,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Übernachten",
+      "item": null,
+      "unit": "own",
+      "unitName": "Nacht",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Nächte",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "110 Euro",
+       "kind": "selling",
+       "per": "line",
+       "amount": 110
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 12351,
+   "tokensIn": 1692,
+   "tokensOut": 844,
+   "failure": null
+  },
+  {
+   "project": "P04",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hochzeit",
+      "item": "F5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "von 14 bis 22 Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 22,
+          "unit": "clock",
+          "convertTo": null
+         },
+         {
+          "words": "von 14 bis 22 Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Bildbearbeitung",
+      "item": "F2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "400 Fotos",
+          "origin": "told",
+          "op": "times",
+          "value": 400,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "32 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 32,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fotobücher",
+      "item": "F3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Fotobücher",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abzüge",
+      "item": "F4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "60 Abzüge",
+          "origin": "told",
+          "op": "times",
+          "value": 60,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Übernachten",
+      "item": null,
+      "unit": "own",
+      "unitName": "Nacht",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine Nacht",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "88 Euro",
+       "kind": "selling",
+       "per": "line",
+       "amount": 88
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9793,
+   "tokensIn": 1689,
+   "tokensOut": 851,
+   "failure": null
+  },
+  {
+   "project": "P05",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Move an office with twelve workstations",
+      "item": "I1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "twelve workstations",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "three quarters of an hour",
+          "origin": "told",
+          "op": "times",
+          "value": 0.75,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Setting up the server",
+      "item": "I2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "half a day",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "moving the data",
+      "item": "I1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "six hours",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Training",
+      "item": "I3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "twice",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "two hours",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "maintenance",
+      "item": "I4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "one year",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "year",
+          "convertTo": "month"
+         },
+         {
+          "words": "monthly",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "month",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "new router",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "a new router",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "How many months are in one year for the maintenance?",
+      "assumed": "12"
+     },
+     {
+      "question": "What is the price of the new router?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 11692,
+   "tokensIn": 1654,
+   "tokensOut": 1047,
+   "failure": null
+  },
+  {
+   "project": "P05",
+   "set": 1,
+   "setting": "A",
+   "answer": null,
+   "attempts": 2,
+   "ms": 25197,
+   "tokensIn": 3306,
+   "tokensOut": 2076,
+   "failure": "model output does not match the schema: lines.5.price.amount Too small: expected number to be >0"
+  },
+  {
+   "project": "P05",
+   "set": 2,
+   "setting": "A",
+   "answer": null,
+   "attempts": 2,
+   "ms": 21388,
+   "tokensIn": 3328,
+   "tokensOut": 2008,
+   "failure": "model output does not match the schema: lines.5.price.amount Too small: expected number to be >0"
+  },
+  {
+   "project": "P06",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Strategieworkshop",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Tage",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Interviews",
+      "item": "B2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Interviews",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "jeweils einer Stunde",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Auswertung",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einen Tag",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "5.800 netto",
+     "amount": 5800
+    }
+   },
+   "attempts": 1,
+   "ms": 5789,
+   "tokensIn": 1637,
+   "tokensOut": 501,
+   "failure": null
+  },
+  {
+   "project": "P06",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Strategieworkshop",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Tage",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Interviews",
+      "item": "B2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Interviews",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "eineinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Auswertung",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Tage",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "9.000 netto",
+     "amount": 9000
+    }
+   },
+   "attempts": 1,
+   "ms": 5576,
+   "tokensIn": 1639,
+   "tokensOut": 501,
+   "failure": null
+  },
+  {
+   "project": "P06",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Strategieworkshop",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eineinhalb Tage",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Interviews",
+      "item": "B2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "10 Interviews",
+          "origin": "told",
+          "op": "times",
+          "value": 10,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "einer halben Stunde",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Auswertung",
+      "item": "B1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einen halben Tag",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "4500 netto",
+     "amount": 4500
+    }
+   },
+   "attempts": 1,
+   "ms": 5396,
+   "tokensIn": 1644,
+   "tokensOut": 510,
+   "failure": null
+  },
+  {
+   "project": "P07",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorhang nähen",
+      "item": "N1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Acht Vorhänge",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 2826,
+   "tokensIn": 1636,
+   "tokensOut": 101,
+   "failure": null
+  },
+  {
+   "project": "P07",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorhang nähen",
+      "item": "N1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Sechs Vorhänge",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 2631,
+   "tokensIn": 1637,
+   "tokensOut": 100,
+   "failure": null
+  },
+  {
+   "project": "P07",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorhang nähen",
+      "item": "N1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Vierzehn Vorhänge",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 2317,
+   "tokensIn": 1640,
+   "tokensOut": 104,
+   "failure": null
+  },
+  {
+   "project": "P08",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Übersetzung Deutsch–Englisch",
+      "item": "U1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "14.500 Wörter",
+          "origin": "told",
+          "op": "times",
+          "value": 14500,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "3.000 Wiederholungen",
+          "origin": "told",
+          "op": "times",
+          "value": 3000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zur Hälfte",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "3.000 Wiederholungen",
+          "origin": "told",
+          "op": "times",
+          "value": 3000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Korrekturlesen",
+      "item": "U2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": {
+       "words": "180 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 180
+      }
+     },
+     {
+      "name": "Express",
+      "item": "U3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stunden dauert das Korrekturlesen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 8317,
+   "tokensIn": 1651,
+   "tokensOut": 648,
+   "failure": null
+  },
+  {
+   "project": "P08",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Übersetzung Deutsch–Englisch",
+      "item": "U1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "9.800 Wörter",
+          "origin": "told",
+          "op": "times",
+          "value": 9800,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "1.200 Wiederholungen",
+          "origin": "told",
+          "op": "times",
+          "value": 1200,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "30 Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "1.200 Wiederholungen",
+          "origin": "told",
+          "op": "times",
+          "value": 1200,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lektorat",
+      "item": "U2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": {
+       "words": "140 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 140
+      }
+     },
+     {
+      "name": "Expresszuschlag",
+      "item": "U3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stunden dauert das Korrekturlesen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 7314,
+   "tokensIn": 1653,
+   "tokensOut": 649,
+   "failure": null
+  },
+  {
+   "project": "P08",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Übersetzung Deutsch–Englisch",
+      "item": "U1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "22000 Wörter",
+          "origin": "told",
+          "op": "times",
+          "value": 22000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "5000 Wiederholungen",
+          "origin": "told",
+          "op": "times",
+          "value": 5000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein Viertel",
+          "origin": "told",
+          "op": "times",
+          "value": 0.25,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "5000 Wiederholungen",
+          "origin": "told",
+          "op": "times",
+          "value": 5000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lektorat",
+      "item": "U2",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": {
+       "words": "260 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 260
+      }
+     },
+     {
+      "name": "Expresszuschlag",
+      "item": "U3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stunden dauert das Korrekturlesen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 7989,
+   "tokensIn": 1651,
+   "tokensOut": 653,
+   "failure": null
+  },
+  {
+   "project": "P09",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Parkett verlegen",
+      "item": "L1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "24 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 24,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "18",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "12,5",
+          "origin": "told",
+          "op": "times",
+          "value": 12.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "percent",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Parkett",
+      "item": "L2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "24 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 24,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "18",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "12,5",
+          "origin": "told",
+          "op": "times",
+          "value": 12.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "percent",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Sockelleisten montieren",
+      "item": "L3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "52 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 52,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Teppich entfernen",
+      "item": "L4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "24 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 24,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "18",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "12,5",
+          "origin": "told",
+          "op": "times",
+          "value": 12.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Erschwerniszuschlag",
+      "item": "L5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Ab dem zweiten Stock ohne Lift",
+          "origin": "rule",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 13755,
+   "tokensIn": 1725,
+   "tokensOut": 1201,
+   "failure": null
+  },
+  {
+   "project": "P09",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Parkett verlegen",
+      "item": "L1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "31 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 31,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "14",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "9,5",
+          "origin": "told",
+          "op": "times",
+          "value": 9.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Parkett",
+      "item": "L2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "31 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 31,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "14",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "9,5",
+          "origin": "told",
+          "op": "times",
+          "value": 9.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Sockelleisten montieren",
+      "item": "L3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "47 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 47,
+          "unit": "m",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Teppich entfernen",
+      "item": "L4",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "31 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 31,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "14",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "9,5",
+          "origin": "told",
+          "op": "times",
+          "value": 9.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Erschwerniszuschlag",
+      "item": "L5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Ab dem zweiten Stock ohne Lift",
+          "origin": "rule",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 14132,
+   "tokensIn": 1723,
+   "tokensOut": 1201,
+   "failure": null
+  },
+  {
+   "project": "P09",
+   "set": 2,
+   "setting": "A",
+   "answer": null,
+   "attempts": 2,
+   "ms": 15357,
+   "tokensIn": 3446,
+   "tokensOut": 1068,
+   "failure": "model output does not match the schema: lines.1.price.amount Too small: expected number to be >0"
+  },
+  {
+   "project": "P10",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Stiegenhaus putzen",
+      "item": "R1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünf",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Zweimal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ein halbes Jahr",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "month",
+          "convertTo": "month"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fenster reinigen",
+      "item": "R2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal am Anfang",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "eineinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Fenster sind zu reinigen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4661,
+   "tokensIn": 1648,
+   "tokensOut": 314,
+   "failure": null
+  },
+  {
+   "project": "P10",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Stiegenhaus putzen",
+      "item": "R1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "acht Monate",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fenster reinigen",
+      "item": "R2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Fenster sind zu reinigen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4342,
+   "tokensIn": 1644,
+   "tokensOut": 301,
+   "failure": null
+  },
+  {
+   "project": "P10",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Stiegenhaus putzen",
+      "item": "R1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Dreimal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ganzes Jahr",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fenster reinigen",
+      "item": "R2",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ganzes Jahr",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Zeitaufwand",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eindreiviertel Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.75,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Fenster sind zu reinigen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 7144,
+   "tokensIn": 1650,
+   "tokensOut": 621,
+   "failure": null
+  },
+  {
+   "project": "P11",
+   "set": 0,
+   "setting": "A",
+   "answer": null,
+   "attempts": 2,
+   "ms": 6061,
+   "tokensIn": 3276,
+   "tokensOut": 302,
+   "failure": "model output does not match the schema: lines.0.quantity.1.factors.0.value Too small: expected number to be >0"
+  },
+  {
+   "project": "P11",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Die große Anlage",
+      "item": "D3",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "bis in die Früh",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "D5",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "wie sonst auch",
+          "origin": "assumed",
+          "op": "times",
+          "value": 2,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Kilometer sind die Anfahrt?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 3302,
+   "tokensIn": 1635,
+   "tokensOut": 194,
+   "failure": null
+  },
+  {
+   "project": "P11",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "DJ-Set",
+      "item": "D1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "gleiches Programm",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "D5",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Kilometer Anfahrt?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 2904,
+   "tokensIn": 1629,
+   "tokensOut": 142,
+   "failure": null
+  },
+  {
+   "project": "P12",
+   "set": 0,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Webdesign",
+      "item": "W1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Unterseiten",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "drei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kontaktformular",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "für das Formular zwei",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Wörter für die Texte?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4403,
+   "tokensIn": 1664,
+   "tokensOut": 228,
+   "failure": null
+  },
+  {
+   "project": "P12",
+   "set": 1,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Webdesign",
+      "item": "W1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Unterseiten",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kontaktformular",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stunden für die Texte auf Deutsch und Englisch?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4372,
+   "tokensIn": 1664,
+   "tokensOut": 228,
+   "failure": null
+  },
+  {
+   "project": "P12",
+   "set": 2,
+   "setting": "A",
+   "answer": {
+    "lines": [
+     {
+      "name": "Webdesign",
+      "item": "W1",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "5 Unterseiten",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "vier Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kontaktformular",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eineinhalb",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Wörter müssen übersetzt werden?",
+      "assumed": null
+     },
+     {
+      "question": "Wie viele Stunden Textierung sind nötig?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 5042,
+   "tokensIn": 1667,
+   "tokensOut": 245,
+   "failure": null
+  },
+  {
+   "project": "P01",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Zimmer ausmalen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Wände mit fünf Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zwei mit vier Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "vier Wände mit je dreieinhalb Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "dreieinhalb",
+          "origin": "told",
+          "op": "times",
+          "value": 3.5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "2,60",
+          "origin": "told",
+          "op": "times",
+          "value": 2.6,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abdecken",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Riss verspachteln",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine Stunde",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 11931,
+   "tokensIn": 1651,
+   "tokensOut": 655,
+   "failure": null
+  },
+  {
+   "project": "P01",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Zimmer ausmalen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Wände mit sechs Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zwei mit viereinhalb Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "vier Wände mit je drei Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "2,75",
+          "origin": "told",
+          "op": "times",
+          "value": 2.75,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abdecken",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Riss verspachteln",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eineinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie hoch ist der Aufwand für das Ausmalen pro Quadratmeter?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 8239,
+   "tokensIn": 1653,
+   "tokensOut": 640,
+   "failure": null
+  },
+  {
+   "project": "P01",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Zimmer ausmalen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "3 Wände mit 5,20 Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "1 mit 4,10 Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "4 Wände mit je 3,80 Metern",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "2 Meter 50",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abdecken",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zweieinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Riss verspachteln",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine halbe Stunde",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 6912,
+   "tokensIn": 1669,
+   "tokensOut": 614,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Steckdose",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünf",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lichtauslässe",
+      "item": null,
+      "unit": "own",
+      "unitName": "Lichtauslass",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung",
+      "item": null,
+      "unit": "m",
+      "unitName": "Laufmeter",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "35",
+          "origin": "told",
+          "op": "times",
+          "value": 35,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "neuer FI",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Prüfung mit Protokoll",
+      "item": null,
+      "unit": "own",
+      "unitName": "Prüfung",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "die Prüfung",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": null,
+      "unit": "km",
+      "unitName": "Kilometer",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "28",
+          "origin": "told",
+          "op": "times",
+          "value": 28,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 10772,
+   "tokensIn": 1637,
+   "tokensOut": 910,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Steckdose",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sieben Steckdosen",
+          "origin": "told",
+          "op": "times",
+          "value": 7,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lichtauslässe setzen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Lichtauslass",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Lichtauslässe",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung",
+      "item": null,
+      "unit": "m",
+      "unitName": "Laufmeter",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "48 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 48,
+          "unit": "m",
+          "convertTo": "m"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "FI hinein",
+      "item": null,
+      "unit": "own",
+      "unitName": "FI",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei neue FI",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Prüfung mit Protokoll",
+      "item": null,
+      "unit": "own",
+      "unitName": "Prüfung",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "die Prüfung",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": null,
+      "unit": "km",
+      "unitName": "Kilometer",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "17 Kilometer",
+          "origin": "told",
+          "op": "times",
+          "value": 17,
+          "unit": "km",
+          "convertTo": "km"
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9498,
+   "tokensIn": 1637,
+   "tokensOut": 922,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen",
+      "item": null,
+      "unit": "piece",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "12 Steckdosen",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lichtauslässe setzen",
+      "item": null,
+      "unit": "piece",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Lichtauslässe",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung",
+      "item": null,
+      "unit": "m",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zweiundsechzig Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 62,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "FI setzen",
+      "item": null,
+      "unit": "piece",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein neuer FI",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Prüfung mit Protokoll",
+      "item": null,
+      "unit": "piece",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "die Prüfung",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": null,
+      "unit": "km",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "dreiunddreißig Kilometer",
+          "origin": "told",
+          "op": "times",
+          "value": 33,
+          "unit": "km",
+          "convertTo": null
+         },
+         {
+          "words": "einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einfach",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 6071,
+   "tokensIn": 1643,
+   "tokensOut": 473,
+   "failure": null
+  },
+  {
+   "project": "P03",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hecke schneiden",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Rasen vertikutieren",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Nachsäen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Rasensamen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "neun Kilo",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "kg",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "54 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 54
+      }
+     },
+     {
+      "name": "Schnitt",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "anderthalb Kubikmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "m3",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stunden für das Heckeschneiden?",
+      "assumed": null
+     },
+     {
+      "question": "Wie viele Stunden für das Vertikutieren?",
+      "assumed": null
+     },
+     {
+      "question": "Wie viele Stunden für das Nachsäen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 5064,
+   "tokensIn": 1640,
+   "tokensOut": 371,
+   "failure": null
+  },
+  {
+   "project": "P03",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hecke schneiden",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Rasen vertikutieren",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Nachsäen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Rasensamen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Kilo",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "kg",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "39 Euro",
+          "origin": "told",
+          "op": "times",
+          "value": 39,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "39 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 39
+      }
+     },
+     {
+      "name": "Schnitt",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Kubikmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "m3",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stunden für das Heckeschneiden?",
+      "assumed": null
+     },
+     {
+      "question": "Wie viele Stunden für das Vertikutieren?",
+      "assumed": null
+     },
+     {
+      "question": "Wie viele Stunden für das Nachsäen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4854,
+   "tokensIn": 1638,
+   "tokensOut": 323,
+   "failure": null
+  },
+  {
+   "project": "P03",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hecke schneiden",
+      "item": null,
+      "unit": "own",
+      "unitName": "Meter",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünfundfünfzig Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 55,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "beide Seiten",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "oben",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Rasen vertikutieren",
+      "item": null,
+      "unit": "own",
+      "unitName": "Quadratmeter",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "450 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 450,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Nachsäen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Quadratmeter",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "450 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 450,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Rasensamen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "91 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 91
+      }
+     },
+     {
+      "name": "Schnitt",
+      "item": null,
+      "unit": "own",
+      "unitName": "Kubikmeter",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zweieinhalb Kubikmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 5721,
+   "tokensIn": 1646,
+   "tokensOut": 422,
+   "failure": null
+  },
+  {
+   "project": "P04",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hochzeit",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "achtzehn Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "von zehn",
+          "origin": "told",
+          "op": "times",
+          "value": 10,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Bildbearbeitung",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "250 Fotos",
+          "origin": "told",
+          "op": "times",
+          "value": 250,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "25 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 25,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fotobuch",
+      "item": null,
+      "unit": "own",
+      "unitName": "Fotobuch",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abzüge",
+      "item": null,
+      "unit": "own",
+      "unitName": "Abzug",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "30 Abzüge",
+          "origin": "told",
+          "op": "times",
+          "value": 30,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Übernachten",
+      "item": null,
+      "unit": "own",
+      "unitName": "Nacht",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine Nacht",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "95 Euro",
+       "kind": "selling",
+       "per": "line",
+       "amount": 95
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 8828,
+   "tokensIn": 1641,
+   "tokensOut": 859,
+   "failure": null
+  },
+  {
+   "project": "P04",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hochzeit",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "siebzehn",
+          "origin": "told",
+          "op": "times",
+          "value": 17,
+          "unit": "clock",
+          "convertTo": null
+         },
+         {
+          "words": "von neun",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Bildbearbeitung",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "320 Fotos",
+          "origin": "told",
+          "op": "times",
+          "value": 320,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "20 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 20,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fotobücher",
+      "item": null,
+      "unit": "own",
+      "unitName": "Fotobuch",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abzüge",
+      "item": null,
+      "unit": "own",
+      "unitName": "Abzug",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "45",
+          "origin": "told",
+          "op": "times",
+          "value": 45,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Übernachten",
+      "item": null,
+      "unit": "own",
+      "unitName": "Nacht",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "110 Euro",
+       "kind": "selling",
+       "per": "line",
+       "amount": 110
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9035,
+   "tokensIn": 1645,
+   "tokensOut": 836,
+   "failure": null
+  },
+  {
+   "project": "P04",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hochzeit",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "22 Uhr",
+          "origin": "told",
+          "op": "times",
+          "value": 22,
+          "unit": "clock",
+          "convertTo": null
+         },
+         {
+          "words": "von 14",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "clock",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Bildbearbeitung",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "400 Fotos",
+          "origin": "told",
+          "op": "times",
+          "value": 400,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "32 in der Stunde",
+          "origin": "told",
+          "op": "divide",
+          "value": 32,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fotobücher",
+      "item": null,
+      "unit": "own",
+      "unitName": "Fotobuch",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Abzüge",
+      "item": null,
+      "unit": "own",
+      "unitName": "Abzug",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "60",
+          "origin": "told",
+          "op": "times",
+          "value": 60,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Übernachten",
+      "item": null,
+      "unit": "own",
+      "unitName": "Nacht",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eine Nacht",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "88 Euro",
+       "kind": "selling",
+       "per": "line",
+       "amount": 88
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 8316,
+   "tokensIn": 1642,
+   "tokensOut": 836,
+   "failure": null
+  },
+  {
+   "project": "P05",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Move office with twelve workstations",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "twelve workstations",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "three quarters of an hour",
+          "origin": "told",
+          "op": "times",
+          "value": 0.75,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Setting up the server",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "half a day",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "moving the data",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "six hours",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Training",
+      "item": null,
+      "unit": "own",
+      "unitName": "session",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "twice",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "maintenance",
+      "item": null,
+      "unit": "own",
+      "unitName": "session",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "monthly, for one year",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "new router",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "a new router",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "How many hours is a day for the server setup?",
+      "assumed": "8"
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9207,
+   "tokensIn": 1623,
+   "tokensOut": 908,
+   "failure": null
+  },
+  {
+   "project": "P05",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Move workstations",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "nine workstations",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "half an hour",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Setting up the server",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "full day",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Moving the data",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "four hours",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Training",
+      "item": null,
+      "unit": "own",
+      "unitName": "session",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "three times",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Maintenance",
+      "item": null,
+      "unit": "own",
+      "unitName": "month",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "two years",
+          "origin": "told",
+          "op": "times",
+          "value": 24,
+          "unit": "month",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "New routers",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "two",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "How many hours are in a full day for server setup?",
+      "assumed": "8"
+     },
+     {
+      "question": "How many months are in two years for maintenance?",
+      "assumed": "24"
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9534,
+   "tokensIn": 1622,
+   "tokensOut": 931,
+   "failure": null
+  },
+  {
+   "project": "P05",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Move workstations",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "25 workstations",
+          "origin": "told",
+          "op": "times",
+          "value": 25,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "40 minutes",
+          "origin": "told",
+          "op": "times",
+          "value": 40,
+          "unit": "minute",
+          "convertTo": "hour"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Setting up the server",
+      "item": null,
+      "unit": "own",
+      "unitName": "day",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "one",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "half days",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Moving the data",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eight and a half hours",
+          "origin": "told",
+          "op": "times",
+          "value": 8.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Training",
+      "item": null,
+      "unit": "own",
+      "unitName": "session",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "twice",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Maintenance",
+      "item": null,
+      "unit": "own",
+      "unitName": "month",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "18 months",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "New router",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "a new router",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "How many minutes is each training session?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9587,
+   "tokensIn": 1633,
+   "tokensOut": 975,
+   "failure": null
+  },
+  {
+   "project": "P06",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Strategieworkshop",
+      "item": null,
+      "unit": "own",
+      "unitName": "Tag",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Tage",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Interviews",
+      "item": null,
+      "unit": "own",
+      "unitName": "Interview",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Interviews",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Auswertung",
+      "item": null,
+      "unit": "own",
+      "unitName": "Tag",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einen Tag",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Bericht",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "5.800 netto",
+     "amount": 5800
+    }
+   },
+   "attempts": 1,
+   "ms": 6037,
+   "tokensIn": 1623,
+   "tokensOut": 579,
+   "failure": null
+  },
+  {
+   "project": "P06",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Strategieworkshop",
+      "item": null,
+      "unit": "own",
+      "unitName": "Tag",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Tage",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Interviews",
+      "item": null,
+      "unit": "own",
+      "unitName": "Interview",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Interviews",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Auswertung",
+      "item": null,
+      "unit": "own",
+      "unitName": "Tag",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei Tage",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Bericht",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "9.000 netto",
+     "amount": 9000
+    }
+   },
+   "attempts": 1,
+   "ms": 5997,
+   "tokensIn": 1625,
+   "tokensOut": 578,
+   "failure": null
+  },
+  {
+   "project": "P06",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Strategieworkshop",
+      "item": null,
+      "unit": "own",
+      "unitName": "Tag",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eineinhalb Tage",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Interviews",
+      "item": null,
+      "unit": "own",
+      "unitName": "Interview",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "10 Interviews",
+          "origin": "told",
+          "op": "times",
+          "value": 10,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Auswertung",
+      "item": null,
+      "unit": "own",
+      "unitName": "Tag",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einen halben Tag",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": {
+     "words": "4500 netto",
+     "amount": 4500
+    }
+   },
+   "attempts": 1,
+   "ms": 4908,
+   "tokensIn": 1630,
+   "tokensOut": 452,
+   "failure": null
+  },
+  {
+   "project": "P07",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorhänge nähen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Vorhang",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Acht Vorhänge",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Band",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "23 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 23,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "um 1,80 der Meter",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 1.8
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 3845,
+   "tokensIn": 1622,
+   "tokensOut": 334,
+   "failure": null
+  },
+  {
+   "project": "P07",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorhänge nähen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Vorhang",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Sechs Vorhänge",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Band",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "19 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 19,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "2,20 der Meter",
+       "kind": "purchase",
+       "per": "unit",
+       "amount": 2.2
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 3883,
+   "tokensIn": 1623,
+   "tokensOut": 332,
+   "failure": null
+  },
+  {
+   "project": "P07",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Vorhänge nähen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Vorhang",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Vierzehn Vorhänge",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Band",
+      "item": null,
+      "unit": "m",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "47 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 47,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "1,50 der Meter",
+       "kind": "selling",
+       "per": "unit",
+       "amount": 1.5
+      }
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4218,
+   "tokensIn": 1626,
+   "tokensOut": 335,
+   "failure": null
+  },
+  {
+   "project": "P08",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Übersetzung",
+      "item": null,
+      "unit": "own",
+      "unitName": "Wort",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "14.500 Wörter",
+          "origin": "told",
+          "op": "times",
+          "value": 14500,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "3.000",
+          "origin": "told",
+          "op": "times",
+          "value": 3000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zur Hälfte",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "3.000",
+          "origin": "told",
+          "op": "times",
+          "value": 3000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Korrekturlesen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "180 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 180
+      }
+     },
+     {
+      "name": "Express",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Was kostet der Express-Service?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 7096,
+   "tokensIn": 1633,
+   "tokensOut": 713,
+   "failure": null
+  },
+  {
+   "project": "P08",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Übersetzung",
+      "item": null,
+      "unit": "own",
+      "unitName": "Wort",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "9.800 Wörter",
+          "origin": "told",
+          "op": "times",
+          "value": 9800,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "1.200 Wiederholungen",
+          "origin": "told",
+          "op": "times",
+          "value": 1200,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "1.200 Wiederholungen",
+          "origin": "told",
+          "op": "times",
+          "value": 1200,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "30 Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Korrekturlesen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "140 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 140
+      }
+     },
+     {
+      "name": "Express",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie hoch ist der Aufpreis für Express?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 7149,
+   "tokensIn": 1635,
+   "tokensOut": 720,
+   "failure": null
+  },
+  {
+   "project": "P08",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Übersetzung",
+      "item": null,
+      "unit": "own",
+      "unitName": "Wort",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "22000 Wörter",
+          "origin": "told",
+          "op": "times",
+          "value": 22000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "5000",
+          "origin": "told",
+          "op": "times",
+          "value": 5000,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einem Viertel",
+          "origin": "told",
+          "op": "times",
+          "value": 0.25,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Korrekturlesen",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": {
+       "words": "260 Euro",
+       "kind": "purchase",
+       "per": "line",
+       "amount": 260
+      }
+     },
+     {
+      "name": "Express",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie hoch ist der Aufpreis für Express?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 8267,
+   "tokensIn": 1633,
+   "tokensOut": 657,
+   "failure": null
+  },
+  {
+   "project": "P09",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Parkett verlegen",
+      "item": null,
+      "unit": "m2",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "24 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 24,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "18",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "12,5",
+          "origin": "told",
+          "op": "times",
+          "value": 12.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.08,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Parkett",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Sockelleisten",
+      "item": null,
+      "unit": "m",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "52 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 52,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "alten Teppich herausreißen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Raum",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Räumen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Sockelleisten sind zu liefern?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 2,
+   "ms": 16537,
+   "tokensIn": 3294,
+   "tokensOut": 1201,
+   "failure": "model output does not match the schema: lines.1.price.amount Too small: expected number to be >0"
+  },
+  {
+   "project": "P09",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Parkett verlegen",
+      "item": null,
+      "unit": "m2",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "31 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 31,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "14",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "m2",
+          "convertTo": null
+         },
+         {
+          "words": "9,5",
+          "origin": "told",
+          "op": "times",
+          "value": 9.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Parkett",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal für das ganze Projekt",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Sockelleisten",
+      "item": null,
+      "unit": "m",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "47 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 47,
+          "unit": "m",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "alten Teppich herausreißen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Raum",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Räumen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Sockelleisten sind es?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 9088,
+   "tokensIn": 1645,
+   "tokensOut": 785,
+   "failure": null
+  },
+  {
+   "project": "P09",
+   "set": 2,
+   "setting": "B",
+   "answer": null,
+   "attempts": 2,
+   "ms": 14157,
+   "tokensIn": 3290,
+   "tokensOut": 1009,
+   "failure": "model output does not match the schema: lines.1.price.amount Too small: expected number to be >0"
+  },
+  {
+   "project": "P10",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Stiegenhaus putzen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünf",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Zweimal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ein halbes Jahr",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "month",
+          "convertTo": "month"
+         },
+         {
+          "words": "eineinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fenster putzen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "eineinhalb Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stockwerke sind zu putzen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 5834,
+   "tokensIn": 1634,
+   "tokensOut": 546,
+   "failure": null
+  },
+  {
+   "project": "P10",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Stiegenhaus putzen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "acht Monate",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Einmal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fenster putzen",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal am Anfang",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stockwerke sind zu putzen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4471,
+   "tokensIn": 1630,
+   "tokensOut": 340,
+   "failure": null
+  },
+  {
+   "project": "P10",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Stiegenhaus putzen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Mal",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Dreimal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ein ganzes Jahr",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "mit dem Keller",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "Dreimal im Monat",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ein ganzes Jahr",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Fenster putzen",
+      "item": null,
+      "unit": "own",
+      "unitName": "Mal",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "ein ganzes Jahr",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Arbeit vor Ort",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eindreiviertel Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 1.75,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "einmal am Anfang",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stockwerke sind zu putzen?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 6330,
+   "tokensIn": 1636,
+   "tokensOut": 418,
+   "failure": null
+  },
+  {
+   "project": "P11",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Firmenfeier",
+      "item": null,
+      "unit": "own",
+      "unitName": "event",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Firmenfeier",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "große Anlage",
+      "item": null,
+      "unit": "own",
+      "unitName": "event",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "großen Anlage",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kilometergeld",
+      "item": null,
+      "unit": "own",
+      "unitName": "km",
+      "quantity": null,
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Kilometer sind für das Kilometergeld?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4958,
+   "tokensIn": 1601,
+   "tokensOut": 369,
+   "failure": null
+  },
+  {
+   "project": "P11",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Musik",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Anlage",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Die große Anlage",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Anfahrt",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Stunden soll die Musik laufen?",
+      "assumed": null
+     },
+     {
+      "question": "Wie lange ist die Anfahrt?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 5006,
+   "tokensIn": 1598,
+   "tokensOut": 389,
+   "failure": null
+  },
+  {
+   "project": "P11",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Hochzeit",
+      "item": null,
+      "unit": "own",
+      "unitName": "Hochzeit",
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Anfahrt",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie lange dauert das Programm?",
+      "assumed": null
+     },
+     {
+      "question": "Wie weit ist die Anfahrt?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 2989,
+   "tokensIn": 1592,
+   "tokensOut": 158,
+   "failure": null
+  },
+  {
+   "project": "P12",
+   "set": 0,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Unterseiten",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sechs Unterseiten",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "drei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kontaktformular",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "für das Formular",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viele Unterseiten sind geplant?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 4030,
+   "tokensIn": 1644,
+   "tokensOut": 226,
+   "failure": null
+  },
+  {
+   "project": "P12",
+   "set": 1,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Unterseiten",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Unterseiten",
+          "origin": "told",
+          "op": "times",
+          "value": 8,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "zwei Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Kontaktformular",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 3791,
+   "tokensIn": 1644,
+   "tokensOut": 207,
+   "failure": null
+  },
+  {
+   "project": "P12",
+   "set": 2,
+   "setting": "B",
+   "answer": {
+    "lines": [
+     {
+      "name": "Website mit 5 Unterseiten",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "5",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "vier Stunden",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 3259,
+   "tokensIn": 1647,
+   "tokensOut": 129,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 0,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen",
+      "item": "1119",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "fünf",
+          "origin": "told",
+          "op": "times",
+          "value": 5,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lichtauslässe",
+      "item": "1119",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung",
+      "item": "1119",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "35 Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 35,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "FI",
+      "item": "1039",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein neuer",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Prüfung mit Protokoll",
+      "item": "1005",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "die Prüfung",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "1003",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "28 Kilometer",
+          "origin": "told",
+          "op": "times",
+          "value": 28,
+          "unit": "km",
+          "convertTo": "km"
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 19086,
+   "tokensIn": 3386,
+   "tokensOut": 826,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 1,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen, mit Material",
+      "item": "1119",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "sieben",
+          "origin": "told",
+          "op": "times",
+          "value": 7,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Lichtauslässe",
+      "item": "1104",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung",
+      "item": null,
+      "unit": "lfm",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "48",
+          "origin": "told",
+          "op": "times",
+          "value": 48,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "FI-Schutzschalter tauschen",
+      "item": "1039",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zwei",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anlagenprüfung mit Protokoll",
+      "item": "1005",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "einmal",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "1003",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "17",
+          "origin": "told",
+          "op": "times",
+          "value": 17,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 16335,
+   "tokensIn": 3386,
+   "tokensOut": 839,
+   "failure": null
+  },
+  {
+   "project": "P02",
+   "set": 2,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Steckdosen setzen, mit Material",
+      "item": "1119",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "12 Steckdosen",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "vier Lichtauslässe",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Leitung verlegen",
+      "item": "1075",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zweiundsechzig Laufmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 62,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "FI-Schutzschalter tauschen",
+      "item": "1039",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "ein neuer FI",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anlagenprüfung mit Protokoll",
+      "item": "1005",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "die Prüfung mit Protokoll",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Anfahrt",
+      "item": "1003",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "dreiunddreißig Kilometer",
+          "origin": "told",
+          "op": "times",
+          "value": 33,
+          "unit": "km",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 5667,
+   "tokensIn": 3392,
+   "tokensOut": 393,
+   "failure": null
+  },
+  {
+   "project": "P05",
+   "set": 0,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Workstations move",
+      "item": null,
+      "unit": "own",
+      "unitName": "workstation",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "twelve workstations",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "three quarters of an hour",
+          "origin": "told",
+          "op": "times",
+          "value": 0.75,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Server setup",
+      "item": null,
+      "unit": "own",
+      "unitName": "day",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "half a day",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Data moving",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "six hours",
+          "origin": "told",
+          "op": "times",
+          "value": 6,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Training",
+      "item": null,
+      "unit": "own",
+      "unitName": "session",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Training twice",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "two hours",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Maintenance",
+      "item": null,
+      "unit": "month",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "monthly",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "month",
+          "convertTo": null
+         },
+         {
+          "words": "for one year",
+          "origin": "told",
+          "op": "times",
+          "value": 12,
+          "unit": "month",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Router",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "a new router",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 11541,
+   "tokensIn": 3359,
+   "tokensOut": 468,
+   "failure": null
+  },
+  {
+   "project": "P05",
+   "set": 1,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Workstations move",
+      "item": null,
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "nine workstations",
+          "origin": "told",
+          "op": "times",
+          "value": 9,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "half an hour",
+          "origin": "told",
+          "op": "times",
+          "value": 0.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Server installation",
+      "item": null,
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "full day",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Moving data",
+      "item": null,
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "four hours",
+          "origin": "told",
+          "op": "times",
+          "value": 4,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Training",
+      "item": null,
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "three times",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "two hours",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Maintenance",
+      "item": null,
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "monthly",
+          "origin": "told",
+          "op": "times",
+          "value": 1,
+          "unit": "month",
+          "convertTo": null
+         },
+         {
+          "words": "two years",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "year",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Routers",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "two new routers",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 12591,
+   "tokensIn": 3358,
+   "tokensOut": 443,
+   "failure": null
+  },
+  {
+   "project": "P05",
+   "set": 2,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Workstations move",
+      "item": null,
+      "unit": "own",
+      "unitName": "workstation",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "25 workstations",
+          "origin": "told",
+          "op": "times",
+          "value": 25,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "40 minutes",
+          "origin": "told",
+          "op": "times",
+          "value": 40,
+          "unit": "minute",
+          "convertTo": "hour"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Server setup",
+      "item": null,
+      "unit": "own",
+      "unitName": "day",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "one and a half days",
+          "origin": "told",
+          "op": "times",
+          "value": 1.5,
+          "unit": "day",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Data moving",
+      "item": null,
+      "unit": "hour",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "eight and a half hours",
+          "origin": "told",
+          "op": "times",
+          "value": 8.5,
+          "unit": "hour",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Training",
+      "item": null,
+      "unit": "own",
+      "unitName": "session",
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Training twice",
+          "origin": "told",
+          "op": "times",
+          "value": 2,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "90 minutes",
+          "origin": "told",
+          "op": "times",
+          "value": 90,
+          "unit": "minute",
+          "convertTo": "hour"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Maintenance",
+      "item": null,
+      "unit": "month",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "18 months",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "month",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Router",
+      "item": null,
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "a new router",
+          "origin": "assumed",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 7036,
+   "tokensIn": 3369,
+   "tokensOut": 437,
+   "failure": null
+  },
+  {
+   "project": "P09",
+   "set": 0,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Parkett verlegen",
+      "item": "1093",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "24 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 24,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "18",
+          "origin": "told",
+          "op": "times",
+          "value": 18,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "12,5",
+          "origin": "told",
+          "op": "times",
+          "value": 12.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "acht Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.08,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Sockelleisten montieren",
+      "item": "1116",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "52 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 52,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Teppich entfernen",
+      "item": "1127",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Räumen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Erschwerniszuschlag",
+      "item": "1033",
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Dritter Stock ohne Lift",
+          "origin": "rule",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 12647,
+   "tokensIn": 3430,
+   "tokensOut": 395,
+   "failure": null
+  },
+  {
+   "project": "P09",
+   "set": 1,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Parkett verlegen",
+      "item": "1093",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "31 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 31,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "14",
+          "origin": "told",
+          "op": "times",
+          "value": 14,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "9,5",
+          "origin": "told",
+          "op": "times",
+          "value": 9.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Parkett verlegen in drei Räumen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Räumen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Räumen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "zehn Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Sockelleisten montieren",
+      "item": "1116",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "47 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 47,
+          "unit": "m",
+          "convertTo": "l"
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "jede Leiste ist 270 Zentimeter lang",
+          "origin": "told",
+          "op": "times",
+          "value": 2.7,
+          "unit": "m",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Teppich entfernen",
+      "item": "1127",
+      "unit": null,
+      "unitName": null,
+      "quantity": null,
+      "price": null
+     },
+     {
+      "name": "Erschwerniszuschlag",
+      "item": "1033",
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Vierter Stock ohne Lift",
+          "origin": "rule",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [
+     {
+      "question": "Wie viel m2 Teppich müssen entfernt werden?",
+      "assumed": null
+     }
+    ],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 14976,
+   "tokensIn": 3428,
+   "tokensOut": 701,
+   "failure": null
+  },
+  {
+   "project": "P09",
+   "set": 2,
+   "setting": "C",
+   "answer": {
+    "lines": [
+     {
+      "name": "Parkett verlegen",
+      "item": "1093",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Räumen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         },
+         {
+          "words": "22,5 Quadratmeter",
+          "origin": "told",
+          "op": "times",
+          "value": 22.5,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "elf",
+          "origin": "told",
+          "op": "times",
+          "value": 11,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "16",
+          "origin": "told",
+          "op": "times",
+          "value": 16,
+          "unit": "m2",
+          "convertTo": null
+         }
+        ]
+       },
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "5 Prozent",
+          "origin": "told",
+          "op": "times",
+          "value": 0.05,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Sockelleisten montieren",
+      "item": "1116",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "60 Meter",
+          "origin": "told",
+          "op": "times",
+          "value": 60,
+          "unit": "l",
+          "convertTo": "l"
+         }
+        ]
+       },
+       {
+        "sign": "minus",
+        "factors": [
+         {
+          "words": "jede Leiste ist 250 Zentimeter lang",
+          "origin": "told",
+          "op": "times",
+          "value": 2.5,
+          "unit": "m",
+          "convertTo": "l"
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Teppich entfernen",
+      "item": "1127",
+      "unit": null,
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "drei Räumen",
+          "origin": "told",
+          "op": "times",
+          "value": 3,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     },
+     {
+      "name": "Erschwerniszuschlag",
+      "item": "1033",
+      "unit": "flat",
+      "unitName": null,
+      "quantity": [
+       {
+        "sign": "plus",
+        "factors": [
+         {
+          "words": "Zweiter Stock ohne Lift",
+          "origin": "rule",
+          "op": "times",
+          "value": 1,
+          "unit": "none",
+          "convertTo": null
+         }
+        ]
+       }
+      ],
+      "price": null
+     }
+    ],
+    "questions": [],
+    "total": null
+   },
+   "attempts": 1,
+   "ms": 6525,
+   "tokensIn": 3428,
+   "tokensOut": 463,
+   "failure": null
+  }
+ ]
+}
