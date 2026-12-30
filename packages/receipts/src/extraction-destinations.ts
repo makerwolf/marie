@@ -4,6 +4,8 @@
  * so that the person confirms what MARIE checked and wrote down, not what an input says. A statement is the provider's own claim as MARIE read it on
  * `checkedOn`; nobody with legal training has read it.
  */
+import { ReceiptError } from './repository.js';
+
 export interface ExtractionDestinationModel {
   readonly id: string;
   readonly label: string;
@@ -78,4 +80,25 @@ export function networkOfHost(hostname: string, trustedNetwork: boolean): Extrac
   }
   // A name: the person says whether it is a machine of their own network (it is then reached through private addresses only).
   return trustedNetwork ? 'private' : 'public';
+}
+
+const HOSTNAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/u;
+
+/** What a consent stores of a public host: MARIE's own words for one it knows, else those of the person. Used by the consent for documents and by that of the calculator. */
+export function publicHostFacts(input: { readonly host: string; readonly providerName?: string | undefined; readonly country?: string | undefined; readonly storageStatement?: string | undefined }): {
+  host: string;
+  providerName: string;
+  country: string;
+  storageStatement: string;
+} {
+  const host = input.host.toLowerCase();
+  if (!HOSTNAME.test(host) || networkOfHost(host, false) !== 'public' || host.length > 253) {
+    throw new ReceiptError('invalid_input', 'The host is the name of a public server without scheme, port or path (for example inference.hetzner.com).');
+  }
+  const known = destinationForHost(host);
+  if (known !== undefined) return { host, providerName: known.providerName, country: known.countries.join(', '), storageStatement: known.storageStatement };
+  if (input.providerName === undefined || input.country === undefined || input.storageStatement === undefined) {
+    throw new ReceiptError('invalid_input', 'For a host MARIE does not know, give providerName, country and storageStatement.');
+  }
+  return { host, providerName: input.providerName, country: input.country, storageStatement: input.storageStatement };
 }

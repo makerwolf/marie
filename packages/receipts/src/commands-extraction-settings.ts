@@ -11,7 +11,7 @@
 import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
 import { MODEL_READABLE_TYPES, noProviderMessage, openedToken, ownIdentityOf, personOf, readingSetting, repository, type ModelExtractionRequest, type ReceiptCommandOptions } from './commands-shared.js';
-import { EXTRACTION_DESTINATIONS, destinationForHost, networkOfHost } from './extraction-destinations.js';
+import { EXTRACTION_DESTINATIONS, destinationForHost, networkOfHost, publicHostFacts } from './extraction-destinations.js';
 import { EXTRACTION_SETTING_STORE, PROBE_FAILURES, PROVIDER_CHECK_FAILURES, hostOf, viewOf, withDefaultTag, type ExtractionSettingRecord, type ProbeResult } from './extraction-setting.js';
 import { PAUSING_FAILURE_CODES } from './extraction.js';
 import { EXTRACTION_TOKEN_STORE, type ExtractionTokenRepository, type ExtractionTokenSealer } from './extraction-token.js';
@@ -175,8 +175,6 @@ const consentInput = z.object({
   /** The person says that the data processing agreement with the provider is concluded; MARIE cannot check it. Must be true. */
   agreementConcluded: z.boolean(),
 });
-
-const HOSTNAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/u;
 
 const tokenInput = z.object({
   /** The provider's token: 1 to 512 printable characters, no spaces inside. Sealed; never returned, logged or named in an error. */
@@ -436,20 +434,7 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
       actors: ['user'],
       handler: async (input, context) => {
         if (input.agreementConcluded !== true) throw new ReceiptError('invalid_input', 'The consent needs the statement that the data processing agreement is concluded (agreementConcluded true).');
-        const host = input.host.toLowerCase();
-        if (!HOSTNAME.test(host) || networkOfHost(host, false) !== 'public' || host.length > 253) {
-          throw new ReceiptError('invalid_input', 'The host is the name of a public server without scheme, port or path (for example inference.hetzner.com).');
-        }
-        const known = destinationForHost(host);
-        let facts: { providerName: string; country: string; storageStatement: string };
-        if (known !== undefined) {
-          facts = { providerName: known.providerName, country: known.countries.join(', '), storageStatement: known.storageStatement };
-        } else {
-          if (input.providerName === undefined || input.country === undefined || input.storageStatement === undefined) {
-            throw new ReceiptError('invalid_input', 'For a host MARIE does not know, give providerName, country and storageStatement.');
-          }
-          facts = { providerName: input.providerName, country: input.country, storageStatement: input.storageStatement };
-        }
+        const { host, ...facts } = publicHostFacts(input);
         const record = await store(context).giveConsent({ ...facts, host, agreementConcluded: true });
         return consentOf(record);
       },

@@ -634,6 +634,12 @@ export async function openedToken(context: HandlerContext, options: ReceiptComma
   }
 }
 
+/** The token for another use of the same provider (the calculator); undefined when there is none that opens. */
+export async function openedProviderToken(context: HandlerContext, options: Pick<ReceiptCommandOptions, 'tokenSealer'>): Promise<string | undefined> {
+  const opened = await openedToken(context, options);
+  return opened === undefined || opened === 'unreadable' ? undefined : opened.token;
+}
+
 /** The sentence of a refusal when no model reads: the setting is not on, or the model lane is paused for a cause. */
 export async function noProviderMessage(context: HandlerContext, extraction: ReceiptCommandOptions['extraction']): Promise<string> {
   const setting = await context.tx.tryGet?.(EXTRACTION_SETTING_STORE)?.current();

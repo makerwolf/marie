@@ -29,21 +29,37 @@ export type LineAssumption = 'there_and_back' | 'way_not_said' | 'weeks_of_year'
 
 export type LineProblem = 'unknown_item' | 'quantity_not_convertible' | 'quantity_not_positive' | 'price_not_in_text' | 'line_price_without_quantity';
 
-export interface CheckedLine {
+/** How a quantity comes about: all of it can be shown, and measured again for another unit. */
+export interface Derivation {
+  /** Null where no quantity was said. */
+  readonly parts: readonly { readonly sign: 'plus' | 'minus'; readonly factors: readonly CheckedFactor[] }[] | null;
+  /** Percent on the whole quantity, such as waste. */
+  readonly waste: { readonly percent: number; readonly words: string; readonly origin: Factor['origin']; readonly doubt: Doubt | null } | null;
+  /** How the distance is meant; null where the line is not measured by the way. */
+  readonly way: Way | null;
+  readonly assumptions: readonly LineAssumption[];
+}
+
+export interface Measured {
+  readonly derivation: Derivation;
+  readonly quantityMilli: number | null;
+  readonly problem: 'quantity_not_convertible' | 'quantity_not_positive' | null;
+}
+
+export interface CheckedLine extends Derivation {
   readonly name: string;
   readonly item: CatalogueItem | null;
   readonly unit: LineUnit | null;
   readonly unitName: string | null;
-  readonly parts: readonly { readonly sign: 'plus' | 'minus'; readonly factors: readonly CheckedFactor[] }[] | null;
-  /** Percent on the whole quantity, such as waste. */
-  readonly waste: { readonly percent: number; readonly words: string; readonly origin: Factor['origin']; readonly doubt: Doubt | null } | null;
-  readonly way: Way | null;
-  readonly assumptions: readonly LineAssumption[];
   /** Null while the quantity is open. */
   readonly quantityMilli: number | null;
   /** Net, in cents; null while the price is missing. */
   readonly unitPrice: number | null;
   readonly priceFrom: 'item' | 'told' | 'bought' | null;
+  /** What the person pays per unit, in cents, where the text says so. */
+  readonly purchasePrice: number | null;
+  /** The text gives one price for the whole line: more hours do not make it dearer. */
+  readonly pricedAsAWhole: boolean;
   readonly amount: number | null;
   readonly problems: readonly LineProblem[];
 }
@@ -90,7 +106,7 @@ function checkFactor(claimed: Factor, context: CalculationContext, said: readonl
 }
 
 interface Quantity {
-  readonly parts: NonNullable<CheckedLine['parts']>;
+  readonly parts: NonNullable<Derivation['parts']>;
   readonly exact: Fraction | undefined;
   readonly assumptions: readonly LineAssumption[];
 }
@@ -104,7 +120,7 @@ function addUp(parts: readonly { readonly sign: 'plus' | 'minus'; readonly facto
   /** A day more for the parts that end at a time of day. */
   let nextDay: Fraction = ZERO;
   let starts = false;
-  const checked = parts.map((part): NonNullable<CheckedLine['parts']>[number] => {
+  const checked = parts.map((part): NonNullable<Derivation['parts']>[number] => {
     const add = part.sign === 'plus' ? plus : minus;
     // "and 8 percent more" as a part of its own is a share of what stands before it.
     if (part.factors.every((factor) => factor.unit === 'percent') && sum !== undefined && sum.n !== 0n) {
@@ -140,7 +156,36 @@ function unitWithoutItem(line: AnswerLine): LineUnit | null {
   return units.size === 1 ? (only ?? line.unit) : line.unit;
 }
 
+const withSurcharge = (cents: Fraction, surchargeBp: number): Fraction => times(cents, { n: BigInt(10_000 + surchargeBp), d: 10_000n });
+/** So many hundredths of a percent more, half away from zero: a price in cents or a quantity in thousandths. */
+export const raised = (value: number, basisPoints: number): number => rounded(withSurcharge({ n: BigInt(value), d: 1n }, basisPoints));
+
 const TRAVELLED: ReadonlySet<LineUnit> = new Set(['km', 'hour', 'minute']);
+
+/** The quantity of a derivation in a unit. A derivation without parts is one that is there once, for as long as the line is flat. */
+export function measure(from: Derivation, unit: LineUnit | null): Measured {
+  const { parts, waste, way } = from;
+  if (parts === null) return { derivation: from, quantityMilli: unit === 'flat' && from.assumptions.includes('once') ? 1000 : null, problem: null };
+  const added = addUp(parts, unit);
+  let { exact } = added;
+  const assumptions: LineAssumption[] = [...added.assumptions];
+  // Said once, counted once: a model may name the waste here and as a part as well.
+  if (waste !== null && exact !== undefined && !parts.some((part) => part.factors.every((factor) => factor.unit === 'percent' && factor.value === waste.percent))) exact = withPercent(exact, waste.percent);
+  if (way !== null && unit !== null && TRAVELLED.has(unit)) {
+    const doubled = parts.some((part) => part.factors.some((factor) => factor.origin === 'assumed' && factor.doubt === null && factor.value === 2));
+    if (way === 'not_said') assumptions.push('way_not_said');
+    if (way === 'one_way') {
+      assumptions.push('there_and_back');
+      if (exact !== undefined && !doubled) exact = times(exact, fraction(2));
+    }
+  }
+  const milli = exact === undefined ? 0 : rounded(exact, 1000n);
+  return {
+    derivation: { parts: added.parts, waste, way, assumptions },
+    quantityMilli: milli > 0 ? milli : null,
+    problem: exact === undefined ? 'quantity_not_convertible' : milli > 0 ? null : 'quantity_not_positive',
+  };
+}
 
 function checkLine(line: AnswerLine, context: CalculationContext, said: readonly Factor[]): CheckedLine {
   const problems: LineProblem[] = [];
@@ -151,45 +196,28 @@ function checkLine(line: AnswerLine, context: CalculationContext, said: readonly
   const unit = once ? 'flat' : (item?.unit ?? unitWithoutItem(line));
   const unitName = item === null ? (unit === 'own' ? line.unitName : null) : (item.unitName ?? null);
 
-  const assumptions: LineAssumption[] = once ? ['once'] : [];
-  let parts: CheckedLine['parts'] = null;
-  let waste: CheckedLine['waste'] = null;
-  let way: CheckedLine['way'] = null;
-  let quantityMilli: number | null = once ? 1000 : null;
+  let claimed: Derivation = { parts: null, waste: null, way: null, assumptions: once ? ['once'] : [] };
   if (line.quantity !== null) {
-    const added = addUp(line.quantity.map((part) => ({ sign: part.sign, factors: part.factors.map((factor) => checkFactor(factor, context, said)) })), unit);
-    let { exact } = added;
-    parts = added.parts;
-    assumptions.push(...added.assumptions);
+    const parts = line.quantity.map((part) => ({ sign: part.sign, factors: part.factors.map((factor) => ({ ...checkFactor(factor, context, said), counted: true })) }));
+    let waste: Derivation['waste'] = null;
     if (line.waste !== null) {
       const { words, origin } = line.waste;
       const percent = asPercent(line.waste.percent, words) ?? line.waste.percent;
       const doubt = doubtOf({ origin, words, value: percent }, context);
       waste = { percent, words, origin: doubt === null ? origin : 'assumed', doubt };
-      // Said once, counted once: a model may name the waste here and as a part as well.
-      if (exact !== undefined && !parts.some((part) => part.factors.every((factor) => factor.unit === 'percent' && factor.value === percent))) exact = withPercent(exact, percent);
     }
-    if (line.way !== null && unit !== null && TRAVELLED.has(unit)) {
-      // How the distance is meant is only believed with words of the text.
-      way = standsIn(context.text, line.way.words) ? line.way.meaning : 'not_said';
-      const doubled = parts.some((part) => part.factors.some((factor) => factor.origin === 'assumed' && factor.doubt === null && factor.value === 2));
-      if (way === 'not_said') assumptions.push('way_not_said');
-      if (way === 'one_way') {
-        assumptions.push('there_and_back');
-        if (exact !== undefined && !doubled) exact = times(exact, fraction(2));
-      }
-    }
-    if (exact === undefined) problems.push('quantity_not_convertible');
-    else {
-      const milli = rounded(exact, 1000n);
-      if (milli > 0) quantityMilli = milli;
-      else problems.push('quantity_not_positive');
-    }
+    // How the distance is meant is only believed with words of the text.
+    const way = line.way === null || unit === null || !TRAVELLED.has(unit) ? null : standsIn(context.text, line.way.words) ? line.way.meaning : 'not_said';
+    claimed = { parts, waste, way, assumptions: [] };
   }
+  const { derivation, quantityMilli, problem } = measure(claimed, unit);
+  if (problem !== null) problems.push(problem);
 
   // A price that stands in the text counts as entered by the person (the owner, 2026-12-30), so it goes before that of the item, as one typed into the line would.
   let unitPrice = item?.unitPriceNet ?? null;
   let priceFrom: CheckedLine['priceFrom'] = item === null ? null : 'item';
+  let purchasePrice: number | null = null;
+  let pricedAsAWhole = false;
   if (line.price !== null) {
     const { price } = line;
     if (!standsIn(context.text, price.words) || !holdsNumber(price.words, price.amount)) problems.push('price_not_in_text');
@@ -197,13 +225,17 @@ function checkLine(line: AnswerLine, context: CalculationContext, said: readonly
     else {
       let cents = times(fraction(price.amount), { n: 100n, d: 1n });
       if (price.per === 'line') cents = over(cents, { n: BigInt(quantityMilli as number), d: 1000n });
-      if (price.kind === 'purchase') cents = times(cents, { n: BigInt(10_000 + context.surchargeBp), d: 10_000n });
+      if (price.kind === 'purchase') {
+        purchasePrice = rounded(cents);
+        cents = withSurcharge(cents, context.surchargeBp);
+      }
+      pricedAsAWhole = price.per === 'line';
       unitPrice = rounded(cents);
       priceFrom = price.kind === 'purchase' ? 'bought' : 'told';
     }
   }
   const total = quantityMilli === null || unitPrice === null ? null : rounded({ n: BigInt(quantityMilli) * BigInt(unitPrice), d: 1000n });
-  return { name: line.name, item, unit, unitName, parts, waste, way, assumptions, quantityMilli, unitPrice, priceFrom, amount: total, problems };
+  return { name: line.name, item, unit, unitName, ...derivation, quantityMilli, unitPrice, priceFrom, purchasePrice, pricedAsAWhole, amount: total, problems };
 }
 
 export function checkAnswer(answer: Answer, context: CalculationContext): CheckedCalculation {

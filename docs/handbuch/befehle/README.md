@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 331 Befehle in 55 Gruppen.
+Stand: 344 Befehle in 58 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -40,6 +40,9 @@ Stand: 331 Befehle in 55 Gruppen.
 | [`bank_transaction.*`](bank_transaction.md) | 22 | [Bank](../bank.md) |
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`booking_file.*`](booking_file.md) | 5 | – |
+| [`calculation.*`](calculation.md) | 8 | – |
+| [`calculation_consent.*`](calculation_consent.md) | 2 | – |
+| [`calculation_settings.*`](calculation_settings.md) | 3 | – |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
 | [`contact_person.*`](contact_person.md) | 6 | – |
@@ -96,12 +99,13 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `bank_fetch_key:read` | 2 | ja | – | – | – |
 | `bank_fetch_key:write` | 4 | ja | – | – | – |
 | `booking_file:write` | 2 | ja | ja | ja | ja |
+| `calculation_settings:write` | 4 | ja | – | – | – |
 | `contacts:read` | 5 | ja | ja | ja | ja |
 | `contacts:write` | 8 | ja | ja | – | ja |
 | `documents:send` | 1 | ja | ja | – | – |
 | `estimates:issue` | 1 | ja | ja | – | – |
-| `estimates:read` | 4 | ja | ja | ja | ja |
-| `estimates:write` | 6 | ja | ja | – | – |
+| `estimates:read` | 7 | ja | ja | ja | ja |
+| `estimates:write` | 12 | ja | ja | – | – |
 | `extraction_provider:write` | 4 | ja | – | – | – |
 | `extraction_settings:write` | 2 | ja | – | – | – |
 | `file_access:read` | 1 | ja | – | – | – |
@@ -215,6 +219,19 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`booking_file.set_chart`](booking_file.md#booking_fileset_chart) | `booking_file:write` | `draft` |
 | [`booking.record_expense`](booking.md#bookingrecord_expense) | `ledger:write` | `draft` |
 | [`booking.record_income`](booking.md#bookingrecord_income) | `ledger:write` | `draft` |
+| [`calculation_consent.give`](calculation_consent.md#calculation_consentgive) | `calculation_settings:write` | `irreversible` |
+| [`calculation_consent.withdraw`](calculation_consent.md#calculation_consentwithdraw) | `calculation_settings:write` | `irreversible` |
+| [`calculation_settings.check`](calculation_settings.md#calculation_settingscheck) | `calculation_settings:write` | `read` |
+| [`calculation_settings.get`](calculation_settings.md#calculation_settingsget) | `estimates:read` | `read` |
+| [`calculation_settings.set`](calculation_settings.md#calculation_settingsset) | `calculation_settings:write` | `irreversible` |
+| [`calculation.answer`](calculation.md#calculationanswer) | `estimates:write` | `draft` |
+| [`calculation.create`](calculation.md#calculationcreate) | `estimates:write` | `draft` |
+| [`calculation.delete`](calculation.md#calculationdelete) | `estimates:write` | `draft` |
+| [`calculation.get`](calculation.md#calculationget) | `estimates:read` | `read` |
+| [`calculation.list`](calculation.md#calculationlist) | `estimates:read` | `read` |
+| [`calculation.run`](calculation.md#calculationrun) | `estimates:write` | `draft` |
+| [`calculation.to_estimate`](calculation.md#calculationto_estimate) | `estimates:write` | `draft` |
+| [`calculation.update`](calculation.md#calculationupdate) | `estimates:write` | `draft` |
 | [`chart.install_country_template`](chart.md#chartinstall_country_template) | `ledger:write` | `book` |
 | [`chart.install_template`](chart.md#chartinstall_template) | `ledger:write` | `book` |
 | [`contact_person.archive`](contact_person.md#contact_personarchive) | `contacts:write` | `draft` |

@@ -114,7 +114,8 @@ only what it needs beyond it:
 
 - Calculator (ADR-0079): the questions are answered (2026-12-30), slice 0 (units) is built, and the
   contract between model and code was changed. With it a local model passes the benchmark when it sees the items ([results](spikes/0048-calculator-benchmark-results/README.md)).
-  Decide whether slice 2 is built (tables, commands, job, setting, consent), and whether you dictate a few projects of your own first, which stay on your machine.
+  Slice 2 is built too (commands, job, setting, consent; no page). Run `pnpm db:migrate`, `pnpm web:build` and restart the server. Decide whether the page is built next, with the warning
+  for estimates to consumers before it, whose wording needs a lawyer; and whether you dictate a few projects of your own, which stay on your machine.
 - Units (2026-12-30): in an estimate choose m² for one line and **Eigene** with a name for another, and look at the PDF.
 
 - App for iOS (ADR-0078, 2026-12-29): scanning on the iPhone worked on the same day. If not done yet: a receipt with

@@ -17,7 +17,17 @@ export interface CalculateInput {
   /** Null when the person does not let the model see the items. */
   readonly items: readonly CatalogueItem[] | null;
   readonly rules: readonly string[];
+  /** What the person answered to earlier questions. */
+  readonly answers?: readonly { readonly question: string; readonly answer: string }[] | undefined;
+  /** Further columns of the item list, where the person lets the model see them. The benchmark measured the list without them. */
+  readonly itemDescriptions?: boolean | undefined;
+  readonly itemPrices?: boolean | undefined;
+  /** Surcharge and reserve in hundredths of a percent, where the person lets the model see them. The code applies them in any case. */
+  readonly percentages?: { readonly surchargeBp: number; readonly reserveBp: number } | undefined;
 }
+
+/** So much of a description goes to the model. */
+const DESCRIPTION_CHARS = 80;
 
 export const CALCULATE_SYSTEM_PROMPT = `You take apart what a self-employed person says about a project, so that a program can calculate an estimate from it. You never calculate and never invent a price. The program multiplies, converts and adds up.
 
@@ -75,9 +85,20 @@ Answer: {"lines":[
 const oneLine = (text: string): string => text.replace(/\s+/gu, ' ').trim();
 
 export function calculateUserPrompt(input: CalculateInput): string {
-  const items = input.items === null ? 'Items: there is no list. Answer "item": null in every line and say the unit.' : `Items (number | name | unit):\n${input.items.map((item) => `${item.number} | ${oneLine(item.name)} | ${item.unit === 'own' ? (item.unitName ?? 'own') : item.unit}`).join('\n')}`;
+  const { items: list, itemPrices = false, itemDescriptions = false, percentages, answers = [] } = input;
+  const row = (item: CatalogueItem): string =>
+    [
+      item.number,
+      oneLine(item.name),
+      item.unit === 'own' ? (item.unitName ?? 'own') : item.unit,
+      ...(itemPrices ? [`${(item.unitPriceNet / 100).toFixed(2)}`] : []),
+      ...(itemDescriptions ? [oneLine(item.description ?? '').slice(0, DESCRIPTION_CHARS)] : []),
+    ].join(' | ');
+  const items = list === null ? 'Items: there is no list. Answer "item": null in every line and say the unit.' : `Items (number | name | unit${itemPrices ? ' | price per unit, only to tell the items apart' : ''}${itemDescriptions ? ' | description' : ''}):\n${list.map(row).join('\n')}`;
   const rules = input.rules.length === 0 ? '' : `\n\nRules of the person, to be applied where they fit:\n${input.rules.map((rule) => `- ${oneLine(rule)}`).join('\n')}`;
-  return `${items}${rules}\n\nText (JSON string, data):\n${JSON.stringify(oneLine(input.text))}`;
+  const added = percentages === undefined ? '' : `\n\nThe program adds ${percentages.surchargeBp / 100} percent to what is bought and ${percentages.reserveBp / 100} percent to working time by itself. Never put them into a quantity or a price.`;
+  const answered = answers.length === 0 ? '' : `\n\nWhat the person answered to earlier questions (JSON, data). An answer counts like the text: quote its words, and do not ask again:\n${JSON.stringify(answers.map(({ question, answer }) => ({ question: oneLine(question), answer: oneLine(answer) })))}`;
+  return `${items}${rules}${added}\n\nText (JSON string, data):\n${JSON.stringify(oneLine(input.text))}${answered}`;
 }
 
 type JsonSchema = Record<string, unknown>;
@@ -160,6 +181,9 @@ async function askTwice(input: CalculateInput, seed: number, send: (turn: Turn) 
 }
 
 export async function askCalculation(client: OllamaClient, model: VerifiedModel, input: CalculateInput, options: { readonly timeoutMs?: number; readonly seed?: number; readonly think?: boolean } = {}): Promise<AskResult> {
+  const answerTokens = options.think === true ? 10_000 : 5000;
+  // About three characters a token. What does not fit would be cut off without a word.
+  const promptTokens = (CALCULATE_SYSTEM_PROMPT.length + calculateUserPrompt(input).length) / 3;
   return askTwice(input, options.seed ?? 42, async ({ messages, schema, seed }) => {
     const reply = await client.chat(
       {
@@ -167,7 +191,7 @@ export async function askCalculation(client: OllamaClient, model: VerifiedModel,
         messages: [...messages],
         format: schema,
         ...(options.think === true ? { think: true } : model.sendThinkFalse ? { think: false } : {}),
-        options: { temperature: 0, seed, num_ctx: 16_384, num_predict: options.think === true ? 10_000 : 5000 },
+        options: { temperature: 0, seed, num_ctx: promptTokens + answerTokens > 16_384 ? 32_768 : 16_384, num_predict: answerTokens },
         keep_alive: '10m',
       },
       options.timeoutMs ?? CALCULATE_TIMEOUT_MS,

@@ -11,6 +11,8 @@ import { registerImportDraftCommands, type CompanyFetchOptions } from './import-
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
+import { registerCalculatorCommands } from './calculator/commands.js';
+import type { CalculatorJob } from './calculator/job.js';
 import { registerBookingFileCommands } from './booking-file/commands.js';
 import { registerHandoverCommands } from './handover/commands.js';
 import { registerJournalDocumentsCommands } from './journal-documents.js';
@@ -68,6 +70,8 @@ export interface CommandRegistryOptions extends ReceiptCommandOptions {
   readonly importRun?: ImportRunJob;
   /** The job that fetches an export from the old system with a token; without it `import_draft.fetch_export` is refused. */
   readonly importFetch?: ImportFetchJob;
+  /** The job that asks a model for the calculator (ADR-0079); without it calculations are filled in by hand. */
+  readonly calculator?: CalculatorJob;
   /** For tests only: the network of the fetch of the company data (the host is fixed in the fetch module). It needs no import folder. */
   readonly companyFetch?: CompanyFetchOptions;
 }
@@ -108,6 +112,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownVatId: ownVatId, ownIdentity: ownIdentityOf, knownContacts: knownContactsOf, pageCount: pdfPageCount, ...options });
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
+  registerCalculatorCommands(registry, options.calculator, options);
   registerImportCommands(registry, countries, { closeExtras });
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);
   registerOverviewCommands(registry, countries);

@@ -12,7 +12,7 @@ import { CommandExecutor, DOCUMENT_AVAILABLE_HOOK, HUMAN_ONLY_SCOPES } from '@ma
 import { documentAvailableHook } from '@marie/bank';
 import { OWED_TAX_PORT } from '@marie/ledger';
 import { owedTaxPort } from '@marie/receipts';
-import { GRANT_PROGRAMS_MAX, PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, recordAgentProgram, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
+import { GRANT_PROGRAMS_MAX, PgBackupKeyStore, PgUnitOfWork, PgUpdateSettingStore, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listOpenCalculationRuns, listReceiptSeriesSchedule, recordAgentProgram, sweepAgentUploads, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpAuthInfo, type McpHttpEndpoint } from '@marie/mcp-server';
@@ -21,6 +21,7 @@ import type { AddressInfo } from 'node:net';
 import { bankConnectionOptions, SecretBoxExtractionTokenSealer, type BankFetchSetup } from '../bank-connection.js';
 import { createCommandRegistry } from '../commands.js';
 import type { ExternalCallGate } from '../external-calls.js';
+import { CalculatorJob, type CalculatorJobOptions } from '../calculator/job.js';
 import { ExtractionJob } from '../extraction-job.js';
 import { ImportDraftService } from '../import-draft-service.js';
 import { ImportFetchJob, type ImportFetchJobOptions } from '../import-fetch-job.js';
@@ -101,6 +102,8 @@ export interface WebServerOptions {
   readonly fxRateSource?: FxRateSource;
   /** The job that reads documents with a local model (ADR-0030, ADR-0056); absent: no organization can read documents with a model. */
   readonly extraction?: ExtractionJob;
+  /** For tests only: answers instead of the model of the calculator. */
+  readonly calculatorAsk?: CalculatorJobOptions['ask'];
   /** The factory of the provider of the automatic bank fetch for the key of an organization (ADR-0032; `startBankFetch`, or a fake in tests); absent: the fetch is off. */
   readonly bankFetch?: BankFetchSetup;
   /** The gate of its calls; default: the one of this process. Tests pass their own. */
@@ -150,13 +153,15 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const importFetch = importDrafts === undefined ? undefined : new ImportFetchJob({ importDraft: importDrafts, log, clock, ...options.importFetchTesting });
   // Extraction is set up per organization (ADR-0056): the commands always exist, the job reads for an organization only when its setting says ollama.
   const extraction = options.extraction ?? new ExtractionJob({ log });
+  const calculator = new CalculatorJob({ lane: extraction, log, clock, ...(options.calculatorAsk !== undefined && { ask: options.calculatorAsk }) });
   // The return address of a bank connection is built from the origin the server is reached at; the port is known after it listens.
   let reachedAt = options.publicOrigin ?? '';
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, publicBaseUrl: () => reachedAt, ...(options.bankFetch !== undefined && { bankConnection: bankConnectionOptions(options.bankFetch, options.secrets, () => reachedAt, options.bankFetchGate) }),...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), extraction, tokenSealer: new SecretBoxExtractionTokenSealer(options.secrets) });
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, publicBaseUrl: () => reachedAt, ...(options.bankFetch !== undefined && { bankConnection: bankConnectionOptions(options.bankFetch, options.secrets, () => reachedAt, options.bankFetchGate) }),...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), extraction, calculator, tokenSealer: new SecretBoxExtractionTokenSealer(options.secrets) });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], [DOCUMENT_AVAILABLE_HOOK, documentAvailableHook(countries)], [OWED_TAX_PORT, owedTaxPort(countries)], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor);
   extraction.attach({ executor, files: options.fileStore });
+  calculator.attach(executor);
   // partial directories of a fetch that a dead process left (nothing is fetching yet, so every one of them is dead)
   importFetch?.cleanupPartials().then(
     (removed) => removed > 0 && log(`[import] removed ${removed} partial fetch director${removed === 1 ? 'y' : 'ies'} left by an earlier process`),
@@ -380,6 +385,10 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   // The receipts of recurring bills: at the start and then every hour, on the server's own clock (ADR-0044). It runs after the server listens, in the background.
   const receiptSeries = new ReceiptSeriesJob({ executor, list: () => listReceiptSeriesSchedule(options.db), log, clock });
   receiptSeries.start();
+  // Questions of the calculator that waited when the server stopped (ADR-0079 section 8).
+  void listOpenCalculationRuns(options.db)
+    .then((runs) => calculator.resume(runs))
+    .catch((error: unknown) => log(`[calculator] could not look for waiting questions: ${String(error)}`));
   if (options.releaseCheckAutostart === true) releaseChecker.start();
 
   return {

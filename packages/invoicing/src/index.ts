@@ -15,6 +15,7 @@ import { registerPaymentCommands } from './commands-payments.js';
 
 export * from './advance.js';
 export * from './archive.js';
+export * from './calculation.js';
 export * from './commands-archive.js';
 export * from './commands-documents.js';
 export * from './commands-estimates.js';

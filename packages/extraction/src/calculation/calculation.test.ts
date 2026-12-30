@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AnswerSchema, checkAnswer, holdsNumber, numbersIn, proposeItem, standsIn, type Answer, type AnswerLine, type CalculationContext, type CatalogueItem, type Factor, type LineUnit } from './index.js';
+import { AnswerSchema, checkAnswer, holdsNumber, numbersIn, pickItems, proposeItem, standsIn, type Answer, type AnswerLine, type CalculationContext, type CatalogueItem, type Factor, type LineUnit } from './index.js';
 
 describe('the numbers in a few words', () => {
   it.each<[string, readonly number[]]>([
@@ -198,5 +198,14 @@ describe('an item from the words alone', () => {
     expect(of('Montieren der Sockelleisten')).toBe('Sockelleisten montieren');
     expect(of('Anfahrt')).toBeNull();
     expect(of('')).toBeNull();
+  });
+});
+
+describe('more items than a model should read', () => {
+  it('sends those that share words with the text, in the order of the catalogue', () => {
+    const items = [...Array.from({ length: 20 }, (_, at) => ({ name: `Leistung ${String.fromCharCode(97 + at).repeat(5)}` })), { name: 'Steckdose setzen' }, { name: 'Wand schlitzen' }];
+    expect(pickItems('Vier Steckdosen und die Wände schlitzen', items, 2).map((item) => item.name)).toEqual(['Steckdose setzen', 'Wand schlitzen']);
+    expect(pickItems('egal', items, 22)).toBe(items);
+    expect(pickItems('egal', items, 3).map((item) => item.name)).toEqual(items.slice(0, 3).map((item) => item.name));
   });
 });
