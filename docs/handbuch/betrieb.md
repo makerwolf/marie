@@ -105,6 +105,9 @@ stehen in [../DEPLOYMENT.md](../DEPLOYMENT.md), Abschnitt "Proxmox". Woran man d
 - Reservieren Sie die Adresse der Maschine im Router, damit sie sich nicht ändert.
 - Die Backups liegen auf derselben Platte. Nehmen Sie die Maschine in einen Backup-Job von Proxmox auf
   einem anderen Speicher auf.
+- Schalten Sie in Debian die automatischen Sicherheitsupdates ein, vor allem wenn die Maschine aus dem Internet
+  erreichbar ist. MARIE tut das nicht von selbst; die zwei Befehle stehen in [../DEPLOYMENT.md](../DEPLOYMENT.md),
+  Abschnitt "Security updates of Debian". Ein neuer Kernel gilt erst nach einem Neustart der Maschine.
 
 ## Das Skript `deploy/marie`
 

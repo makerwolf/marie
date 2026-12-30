@@ -349,7 +349,7 @@ only what it needs beyond it:
 - Document layouts (ADR-0050): say whether the checkbox for the statements of the business on an own letter paper is the
   right answer; read the font list of section 5 and strike or add.
 
-- Booking file for RZL (ADR-0080): update the VM first (its version of 2026-12-29 does not have it), invite the tax advisor (reading is enough), ask for the upload of the office's chart and
+- Booking file for RZL (ADR-0080): invite the tax advisor (reading is enough), ask for the upload of the office's chart and
   the assignment, and for a trial run ("Probelauf") in RZL with one month before anything is imported. Ask whether the office
   has the module "Belegverarbeitung", runs the depreciation itself, and is content with the tax keys. Q-86 goes along.
 

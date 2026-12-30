@@ -1198,3 +1198,8 @@ project is written down".
 - Program and model of an agent under "Freigaben" and "Agenten" (built 2026-12-29, migration 0127, limits in ADR-0012, "As built (2026-12-29)"):
   tried with test clients only, not with a real agent; the sentences were not read by the owner. Programs that share the client id share a grant when
   they connect from one browser session; a grant per program was not built.
+
+- The VM on Proxmox (2026-12-30, seen while Funnel was set up): `install.sh` and `bootstrap.sh` do not switch on the
+  security updates of Debian (docs/DEPLOYMENT.md describes it by hand). Every update makes a full backup that stays 30
+  days, so an installation updated several times a day fills its disk with archives; nothing looks at the free space
+  before a backup or a build, and the build cache of Docker is never trimmed.

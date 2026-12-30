@@ -343,6 +343,25 @@ backup, builds and restarts:
 deploy/proxmox/ship.sh root@marie-vm
 ```
 
+### Security updates of Debian
+
+`install.sh` does not set them up. A VM that the internet can reach (a public
+certificate, Funnel) should have them. On the VM, as root:
+
+```bash
+apt-get install -y unattended-upgrades
+```
+
+```bash
+printf '%s\n' 'APT::Periodic::Update-Package-Lists "1";' 'APT::Periodic::Unattended-Upgrade "1";' > /etc/apt/apt.conf.d/20auto-upgrades
+```
+
+`unattended-upgrade --dry-run -v` shows what it would install. It takes
+packages of Debian only: Docker and Tailscale need `apt-get upgrade` by hand
+(an upgrade of Docker restarts MARIE). It does not restart the VM, so a new
+kernel is in use only after a restart; `/var/run/reboot-required` exists while
+one is due.
+
 ### Backups on Proxmox
 
 - `marie-backup.timer` makes an archive every night at about 02:30 and removes
