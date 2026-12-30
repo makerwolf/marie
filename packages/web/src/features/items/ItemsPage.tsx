@@ -8,6 +8,7 @@ import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { ListToolbar } from '../filters';
 import { useDebounced } from '../receipts/useDebounced';
+import { useUnitText } from '../invoices/UnitField';
 import { ItemForm } from './ItemForm';
 import { MoreButton } from '../../ui/MoreButton';
 
@@ -19,6 +20,7 @@ export type StateFilter = 'active' | 'archived';
  */
 export function ItemsPage() {
   const { t, money } = useI18n();
+  const unitText = useUnitText();
   const canWrite = useCan('items:write');
   const currency = useSession().organization.baseCurrency;
   const client = useQueryClient();
@@ -112,7 +114,7 @@ export function ItemsPage() {
                         {item.name}
                       </Link>
                     </th>
-                    <td>{t(`invoice.unit.${item.unit}`)}</td>
+                    <td>{unitText(item)}</td>
                     <td className="num">{money(item.unitPriceNet, currency)}</td>
                     <td>
                       {canWrite && (

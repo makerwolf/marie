@@ -39,7 +39,7 @@ gefunden** beziehungsweise **Keine archivierten Artikel**.
    | **Bezeichnung** | Pflichtfeld, eine Zeile, bis 300 Zeichen. |
    | **Artikelnummer** | Optional, höchstens 50 Zeichen; jede Nummer gibt es nur einmal. |
    | **Beschreibung** | Optional, bis 4 000 Zeichen, gestaltbar wie in der Rechnung (fett, kursiv, unterstrichen, Größe, Farbe, Listen; siehe [Rechnungen](rechnungen.md)). Steht in der Position unter der Bezeichnung. |
-   | **Einheit** | **Stück**, **Stunde**, **Tag**, **Monat**, **pauschal**, **Kilometer** oder **Satz**. Voreinstellung: **Stück**. |
+   | **Einheit** | Voreinstellung: **Stück**. Die Liste und die Einheit **Eigene** mit einem selbst gewählten Namen erklärt [Rechnungen](rechnungen.md#einheiten). |
    | **Preis netto** | Pflichtfeld: der Nettopreis je Einheit. In einer Rechnung mit Bruttopreisen rechnet MARIE ihn mit dem Steuersatz der Position um. |
    | **Erlöskonto** | Optional; ohne Auswahl gilt das **Standardkonto**. Nur sichtbar mit dem Recht, das Hauptbuch zu lesen. |
    | **Bevorzugter Steuercode** | Optional. Gilt nur, wenn MARIE ihn für Kunde und Datum anbietet; sonst bestimmt MARIE den Code. Nur sichtbar mit dem Recht, das Hauptbuch zu lesen. |
@@ -90,7 +90,7 @@ Artikel behalten, der später archiviert wurde.
 Beim [Import](import-sevdesk.md) wird jedes Teil ("Part") des Exports zu einem Artikel. Übernommen
 werden Nummer, Name als Bezeichnung, Text als Beschreibung (Gestaltung aus dem alten System wird
 übersetzt; was MARIE nicht kennt, etwa Links oder Bilder, wird zu Text oder entfällt), Einheit, Nettopreis und der Stand (aktiv oder
-archiviert). Steuercode und Konto werden nicht gesetzt. Rechnungspositionen, die im alten System ein
+archiviert). Eine Einheit, die MARIE nicht hat, kommt mit ihrem Namen als eigene Einheit (bis 20 Zeichen, sonst **Stück**). Steuercode und Konto werden nicht gesetzt. Rechnungspositionen, die im alten System ein
 Teil verwenden, bekommen die Verbindung zum Artikel. Ein Artikel, den MARIE schon angelegt hat,
 bleibt unberührt; ein geändertes Teil in einem späteren Export wird gezählt, aber nicht angewendet.
 Eine mehrfach vergebene Nummer behält das erste Teil; die anderen kommen ohne Nummer.

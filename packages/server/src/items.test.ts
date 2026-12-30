@@ -43,6 +43,33 @@ describe('items catalogue (in memory)', () => {
     expect(byAgent.status).toBe('executed');
   });
 
+  it('takes a unit the person names, on an item and on a line, and refuses a name without it and it without a name', async () => {
+    const night = await newItem({ name: 'Ferienwohnung', unit: 'own', unitName: ' Nacht ' });
+    expect(night).toMatchObject({ unit: 'own', unitName: 'Nacht' });
+    expect(await newItem({ name: 'Parkett', unit: 'm2' })).toMatchObject({ unit: 'm2', unitName: null });
+    expect((await run(env, 'item.update', { id: night['id'], expectedVersion: 1, name: 'Ferienwohnung', unit: 'week', unitPriceNet: 1 }))['item']).toMatchObject({ unit: 'week', unitName: null });
+    expect(await refused(env, 'item.create', { name: 'x', unitPriceNet: 1, unit: 'own' })).toMatchObject({ code: 'invalid_input' });
+    expect(await refused(env, 'item.create', { name: 'x', unitPriceNet: 1, unit: 'm2', unitName: 'Nacht' })).toMatchObject({ code: 'invalid_input' });
+    expect(await refused(env, 'item.create', { name: 'x', unitPriceNet: 1, unit: 'own', unitName: 'x'.repeat(21) })).toMatchObject({ reason: 'invalid_input' });
+
+    const contact = await newContact();
+    const draft = await draftWith(contact['id'], { unit: 'own', unitName: 'Nacht', quantity: '3' });
+    expect(draft['lines'][0]).toMatchObject({ unit: 'own', unitName: 'Nacht', net: 300_00 });
+    // a change of the header computes the lines again from what is stored
+    expect((await run(env, 'invoice.draft.update', { id: draft['id'], serviceTo: '2026-05-03' }))['lines'][0]).toMatchObject({ unit: 'own', unitName: 'Nacht' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ name: 'x', unitPrice: 1, unit: 'own' }] })).toMatchObject({ code: 'invalid_line' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ name: 'x', unitPrice: 1, unitName: 'Nacht' }] })).toMatchObject({ code: 'invalid_line' });
+
+    // an estimate, its copy and the invoice made from it
+    const estimate = await run(env, 'estimate.draft.create', { contactId: contact['id'], issueDate: '2026-05-10', lines: [{ name: 'Ferienwohnung', unitPrice: 80_00, unit: 'own', unitName: 'Nacht' }, { name: 'Parkett', unitPrice: 45_00, unit: 'm2', quantity: '12,5' }] });
+    const units = (lines: Array<{ unit: string; unitName: string | null }>) => lines.map((line) => [line.unit, line.unitName]);
+    const both = [['own', 'Nacht'], ['m2', null]];
+    expect(units(estimate['lines'])).toEqual(both);
+    expect(units((await run(env, 'estimate.duplicate', { id: estimate['id'] }))['lines'])).toEqual(both);
+    await run(env, 'estimate.issue', { id: estimate['id'] });
+    expect(units((await run(env, 'estimate.convert', { id: estimate['id'] }))['invoice']['lines'])).toEqual(both);
+  });
+
   it('keeps the number unique among items, refuses an unknown or non-income account and an unknown item', async () => {
     await newItem({ number: 'A-1' });
     expect(await refused(env, 'item.create', { name: 'Zweiter', unitPriceNet: 1, number: 'A-1' })).toMatchObject({ code: 'item_number_taken' });

@@ -5,6 +5,7 @@
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { LEDGER_STORE } from '@marie/ledger';
 import { z } from 'zod';
+import { unitNameOf } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { ITEM_STORE, type ItemFields } from './repository.js';
 import { id, itemFieldsInput, itemOutput } from './schemas.js';
@@ -22,6 +23,7 @@ const fieldsOf = (input: z.output<typeof itemFieldsInput>): ItemFields => ({
   name: input.name,
   description: input.description,
   unit: input.unit,
+  unitName: unitNameOf(input, 'invalid_input'),
   unitPriceNet: input.unitPriceNet,
   accountId: input.accountId,
   taxCodeKey: input.taxCodeKey,

@@ -168,7 +168,7 @@ Entwurf ist sie weg. Die Buchung einer Zahlung zeigt sie als **Notiz zur Rechnun
 **Position hinzufügen** fügt eine Zeile an. Jede Position hat **Bezeichnung** (Art und Umfang der Leistung in
 einer Zeile, bis 300 Zeichen; fehlt sie, meldet das der Editor), darunter **Beschreibung** (freiwillig, siehe
 unten), **Menge** (über null, höchstens drei Nachkommastellen), **Einheit**
-(**Stück**, **Stunde**, **Tag**, **Monat**, **pauschal**, **Kilometer**, **Satz**), **Einzelpreis netto** oder
+(siehe [Einheiten](#einheiten)), **Einzelpreis netto** oder
 **brutto**, **Rabatt** (**Kein Rabatt**, **In Prozent**, **Als Betrag**), **Steuer** und **Erlöskategorie**
 (Voreinstellung **Standard**). Bei einem Betrag wie `1.234` fragt der Editor nach, ob Tausender oder
 Nachkommastellen gemeint sind; schreiben Sie mit Dezimalstellen, zum Beispiel `1.234,00`.
@@ -176,6 +176,22 @@ Nachkommastellen gemeint sind; schreiben Sie mit Dezimalstellen, zum Beispiel `1
 Unter **Einzelheiten** und im Menü „…“ jeder Position stehen **Duplizieren** und **Entfernen**, außerdem
 verschieben Sie Positionen mit dem Griff **Zum Verschieben ziehen** oder `Alt` mit Pfeiltasten. Ein Punkt am „…“
 zeigt eine geänderte Erlöskategorie.
+
+#### Einheiten
+
+| Gruppe | Einheiten |
+|---|---|
+| Anzahl | **Stück**, **Satz**, **pauschal** |
+| Zeit | **Minute**, **Stunde**, **Tag**, **Woche**, **Monat**, **Jahr** |
+| Länge, Fläche, Volumen | **Meter**, **lfm** (Laufmeter), **Kilometer**, **m²**, **m³** |
+| Gewicht, Flüssigkeit | **Gramm**, **kg**, **Tonne**, **Liter** |
+| Andere | **Eigene** |
+
+Mit **Eigene** erscheint darunter das Feld **Name der Einheit**: Schreiben Sie, was auf der Rechnung stehen soll, zum
+Beispiel „Nacht“, „Person“ oder „Palette“ (bis 20 Zeichen). Ohne Namen wird die Position nicht gespeichert. Brauchen Sie
+die Einheit öfter, legen Sie einen [Artikel](artikel.md) damit an. MARIE übersetzt den Namen nicht: Er steht auch auf
+einem englischen Dokument so, wie Sie ihn geschrieben haben. In den Daten der E-Rechnung gibt es für eigene Einheiten keinen Code; MARIE
+schreibt dort eine Anzahl und den Namen als Eigenschaft der Position.
 
 In der Bezeichnung können Sie einen Artikel aus dem Katalog wählen ([Artikel](artikel.md)); Bezeichnung,
 Beschreibung, Einheit, Preis und Steuer werden übernommen.

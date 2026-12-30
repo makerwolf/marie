@@ -714,7 +714,8 @@ export const INVOICE_LABEL_KEYS = [
   'sellerVatId', 'sellerTaxNumber', 'position', 'description', 'quantity', 'unit', 'unitPrice', 'discount', 'vatRate', 'amount',
   'net', 'vat', 'gross', 'total', 'netByRate', 'paymentTerms', 'iban', 'bic', 'accountHolder', 'bank', 'paymentReference', 'page',
   'carriedForward', 'carriedOver', 'cancelsInvoice', 'companyRegister', 'phone', 'email', 'web', 'draft', 'reference',
-  'unit.piece', 'unit.hour', 'unit.day', 'unit.month', 'unit.flat', 'unit.km', 'unit.set', 'priceNet', 'priceGross', 'issuedAs',
+  'unit.piece', 'unit.hour', 'unit.day', 'unit.month', 'unit.flat', 'unit.km', 'unit.set',
+  'unit.minute', 'unit.week', 'unit.year', 'unit.m', 'unit.lfm', 'unit.m2', 'unit.m3', 'unit.g', 'unit.kg', 'unit.t', 'unit.l', 'priceNet', 'priceGross', 'issuedAs',
   // advance and final invoices (ADR-0023)
   'title.advance', 'title.final', 'expectedSupply', 'noSupplyTimeAgreed', 'deductionsHeading', 'advanceInvoice', 'deductedTotal', 'amountDue',
   // a discount on the whole document (ADR-0037)

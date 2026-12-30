@@ -96,6 +96,15 @@ describe.skipIf(!databaseTestsEnabled)('items catalogue on PostgreSQL', () => {
     expect(audit.map((row) => row.command)).toEqual(['item.create', 'item.update', 'item.archive', 'item.archive', 'item.restore']);
   });
 
+  it('keeps the name of an own unit, and the database refuses a unit without its name and a name without its unit', async () => {
+    const item = await newItem(orgs.main, { name: 'Ferienwohnung', unit: 'own', unitName: 'Nacht' });
+    expect((await run(orgs.main, 'item.get', { id: item['id'] }))['item']).toMatchObject({ unit: 'own', unitName: 'Nacht' });
+    expect((await run(orgs.main, 'item.update', { id: item['id'], expectedVersion: 1, name: 'Ferienwohnung', unit: 'lfm', unitPriceNet: 1 }))['item']).toMatchObject({ unit: 'lfm', unitName: null });
+    await expect(t.admin.query(`UPDATE item SET unit = 'own' WHERE id = $1`, [item['id']])).rejects.toThrow(/item_unit_name_check/);
+    await expect(t.admin.query(`UPDATE item SET unit_name = 'Nacht' WHERE id = $1`, [item['id']])).rejects.toThrow(/item_unit_name_check/);
+    await expect(t.admin.query(`UPDATE item SET unit = 'yard' WHERE id = $1`, [item['id']])).rejects.toThrow(/item_unit_check/);
+  });
+
   it('the number is unique within an organization only; an income account is checked; the other organization sees nothing', async () => {
     const first = await newItem(orgs.main, { name: 'Nummeriert', number: 'U-1' });
     expect(await refused(orgs.main, 'item.create', { name: 'Doppelt', unitPriceNet: 1, number: 'U-1' })).toMatchObject({ code: 'item_number_taken' });
@@ -141,9 +150,12 @@ describe.skipIf(!databaseTestsEnabled)('items catalogue on PostgreSQL', () => {
     const org = orgs.main;
     const item = await newItem(org, { name: 'Verwendet', number: 'V-1' });
     const draft = await draftWith(org, [
-      { name: 'Mit Artikel', unitPrice: 50_00, itemId: item['id'] },
-      { name: 'Ohne Artikel', unitPrice: 10_00 },
+      { name: 'Mit Artikel', unitPrice: 50_00, itemId: item['id'], unit: 'own', unitName: 'Nacht' },
+      { name: 'Ohne Artikel', unitPrice: 10_00, unit: 'm2' },
     ]);
+    const units = (lines: Array<{ unit: string; unitName: string | null }>) => lines.map((line) => [line.unit, line.unitName]);
+    const both = [['own', 'Nacht'], ['m2', null]];
+    expect(units(draft['lines'])).toEqual(both);
     expect(draft['lines'].map((line: { itemId: string | null }) => line.itemId)).toEqual([item['id'], null]);
     expect(await run(org, 'item.get', { id: item['id'] })).toMatchObject({ inUse: true });
     expect(await refused(org, 'item.delete', { id: item['id'] })).toMatchObject({ code: 'item_in_use' });
@@ -160,22 +172,24 @@ describe.skipIf(!databaseTestsEnabled)('items catalogue on PostgreSQL', () => {
     const issued = await run(org, 'invoice.issue', { id: draft['id'] });
     expect(issued['lines'].map((line: { itemId: string | null }) => line.itemId)).toEqual([item['id'], null]);
     const [revision] = await rows(`SELECT lines FROM document_revision WHERE document_id = $1 AND revision = 1`, [draft['id']]);
-    expect(revision.lines[0]).toMatchObject({ item_id: item['id'] });
+    expect(revision.lines[0]).toMatchObject({ item_id: item['id'], unit: 'own', unit_name: 'Nacht' });
     expect('item_id' in revision.lines[1]).toBe(false);
+    expect('unit_name' in revision.lines[1]).toBe(false);
     // reopen, change the second line, restore the issued revision by cancelling the episode: the item comes back with the lines
     await run(org, 'invoice.reopen', { id: draft['id'], reason: 'Tippfehler' });
     await run(org, 'invoice.draft.update', { id: draft['id'], lines: [{ name: 'Nur noch eine', unitPrice: 5_00 }] });
     const restored = await run(org, 'invoice.reopen.cancel', { id: draft['id'] });
     expect(restored['document']['lines'].map((line: { itemId: string | null }) => line.itemId)).toEqual([item['id'], null]);
+    expect(units(restored['document']['lines'])).toEqual(both);
     // reopen and issue again with the item kept
     await run(org, 'invoice.reopen', { id: draft['id'], reason: 'noch einmal' });
-    await run(org, 'invoice.draft.update', { id: draft['id'], lines: [{ name: 'Mit Artikel', unitPrice: 55_00, itemId: item['id'] }, { name: 'Ohne Artikel', unitPrice: 10_00 }] });
+    await run(org, 'invoice.draft.update', { id: draft['id'], lines: [{ name: 'Mit Artikel', unitPrice: 55_00, itemId: item['id'], unit: 'own', unitName: 'Nacht' }, { name: 'Ohne Artikel', unitPrice: 10_00 }] });
     const again = await run(org, 'invoice.issue', { id: draft['id'] });
     expect(again).toMatchObject({ revision: 2 });
     expect(again['lines'][0]['itemId']).toBe(item['id']);
     // a cancellation document keeps the item
     const cancelled = await run(org, 'invoice.cancel', { id: draft['id'] });
-    expect(cancelled['cancellation']['lines'][0]).toMatchObject({ itemId: item['id'], net: -55_00 });
+    expect(cancelled['cancellation']['lines'][0]).toMatchObject({ itemId: item['id'], net: -55_00, unit: 'own', unitName: 'Nacht' });
     expect(await rows(`SELECT count(*)::int AS n FROM document_line WHERE organization_id = $1 AND item_id = $2`, [org.id, item['id']])).toEqual([{ n: 2 }]);
     // an unused item is deleted
     const unused = await newItem(org, { name: 'Unbenutzt' });

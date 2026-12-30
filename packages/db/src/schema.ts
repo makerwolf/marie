@@ -1018,7 +1018,9 @@ export interface ItemTable {
   number: string | null;
   name: string;
   description: unknown;
-  unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
+  unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set' | 'minute' | 'week' | 'year' | 'm' | 'lfm' | 'm2' | 'm3' | 'g' | 'kg' | 't' | 'l' | 'own';
+  /** The name of the unit `own`; null with every other unit. */
+  unit_name: string | null;
   unit_price_net: number;
   account_id: string | null;
   tax_code_key: string | null;
@@ -1103,7 +1105,9 @@ export interface DocumentLineTable {
   name: string | null;
   description_rich: unknown;
   quantity_milli: number;
-  unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
+  unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set' | 'minute' | 'week' | 'year' | 'm' | 'lfm' | 'm2' | 'm3' | 'g' | 'kg' | 't' | 'l' | 'own';
+  /** The name of the unit `own`; null with every other unit. */
+  unit_name: string | null;
   unit_price: number;
   discount_bp: number | null;
   discount_amount: number | null;

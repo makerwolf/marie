@@ -36,6 +36,7 @@ import {
   type OrganizationProfile,
   type OrganizationProfileFields,
   type RenderInput,
+  type Unit,
 } from './repository.js';
 import { effectiveLayoutOf } from './layout-choice.js';
 import { buyerParty, electronicAddressOf, factsOf, sellerParty, type DocumentView } from './snapshot.js';
@@ -137,6 +138,14 @@ export function supplyContextOf(environment: TaxEnvironment, contact: ContactRec
 const NOT_FOR_INVOICES: ReadonlySet<string> = new Set(['reverse_charge', 'intra_community']);
 
 /** Turns what a person typed into stored lines: defaults filled, rates fixed for the date of supply, amounts computed. */
+/** The name of a unit goes with the unit `own` and with no other; null for every other unit. */
+export function unitNameOf(input: { readonly unit: Unit; readonly unitName?: string | null | undefined }, code: 'invalid_line' | 'invalid_input', at = ''): string | null {
+  const name = input.unitName ?? null;
+  if (input.unit === 'own' && name === null) throw new InvoicingError(code, `${at}the unit "own" needs its name in unitName.`);
+  if (input.unit !== 'own' && name !== null) throw new InvoicingError(code, `${at}unitName is only for the unit "own"; the unit here is "${input.unit}".`);
+  return name;
+}
+
 export async function materializeLines(
   context: HandlerContext,
   environment: TaxEnvironment,
@@ -190,13 +199,14 @@ export async function materializeLines(
       throw new InvoicingError('account_not_found', input.accountId === undefined ? `${at}: there is no default income account; give accountId.` : `${at}: no account ${input.accountId}.`);
     }
     if (account.kind !== 'income' || !account.active) throw new InvoicingError('invalid_line', `${at}: account ${account.key} must be an active income account.`);
+    const unitName = unitNameOf(input, 'invalid_line', `${at}: `);
     const quantityMilli = parseQuantity(input.quantity);
     if (quantityMilli <= 0) throw new InvoicingError('invalid_line', `${at}: the quantity must be above zero.`);
     if (input.discountBp !== undefined && input.discountAmount !== undefined) {
       throw new InvoicingError('invalid_line', `${at}: give a discount in percent or an amount, not both.`);
     }
     const amountInput: LineInput = { quantityMilli, unitPrice: input.unitPrice, discountBp: input.discountBp ?? null, discountAmount: input.discountAmount ?? null, taxCodeKey, rateBp: code.rate };
-    return { input, account, quantityMilli, amountInput };
+    return { input, unitName, account, quantityMilli, amountInput };
   });
 
   let totals: ReturnType<typeof computeDocumentAmounts>;
@@ -229,6 +239,7 @@ export async function materializeLines(
       description: line.input.description ?? null,
       quantityMilli: line.quantityMilli,
       unit: line.input.unit,
+      unitName: line.unitName,
       unitPrice: line.input.unitPrice,
       discountBp: line.input.discountBp ?? null,
       discountAmount: line.input.discountAmount ?? null,
@@ -261,6 +272,7 @@ export function inputOfLine(line: DocumentLineRecord): LineInputData {
     description: clipped === undefined || clipped.overflow === '' ? line.description : { blocks: [{ type: 'paragraph', runs: [{ text: clipped.overflow }] }, ...(line.description?.blocks ?? [])] },
     quantity: quantityString(line.quantityMilli),
     unit: line.unit,
+    ...(line.unitName != null && { unitName: line.unitName }),
     unitPrice: line.unitPrice,
     ...(line.discountBp !== null && { discountBp: line.discountBp }),
     ...(line.discountAmount !== null && { discountAmount: line.discountAmount }),
@@ -513,7 +525,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     totals: document.totals,
     paidAmount: paid,
     openAmount: open,
-    lines: (detail.lines ?? []).map(({ legacyText: _legacyText, ...line }) => ({ ...line, itemId: line.itemId ?? null, quantity: quantityString(line.quantityMilli) })),
+    lines: (detail.lines ?? []).map(({ legacyText: _legacyText, ...line }) => ({ ...line, unitName: line.unitName ?? null, itemId: line.itemId ?? null, quantity: quantityString(line.quantityMilli) })),
     organizationSnapshot: document.organizationSnapshot,
     contactSnapshot: document.contactSnapshot,
     taxProfileSnapshot: document.taxProfileSnapshot,

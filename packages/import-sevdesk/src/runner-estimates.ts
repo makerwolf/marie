@@ -155,6 +155,7 @@ export async function applyEstimates(plan: ImportPlan, ports: OpenPartPorts, con
             description: line.description,
             quantityMilli: line.quantityMilli,
             unit: line.unit,
+            ...(line.unitName !== undefined && { unitName: line.unitName }),
             unitPrice: line.unitPrice,
             discountBp: line.discountBp,
             discountAmount: line.discountAmount,

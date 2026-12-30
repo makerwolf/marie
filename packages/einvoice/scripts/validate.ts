@@ -15,6 +15,7 @@ import { renderHybridInvoice, renderInvoicePdf, writeCii } from '../src/index.js
 import { longInvoice, toPrintable } from '../samples/printable.js';
 import { advanceDated, advanceNoTime, advancePrintable, finalCovered, finalLong, finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
 import { LAYOUT_FONTS, MARIE_STANDARD_LAYOUT, type DocumentLayout, type OwnFontFiles, type PrintableInvoice } from '../src/index.js';
+import { everyUnit, everyUnitPrintable } from '../samples/units.js';
 import { discountAmountGrossMode, discountCancellation, discountPercentTwoRates, discountPrintable } from '../samples/discount.js';
 
 const root = join(import.meta.dirname, '..', '..', '..', '..');
@@ -40,6 +41,8 @@ const advanceFinalCases: Array<[string, Invoice, PrintableInvoice]> = [
 ];
 
 // A discount on the whole document (ADR-0037): BG-20 per rate, a percentage and an amount, and the credit note of the first.
+/** Every unit with its code, and a unit of one's own (ADR-0079 slice 0). */
+const unitCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [['units', everyUnit, everyUnitPrintable, MARIE_STANDARD_LAYOUT]];
 const discountCases: Array<[string, Invoice, PrintableInvoice]> = [
   ['discount-percent-two-rates', discountPercentTwoRates, discountPrintable(discountPercentTwoRates, { percentBp: 1000 })],
   ['discount-amount-gross-mode', discountAmountGrossMode, discountPrintable(discountAmountGrossMode, { locale: 'en' })],
@@ -202,7 +205,7 @@ const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
 ];
 
 let failed = false;
-const everything: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice, DocumentLayout?]> = [...cases, ...advanceFinalCases, ...discountCases, ...contactCases, ...layoutCases, ...otfCases];
+const everything: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice, DocumentLayout?]> = [...cases, ...advanceFinalCases, ...discountCases, ...unitCases, ...contactCases, ...layoutCases, ...otfCases];
 for (const [name, invoice, kind, layout] of everything) {
   const pdfPath = join(out, `${name}.pdf`);
   const xmlPath = join(out, `${name}.xml`);

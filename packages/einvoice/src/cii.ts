@@ -67,7 +67,7 @@ export function writeCii(invoice: Invoice): string {
       el(
         'ram:IncludedSupplyChainTradeLineItem',
         el('ram:AssociatedDocumentLineDocument', text('ram:LineID', line.id)) +
-          el('ram:SpecifiedTradeProduct', text('ram:Name', line.name) + text('ram:Description', line.description)) +
+          el('ram:SpecifiedTradeProduct', text('ram:Name', line.name) + text('ram:Description', line.description) + (line.properties ?? []).map((property) => el('ram:ApplicableProductCharacteristic', text('ram:Description', property.name) + text('ram:Value', property.value))).join('')) +
           el(
             'ram:SpecifiedLineTradeAgreement',
             el('ram:NetPriceProductTradePrice', el('ram:ChargeAmount', formatAmount(line.unitPrice))),

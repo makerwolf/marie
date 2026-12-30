@@ -17,7 +17,7 @@ import { sumAmounts, type Amounts } from './allocate.js';
 import { answers, type OpenYearCountry } from './account-mapping.js';
 import { invoiceCombinationKey } from './combination-key.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
-import { addressBlockOf, buildInvoiceLines, clipText, multilineText, withPlannedNumbers, type InvoiceNumberFormat, type OpenInvoiceLine, type OpenInvoiceUnit } from './open-invoices.js';
+import { addressBlockOf, buildInvoiceLines, clipText, multilineText, withPlannedNumbers, type InvoiceNumberFormat, type OpenInvoiceLine, type PlannedUnit } from './open-invoices.js';
 import { titleOf } from './titles.js';
 import type { InvoiceMapping } from './invoice-mapping.js';
 import type { Problems, ReasonCode } from './reasons.js';
@@ -144,7 +144,7 @@ export interface EstimateScanInput {
   readonly assumeBaseCurrencyWhenMissing: boolean;
   /** The date of a document is plausible (the same rule as for the vouchers and invoices). */
   readonly plausible: (date: string) => boolean;
-  readonly unitOf: (row: Row) => OpenInvoiceUnit | null;
+  readonly unitOf: (row: Row) => PlannedUnit | null;
   readonly contactOf: (id: string) => { readonly sourceId: string } | null;
   readonly problems: Problems;
 }

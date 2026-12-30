@@ -59,6 +59,15 @@ describe('parts as items', () => {
     expect(count(plan, 'item_unit_assumed')).toBe(2);
   });
 
+  it('knows areas and weights by their code, and keeps the name of a unit it does not know', () => {
+    const plan = planOf((b) => {
+      b.unit(3, 'MTK').unit(4, 'KGM').unit(5, 'PF', 'Palette').unit(6, null, 'Nacht').unit(7, 'XX', 'Ein viel zu langer Name');
+      for (const id of [3, 4, 5, 6, 7]) b.part({ id, unit: id });
+    });
+    expect(plan.items.map((item) => [item.unit, item.unitName])).toEqual([['m2', undefined], ['kg', undefined], ['own', 'Palette'], ['own', 'Nacht'], ['piece', undefined]]);
+    expect(count(plan, 'item_unit_assumed')).toBe(1);
+  });
+
   it('keeps the first of equal numbers and drops the others, with a note', () => {
     const plan = planOf((b) => {
       b.part({ id: 3, number: 'DUP' });

@@ -17,10 +17,17 @@ import type { ReasonCode } from './reasons.js';
 type Row = Record<string, unknown>;
 
 /** The units of MARIE's documents. */
-export type OpenInvoiceUnit = 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
+export type OpenInvoiceUnit = 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set' | 'minute' | 'week' | 'year' | 'm' | 'lfm' | 'm2' | 'm3' | 'g' | 'kg' | 't' | 'l' | 'own';
+/** A unit as MARIE takes it: `unitName` only with `own`, a unit of the old system that MARIE does not have. */
+export interface PlannedUnit {
+  readonly unit: OpenInvoiceUnit;
+  readonly unitName?: string;
+}
+/** As many characters as MARIE takes for the name of a unit. */
+const UNIT_NAME_MAX = 20;
 
 /** UN/ECE recommendation 20 codes of the unit of a position to the units of MARIE. */
-const UNIT_OF_CODE: Readonly<Record<string, OpenInvoiceUnit>> = { C62: 'piece', H87: 'piece', HUR: 'hour', DAY: 'day', MON: 'month', LS: 'flat', KMT: 'km', SET: 'set' };
+const UNIT_OF_CODE: Readonly<Record<string, OpenInvoiceUnit>> = { C62: 'piece', H87: 'piece', HUR: 'hour', DAY: 'day', MON: 'month', LS: 'flat', KMT: 'km', SET: 'set', MIN: 'minute', WEE: 'week', ANN: 'year', MTR: 'm', LM: 'lfm', MTK: 'm2', MTQ: 'm3', GRM: 'g', KGM: 'kg', TNE: 't', LTR: 'l' };
 
 /**
  * Why an issued invoice of an open year cannot be planned whatever the mapping says, from the export alone. All flagged: the
@@ -49,6 +56,8 @@ export interface OpenInvoiceLine {
   /** Thousandths: 1500 is 1.5. */
   readonly quantityMilli: number;
   readonly unit: OpenInvoiceUnit;
+  /** The name of the unit `own`; absent with every other unit. */
+  readonly unitName?: string;
   /** Net, minor units per unit. */
   readonly unitPrice: number;
   /** At most one of the two. */
@@ -330,7 +339,7 @@ export interface InvoiceLineInput {
  * net amount; else the line is planned as quantity 1 at its net amount, and counted in `differ`. A negative net on a line is
  * `negative` (MARIE's unit price cannot be negative).
  */
-export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf: (row: Row) => OpenInvoiceUnit | null): { readonly lines: OpenInvoiceLine[]; readonly differ: number; readonly unitAssumed: boolean; readonly negative: boolean; readonly truncated: boolean; readonly textDropped: number } {
+export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf: (row: Row) => PlannedUnit | null): { readonly lines: OpenInvoiceLine[]; readonly differ: number; readonly unitAssumed: boolean; readonly negative: boolean; readonly truncated: boolean; readonly textDropped: number } {
   const ordered = [...positions];
   const numbers = ordered.map((position) => scalarText(position.row['positionNumber']));
   if (numbers.every((number) => number !== null && /^\d+$/.test(number))) ordered.sort((a, b) => compareIds(scalarText(a.row['positionNumber']) as string, scalarText(b.row['positionNumber']) as string));
@@ -371,24 +380,30 @@ export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf
       const base = lineBase(quantityMilli, unitPrice);
       const discount = discountBp !== null ? Math.round((base * discountBp) / 10_000) : (discountAmount ?? 0);
       if (base - discount === amounts.net) {
-        return { name, description, quantityMilli, unit: unit ?? 'piece', unitPrice, discountBp, discountAmount, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
+        return { name, description, quantityMilli, ...(unit ?? { unit: 'piece' as const }), unitPrice, discountBp, discountAmount, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
       }
     }
     differ += 1;
-    return { name, description, quantityMilli: 1000, unit: unit ?? 'piece', unitPrice: amounts.net, discountBp: null, discountAmount: null, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
+    return { name, description, quantityMilli: 1000, ...(unit ?? { unit: 'piece' as const }), unitPrice: amounts.net, discountBp: null, discountAmount: null, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
   });
   return { lines, differ, unitAssumed, negative, truncated, textDropped };
 }
 
-/** The unit of a position through the units of the export (`undocumented_Unity.json`, by their UN/ECE code). */
-export function unitResolver(unitRows: readonly unknown[]): (row: Row) => OpenInvoiceUnit | null {
-  const byId = new Map<string, OpenInvoiceUnit>();
+/**
+ * The unit of a position through the units of the export (`undocumented_Unity.json`): by their UN/ECE code, and a unit whose code MARIE does not have keeps its
+ * name as an own unit. A unit with neither, or with a name that is too long, is not known (null).
+ */
+export function unitResolver(unitRows: readonly unknown[]): (row: Row) => PlannedUnit | null {
+  const byId = new Map<string, PlannedUnit>();
   for (const raw of unitRows) {
     const row = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Row) : null;
     const id = row === null ? null : idOf(row['id']);
     const code = row === null ? null : scalarText(row['uneceTradeUnitCode'])?.toUpperCase() ?? null;
     const unit = code === null ? undefined : UNIT_OF_CODE[code];
-    if (id !== null && unit !== undefined) byId.set(id, unit);
+    if (id === null) continue;
+    const name = cleanText(row?.['name']);
+    if (unit !== undefined) byId.set(id, { unit });
+    else if (name !== null && name.length <= UNIT_NAME_MAX) byId.set(id, { unit: 'own', unitName: name });
   }
   return (row) => {
     const id = idOf(row['unity']);

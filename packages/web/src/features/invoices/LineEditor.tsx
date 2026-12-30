@@ -4,8 +4,9 @@ import { localized } from '../contacts/model';
 import { RichTextField } from '../../ui/richtext/RichTextField';
 import { ItemNameField } from '../items/ItemNameField';
 import { rowPatchFromItem, type Item } from '../items/model';
-import { UNITS, type DocLine, type Row, type RowProblem, type Suggestion } from './model';
+import { type DocLine, type Row, type RowProblem, type Suggestion } from './model';
 import { RowMenu } from './RowMenu';
+import { UnitField } from './UnitField';
 import styles from './Invoices.module.css';
 
 const NO_ITEMS: readonly Item[] = [];
@@ -160,13 +161,7 @@ export function LineEditor({
         <label className="visually-hidden" htmlFor={`${base}-unit`}>
           {t('invoice.line.unit')}
         </label>
-        <select id={`${base}-unit`} className="select" value={row.unit} disabled={disabled} onChange={(event) => onChange({ unit: event.target.value as Row['unit'] })}>
-          {UNITS.map((unit) => (
-            <option key={unit} value={unit}>
-              {t(`invoice.unit.${unit}`)}
-            </option>
-          ))}
-        </select>
+        <UnitField id={`${base}-unit`} unit={row.unit} unitName={row.unitName} invalid={has('unitName')} disabled={disabled} onChange={onChange} />
       </td>
       <td data-label={t(priceMode === 'net' ? 'invoice.line.price.net' : 'invoice.line.price.gross')} className={styles['numCell']}>
         <label className="visually-hidden" htmlFor={`${base}-price`}>

@@ -23,6 +23,8 @@ export interface PlannedItem {
   /** The formatted description (ADR-0054): the HTML of the part's text translated into MARIE's structure. */
   readonly description: RichText | null;
   readonly unit: OpenInvoiceUnit;
+  /** The name of the unit `own`; absent with every other unit. */
+  readonly unitName?: string;
   /** Net, minor units per unit. */
   readonly unitPriceNet: number;
   /** Status other than 100: the item is imported archived. */
@@ -102,7 +104,7 @@ export function planItems(rows: { readonly parts: readonly unknown[]; readonly u
       number,
       name: texts.name,
       description: texts.description,
-      unit: unit ?? 'piece',
+      ...(unit ?? { unit: 'piece' as const }),
       unitPriceNet: price,
       archived: scalarText(row['status']) !== '100',
     } as const;

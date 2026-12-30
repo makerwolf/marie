@@ -496,6 +496,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
           name: item.name,
           description: item.description,
           unit: item.unit,
+          ...(item.unitName !== undefined && { unitName: item.unitName }),
           unitPriceNet: item.unitPriceNet,
           archived: item.archived,
         });

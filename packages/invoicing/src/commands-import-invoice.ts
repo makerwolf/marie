@@ -23,11 +23,11 @@ import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { richTextInput } from '@marie/richtext';
 import { z } from 'zod';
 import { ARCHIVED_INVOICE_STORE } from './archive.js';
-import { requireContact, requireDocument, toDocumentOutput, todayOf } from './engine.js';
+import { requireContact, requireDocument, toDocumentOutput, todayOf, unitNameOf } from './engine.js';
 import { spreadDiscountAndTax } from './totals.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_STORE, ITEM_STORE, UNITS, type DocumentLineRecord, type DocumentTotals, type ImportedInvoiceInput, type NewDocumentLine } from './repository.js';
-import { documentOutput, id, isoDate, lineName, titleInput, titleValue } from './schemas.js';
+import { documentOutput, id, isoDate, lineName, titleInput, titleValue, unitName } from './schemas.js';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
 
@@ -70,6 +70,8 @@ const importedLine = z.object({
   /** Thousandths: 1.5 is 1500. */
   quantityMilli: z.int().min(1),
   unit: z.enum(UNITS),
+  /** The name of the unit `own` (at most 20 characters); with no other unit. */
+  unitName: unitName.nullable().optional(),
   /** Net, minor units per unit. */
   unitPrice: z.int().min(0),
   discountBp: z.int().min(1).max(10_000).nullable(),
@@ -122,6 +124,7 @@ async function prepareImportedLines(
     if (code === undefined) throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is not valid on ${rateOn}.`);
     if (code.direction === 'input') throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${line.taxCodeKey} is for purchases and cannot be used on an invoice.`);
     if (line.discountBp !== null && line.discountAmount !== null) throw new InvoicingError('invalid_line', `${at}: give a discount in percent or an amount, not both.`);
+    const ownUnit = unitNameOf(line, 'invalid_line', `${at}: `);
     // quantity times price is the amount before the discount; what the other system calls the net is that less the discount
     const base = Number(divideRounded(BigInt(line.quantityMilli) * BigInt(line.unitPrice), 1000n));
     const discountNet = base - line.net;
@@ -132,6 +135,7 @@ async function prepareImportedLines(
       description: line.description,
       quantityMilli: line.quantityMilli,
       unit: line.unit,
+      ...(ownUnit !== null && { unitName: ownUnit }),
       unitPrice: line.unitPrice,
       discountBp: line.discountBp,
       discountAmount: line.discountAmount,

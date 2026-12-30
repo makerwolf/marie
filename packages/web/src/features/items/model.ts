@@ -36,6 +36,7 @@ export interface ItemRowPatch {
   name: string;
   description: Item['description'];
   unit: Item['unit'];
+  unitName: string;
   price?: string;
   accountId?: string;
   taxCodeKey?: string;
@@ -53,6 +54,7 @@ export function rowPatchFromItem(item: Item, options: { priceMode: 'net' | 'gros
     name: item.name,
     description: item.description,
     unit: item.unit,
+    unitName: item.unitName ?? '',
     ...(price !== undefined && { price: minorToInput(price, options.locale) }),
     ...(item.accountId !== null && { accountId: item.accountId }),
     ...(item.taxCodeKey !== null && options.taxCodeOffered && { taxCodeKey: item.taxCodeKey }),

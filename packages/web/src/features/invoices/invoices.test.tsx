@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 const LINE = (overrides: Partial<DocLine> = {}): DocLine => ({
-  position: 1, name: 'Beratung', description: null, quantity: '1.5', quantityMilli: 1500, unit: 'hour', unitPrice: 12_000, discountBp: 1000, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
+  position: 1, name: 'Beratung', description: null, quantity: '1.5', quantityMilli: 1500, unit: 'hour', unitName: null, unitPrice: 12_000, discountBp: 1000, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
   unitPriceNet: 12_000, discountNet: 1800, documentDiscountNet: 0, net: 16_200, tax: 3240, gross: 19_440, itemId: null, ...overrides,
 });
 
@@ -129,6 +129,10 @@ describe('reading a row', () => {
     expect(readRow({ ...ROW, price: '1.234' }, 'AT:vat.standard').problems).toEqual(['priceAmbiguous']);
     expect(readRow({ ...ROW, name: ' ' }, 'AT:vat.standard').problems).toEqual(['name']);
     // No suggestion and no choice: not saveable yet.
+    // a unit of one's own needs its name; the name is not sent with any other unit
+    expect(readRow({ ...ROW, unit: 'own', unitName: ' ' }, 'AT:vat.standard').problems).toEqual(['unitName']);
+    expect(readRow({ ...ROW, unit: 'own', unitName: ' Nacht ' }, 'AT:vat.standard').input).toMatchObject({ unit: 'own', unitName: 'Nacht' });
+    expect(readRow({ ...ROW, unit: 'm2', unitName: 'Nacht' }, 'AT:vat.standard').input).not.toHaveProperty('unitName');
     expect(readRow(ROW, undefined)).toMatchObject({ input: undefined, problems: ['taxCode'] });
     expect(readRow(blankRow(), 'AT:vat.standard').blank).toBe(true);
   });

@@ -72,6 +72,8 @@ export interface InvoiceLine {
   readonly quantityMilli: number;
   /** BT-130, UN/ECE Recommendation 20, e.g. `HUR` hour, `C62` piece, `DAY`. */
   readonly unitCode: string;
+  /** BG-32: properties of the item, each a name (BT-160) and a value (BT-161). */
+  readonly properties?: readonly { readonly name: string; readonly value: string }[];
   /** BT-146 in minor units. */
   readonly unitPrice: number;
   /** BT-151. */

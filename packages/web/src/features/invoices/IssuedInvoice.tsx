@@ -367,6 +367,7 @@ export function IssuedInvoice({ doc, detail }: { doc: NotedDoc; detail: Detail }
           ...(line.description !== null && { description: line.description }),
           quantity: line.quantity,
           unit: line.unit,
+          ...(line.unitName !== null && { unitName: line.unitName }),
           unitPrice: line.unitPrice,
           ...(line.discountBp !== null && { discountBp: line.discountBp }),
           ...(line.discountAmount !== null && { discountAmount: line.discountAmount }),

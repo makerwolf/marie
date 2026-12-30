@@ -1,6 +1,7 @@
 import { useI18n } from '../../i18n';
 import { LineText } from './LineText';
 import type { Doc } from './model';
+import { useUnitText } from './UnitField';
 
 /**
  * The lines of an issued invoice or estimate with the three number columns the document prints (ADR-0050): quantity with its unit, unit price, total price, net or
@@ -8,6 +9,7 @@ import type { Doc } from './model';
  */
 export function IssuedLines({ doc }: { doc: Pick<Doc, 'lines' | 'priceMode' | 'currency'> }) {
   const { t, money, percentBp } = useI18n();
+  const unitText = useUnitText();
   const gross = doc.priceMode === 'gross';
   const severalRates = new Set(doc.lines.map((line) => line.rateBp)).size > 1;
   return (
@@ -35,7 +37,7 @@ export function IssuedLines({ doc }: { doc: Pick<Doc, 'lines' | 'priceMode' | 'c
                 )}
                 {severalRates && <div className="muted">{t('invoice.totals.rateOnly', { rate: percentBp(line.rateBp) })}</div>}
               </th>
-              <td className="num">{line.quantity} {t(`invoice.unit.${line.unit}`)}</td>
+              <td className="num">{line.quantity} {unitText(line)}</td>
               <td className="num">{money(line.unitPrice, doc.currency)}</td>
               <td className="num">{money(gross ? line.gross : line.net, doc.currency)}</td>
             </tr>
