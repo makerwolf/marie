@@ -12,7 +12,7 @@
  */
 import { DomainError, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE, assertPaymentPeriodOpen, openAmountOf, planInvoicePayment, recordInvoicePayment, recordInvoiceRefund, storeInvoicePayment } from '@marie/invoicing';
-import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BankAccount, type BookingKind, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
+import { FILING_STORE, LEDGER_STORE, LedgerError, entryOutput, organizationOf, planBooking, type BankAccount, type BookingKind, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
 import { RECEIPT_STORE, attachReceiptBooking, type ReceiptRecord as Receipt, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
 import { chargesOf } from './charges.js';
@@ -666,6 +666,12 @@ export async function bookOnTransaction(context: HandlerContext, countries: Coun
   assertActive(other.bankAccount);
   const planned = await planMovement(context, countries, open, booking, remaining, paymentDate, other.bankAccount.ledgerAccountId);
   await periodOpen(context, countries, planned.entryDate, planned.lines);
+  // The entry has one date, the pair may have two: the other movement must not lie in a period that is filed or closed either.
+  await periodOpen(context, countries, other.transaction.bookingDate, []);
+  const otherYear = Number(other.transaction.bookingDate.slice(0, 4));
+  if ((await ledger.listFiscalYears()).some((year) => year.year === otherYear && year.status === 'closed')) {
+    throw new LedgerError('period_closed', `The other transaction is dated ${other.transaction.bookingDate}, and the fiscal year ${otherYear} is closed.`);
+  }
   const entry = await draft(planned);
   await link(transaction.id, entry.id, remaining);
   await link(other.transaction.id, entry.id, other.remaining);

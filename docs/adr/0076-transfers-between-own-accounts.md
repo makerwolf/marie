@@ -64,8 +64,10 @@ Not clear is:
 - kind `transaction` or `account` where an entry within 30 days would fit;
 - kind `account` where, within 30 days, the other account has an open
   movement that would fit, or has a movement of the opposite amount that is
-  ignored or linked to an entry that does not touch this account: that money
-  may be booked already;
+  ignored or linked: that money may be booked already. A linked one does not
+  count when its entry moves this amount between the two accounts and nothing
+  else, and is linked in full to another movement of this account (until
+  2026-12-30 it did not count as soon as its entry touched this account);
 - kind `account` where, within 30 days, the other side lies before the start
   date of its own or of this account: an opening balance may hold the money
   already (found in the review before 2026.12.0-alpha.8);
@@ -77,6 +79,11 @@ Not clear is:
 `bank_transaction.book_transfer_proposals` books the chosen ones and posts
 the entries, each by itself: a refused one stays open and is reported. For an
 agent the command waits for a person.
+
+A pair is one entry with one date. When the other movement lies in a filed VAT
+period or a closed fiscal year, the pair is refused (`period_filed`,
+`period_closed`), by hand and by the switch (since 2026-12-30): the entry
+would change the balance of the other account in a time that is finished.
 
 `autoBookTransfers` of `bank_settings` is a switch of its own beside
 `autoBookClear`, off at first. While it is on, clear proposals are booked
