@@ -11,7 +11,10 @@
  * features that need them are built.
  */
 
+import type { BookingFileProgram } from './booking-file.js';
+
 export { NO_INVOICING } from './no-invoicing.js';
+export * from './booking-file.js';
 
 /** A calendar date as `YYYY-MM-DD`. Business dates never carry a time. */
 export type IsoDate = string;
@@ -1027,6 +1030,9 @@ export interface CountryModule {
     /** The tax code of the charges: no input tax is split off them. */
     readonly taxCodeKey: string;
   };
+
+  /** The programs of tax advisors the module can write a booking file for (ADR-0080); absent: none. */
+  readonly bookingFiles?: { programs(): readonly BookingFileProgram[] };
 
   readonly retention: {
     /** The last day on which the record must still be kept. */

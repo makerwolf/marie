@@ -167,8 +167,10 @@ Jeder Punkt führt zur passenden Seite im [Handbuch](docs/handbuch/README.md).
   mit [Eröffnung und Übernahme](docs/handbuch/eroeffnung.md) der
   Anfangsbestände; Dokumente abgeschlossener Jahre bleiben auffindbar.
 - [Personen](docs/handbuch/personen.md),
-  [Rückfragen an die Steuerberatung](docs/handbuch/rueckfragen.md) und das
-  [Übergabepaket](docs/handbuch/uebergabepaket.md).
+  [Rückfragen an die Steuerberatung](docs/handbuch/rueckfragen.md), das
+  [Übergabepaket](docs/handbuch/uebergabepaket.md) und die
+  [Buchungsdatei für RZL](docs/handbuch/buchungsdatei.md) (dort noch nicht
+  eingelesen).
 - [Agenten](docs/handbuch/agenten.md): MCP-Server mit OAuth, Rechten,
   Freigaben mit Vorschau und widerrufbarem Zugang. Alle Befehle stehen in
   der [Befehlsreferenz](docs/handbuch/befehle/README.md).

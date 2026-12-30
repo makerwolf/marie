@@ -2219,3 +2219,13 @@ Sources and quotes: [spike notes 0043](spikes/0043-year-end-notes.md).
 - **Read 2026-12-26.** EStR 2000 Rz 1058 (an expense that is undone or paid back leads to income), Rz 2190 f. (price reductions lower the
   acquisition cost), § 16 UStG 1994 and UStR 2000 Rz 2382 and 2387b (a supply that is undone: input tax corrected). No statement
   on the depreciation of a returned asset was found; (d) was not read.
+
+### Q-86 The tax keys of the booking file for RZL
+
+- **Case.** MARIE writes the entries of a period for the import of RZL and sets key, code and special code itself (ADR-0080; the table is in
+  `packages/country-at/src/rzl.ts`).
+- **Question.** (a) Is the table right, above all for income without VAT: export 1/2, small business 1/2/22, exempt without
+  deduction 1/2/13, supply in the EU 2/2, service in the EU 3/2, and for owed tax: foreign service 20/1/5, acquisition 20/3? (b) How should
+  owed tax be written when there is no input tax deduction, and when it falls due before the payment? MARIE leaves both
+  out and lists them. (c) Should a purchase without deductible input tax be written gross without a key, as MARIE does?
+- **Read 2026-12-30.** RZL, "RZL FIBU Import Schnittstelle", state November 2026, chapters 2.2.2 and 2.3. Not reviewed by a tax advisor.

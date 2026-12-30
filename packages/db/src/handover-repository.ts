@@ -93,12 +93,14 @@ export class PgHandoverReader implements HandoverReader {
         currency: string;
         tax_code: string | null;
         tax_amount: number | null;
+        tax_base_amount: number | null;
+        tax_point_date: string | null;
         original_amount: number | null;
         original_currency: string | null;
         receipt_id: string | null;
         document_id: string | null;
       }>`
-        SELECT l.entry_id, l.position, l.account_id, l.amount, l.currency, l.tax_code, l.tax_amount, l.original_amount, l.original_currency, l.receipt_id, l.document_id
+        SELECT l.entry_id, l.position, l.account_id, l.amount, l.currency, l.tax_code, l.tax_amount, l.tax_base_amount, l.tax_point_date, l.original_amount, l.original_currency, l.receipt_id, l.document_id
         FROM journal_line l JOIN journal_entry e ON e.organization_id = l.organization_id AND e.id = l.entry_id
         WHERE l.organization_id = ${org} AND e.status = 'posted' AND e.entry_date BETWEEN ${range.from}::date AND ${range.to}::date
         ORDER BY l.entry_id, l.position`.execute(this.#db)
@@ -113,6 +115,8 @@ export class PgHandoverReader implements HandoverReader {
         currency: row.currency.trim(),
         taxCode: row.tax_code,
         taxAmount: row.tax_amount,
+        taxBase: row.tax_base_amount,
+        taxPointDate: row.tax_point_date,
         originalAmount: row.original_amount,
         originalCurrency: row.original_currency?.trim() ?? null,
         receiptId: row.receipt_id,
@@ -249,6 +253,7 @@ export class PgHandoverReader implements HandoverReader {
         status: string;
         issue_date: string;
         contact_name: string | null;
+        contact_vat_id: string | null;
         currency: string;
         net_total: number;
         tax_total: number;
@@ -258,7 +263,7 @@ export class PgHandoverReader implements HandoverReader {
         deducted: number;
         entry_numbers: number[] | null;
       }>`
-        SELECT d.id, d.number, d.type, d.status, d.issue_date, c.name AS contact_name, d.currency, d.net_total, d.tax_total, d.gross_total,
+        SELECT d.id, d.number, d.type, d.status, d.issue_date, c.name AS contact_name, c.vat_id AS contact_vat_id, d.currency, d.net_total, d.tax_total, d.gross_total,
                COALESCE((SELECT SUM(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' AND p.payment_date <= ${range.to}::date), 0)::bigint AS paid,
                (SELECT MAX(p.payment_date) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' AND p.payment_date <= ${range.to}::date) AS paid_on,
                document_deducted(d.organization_id, d.id)::bigint AS deducted,
@@ -300,6 +305,7 @@ export class PgHandoverReader implements HandoverReader {
       status: row.status,
       issueDate: row.issue_date,
       contactName: row.contact_name,
+      contactVatId: row.contact_vat_id,
       currency: row.currency.trim(),
       net: row.net_total,
       tax: row.tax_total,

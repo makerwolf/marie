@@ -348,8 +348,9 @@ only what it needs beyond it:
 - Document layouts (ADR-0050): say whether the checkbox for the statements of the business on an own letter paper is the
   right answer; read the font list of section 5 and strike or add.
 
-- Tax advisor access (ADR-0048): ask the tax advisor which program the office uses (assumed RZL) and whether it would
-  read a test file.
+- Booking file for RZL (ADR-0080): invite the tax advisor (reading is enough), ask for the upload of the office's chart and
+  the assignment, and for a trial run ("Probelauf") in RZL with one month before anything is imported. Ask whether the office
+  has the module "Belegverarbeitung", runs the depreciation itself, and is content with the tax keys. Q-86 goes along.
 
 - Overpaid invoices (ADR-0047, 2026-12-10): If the rest of such a bank transaction is still open after the import, book it
   with "Ohne Beleg buchen" as income. Q-75 goes to the tax advisor.

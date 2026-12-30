@@ -35,6 +35,7 @@ import { parseTaxOfficeRemittance, recogniseTaxOffice } from './tax-office.js';
 import { E1A, FORM_YEAR, PARKING_WITHOUT_TAX, SERVICE_FROM_THIRD_COUNTRY, chartTemplate, systemAccounts } from './chart.js';
 import { NOTE_EXEMPTION, NOTE_INTRA_COMMUNITY, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
 import { assetRules } from './assets.js';
+import { rzl } from './rzl.js';
 import { annualProfitForm } from './annual-profit-form.js';
 import { SMALL_BUSINESS_MONITOR, createThresholds } from './monitors.js';
 import { invoiceFixtures } from './invoicing-fixtures.js';
@@ -1423,6 +1424,8 @@ export const austria: CountryModule = {
       return assetRules;
     },
   },
+
+  bookingFiles: { programs: () => [rzl] },
 
   bankCharges: { accountTemplateKey: 'AT:ea.bank_fees', taxCodeKey: 'AT:vat.input.none' },
 
