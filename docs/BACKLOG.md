@@ -1087,6 +1087,11 @@ project is written down".
   Seen in e2e screenshots with invented data; the
   handbook sentences were not read by the owner.
 
+- Review of 2026-12-30 (all changes since the review of 2026-12-17; every finding fixed, the decisions in the "As built" of the ADRs named there).
+  Open: the check of a provider still runs inside the transaction of its command, now closed when the time is up (ADR-0063); addresses of
+  NAT64 (`64:ff9b::/96`) count as not public for the external service, so a server with IPv6 only behind DNS64 reaches a provider without
+  IPv6 no more; the later switch of `current` in `update.sh` (ADR-0064) holds from the update after the one that brings it.
+
 - Review before 2026.12.0-alpha.8 (2026-12-27, two read-only passes over the changes since alpha.7; nothing held the release back). Fixed before
   it: a transfer whose other side lies before a start date counted as clear and could be booked against an opening balance that holds it
   (ADR-0076). Open, read from the code and not tried: Erste Connect sends the address of the request as `PSU-IP-Address` also when it is a private

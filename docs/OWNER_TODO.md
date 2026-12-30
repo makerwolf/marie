@@ -15,6 +15,10 @@ only what it needs beyond it:
 
 ## Items
 
+- After the review of 2026-12-30: On the iPhone scan a page, lock the phone before saving, unlock it: the page should still be there. In the app
+  for macOS download a file on a page of the bank: it should ask with the name of the site and of the file. On "Belege" the tax owed by
+  the recipient without deduction becomes an expense only when the purchase is paid (ADR-0070, for the tax advisor: Q-78).
+
 - YAXI connection (2026-12-27): After the next update press "Verbindung erneuern" on "Bank" (not "Verbindung beenden") and confirm all accounts at the
   bank. If it fails again, the line `[bank-yaxi]` in `deploy/marie logs marie` names the kind of the error. The renewal of 2026-12-27 failed with a
   technical error that YAXI reports for the bank's side (`ProviderErrorException`). From the update with the diagnostic archives on (built 2026-12-29) a
