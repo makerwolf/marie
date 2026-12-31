@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>MARIE</title>
         <sparkle:bundleIdentifier>io.github.makerwolf.marie</sparkle:bundleIdentifier>
         <item>
-            <title>2026.12.0-alpha.8</title>
-            <pubDate>Sun, 27 Dec 2026 23:47:50 +0100</pubDate>
+            <title>2026.12.0-alpha.9</title>
+            <pubDate>Thu, 31 Dec 2026 11:33:44 +0100</pubDate>
             <link>https://makerwolf.github.io/marie/</link>
-            <sparkle:version>2026.12.8</sparkle:version>
-            <sparkle:shortVersionString>2026.12.0-alpha.8</sparkle:shortVersionString>
+            <sparkle:version>2026.12.9</sparkle:version>
+            <sparkle:shortVersionString>2026.12.0-alpha.9</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[[Was neu ist](https://github.com/makerwolf/marie/releases/tag/v2026.12.0-alpha.8)
+            <description sparkle:format="markdown"><![CDATA[[Was neu ist](https://github.com/makerwolf/marie/releases/tag/v2026.12.0-alpha.9)
 ]]></description>
-            <enclosure url="https://github.com/makerwolf/marie/releases/download/v2026.12.0-alpha.8/MARIE-2026.12.0-alpha.8.dmg" length="2850949" type="application/octet-stream" sparkle:edSignature="hoSwX0dn11BN3qz3OQACZKhsoAu+DPsOyrKc8nd7ZEG+rxpZ6lgzMnHZapp8WHR7sjpPe+19ao8TRinbc+1uDg=="></enclosure>
+            <enclosure url="https://github.com/makerwolf/marie/releases/download/v2026.12.0-alpha.9/MARIE-2026.12.0-alpha.9.dmg" length="2963310" type="application/octet-stream" sparkle:edSignature="HaCTsLQ+Xn1jQCaqXeMlUPifiAcbIS6um8pAACVVewOiF8VZM1WoaJX5NnLs91d+67RcuMMAhe33cR6I9FFMDQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: UTGKN9rQ6tW2GO0A5B8/SKtew//LhPRfFunGvSRNdTAkuIvO0awZKO+8jOWa3oJ5BBDs5z571huhxPs40+ZxBA==
+edSignature: vLzbfKKM+Tk+3jCi2l9oNf3KMDafO5TpAcjHnMdN/NRyA6x+OMi2tUQ+eZ32Da3ocN9nKas+Nvr8kmZDfOj0AA==
 length: 1396
 -->
