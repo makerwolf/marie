@@ -1060,6 +1060,10 @@ project is written down".
 - App for iOS (ADR-0078 slice 1, built 2026-12-29, `ios/`, limits in its "As built"): the rules it shares with the app for
   macOS are in `apple/MarieKit`; a change there needs the tests of both. "Projekt ansagen" (2026-12-30): limits in ADR-0079 "As built (slice 4)". Small things open: on an iPad the first screen
   stretches over the whole width. The file protection (2026-12-30) was not tried on a locked iPhone; the simulator has none.
+- App for iOS, a download that waits (found 2026-12-31): WebKit begins a download only once Safe Browsing of iOS has answered.
+  Until then the app shows nothing. In simulators just started the answer took more than ten seconds; with the service held, a
+  download did not begin within a minute. Not tried on an iPhone. The check stays on, for the pages of other sites; the test of
+  downloads runs without it. Open: say that a download was asked for.
 
 - Alignment of a footer column (built 2026-12-23, no migration, ADR-0050 "As built (2026-12-23, alignment of a footer
   column)", limits there): issued documents keep their footer.
