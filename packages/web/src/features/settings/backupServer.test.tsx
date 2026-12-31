@@ -270,7 +270,8 @@ describe('restore from a backup', () => {
     await act(() => vi.advanceTimersByTimeAsync(2100));
     expect(await screen.findByTestId('backup-restore-done')).toHaveTextContent('Bitte melden Sie sich neu an.');
     expect(screen.getByTestId('backup-restore-signin')).toHaveAttribute('href', '/sign-in');
-    expect(window.sessionStorage.getItem('marie.restoreJob')).toBeNull();
+    // Dropped in an effect, just after the text is there.
+    await waitFor(() => expect(window.sessionStorage.getItem('marie.restoreJob')).toBeNull());
     expect(api.callsTo('GET /api/installation/restore/job-r').length).toBe(4);
   });
 
