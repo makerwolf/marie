@@ -30,6 +30,9 @@ import WebKit
         let bank = try await Answering(200, "%PDF", "Content-Type: application/pdf", "Content-Disposition: attachment; filename=\"Auszug.pdf\"")
         defer { [marie, bank].forEach { $0.listener.cancel() } }
         let page = WebPage(home: marie.origin, store: .nonPersistent())
+        // WebKit begins a download only once Safe Browsing of iOS has answered, and in a simulator just started that can take
+        // longer than a test waits. The app keeps the check.
+        page.webView.configuration.preferences.isFraudulentWebsiteWarningEnabled = false
         var asked: [String] = [], yes = false
         page.confirmDownload = { asked.append("\($0) \($1)"); return yes }
         // A page that is not on the screen is put to sleep, sometimes in the middle of a load.
