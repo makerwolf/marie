@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, mockApi, ok, signedInRoutes } from '../../test/mockApi';
@@ -143,7 +143,8 @@ describe('restore during the first-run setup', () => {
 
     expect(await screen.findByTestId('backup-restore-done', undefined, { timeout: 8000 })).toHaveTextContent('neues Wiederherstellungsblatt');
     expect(screen.getByTestId('backup-restore-signin')).toHaveAttribute('href', '/sign-in');
-    expect(window.sessionStorage.getItem('marie.restoreJob')).toBeNull();
+    // Dropped in an effect, just after the text is there.
+    await waitFor(() => expect(window.sessionStorage.getItem('marie.restoreJob')).toBeNull());
     // The keys were never kept in a storage.
     expect(JSON.stringify({ ...window.sessionStorage, ...window.localStorage })).not.toContain(KEY);
   }, 15_000);
